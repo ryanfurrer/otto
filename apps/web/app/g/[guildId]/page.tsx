@@ -16,6 +16,7 @@ import {
 import { EmojiGlyph } from "@/components/app/emoji"
 import { UserAvatar } from "@/components/app/guild-avatar"
 import { useGuild } from "@/components/app/guild-context"
+import { phraseList } from "@/components/app/leaderboard-view"
 import { RestoreDataNotice } from "@/components/app/server-data"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -109,7 +110,7 @@ export default function OverviewPage() {
                   {top.length === 0 ? (
                     <p className="py-2 text-sm text-muted-foreground">
                       {tracker.kind === "phrase"
-                        ? `Nobody has said "${tracker.phrase}" yet this week.`
+                        ? `Nobody has said ${phraseList(tracker.phrases)} yet this week.`
                         : "Nobody yet this week."}
                     </p>
                   ) : (

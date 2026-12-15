@@ -37,7 +37,5 @@ export function watchTrackers(listener: (guilds: LiveGuild[]) => void) {
 /** The server's enabled phrase trackers (empty until the first update arrives). */
 export function phraseTrackers(guildId: string) {
   start();
-  return (byGuild.get(guildId) ?? []).filter(
-    (t): t is LiveTracker & { phrase: string } => t.kind === "phrase" && !!t.phrase,
-  );
+  return (byGuild.get(guildId) ?? []).filter((t) => t.kind === "phrase" && t.phrases.length > 0);
 }

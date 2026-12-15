@@ -28,7 +28,7 @@ function countable(message: Message) {
 }
 
 function matching(guildId: string, content: string) {
-  return phraseTrackers(guildId).filter((t) => matchesPhrase(content, t.phrase, t.matchCase));
+  return phraseTrackers(guildId).filter((t) => t.phrases.some((phrase) => matchesPhrase(content, phrase, t.matchCase)));
 }
 
 async function sync(message: Message<true>, trackerIds: ReturnType<typeof matching>) {

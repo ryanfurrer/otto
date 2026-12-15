@@ -54,6 +54,17 @@ export function trackerLabel(t: { name: string; emojiDisplay: string }) {
   return t.emojiDisplay.startsWith("<") ? t.name : `${t.emojiDisplay} ${t.name}`
 }
 
+/** A phrase tracker's phrases for a sentence: "ayo wtf" or "bruh". */
+export function phraseList(phrases: string[]) {
+  return phrases.map((p) => `"${p}"`).join(" or ")
+}
+
+/** "🙌 👏 reactions", or just "reactions" when it uses server emoji (they'd show as code in text). */
+export function reactionsText(t: { emojis: { emojiDisplay: string }[] }) {
+  const displays = t.emojis.map((e) => e.emojiDisplay)
+  return displays.some((d) => d.startsWith("<")) ? "reactions" : `${displays.join(" ")} reactions`
+}
+
 /**
  * Tracker picker + period tabs + ranked table. Used by the dashboard and the public page.
  * The tracker and period live in the URL (`?tracker=kudos&period=week`), so links

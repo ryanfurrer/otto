@@ -46,7 +46,7 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
   if (lines.length === 0) {
     lines.push(
       tracker.kind === "phrase"
-        ? `Nobody has said "${tracker.phrase}" yet.`
+        ? `Nobody has said ${tracker.phrases.map((p) => `"${p}"`).join(" or ")} yet.`
         : `Nobody yet. React to a message with ${board.tracker.emojiDisplay} to get started!`,
     );
   }

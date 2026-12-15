@@ -14,6 +14,7 @@ import {
   DEFAULT_ANNOUNCE_TEMPLATE,
   DEFAULT_RESCIND_TEMPLATE,
 } from "@repo/backend/convex/lib/announce";
+import { splitEmojis, splitPhrases } from "@repo/backend/convex/lib/trackerLists";
 import { autocompleteTracker } from "./shared";
 
 const stats: SlashCommand = {
@@ -56,9 +57,11 @@ const tracker: SlashCommand = {
     .addSubcommand((s) =>
       s
         .setName("create")
-        .setDescription("Create a tracker counted by an emoji reaction.")
+        .setDescription("Create a tracker counted by emoji reactions.")
         .addStringOption((o) => o.setName("name").setDescription("e.g. Kudos").setRequired(true).setMaxLength(32))
-        .addStringOption((o) => o.setName("emoji").setDescription("A unicode or server emoji").setRequired(true))
+        .addStringOption((o) =>
+          o.setName("emoji").setDescription("One or more unicode or server emoji, e.g. 🙌 👏 (up to 10)").setRequired(true),
+        )
         .addBooleanOption((o) =>
           o.setName("restricted").setDescription("Only managers and chosen roles can use it (default: no)"),
         )
@@ -70,7 +73,12 @@ const tracker: SlashCommand = {
         .setDescription("Create a tracker that counts messages containing a phrase.")
         .addStringOption((o) => o.setName("name").setDescription("e.g. Ayo WTF").setRequired(true).setMaxLength(32))
         .addStringOption((o) =>
-          o.setName("phrase").setDescription("The words to look for, e.g. ayo wtf").setRequired(true).setMinLength(2).setMaxLength(100),
+          o
+            .setName("phrase")
+            .setDescription("The words to look for, e.g. ayo wtf. Separate several with commas (up to 10).")
+            .setRequired(true)
+            .setMinLength(2)
+            .setMaxLength(1100),
         )
         .addStringOption((o) => o.setName("emoji").setDescription("Shown with its name (default: 💬)"))
         .addBooleanOption((o) => o.setName("match-case").setDescription("Only count exact capitalization (default: no)")),
@@ -81,8 +89,16 @@ const tracker: SlashCommand = {
         .setDescription("Change a tracker.")
         .addStringOption((o) => o.setName("tracker").setDescription("Which tracker").setRequired(true).setAutocomplete(true))
         .addStringOption((o) => o.setName("name").setDescription("New name").setMaxLength(32))
-        .addStringOption((o) => o.setName("emoji").setDescription("New emoji"))
-        .addStringOption((o) => o.setName("phrase").setDescription("Phrase trackers: new phrase").setMinLength(2).setMaxLength(100))
+        .addStringOption((o) =>
+          o.setName("emoji").setDescription("Reaction trackers: every emoji to count, e.g. 🙌 👏. Phrase trackers: the emoji shown."),
+        )
+        .addStringOption((o) =>
+          o
+            .setName("phrase")
+            .setDescription("Phrase trackers: every phrase to count, separated by commas")
+            .setMinLength(2)
+            .setMaxLength(1100),
+        )
         .addBooleanOption((o) => o.setName("match-case").setDescription("Phrase trackers: only count exact capitalization"))
         .addBooleanOption((o) => o.setName("restricted").setDescription("Reaction trackers: only managers and chosen roles can use it"))
         .addBooleanOption((o) => o.setName("allow-self").setDescription("Reaction trackers: count reactions to your own messages"))
@@ -210,8 +226,9 @@ const tracker: SlashCommand = {
     const describe = (t: (typeof trackers)[number]) =>
       `${t.emojiDisplay} **${t.name}** (\`/${t.key}\`): ${t.enabled ? "on" : "**off**"}, ` +
       (t.kind === "phrase"
-        ? `counts "${t.phrase}"${t.matchCase ? " (exact case)" : ""}`
-        : (t.access === "everyone"
+        ? `counts ${t.phrases.map((p) => `"${p}"`).join(", ")}${t.matchCase ? " (exact case)" : ""}`
+        : (t.emojis.length > 1 ? `counts ${t.emojis.map((e) => e.emojiDisplay).join(" ")}, ` : "") +
+          (t.access === "everyone"
             ? "anyone can react"
             : `managers${t.roleIds.length ? " + " + t.roleIds.map((r) => `<@&${r}>`).join(" ") : " only"}`) +
           (t.allowSelf ? ", self-reactions count" : "")) +
@@ -225,7 +242,7 @@ const tracker: SlashCommand = {
         const created = await convex().mutation(api.trackers.create, {
           ...base,
           name: interaction.options.getString("name", true),
-          emoji: interaction.options.getString("emoji", true),
+          emojis: splitEmojis(interaction.options.getString("emoji", true)),
           access: interaction.options.getBoolean("restricted") ? "roles" : "everyone",
           allowSelf: interaction.options.getBoolean("allow-self") ?? false,
         });
@@ -236,7 +253,7 @@ const tracker: SlashCommand = {
           ...base,
           kind: "phrase",
           name: interaction.options.getString("name", true),
-          phrase: interaction.options.getString("phrase", true),
+          phrases: splitPhrases(interaction.options.getString("phrase", true)),
           emoji: interaction.options.getString("emoji") ?? "💬",
           matchCase: interaction.options.getBoolean("match-case") ?? false,
         });
@@ -244,12 +261,15 @@ const tracker: SlashCommand = {
       }
       case "edit": {
         const restricted = interaction.options.getBoolean("restricted");
+        const t = find();
+        const emoji = interaction.options.getString("emoji");
+        const phrase = interaction.options.getString("phrase");
         const updated = await convex().mutation(api.trackers.update, {
           ...base,
-          trackerId: find()._id,
+          trackerId: t._id,
           name: interaction.options.getString("name") ?? undefined,
-          emoji: interaction.options.getString("emoji") ?? undefined,
-          phrase: interaction.options.getString("phrase") ?? undefined,
+          ...(emoji === null ? {} : t.kind === "phrase" ? { emoji } : { emojis: splitEmojis(emoji) }),
+          phrases: phrase === null ? undefined : splitPhrases(phrase),
           matchCase: interaction.options.getBoolean("match-case") ?? undefined,
           access: restricted === null ? undefined : restricted ? "roles" : "everyone",
           allowSelf: interaction.options.getBoolean("allow-self") ?? undefined,

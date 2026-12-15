@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { Icon } from "@/components/ui/icon"
-import { Search01Icon, SmileIcon } from "@hugeicons/core-free-icons"
+import { Add01Icon, Cancel01Icon, Search01Icon, SmileIcon } from "@hugeicons/core-free-icons"
 
 import { useGuild } from "@/components/app/guild-context"
 import { Button } from "@/components/ui/button"
@@ -33,6 +33,60 @@ export function EmojiGlyph({
   return <span className={cn("text-2xl leading-none", className)}>{display}</span>
 }
 
+/** The CDN image for a custom emoji like `<:kudos:123>`, if it is one. */
+export function customEmojiImage(display: string) {
+  const id = /^<a?:\w+:(\d+)>$/.exec(display)?.[1]
+  return id ? `https://cdn.discordapp.com/emojis/${id}.png` : undefined
+}
+
+/**
+ * Several emoji, shown as chips you can remove, plus a picker to add one.
+ * The first is the one shown next to the tracker's name.
+ */
+export function EmojiListField({
+  value,
+  onChange,
+  max,
+  id,
+}: {
+  value: string[]
+  onChange: (value: string[]) => void
+  max: number
+  id?: string
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {value.map((display, i) => (
+        <span key={display} className="flex h-9 items-center gap-1 border ps-2">
+          <EmojiGlyph display={display} imageUrl={customEmojiImage(display)} className="size-5 text-lg" />
+          {i === 0 && value.length > 1 && <span className="text-xs text-muted-foreground">(shown)</span>}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`Remove ${display}`}
+            disabled={value.length === 1}
+            onClick={() => onChange(value.filter((e) => e !== display))}
+          >
+            <Icon icon={Cancel01Icon} />
+          </Button>
+        </span>
+      ))}
+      {value.length < max && (
+        <EmojiField
+          id={id}
+          value=""
+          placeholder={value.length === 0 ? "Pick an emoji" : "Add emoji"}
+          placeholderIcon={value.length === 0 ? undefined : Add01Icon}
+          onChange={(emoji) => {
+            if (!value.includes(emoji)) onChange([...value, emoji])
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
 /**
  * Pick a tracker's emoji: any standard emoji, or one of the server's own.
  * The value is what the backend expects: the unicode emoji, or `<:name:id>`.
@@ -41,10 +95,14 @@ export function EmojiField({
   value,
   onChange,
   id,
+  placeholder = "Pick an emoji",
+  placeholderIcon = SmileIcon,
 }: {
   value: string
   onChange: (value: string) => void
   id?: string
+  placeholder?: string
+  placeholderIcon?: typeof SmileIcon
 }) {
   const { resources } = useGuild()
   // Animated emoji need Nitro to react with, so trackers can't use them.
@@ -77,9 +135,9 @@ export function EmojiField({
         {value ? (
           <EmojiGlyph display={value} imageUrl={selectedCustom?.imageUrl} className="size-5 text-lg" />
         ) : (
-          <Icon icon={SmileIcon} data-icon="inline-start" />
+          <Icon icon={placeholderIcon} data-icon="inline-start" />
         )}
-        {value ? (selectedCustom ? `:${selectedCustom.name}:` : "Change emoji") : "Pick an emoji"}
+        {value ? (selectedCustom ? `:${selectedCustom.name}:` : "Change emoji") : placeholder}
       </PopoverTrigger>
       <PopoverContent align="start" className="w-fit gap-0 overflow-hidden p-0">
         <Tabs defaultValue={selectedCustom ? "server" : "standard"} className="gap-0">

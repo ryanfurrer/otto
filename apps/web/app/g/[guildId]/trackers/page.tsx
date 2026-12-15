@@ -15,7 +15,7 @@ import {
 
 import { CopyLeaderboardLink } from "@/components/app/copy-leaderboard-link"
 import { EmojiField, EmojiGlyph } from "@/components/app/emoji"
-import { trackerLabel } from "@/components/app/leaderboard-view"
+import { phraseList, trackerLabel } from "@/components/app/leaderboard-view"
 import { useGuild } from "@/components/app/guild-context"
 import { JobStatus, type Tracker } from "@/components/app/trackers/backfill"
 import { UnreadableChannels } from "@/components/app/trackers/fields"
@@ -142,7 +142,7 @@ export default function TrackersPage() {
                   </ItemTitle>
                   <ItemDescription>
                     {tracker.kind === "phrase"
-                      ? `Counts messages that say "${tracker.phrase}"`
+                      ? `Counts messages that say ${phraseList(tracker.phrases)}`
                       : tracker.access === "everyone"
                         ? "Anyone can react"
                         : tracker.roleIds.length
@@ -258,8 +258,8 @@ function NewTrackerDialog({ trigger }: { trigger: React.ReactElement }) {
               </ToggleGroup>
               <FieldDescription>
                 {isPhrase
-                  ? "Members earn a point for each message that says this phrase."
-                  : "Members earn a point when someone reacts to their message with this emoji."}
+                  ? "Members earn a point for each message that says this phrase. You can add more phrases next."
+                  : "Members earn a point when someone reacts to their message with this emoji. You can add more emoji next."}
               </FieldDescription>
             </Field>
             <div className="grid gap-4 sm:grid-cols-[1fr_9rem]">

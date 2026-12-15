@@ -10,7 +10,7 @@ import { vAnnounce, vChannelMode, vTrackerAccess, vTrackerKind } from "./schema"
 import { checkAnnounceTemplate } from "./lib/announce";
 import { countsInChannel, MAX_FILTER_CHANNELS, type ChannelMode } from "./lib/channels";
 import { audit } from "./lib/audit";
-import { normalizeEmoji, parseEmoji } from "./lib/emoji";
+import { normalizeEmoji, parseEmoji, type ParsedEmoji } from "./lib/emoji";
 import {
   botMutation,
   botQuery,
@@ -21,6 +21,7 @@ import {
 } from "./lib/functions";
 import { bucketsFor, type Bucket } from "./lib/periods";
 import { PHRASE_MAX, PHRASE_MIN } from "./lib/phrase";
+import { MAX_EMOJIS, MAX_PHRASES } from "./lib/trackerLists";
 
 const MAX_TRACKERS = 25;
 
@@ -30,6 +31,32 @@ export function trackerKind(t: Doc<"trackers">): TrackerKind {
   return t.kind ?? "reaction";
 }
 
+/** The emoji a tracker counts (reaction trackers) or shows (phrase trackers), first one first. */
+export function trackerEmojis(t: Doc<"trackers">): ParsedEmoji[] {
+  const first: ParsedEmoji = { emoji: t.emoji, emojiDisplay: t.emojiDisplay };
+  if (t.emojiImageUrl) first.emojiImageUrl = t.emojiImageUrl;
+  return trackerKind(t) === "reaction" ? [first, ...(t.extraEmojis ?? [])] : [first];
+}
+
+/** The phrases a phrase tracker counts, first one first. Empty for reaction trackers. */
+export function trackerPhrases(t: Doc<"trackers">): string[] {
+  return t.phrase ? [t.phrase, ...(t.extraPhrases ?? [])] : [];
+}
+
+/** Store a list of emoji: the first in the top-level fields, the rest in `extraEmojis`. */
+function emojiFields([first, ...rest]: ParsedEmoji[]) {
+  return {
+    emoji: first.emoji,
+    emojiDisplay: first.emojiDisplay,
+    emojiImageUrl: first.emojiImageUrl,
+    extraEmojis: rest.length > 0 ? rest : undefined,
+  };
+}
+
+function phraseFields([first, ...rest]: string[]) {
+  return { phrase: first, extraPhrases: rest.length > 0 ? rest : undefined };
+}
+
 export function publicTracker(t: Doc<"trackers">) {
   return {
     _id: t._id,
@@ -37,6 +64,8 @@ export function publicTracker(t: Doc<"trackers">) {
     name: t.name,
     kind: trackerKind(t),
     phrase: t.phrase,
+    phrases: trackerPhrases(t),
+    emojis: trackerEmojis(t),
     matchCase: t.matchCase ?? false,
     emoji: t.emoji,
     emojiDisplay: t.emojiDisplay,
@@ -175,6 +204,7 @@ export const liveForBot = botQuery({
             emojiDisplay: t.emojiDisplay,
             kind: trackerKind(t),
             phrase: t.phrase,
+            phrases: trackerPhrases(t),
             matchCase: t.matchCase ?? false,
           })),
       })),
@@ -202,37 +232,66 @@ function checkEmoji(input: string) {
   return parsed;
 }
 
-/** Reaction trackers can't share an emoji: a reaction has to mean one thing. */
-function checkEmojiFree(
-  existing: Doc<"trackers">[],
-  emoji: { emoji: string; emojiDisplay: string },
-  selfId?: Id<"trackers">,
-) {
-  const clash = existing.find(
-    (t) => trackerKind(t) === "reaction" && t.emoji === emoji.emoji && t._id !== selfId,
-  );
-  if (clash) fail("CONFLICT", `${emoji.emojiDisplay} is already used by "${clash.name}".`);
+/**
+ * Check a reaction tracker's emoji list. Reaction trackers can't share an
+ * emoji: a reaction has to mean one thing.
+ */
+function checkEmojis(existing: Doc<"trackers">[], inputs: string[], selfId?: Id<"trackers">) {
+  const emojis: ParsedEmoji[] = [];
+  for (const input of inputs) {
+    const emoji = checkEmoji(input);
+    if (!emojis.some((e) => e.emoji === emoji.emoji)) emojis.push(emoji);
+  }
+  if (emojis.length === 0) fail("INVALID", "Pick at least one emoji.");
+  if (emojis.length > MAX_EMOJIS) fail("LIMIT", `A tracker can count up to ${MAX_EMOJIS} emoji.`);
+  for (const emoji of emojis) {
+    const clash = existing.find(
+      (t) =>
+        t._id !== selfId &&
+        trackerKind(t) === "reaction" &&
+        trackerEmojis(t).some((e) => e.emoji === emoji.emoji),
+    );
+    if (clash) fail("CONFLICT", `${emoji.emojiDisplay} is already used by "${clash.name}".`);
+  }
+  return emojis;
 }
 
-function checkPhrase(existing: Doc<"trackers">[], input: string, selfId?: Id<"trackers">) {
-  const phrase = input.trim().replace(/\s+/g, " ");
-  if (phrase.length < PHRASE_MIN || phrase.length > PHRASE_MAX) {
-    fail("INVALID", `Phrases must be ${PHRASE_MIN}-${PHRASE_MAX} characters.`);
+/** Check a phrase tracker's phrase list. Two trackers can't count the same phrase. */
+function checkPhrases(existing: Doc<"trackers">[], inputs: string[], selfId?: Id<"trackers">) {
+  const phrases: string[] = [];
+  for (const input of inputs) {
+    const phrase = input.trim().replace(/\s+/g, " ");
+    if (phrase.length === 0) continue;
+    if (phrase.length < PHRASE_MIN || phrase.length > PHRASE_MAX) {
+      fail("INVALID", `Phrases must be ${PHRASE_MIN}-${PHRASE_MAX} characters.`);
+    }
+    if (!phrases.some((p) => p.toLowerCase() === phrase.toLowerCase())) phrases.push(phrase);
   }
-  const clash = existing.find(
-    (t) => t.phrase?.toLowerCase() === phrase.toLowerCase() && t._id !== selfId,
-  );
-  if (clash) fail("CONFLICT", `"${phrase}" is already tracked by "${clash.name}".`);
-  return phrase;
+  if (phrases.length === 0) fail("INVALID", "Phrase trackers need a phrase to look for.");
+  if (phrases.length > MAX_PHRASES) fail("LIMIT", `A tracker can look for up to ${MAX_PHRASES} phrases.`);
+  for (const phrase of phrases) {
+    const clash = existing.find(
+      (t) => t._id !== selfId && trackerPhrases(t).some((p) => p.toLowerCase() === phrase.toLowerCase()),
+    );
+    if (clash) fail("CONFLICT", `"${phrase}" is already tracked by "${clash.name}".`);
+  }
+  return phrases;
 }
+
+const quoted = (phrases: string[]) => phrases.map((p) => `"${p}"`).join(", ");
+const displayed = (emojis: ParsedEmoji[]) => emojis.map((e) => e.emojiDisplay).join(" ");
 
 export const create = managerMutation({
   args: {
     name: v.string(),
     /** Reaction trackers: the emoji to count. Phrase trackers: the emoji shown with the name. */
-    emoji: v.string(),
+    emoji: v.optional(v.string()),
+    /** Reaction trackers: every emoji to count, first one shown with the name. Replaces `emoji`. */
+    emojis: v.optional(v.array(v.string())),
     kind: v.optional(vTrackerKind),
     phrase: v.optional(v.string()),
+    /** Phrase trackers: every phrase to count. Replaces `phrase`. */
+    phrases: v.optional(v.array(v.string())),
     matchCase: v.optional(v.boolean()),
     access: v.optional(vTrackerAccess),
     roleIds: v.optional(v.array(v.string())),
@@ -246,22 +305,20 @@ export const create = managerMutation({
     const existing = await trackersFor(ctx, guildId);
     if (existing.length >= MAX_TRACKERS) fail("LIMIT", `A server can have up to ${MAX_TRACKERS} trackers.`);
     const kind = args.kind ?? "reaction";
-    const emoji = checkEmoji(args.emoji);
-    let phrase: string | undefined;
-    if (kind === "reaction") {
-      checkEmojiFree(existing, emoji);
-    } else {
-      if (args.phrase === undefined) fail("INVALID", "Phrase trackers need a phrase to look for.");
-      phrase = checkPhrase(existing, args.phrase);
-    }
+    const emojis =
+      kind === "reaction"
+        ? checkEmojis(existing, args.emojis ?? (args.emoji !== undefined ? [args.emoji] : []))
+        : [checkEmoji(args.emoji ?? "💬")];
+    const phrases =
+      kind === "phrase" ? checkPhrases(existing, args.phrases ?? (args.phrase !== undefined ? [args.phrase] : [])) : [];
 
     const id = await ctx.db.insert("trackers", {
       guildId,
       key: keyFor(name, existing),
       name,
       kind,
-      ...(kind === "phrase" ? { phrase, matchCase: args.matchCase ?? false } : {}),
-      ...emoji,
+      ...(kind === "phrase" ? { ...phraseFields(phrases), matchCase: args.matchCase ?? false } : {}),
+      ...emojiFields(emojis),
       // Phrase trackers count whoever says it.
       access: kind === "reaction" ? (args.access ?? "everyone") : "everyone",
       roleIds: kind === "reaction" ? (args.roleIds ?? []) : [],
@@ -275,7 +332,7 @@ export const create = managerMutation({
       guildId,
       ctx.actor,
       "tracker.create",
-      kind === "phrase" ? `${emoji.emojiDisplay} ${name} ("${phrase}")` : `${emoji.emojiDisplay} ${name}`,
+      kind === "phrase" ? `${emojis[0].emojiDisplay} ${name} (${quoted(phrases)})` : `${displayed(emojis)} ${name}`,
     );
     return publicTracker((await ctx.db.get(id))!);
   },
@@ -291,8 +348,14 @@ export const update = managerMutation({
   args: {
     trackerId: v.id("trackers"),
     name: v.optional(v.string()),
+    /** Reaction trackers: the new first emoji (the others stay). Phrase trackers: the emoji shown. */
     emoji: v.optional(v.string()),
+    /** Reaction trackers: every emoji to count, first one shown with the name. */
+    emojis: v.optional(v.array(v.string())),
+    /** Phrase trackers: the new first phrase (the others stay). */
     phrase: v.optional(v.string()),
+    /** Phrase trackers: every phrase to count. */
+    phrases: v.optional(v.array(v.string())),
     matchCase: v.optional(v.boolean()),
     access: v.optional(vTrackerAccess),
     roleIds: v.optional(v.array(v.string())),
@@ -317,22 +380,36 @@ export const update = managerMutation({
       if (key !== tracker.key) patch.key = key;
       notes.push(`name → ${name}`);
     }
-    if (changes.emoji !== undefined) {
+    if (trackerKind(tracker) === "reaction") {
+      const current = trackerEmojis(tracker);
+      const inputs =
+        changes.emojis ??
+        (changes.emoji !== undefined
+          ? [changes.emoji, ...current.slice(1).map((e) => e.emojiDisplay)]
+          : undefined);
+      if (inputs !== undefined) {
+        const emojis = checkEmojis(await trackersFor(ctx, guildId), inputs, trackerId);
+        if (displayed(emojis) !== displayed(current)) {
+          Object.assign(patch, emojiFields(emojis));
+          notes.push(`emoji → ${displayed(emojis)}`);
+        }
+      }
+    } else if (changes.emoji !== undefined) {
       const emoji = checkEmoji(changes.emoji);
       if (emoji.emoji !== tracker.emoji) {
-        if (trackerKind(tracker) === "reaction") {
-          checkEmojiFree(await trackersFor(ctx, guildId), emoji, trackerId);
-        }
         Object.assign(patch, { emojiImageUrl: undefined, ...emoji });
         notes.push(`emoji → ${emoji.emojiDisplay}`);
       }
     }
     if (trackerKind(tracker) === "phrase") {
-      if (changes.phrase !== undefined) {
-        const phrase = checkPhrase(await trackersFor(ctx, guildId), changes.phrase, trackerId);
-        if (phrase !== tracker.phrase) {
-          patch.phrase = phrase;
-          notes.push(`phrase → "${phrase}"`);
+      const current = trackerPhrases(tracker);
+      const inputs =
+        changes.phrases ?? (changes.phrase !== undefined ? [changes.phrase, ...current.slice(1)] : undefined);
+      if (inputs !== undefined) {
+        const phrases = checkPhrases(await trackersFor(ctx, guildId), inputs, trackerId);
+        if (quoted(phrases) !== quoted(current)) {
+          Object.assign(patch, phraseFields(phrases));
+          notes.push(`${phrases.length === 1 ? "phrase" : "phrases"} → ${quoted(phrases)}`);
         }
       }
       if (changes.matchCase !== undefined && changes.matchCase !== (tracker.matchCase ?? false)) {
@@ -454,9 +531,46 @@ export async function adjustTotals(
   }
 }
 
+/** The server's reaction trackers that count this emoji (any of their emoji). */
+async function reactionTrackersFor(ctx: { db: QueryCtx["db"] }, guildId: string, emoji: string) {
+  const key = normalizeEmoji(emoji);
+  return (await trackersFor(ctx, guildId)).filter(
+    (t) => trackerKind(t) === "reaction" && trackerEmojis(t).some((e) => e.emoji === key),
+  );
+}
+
+/** Which of the tracker's emoji a reaction event stands for. Older events: just the first. */
+function eventEmojis(event: Doc<"trackerEvents">, tracker: Doc<"trackers">) {
+  return event.emojis ?? [tracker.emoji];
+}
+
+/**
+ * One of the reactor's emoji came off the message. The event stays (and keeps
+ * counting) while they still have another of the tracker's emoji on it.
+ * Returns true if the event was deleted and uncounted.
+ */
+async function dropEmoji(
+  ctx: MutationCtx,
+  tracker: Doc<"trackers">,
+  event: Doc<"trackerEvents">,
+  key: string,
+) {
+  const current = new Set(trackerEmojis(tracker).map((e) => e.emoji));
+  const left = eventEmojis(event, tracker).filter((e) => e !== key && current.has(e));
+  if (left.length > 0) {
+    await ctx.db.patch(event._id, { emojis: left });
+    return false;
+  }
+  await adjustTotals(ctx, tracker.guildId, tracker._id, event.targetId, event.buckets, -1);
+  await ctx.db.delete(event._id);
+  return true;
+}
+
 /**
  * A reaction was added. Counts it toward every enabled tracker using that
- * emoji, if the reactor is allowed to. Returns what was counted.
+ * emoji, if the reactor is allowed to. One person counts once per message,
+ * whichever (and however many) of the tracker's emoji they use. Returns what
+ * was counted.
  */
 export const recordReaction = botMutation({
   args: {
@@ -477,18 +591,14 @@ export const recordReaction = botMutation({
   handler: async (ctx, args) => {
     const guild = await requireGuild(ctx, args.guildId);
     if (!guild.active) return { counted: [] };
-    const trackers = await ctx.db
-      .query("trackers")
-      .withIndex("by_guild_emoji", (q) =>
-        q.eq("guildId", args.guildId).eq("emoji", normalizeEmoji(args.emoji)),
-      )
-      .collect();
+    const key = normalizeEmoji(args.emoji);
+    const trackers = await reactionTrackersFor(ctx, args.guildId, key);
     const isManager =
       args.reactor.isAdmin || args.reactor.roleIds.some((r) => guild.managerRoleIds.includes(r));
 
     const counted: string[] = [];
     for (const tracker of trackers) {
-      if (!tracker.enabled || trackerKind(tracker) !== "reaction") continue;
+      if (!tracker.enabled) continue;
       if (!countsInChannel(tracker, args.channelPath ?? [args.channelId])) continue;
       if (!tracker.allowSelf && args.reactor.userId === args.targetId) continue;
       if (
@@ -504,7 +614,12 @@ export const recordReaction = botMutation({
           q.eq("trackerId", tracker._id).eq("messageId", args.messageId).eq("reactorId", args.reactor.userId),
         )
         .unique();
-      if (duplicate) continue;
+      if (duplicate) {
+        // Already counted: remember this emoji too, so removing just one doesn't uncount.
+        const emojis = eventEmojis(duplicate, tracker);
+        if (!emojis.includes(key)) await ctx.db.patch(duplicate._id, { emojis: [...emojis, key] });
+        continue;
+      }
 
       const at = Date.now();
       const buckets = bucketsFor(at, guild.timezone, guild.weekStart);
@@ -516,6 +631,7 @@ export const recordReaction = botMutation({
         reactorId: args.reactor.userId,
         targetId: args.targetId,
         at,
+        emojis: [key],
         buckets,
       });
       await adjustTotals(ctx, args.guildId, tracker._id, args.targetId, buckets, 1);
@@ -538,7 +654,10 @@ export const recordReaction = botMutation({
   },
 });
 
-/** A reaction was removed: undo exactly what it counted. */
+/**
+ * A reaction was removed: undo exactly what it counted, once the reactor has
+ * none of the tracker's emoji left on the message.
+ */
 export const removeReaction = botMutation({
   args: {
     guildId: v.string(),
@@ -547,24 +666,17 @@ export const removeReaction = botMutation({
     reactorId: v.string(),
   },
   handler: async (ctx, args) => {
-    const trackers = await ctx.db
-      .query("trackers")
-      .withIndex("by_guild_emoji", (q) =>
-        q.eq("guildId", args.guildId).eq("emoji", normalizeEmoji(args.emoji)),
-      )
-      .collect();
+    const key = normalizeEmoji(args.emoji);
+    const trackers = await reactionTrackersFor(ctx, args.guildId, key);
     let removed = 0;
     for (const tracker of trackers) {
-      if (trackerKind(tracker) !== "reaction") continue;
       const event = await ctx.db
         .query("trackerEvents")
         .withIndex("by_tracker_message_reactor", (q) =>
           q.eq("trackerId", tracker._id).eq("messageId", args.messageId).eq("reactorId", args.reactorId),
         )
         .unique();
-      if (!event) continue;
-      await adjustTotals(ctx, args.guildId, tracker._id, event.targetId, event.buckets, -1);
-      await ctx.db.delete(event._id);
+      if (!event || !(await dropEmoji(ctx, tracker, event, key))) continue;
       removed++;
       if (tracker.announce && tracker.enabled) {
         await ctx.scheduler.runAfter(0, internal.announcements.send, {
@@ -582,20 +694,18 @@ export const removeReaction = botMutation({
   },
 });
 
-/** Every reaction on a message was cleared (or the message deleted by a mod). */
+/**
+ * Every reaction on a message was cleared (or the message deleted by a mod),
+ * or with `emoji`, every reaction with that emoji.
+ */
 export const removeMessageReactions = botMutation({
   args: { guildId: v.string(), messageId: v.string(), emoji: v.optional(v.string()) },
   handler: async (ctx, args) => {
-    const trackers = (
-      await ctx.db
-        .query("trackers")
-        .withIndex("by_guild", (q) => q.eq("guildId", args.guildId))
-        .collect()
-    ).filter(
-      (t) =>
-        trackerKind(t) === "reaction" &&
-        (args.emoji === undefined || t.emoji === normalizeEmoji(args.emoji)),
-    );
+    const key = args.emoji === undefined ? undefined : normalizeEmoji(args.emoji);
+    const trackers =
+      key === undefined
+        ? (await trackersFor(ctx, args.guildId)).filter((t) => trackerKind(t) === "reaction")
+        : await reactionTrackersFor(ctx, args.guildId, key);
     let removed = 0;
     for (const tracker of trackers) {
       const events = await ctx.db
@@ -605,6 +715,10 @@ export const removeMessageReactions = botMutation({
         )
         .collect();
       for (const event of events) {
+        if (key !== undefined) {
+          if (await dropEmoji(ctx, tracker, event, key)) removed++;
+          continue;
+        }
         await adjustTotals(ctx, args.guildId, tracker._id, event.targetId, event.buckets, -1);
         await ctx.db.delete(event._id);
         removed++;

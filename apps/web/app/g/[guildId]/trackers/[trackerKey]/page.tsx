@@ -6,13 +6,14 @@ import { useParams, useRouter } from "next/navigation"
 import { useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import { DEFAULT_ANNOUNCE_TEMPLATE, DEFAULT_RESCIND_TEMPLATE } from "@repo/backend/convex/lib/announce"
+import { MAX_EMOJIS, MAX_PHRASES } from "@repo/backend/convex/lib/trackerLists"
 import { Icon } from "@/components/ui/icon"
-import { Alert02Icon, ArrowLeft01Icon, Delete02Icon } from "@hugeicons/core-free-icons"
+import { Add01Icon, Alert02Icon, ArrowLeft01Icon, Cancel01Icon, Delete02Icon } from "@hugeicons/core-free-icons"
 
 import { CopyLeaderboardLink } from "@/components/app/copy-leaderboard-link"
-import { EmojiField, EmojiGlyph } from "@/components/app/emoji"
+import { EmojiField, EmojiGlyph, EmojiListField } from "@/components/app/emoji"
 import { useGuild } from "@/components/app/guild-context"
-import { trackerLabel } from "@/components/app/leaderboard-view"
+import { phraseList, reactionsText, trackerLabel } from "@/components/app/leaderboard-view"
 import { RolePicker } from "@/components/app/pickers"
 import { BackfillDialog, JobStatus, type Tracker } from "@/components/app/trackers/backfill"
 import {
@@ -279,18 +280,28 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
   const { draft, setDraft, dirty, reset } = useDraft({
     name: tracker.name,
     emoji: tracker.emojiDisplay,
-    phrase: tracker.phrase ?? "",
+    emojis: tracker.emojis.map((e) => e.emojiDisplay),
+    phrases: tracker.phrases,
     matchCase: tracker.matchCase,
   })
   const { save, pending } = useSave(tracker, "Saved")
-  const invalid = !draft.name.trim() || !draft.emoji.trim() || (isPhrase && draft.phrase.trim().length < 2)
+  const phrases = draft.phrases.map((p) => p.trim()).filter(Boolean)
+  const invalid =
+    !draft.name.trim() ||
+    (isPhrase ? !draft.emoji.trim() || phrases.length === 0 || phrases.some((p) => p.length < 2) : draft.emojis.length === 0)
+  const setPhrase = (i: number, phrase: string) =>
+    setDraft({ ...draft, phrases: draft.phrases.map((p, j) => (j === i ? phrase : p)) })
 
   return (
     <Card id="basics" className="scroll-mt-6">
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          void save(isPhrase ? draft : { name: draft.name, emoji: draft.emoji })
+          void save(
+            isPhrase
+              ? { name: draft.name, emoji: draft.emoji, phrases, matchCase: draft.matchCase }
+              : { name: draft.name, emojis: draft.emojis },
+          )
         }}
         className="flex flex-col gap-6"
       >
@@ -302,7 +313,7 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
         </CardHeader>
         <CardContent>
           <FieldGroup>
-            <div className="grid gap-4 sm:grid-cols-[1fr_10rem]">
+            <div className={cn("grid gap-4", isPhrase && "sm:grid-cols-[1fr_10rem]")}>
               <Field>
                 <FieldLabel htmlFor="tracker-name">Name</FieldLabel>
                 <Input
@@ -313,32 +324,76 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
                   onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                 />
               </Field>
+              {isPhrase && (
+                <Field>
+                  <FieldLabel htmlFor="tracker-emoji">Emoji</FieldLabel>
+                  <EmojiField id="tracker-emoji" value={draft.emoji} onChange={(emoji) => setDraft({ ...draft, emoji })} />
+                </Field>
+              )}
+            </div>
+            {!isPhrase && (
               <Field>
                 <FieldLabel htmlFor="tracker-emoji">Emoji</FieldLabel>
-                <EmojiField id="tracker-emoji" value={draft.emoji} onChange={(emoji) => setDraft({ ...draft, emoji })} />
+                <EmojiListField
+                  id="tracker-emoji"
+                  value={draft.emojis}
+                  max={MAX_EMOJIS}
+                  onChange={(emojis) => setDraft({ ...draft, emojis })}
+                />
+                <FieldDescription>
+                  Reacting with any of these counts. Someone who uses two of them on the same message still
+                  counts once. The first is shown next to its name.
+                </FieldDescription>
               </Field>
-            </div>
+            )}
             {isPhrase && (
               <>
                 <Field>
-                  <FieldLabel htmlFor="tracker-phrase">Phrase</FieldLabel>
-                  <Input
-                    id="tracker-phrase"
-                    required
-                    minLength={2}
-                    maxLength={100}
-                    value={draft.phrase}
-                    onChange={(e) => setDraft({ ...draft, phrase: e.target.value })}
-                  />
+                  <FieldLabel htmlFor="tracker-phrase-0">{draft.phrases.length > 1 ? "Phrases" : "Phrase"}</FieldLabel>
+                  <div className="flex flex-col gap-2">
+                    {draft.phrases.map((phrase, i) => (
+                      <div key={i} className="flex gap-2">
+                        <Input
+                          id={`tracker-phrase-${i}`}
+                          aria-label={`Phrase ${i + 1}`}
+                          maxLength={100}
+                          value={phrase}
+                          onChange={(e) => setPhrase(i, e.target.value)}
+                        />
+                        {draft.phrases.length > 1 && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Remove "${phrase}"`}
+                            onClick={() => setDraft({ ...draft, phrases: draft.phrases.filter((_, j) => j !== i) })}
+                          >
+                            <Icon icon={Cancel01Icon} />
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                    {draft.phrases.length < MAX_PHRASES && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="w-fit"
+                        onClick={() => setDraft({ ...draft, phrases: [...draft.phrases, ""] })}
+                      >
+                        <Icon icon={Add01Icon} data-icon="inline-start" />
+                        Add phrase
+                      </Button>
+                    )}
+                  </div>
                   <FieldDescription>
-                    Matches whole words anywhere in a message, once per message. &quot;ayo wtf&quot; matches
-                    &quot;bro ayo wtf?!&quot; but not &quot;kayo wtf&quot;.
+                    Matches whole words anywhere in a message, once per message, even if it says several of
+                    them. &quot;ayo wtf&quot; matches &quot;bro ayo wtf?!&quot; but not &quot;kayo wtf&quot;.
                   </FieldDescription>
                 </Field>
                 <Field orientation="horizontal">
                   <FieldContent>
                     <FieldLabel htmlFor="tracker-case">Match case</FieldLabel>
-                    <FieldDescription>Only count it with this exact capitalization.</FieldDescription>
+                    <FieldDescription>Only count them with this exact capitalization.</FieldDescription>
                   </FieldContent>
                   <Switch
                     id="tracker-case"
@@ -375,7 +430,7 @@ function AccessCard({ tracker }: { tracker: Tracker }) {
       >
         <CardHeader>
           <CardTitle>Who can react</CardTitle>
-          <CardDescription>Whose {tracker.emojiDisplay.startsWith("<") ? "reactions" : `${tracker.emojiDisplay} reactions`} count.</CardDescription>
+          <CardDescription>Whose {reactionsText(tracker)} count.</CardDescription>
         </CardHeader>
         <CardContent>
           <FieldGroup>
@@ -535,7 +590,7 @@ function PastMessagesCard({
       <CardHeader>
         <CardTitle>Past messages</CardTitle>
         <CardDescription>
-          Count {tracker.kind === "phrase" ? `every "${tracker.phrase}"` : `${tracker.emojiDisplay} reactions`} from
+          Count {tracker.kind === "phrase" ? `every ${phraseList(tracker.phrases)}` : reactionsText(tracker)} from
           before Otto was watching. Nothing is counted twice, so it&apos;s safe to run again, and it never posts
           announcements.
         </CardDescription>

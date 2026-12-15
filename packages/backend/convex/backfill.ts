@@ -32,7 +32,7 @@ import { optionalEnv } from "./lib/env";
 import { fail, managerMutation, managerQuery } from "./lib/functions";
 import { bucketsFor } from "./lib/periods";
 import { phraseRegex } from "./lib/phrase";
-import { adjustTotals, trackerKind, upsertProfile, vProfile } from "./trackers";
+import { adjustTotals, trackerEmojis, trackerKind, trackerPhrases, upsertProfile, vProfile } from "./trackers";
 
 const DAY = 24 * 60 * 60 * 1000;
 const RANGES = { "30d": 30 * DAY, "90d": 90 * DAY, "1y": 365 * DAY } as const;
@@ -239,6 +239,8 @@ const vEvent = v.object({
   reactorId: v.string(),
   targetId: v.string(),
   at: v.number(),
+  /** Reaction trackers: which of the tracker's emoji they reacted with. */
+  emojis: v.optional(v.array(v.string())),
 });
 
 /** Record found events. Returns how many were new, or null if the job was cancelled. */
@@ -266,7 +268,15 @@ export const record = internalMutation({
           q.eq("trackerId", tracker._id).eq("messageId", event.messageId).eq("reactorId", event.reactorId),
         )
         .first();
-      if (duplicate) continue;
+      if (duplicate) {
+        // Counted live already. Note any other emoji they used, so removing one doesn't uncount.
+        if (event.emojis) {
+          const have = duplicate.emojis ?? [tracker.emoji];
+          const merged = [...new Set([...have, ...event.emojis])];
+          if (merged.length > have.length) await ctx.db.patch(duplicate._id, { emojis: merged });
+        }
+        continue;
+      }
       const buckets = bucketsFor(event.at, guild.timezone, guild.weekStart);
       await ctx.db.insert("trackerEvents", {
         guildId: job.guildId,
@@ -500,9 +510,9 @@ export const step = internalAction({
       const profiles = new Map<string, typeof vProfile.type>();
 
       if (trackerKind(tracker) === "phrase") {
-        const pattern = phraseRegex(tracker.phrase ?? "", tracker.matchCase ?? false);
+        const patterns = trackerPhrases(tracker).map((p) => phraseRegex(p, tracker.matchCase ?? false));
         for (const m of counted) {
-          if (!pattern.test(m.content)) continue;
+          if (!patterns.some((pattern) => pattern.test(m.content))) continue;
           events.push({
             messageId: m.id,
             channelId: channel.id,
@@ -514,12 +524,19 @@ export const step = internalAction({
         }
       } else {
         const access = await accessChecker(job.guildId, tracker, data.managerRoleIds);
+        const keys = new Set(trackerEmojis(tracker).map((e) => e.emoji));
         for (const m of counted) {
           // Skin tones are separate reactions on Discord; they all count as one emoji here.
-          const matching = (m.reactions ?? []).filter((r) => emojiKey(r.emoji) === tracker.emoji);
+          // Someone using two of the tracker's emoji still counts once.
+          const matching = (m.reactions ?? []).filter((r) => keys.has(emojiKey(r.emoji)));
           const reactors = new Map<string, ApiUser>();
+          const used = new Map<string, Set<string>>();
           for (const reaction of matching) {
-            for (const user of await reactionUsers(channel.id, m.id, reaction)) reactors.set(user.id, user);
+            for (const user of await reactionUsers(channel.id, m.id, reaction)) {
+              reactors.set(user.id, user);
+              const set = used.get(user.id) ?? new Set();
+              used.set(user.id, set.add(emojiKey(reaction.emoji)));
+            }
           }
           for (const user of reactors.values()) {
             if (user.bot) continue;
@@ -531,6 +548,7 @@ export const step = internalAction({
               reactorId: user.id,
               targetId: m.author.id,
               at: Date.parse(m.timestamp),
+              emojis: [...(used.get(user.id) ?? [])],
             });
             profiles.set(user.id, profileOf(user));
             profiles.set(m.author.id, profileOf(m.author));

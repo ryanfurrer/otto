@@ -153,6 +153,8 @@ export default defineSchema({
     kind: v.optional(vTrackerKind),
     /** Phrase trackers: the text to look for, matched as whole words. */
     phrase: v.optional(v.string()),
+    /** Phrase trackers: more phrases that count the same as `phrase`. */
+    extraPhrases: v.optional(v.array(v.string())),
     /** Phrase trackers: match upper/lower case exactly. Default: ignore case. */
     matchCase: v.optional(v.boolean()),
     /**
@@ -165,6 +167,13 @@ export default defineSchema({
     emojiDisplay: v.string(),
     /** CDN image for custom emoji, for the web. */
     emojiImageUrl: v.optional(v.string()),
+    /**
+     * Reaction trackers: more emoji that count the same as `emoji`. The first
+     * emoji stays the one shown next to the name.
+     */
+    extraEmojis: v.optional(
+      v.array(v.object({ emoji: v.string(), emojiDisplay: v.string(), emojiImageUrl: v.optional(v.string()) })),
+    ),
     /** "everyone", or "roles": only `roleIds` + bot managers. */
     access: vTrackerAccess,
     roleIds: v.array(v.string()),
@@ -181,8 +190,7 @@ export default defineSchema({
     createdAt: v.number(),
   })
     .index("by_guild", ["guildId"])
-    .index("by_guild_key", ["guildId", "key"])
-    .index("by_guild_emoji", ["guildId", "emoji"]),
+    .index("by_guild_key", ["guildId", "key"]),
 
   /**
    * One row per counted reaction or phrase message. Source of truth for
@@ -196,6 +204,12 @@ export default defineSchema({
     reactorId: v.string(),
     targetId: v.string(),
     at: v.number(),
+    /**
+     * Reaction events: the tracker's emoji (match keys) this person reacted
+     * with. The count goes away when the last one is removed. Missing on
+     * older events, which mean just the tracker's first emoji.
+     */
+    emojis: v.optional(v.array(v.string())),
     /** The buckets this event was counted into, so removal undoes exactly that. */
     buckets: v.array(vBucket),
   })
