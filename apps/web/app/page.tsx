@@ -1,5 +1,6 @@
 "use client"
 
+import Image from "next/image"
 import Link from "next/link"
 import { useConvexAuth } from "convex/react"
 import { useSignInWithDiscord } from "@convex-dev/auth/methods/discord/react"
@@ -16,6 +17,7 @@ import {
   Shield01Icon,
 } from "@hugeicons/core-free-icons"
 
+import { BrandLink } from "@/components/app/brand-link"
 import { UserMenu } from "@/components/app/user-menu"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -138,9 +140,7 @@ export default function Landing() {
     <div className="flex min-h-svh flex-col">
       <title>{SITE.title}</title>
       <header className="flex h-14 items-center justify-between border-b px-4 md:px-8">
-        <Link href="/" className="font-medium">
-          {SITE.name}
-        </Link>
+        <BrandLink />
         <nav className="flex items-center gap-2">
           {isAuthenticated ? (
             <>
@@ -161,9 +161,10 @@ export default function Landing() {
         {/* Hero */}
         <section className="mx-auto grid w-full max-w-6xl items-center gap-12 px-4 py-16 md:grid-cols-2 md:px-8 md:py-24">
           <div className="flex flex-col gap-6">
-            <Badge variant="secondary" className="self-start">
-              Discord bot
-            </Badge>
+            <div className="flex items-center gap-4">
+              <Image src="/otto-logo.png" alt={`${SITE.name}, the mascot`} width={72} height={72} priority />
+              <Badge variant="secondary">Discord bot</Badge>
+            </div>
             <h1 className="text-4xl font-semibold tracking-tight text-balance md:text-5xl">
               The friendly bot that celebrates your community.
             </h1>

@@ -27,10 +27,12 @@ const ROWS = [
 ]
 
 export default async function Image() {
-  const [regular, semibold] = await Promise.all([
+  const [regular, semibold, logo] = await Promise.all([
     readFile(join(process.cwd(), "assets/fonts/Geist-400.ttf")),
     readFile(join(process.cwd(), "assets/fonts/Geist-600.ttf")),
+    readFile(join(process.cwd(), "public/otto-logo.png")),
   ])
+  const logoSrc = `data:image/png;base64,${logo.toString("base64")}`
 
   return new ImageResponse(
     (
@@ -61,8 +63,10 @@ export default async function Image() {
           >
             Discord bot
           </div>
-          <div style={{ fontSize: 156, fontWeight: 600, letterSpacing: -7, lineHeight: 1, marginTop: 36 }}>
-            Otto
+          <div style={{ display: "flex", alignItems: "center", gap: 20, marginTop: 36 }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={logoSrc} width={150} height={150} alt="" style={{ marginLeft: -14 }} />
+            <div style={{ fontSize: 156, fontWeight: 600, letterSpacing: -7, lineHeight: 1 }}>Otto</div>
           </div>
           <div style={{ fontSize: 36, lineHeight: 1.35, color: C.mutedForeground, marginTop: 28, maxWidth: 540 }}>
             A friendly bot that celebrates your members and keeps your server in the loop.

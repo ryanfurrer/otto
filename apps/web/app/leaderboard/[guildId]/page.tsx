@@ -1,10 +1,10 @@
 "use client"
 
-import Link from "next/link"
 import { useParams } from "next/navigation"
 import { useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 
+import { BrandLink } from "@/components/app/brand-link"
 import { GuildAvatar } from "@/components/app/guild-avatar"
 import { LeaderboardView } from "@/components/app/leaderboard-view"
 import {
@@ -14,7 +14,6 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
-import { SITE } from "@/lib/site"
 
 /** Read-only, no sign-in needed. Only works when the server's leaderboard is public. */
 export default function PublicLeaderboardPage() {
@@ -31,9 +30,7 @@ export default function PublicLeaderboardPage() {
             : `${guild.name} leaderboards`}
       </title>
       <header className="flex h-14 items-center border-b px-4">
-        <Link href="/" className="font-medium">
-          {SITE.name}
-        </Link>
+        <BrandLink />
       </header>
       <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8">
         {guild === undefined ? (

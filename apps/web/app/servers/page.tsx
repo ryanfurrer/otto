@@ -10,6 +10,7 @@ import { ArrowRight01Icon, ChampionIcon, ServerStack01Icon } from "@hugeicons/co
 
 import { GuildAvatar } from "@/components/app/guild-avatar"
 import { SignInCard } from "@/components/app/sign-in-card"
+import { BrandLink } from "@/components/app/brand-link"
 import { UserMenu } from "@/components/app/user-menu"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -33,7 +34,6 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { errorMessage } from "@/lib/errors"
-import { SITE } from "@/lib/site"
 
 export default function ServersPage() {
   const { isLoading, isAuthenticated } = useConvexAuth()
@@ -42,7 +42,7 @@ export default function ServersPage() {
     <div className="flex min-h-svh flex-col">
       <title>Your servers</title>
       <header className="flex h-14 items-center justify-between border-b px-4">
-        <Link href="/" className="font-medium">{SITE.name}</Link>
+        <BrandLink />
         {isAuthenticated && <UserMenu />}
       </header>
       <main className="flex flex-1 flex-col items-center px-4 py-10">
