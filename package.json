@@ -8,5 +8,8 @@
     "dev:web": "pnpm --filter web dev",
     "convex": "pnpm --filter @repo/backend exec convex",
     "typecheck": "pnpm -r typecheck"
+  },
+  "engines": {
+    "node": "24.x"
   }
 }
