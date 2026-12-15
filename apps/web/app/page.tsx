@@ -31,7 +31,7 @@ import {
 } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
-import { SITE } from "@/lib/site"
+import { BRAND, SITE } from "@/lib/site"
 
 const FEATURES = [
   {
@@ -155,7 +155,7 @@ export default function Landing() {
         <section className="mx-auto grid w-full max-w-6xl items-center gap-12 px-4 py-16 md:grid-cols-2 md:px-8 md:py-24">
           <div className="flex flex-col gap-6">
             <div className="flex items-center gap-4">
-              <Image src="/otto-logo.png" alt={`${SITE.name}, the mascot`} width={72} height={72} priority />
+              <Image src={BRAND.logo} alt={`${SITE.name}, the mascot`} width={72} height={72} priority />
               <Badge variant="secondary">Discord bot</Badge>
             </div>
             <h1 className="text-4xl font-semibold tracking-tight text-balance md:text-5xl">

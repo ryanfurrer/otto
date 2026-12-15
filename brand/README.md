@@ -22,6 +22,19 @@ For Next.js App Router, you can alternatively place `favicon.ico` and `apple-tou
 
 ## Where they're used in this repo
 
-- `apps/web/app/favicon.ico`, `icon.png` (the 64px PNG) and `apple-icon.png` (the Apple touch icon): Next.js picks these up automatically.
+The website picks its artwork in `apps/web/lib/site.ts` (`BRAND`): production builds use the
+files at the root of `apps/web/public/`, and `next dev` uses the Otto Test Bot artwork in
+`apps/web/public/dev/`, so a local tab is easy to tell apart from the live site.
+
+- `apps/web/public/favicon.ico`, `icon.png` (the 64px PNG) and `apple-icon.png` (the Apple touch icon): browser icons, linked from `apps/web/app/layout.tsx`.
 - `apps/web/public/otto-logo.png`: the logo in page headers and the landing page, and in the link-preview image (`apps/web/app/opengraph-image.tsx`).
 - `otto-discord-avatar.png`: set by hand in the Discord Developer Portal (App Icon and Bot icon).
+
+## Dev artwork (`dev/`)
+
+The blue Otto Test Bot variant, used by the separate Discord app and Convex dev deployment for local work.
+
+- `dev/favicon.ico`, `dev/favicon-64x64.png`, `dev/apple-touch-icon.png` and `dev/otto-dev-logo.png`: copied to `apps/web/public/dev/` as `favicon.ico`, `icon.png`, `apple-icon.png` and `otto-logo.png`.
+- `dev/otto-dev-discord-avatar.png`: the Otto Test Bot's App Icon and bot avatar.
+- `dev/otto-dev-discord-banner-680x240.png`: the Otto Test Bot's profile banner.
+- `dev/otto-dev-discord-banner-with-logo.png` and `dev/otto-dev-background-1024x576.png`: spares, e.g. for the Otto Dev server's banner or invite background.

@@ -14,6 +14,19 @@ export const SITE = {
 }
 
 /**
+ * Logo and browser icons. `next dev` uses the Otto Test Bot artwork in public/dev/
+ * so local tabs are easy to tell apart from production. Originals are in brand/ and brand/dev/.
+ */
+const BRAND_DIR = process.env.NODE_ENV === "development" ? "/dev" : ""
+
+export const BRAND = {
+  logo: `${BRAND_DIR}/otto-logo.png`,
+  favicon: `${BRAND_DIR}/favicon.ico`,
+  icon: `${BRAND_DIR}/icon.png`,
+  appleIcon: `${BRAND_DIR}/apple-icon.png`,
+}
+
+/**
  * Permissions the bot asks for when invited: View Channels, Send Messages,
  * Embed Links, Read Message History and Mention Everyone (for alert pings).
  */

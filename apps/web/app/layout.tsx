@@ -3,7 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google"
 
 import "./globals.css"
 import { Providers } from "@/components/providers"
-import { SITE } from "@/lib/site"
+import { BRAND, SITE } from "@/lib/site"
 import { cn } from "@/lib/utils"
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-sans" })
@@ -26,6 +26,14 @@ export const metadata: Metadata = {
     description: SITE.tagline,
   },
   twitter: { card: "summary_large_image" },
+  // Set here rather than with app/icon.png etc., so `next dev` can swap in the dev artwork.
+  icons: {
+    icon: [
+      { url: BRAND.favicon, sizes: "any" },
+      { url: BRAND.icon, type: "image/png", sizes: "64x64" },
+    ],
+    apple: [{ url: BRAND.appleIcon, sizes: "180x180" }],
+  },
 }
 
 export default function RootLayout({

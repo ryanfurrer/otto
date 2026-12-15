@@ -2,6 +2,8 @@ import { readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { ImageResponse } from "next/og"
 
+import { BRAND } from "@/lib/site"
+
 // The link-preview image for every page. Rendered once at build time.
 export const alt = "Otto, a friendly Discord bot with emoji leaderboards and Twitch live alerts"
 export const size = { width: 1200, height: 630 }
@@ -30,7 +32,7 @@ export default async function Image() {
   const [regular, semibold, logo] = await Promise.all([
     readFile(join(process.cwd(), "assets/fonts/Geist-400.ttf")),
     readFile(join(process.cwd(), "assets/fonts/Geist-600.ttf")),
-    readFile(join(process.cwd(), "public/otto-logo.png")),
+    readFile(join(process.cwd(), "public", BRAND.logo)),
   ])
   const logoSrc = `data:image/png;base64,${logo.toString("base64")}`
 
