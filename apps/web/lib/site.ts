@@ -1,7 +1,16 @@
 /** Branding and links. Rename the bot here. */
 export const SITE = {
   name: "Otto",
-  tagline: "Kudos, (joke) bans and live alerts for your Discord server.",
+  /** One line on what Otto is. Used for link previews and search results. */
+  tagline: "A friendly Discord bot that celebrates your members and keeps your server in the loop.",
+  /** Browser tab and link preview title for the home page. */
+  title: "Otto, a friendly bot for your Discord community",
+  /** Used for link previews (og:image etc.), which need absolute URLs. */
+  url:
+    process.env.NEXT_PUBLIC_SITE_URL ??
+    (process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : "http://localhost:3000"),
 }
 
 /**

@@ -17,6 +17,15 @@ export const metadata: Metadata = {
   // No title here: every page sets its own with React's <title>, since most of
   // them depend on data (like the server's name) that only loads in the browser.
   description: SITE.tagline,
+  metadataBase: new URL(SITE.url),
+  // Link previews (Discord, X, iMessage...). The image is app/opengraph-image.tsx.
+  openGraph: {
+    type: "website",
+    siteName: SITE.name,
+    title: SITE.title,
+    description: SITE.tagline,
+  },
+  twitter: { card: "summary_large_image" },
 }
 
 export default function RootLayout({

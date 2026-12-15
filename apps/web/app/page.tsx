@@ -8,10 +8,12 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import {
   ArrowRight01Icon,
   Award01Icon,
+  DashboardSquare01Icon,
   DiscordIcon,
+  Globe02Icon,
   LiveStreaming01Icon,
-  LegalHammerIcon,
-  Settings01Icon,
+  Rocket01Icon,
+  Shield01Icon,
 } from "@hugeicons/core-free-icons"
 
 import { UserMenu } from "@/components/app/user-menu"
@@ -25,57 +27,73 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { inviteUrl, SITE } from "@/lib/site"
 
 const FEATURES = [
   {
     icon: Award01Icon,
-    title: "Kudos leaderboards",
+    title: "Leaderboards for any emoji",
     description:
-      "Someone helped you out? React with the kudos emoji. Points roll up into daily, weekly, monthly, yearly and all-time leaderboards.",
+      "Pick an emoji and Otto counts every reaction it gets. Thank-yous, great memes, helpful answers: whatever your server wants to recognize.",
   },
   {
-    icon: LegalHammerIcon,
-    title: "Joke bans",
+    icon: Shield01Icon,
+    title: "Your rules",
     description:
-      "A second tracker only your mods (or roles you pick) can use. Nobody actually gets banned, but everyone sees the count.",
+      "Keep some trackers mods-only (the ban hammer is a classic), choose which roles can react, and skip reactions to your own messages.",
   },
   {
     icon: LiveStreaming01Icon,
-    title: "Twitch live alerts",
+    title: "Live alerts",
     description:
-      "Paste a Twitch channel URL and the bot posts in your channel of choice the moment they go live, with an optional role ping.",
+      "Follow Twitch channels and Otto posts the moment they go live, in the channel you pick, with an optional role ping and your own message.",
   },
   {
-    icon: Settings01Icon,
-    title: "Set up from anywhere",
+    icon: Globe02Icon,
+    title: "Public leaderboards",
     description:
-      "Everything works out of the box. Tweak emoji, roles, timezones and alerts with slash commands or this dashboard.",
+      "Share a link to your server's leaderboards for today, this week, this month, this year or all time. No sign-in needed to view.",
+  },
+  {
+    icon: DashboardSquare01Icon,
+    title: "Discord or the web",
+    description:
+      "Every setting works through slash commands and this dashboard. Mods sign in with Discord, and every change is logged.",
+  },
+  {
+    icon: Rocket01Icon,
+    title: "Ready right away",
+    description:
+      "Otto sets itself up when it joins, with starter trackers and sensible defaults you can change any time.",
   },
 ]
 
 const STEPS = [
-  { title: "Add the bot", body: "Invite it to a server you manage. Kudos and bans are ready immediately." },
-  { title: "React", body: "Members react with 🙌 to thank someone. Mods react with 🔨 to \"ban\" them." },
-  { title: "Check the board", body: "Run /kudos or /bans in Discord, or share the public leaderboard page." },
+  {
+    title: "Invite Otto",
+    body: "Add it to a server you manage. It sets itself up with a couple of starter trackers.",
+  },
+  {
+    title: "Make it yours",
+    body: "Create trackers with your server's own emoji, follow your streamers, and choose who can manage Otto.",
+  },
+  {
+    title: "Watch it work",
+    body: "Leaderboards fill up as people react. Check them with a slash command, on the dashboard, or on a public page.",
+  },
 ]
 
-const COMMANDS = [
-  ["/kudos, /bans, ...", "Each tracker's leaderboard, for any period"],
-  ["/stats", "One member's counts across every tracker"],
-  ["/streams add", "Get alerts when a Twitch channel goes live"],
-  ["/tracker", "Create and edit trackers (managers)"],
-  ["/settings", "Timezone, week start, manager roles (managers)"],
-  ["/dashboard", "Links to the dashboard and public leaderboard"],
+const COMMANDS: { command: string; description: string; mods?: boolean }[] = [
+  { command: "/kudos, /bans, …", description: "Every tracker gets its own leaderboard command" },
+  { command: "/stats", description: "Someone's counts across every tracker" },
+  { command: "/dashboard", description: "Links to the dashboard and public leaderboards" },
+  { command: "/tracker", description: "Create and edit trackers", mods: true },
+  { command: "/streams", description: "Follow Twitch channels for live alerts", mods: true },
+  { command: "/settings", description: "Timezone, week start and who can manage Otto", mods: true },
 ]
+
+const TRACKERS = ["🙌 Kudos", "😂 Memes", "💡 Big brain", "🔨 Bans"]
 
 const SAMPLE = [
   { rank: "🥇", name: "maya", count: 42 },
@@ -88,21 +106,37 @@ export default function Landing() {
   const { isAuthenticated } = useConvexAuth()
   const { signIn } = useSignInWithDiscord(api.auth)
   const invite = inviteUrl()
+  const signInToDashboard = () => void signIn({ redirectTo: `${window.location.origin}/servers` })
 
-  const dashboardButton = isAuthenticated ? (
-    <Button size="lg" variant="outline" render={<Link href="/servers" />}>
-      Open dashboard
-      <HugeiconsIcon icon={ArrowRight01Icon} data-icon="inline-end" />
-    </Button>
-  ) : (
-    <Button size="lg" variant="outline" onClick={() => void signIn({ redirectTo: `${window.location.origin}/servers` })}>
-      Sign in to the dashboard
-    </Button>
+  const actions = (
+    <div className="flex flex-wrap gap-3">
+      {invite ? (
+        <Button size="lg" render={<a href={invite} target="_blank" rel="noreferrer" />}>
+          <HugeiconsIcon icon={DiscordIcon} data-icon="inline-start" />
+          Add to Discord
+        </Button>
+      ) : (
+        <Button size="lg" disabled title="Set NEXT_PUBLIC_DISCORD_CLIENT_ID to enable">
+          <HugeiconsIcon icon={DiscordIcon} data-icon="inline-start" />
+          Add to Discord
+        </Button>
+      )}
+      {isAuthenticated ? (
+        <Button size="lg" variant="outline" render={<Link href="/servers" />}>
+          Open dashboard
+          <HugeiconsIcon icon={ArrowRight01Icon} data-icon="inline-end" />
+        </Button>
+      ) : (
+        <Button size="lg" variant="outline" onClick={signInToDashboard}>
+          Sign in to the dashboard
+        </Button>
+      )}
+    </div>
   )
 
   return (
     <div className="flex min-h-svh flex-col">
-      <title>{`${SITE.name}, the Discord bot for kudos, leaderboards and live alerts`}</title>
+      <title>{SITE.title}</title>
       <header className="flex h-14 items-center justify-between border-b px-4 md:px-8">
         <Link href="/" className="font-medium">
           {SITE.name}
@@ -116,7 +150,7 @@ export default function Landing() {
               <UserMenu />
             </>
           ) : (
-            <Button variant="ghost" onClick={() => void signIn({ redirectTo: `${window.location.origin}/servers` })}>
+            <Button variant="ghost" onClick={signInToDashboard}>
               Sign in
             </Button>
           )}
@@ -124,66 +158,73 @@ export default function Landing() {
       </header>
 
       <main className="flex flex-1 flex-col">
+        {/* Hero */}
         <section className="mx-auto grid w-full max-w-6xl items-center gap-12 px-4 py-16 md:grid-cols-2 md:px-8 md:py-24">
           <div className="flex flex-col gap-6">
             <Badge variant="secondary" className="self-start">
               Discord bot
             </Badge>
             <h1 className="text-4xl font-semibold tracking-tight text-balance md:text-5xl">
-              Say thanks with an emoji. Keep score forever.
+              The friendly bot that celebrates your community.
             </h1>
-            <p className="max-w-prose text-lg text-pretty text-muted-foreground">{SITE.tagline}</p>
-            <div className="flex flex-wrap gap-3">
-              {invite ? (
-                <Button size="lg" render={<a href={invite} target="_blank" rel="noreferrer" />}>
-                  <HugeiconsIcon icon={DiscordIcon} data-icon="inline-start" />
-                  Add to Discord
-                </Button>
-              ) : (
-                <Button size="lg" disabled title="Set NEXT_PUBLIC_DISCORD_CLIENT_ID to enable">
-                  <HugeiconsIcon icon={DiscordIcon} data-icon="inline-start" />
-                  Add to Discord
-                </Button>
-              )}
-              {dashboardButton}
-            </div>
+            <p className="max-w-prose text-lg text-pretty text-muted-foreground">
+              {SITE.name} turns emoji reactions into leaderboards and lets everyone know when your
+              streamers go live. Manage it with slash commands or right here on the web.
+            </p>
+            {actions}
+            <p className="text-sm text-muted-foreground">
+              Works the moment it joins your server. No setup required.
+            </p>
           </div>
 
-          <Card aria-label="Example leaderboard">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <span className="text-xl">🙌</span> Kudos
-              </CardTitle>
-              <CardDescription>This month</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-12">#</TableHead>
-                    <TableHead>Member</TableHead>
-                    <TableHead className="text-end">Kudos</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {SAMPLE.map((row) => (
-                    <TableRow key={row.name}>
-                      <TableCell>{row.rank}</TableCell>
-                      <TableCell>@{row.name}</TableCell>
-                      <TableCell className="text-end font-medium tabular-nums">{row.count}</TableCell>
-                    </TableRow>
+          <div className="flex flex-col gap-4" aria-label="Examples of what Otto posts">
+            <Card>
+              <CardHeader>
+                <div className="flex flex-wrap gap-2">
+                  {TRACKERS.map((tracker, index) => (
+                    <Badge key={tracker} variant={index === 0 ? "default" : "outline"}>
+                      {tracker}
+                    </Badge>
                   ))}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
+                </div>
+                <CardTitle className="pt-2">Kudos leaderboard</CardTitle>
+                <CardDescription>This month</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Table>
+                  <TableBody>
+                    {SAMPLE.map((row) => (
+                      <TableRow key={row.name}>
+                        <TableCell className="w-10">{row.rank}</TableCell>
+                        <TableCell>@{row.name}</TableCell>
+                        <TableCell className="text-end font-medium tabular-nums">{row.count}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+            <Card size="sm">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Badge variant="destructive">Live</Badge>
+                  nova_plays is live on Twitch
+                </CardTitle>
+                <CardDescription>Posted in #stream-alerts, pinging @Live Crew</CardDescription>
+              </CardHeader>
+            </Card>
+          </div>
         </section>
 
         <Separator />
 
+        {/* Features */}
         <section className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-16 md:px-8">
-          <h2 className="text-2xl font-semibold tracking-tight">What it does</h2>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="flex flex-col gap-2">
+            <h2 className="text-2xl font-semibold tracking-tight">What {SITE.name} does</h2>
+            <p className="text-muted-foreground">Here&apos;s what it can do today, with more on the way.</p>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {FEATURES.map((feature) => (
               <Card key={feature.title}>
                 <CardHeader>
@@ -200,9 +241,10 @@ export default function Landing() {
 
         <Separator />
 
+        {/* How it works + commands */}
         <section className="mx-auto grid w-full max-w-6xl gap-12 px-4 py-16 md:grid-cols-2 md:px-8">
           <div className="flex flex-col gap-8">
-            <h2 className="text-2xl font-semibold tracking-tight">How it works</h2>
+            <h2 className="text-2xl font-semibold tracking-tight">Get started in a minute</h2>
             <ol className="flex flex-col gap-6">
               {STEPS.map((step, index) => (
                 <li key={step.title} className="flex gap-4">
@@ -218,18 +260,35 @@ export default function Landing() {
             </ol>
           </div>
           <div className="flex flex-col gap-8">
-            <h2 className="text-2xl font-semibold tracking-tight">Commands</h2>
+            <div className="flex flex-col gap-2">
+              <h2 className="text-2xl font-semibold tracking-tight">Commands</h2>
+              <p className="text-muted-foreground">Everything here also works from the dashboard.</p>
+            </div>
             <Table>
               <TableBody>
-                {COMMANDS.map(([command, description]) => (
+                {COMMANDS.map(({ command, description, mods }) => (
                   <TableRow key={command}>
                     <TableCell className="font-mono">{command}</TableCell>
-                    <TableCell className="text-muted-foreground whitespace-normal">{description}</TableCell>
+                    <TableCell className="whitespace-normal text-muted-foreground">{description}</TableCell>
+                    <TableCell className="text-end">{mods && <Badge variant="outline">Mods</Badge>}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           </div>
+        </section>
+
+        <Separator />
+
+        {/* Closing call to action */}
+        <section className="mx-auto flex w-full max-w-6xl flex-col items-start gap-6 px-4 py-16 md:px-8">
+          <div className="flex flex-col gap-2">
+            <h2 className="text-2xl font-semibold tracking-tight">Bring {SITE.name} to your server</h2>
+            <p className="text-muted-foreground">
+              Add it to a server you manage and it starts counting right away.
+            </p>
+          </div>
+          {actions}
         </section>
       </main>
 
