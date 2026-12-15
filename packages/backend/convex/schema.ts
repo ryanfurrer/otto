@@ -12,6 +12,11 @@ export const vBackfillStatus = v.union(
   v.literal("failed"),
   v.literal("cancelled"),
 );
+/** Where to say a "count past messages" job has finished. */
+export const vBackfillAlert = v.union(
+  v.object({ type: v.literal("dm"), userId: v.string() }),
+  v.object({ type: v.literal("channel"), channelId: v.string() }),
+);
 
 export default defineSchema({
   // ---------------------------------------------------------------- core
@@ -189,6 +194,12 @@ export default defineSchema({
     /** Last progress. A running job that stops updating is treated as stalled. */
     updatedAt: v.number(),
     finishedAt: v.optional(v.number()),
+    /** Who started it. Missing on jobs from before alerts existed. */
+    startedBy: v.optional(v.string()),
+    /** Where to say it's finished, if it takes a while. Missing = no alert. */
+    alert: v.optional(vBackfillAlert),
+    /** Why the alert couldn't be sent. */
+    alertError: v.optional(v.string()),
   })
     .index("by_tracker", ["trackerId", "startedAt"])
     .index("by_guild", ["guildId", "startedAt"]),

@@ -1,4 +1,5 @@
 import {
+  ChannelType,
   EmbedBuilder,
   InteractionContextType,
   MessageFlags,
@@ -106,6 +107,19 @@ const tracker: SlashCommand = {
             { name: "Last year", value: "1y" },
             { name: "All time", value: "all" },
           ),
+        )
+        .addStringOption((o) =>
+          o.setName("notify").setDescription("If it takes a while, how to say it's done (default: DM me)").addChoices(
+            { name: "DM me", value: "dm" },
+            { name: "Post in a channel", value: "channel" },
+            { name: "Don't notify", value: "off" },
+          ),
+        )
+        .addChannelOption((o) =>
+          o
+            .setName("notify_channel")
+            .setDescription("Where to post when it's done (default: this channel)")
+            .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
         ),
     )
     .addSubcommand((s) =>
@@ -199,8 +213,15 @@ const tracker: SlashCommand = {
       case "backfill": {
         const t = find();
         const range = (interaction.options.getString("range") ?? "90d") as "30d" | "90d" | "1y" | "all";
-        const jobId = await convex().mutation(api.backfill.start, { ...base, trackerId: t._id, range });
-        const note = range === "all" ? "\n-# All time can take a while on a busy server. I'll keep this message updated." : ""
+        const channel = interaction.options.getChannel("notify_channel");
+        // Picking a channel implies posting there.
+        const notify = (interaction.options.getString("notify") ?? (channel ? "channel" : "dm")) as "dm" | "channel" | "off";
+        const notifyChannelId = notify === "channel" ? (channel?.id ?? interaction.channelId) : undefined;
+        const jobId = await convex().mutation(api.backfill.start, { ...base, trackerId: t._id, range, notify, notifyChannelId });
+        const where = notify === "dm" ? "I'll DM you" : notify === "channel" ? `I'll post in <#${notifyChannelId}>` : "";
+        const note =
+          (range === "all" ? "\n-# All time can take a while on a busy server. I'll keep this message updated." : "") +
+          (where ? `\n-# If it takes more than a minute, ${where} when it's done.` : "");
         await reply(`Counting past messages for ${t.emojiDisplay} **${t.name}**...${note}`);
         followBackfill(interaction, base, jobId, `${t.emojiDisplay} **${t.name}**`, note);
         return;

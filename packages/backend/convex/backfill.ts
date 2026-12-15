@@ -19,8 +19,10 @@ import {
   discordRequest,
   memberAccessIn,
   type MemberAccess,
+  postMessage,
 } from "./lib/discord";
 import { emojiKey } from "./lib/emoji";
+import { optionalEnv } from "./lib/env";
 import { fail, managerMutation, managerQuery } from "./lib/functions";
 import { bucketsFor } from "./lib/periods";
 import { phraseRegex } from "./lib/phrase";
@@ -32,8 +34,14 @@ const RANGES = { "30d": 30 * DAY, "90d": 90 * DAY, "1y": 365 * DAY } as const;
 const STALL_MS = 15 * 60 * 1000;
 /** Events per mutation, to stay well under Convex's write limits. */
 const CHUNK = 150;
+/** Jobs that finish faster than this don't send an alert: the person is likely still watching. */
+const ALERT_AFTER_MS = 60 * 1000;
 
 export const vRange = v.union(v.literal("30d"), v.literal("90d"), v.literal("1y"), v.literal("all"));
+const RANGE_LABELS = { "30d": "last 30 days", "90d": "last 90 days", "1y": "last year", all: "all time" } as const;
+
+/** When the job finishes: DM whoever started it (default), post in a channel, or say nothing. */
+export const vNotify = v.union(v.literal("dm"), v.literal("channel"), v.literal("off"));
 
 function publicBackfill(job: Doc<"backfills">) {
   const stalled = job.status === "running" && Date.now() - job.updatedAt > STALL_MS;
@@ -51,6 +59,8 @@ function publicBackfill(job: Doc<"backfills">) {
     error: stalled ? "Stopped making progress." : job.error,
     startedAt: job.startedAt,
     finishedAt: job.finishedAt,
+    alert: job.alert?.type,
+    alertError: job.alertError,
   };
 }
 
@@ -58,11 +68,18 @@ export type PublicBackfill = ReturnType<typeof publicBackfill>;
 
 /** Start counting past messages for a tracker. */
 export const start = managerMutation({
-  args: { trackerId: v.id("trackers"), range: vRange },
-  handler: async (ctx, { guildId, trackerId, range }) => {
+  args: {
+    trackerId: v.id("trackers"),
+    range: vRange,
+    notify: v.optional(vNotify),
+    /** For `notify: "channel"`. */
+    notifyChannelId: v.optional(v.string()),
+  },
+  handler: async (ctx, { guildId, trackerId, range, notify = "dm", notifyChannelId }) => {
     const tracker = await ctx.db.get(trackerId);
     if (!tracker || tracker.guildId !== guildId) fail("NOT_FOUND", "That tracker doesn't exist.");
     if (!tracker.enabled) fail("INVALID", "Turn the tracker on first.");
+    if (notify === "channel" && !notifyChannelId) fail("INVALID", "Pick a channel for the alert.");
 
     const recent = await ctx.db
       .query("backfills")
@@ -97,10 +114,16 @@ export const start = managerMutation({
       skipped: [],
       startedAt: now,
       updatedAt: now,
+      startedBy: ctx.actor.discordId,
+      alert:
+        notify === "dm"
+          ? { type: "dm", userId: ctx.actor.discordId }
+          : notify === "channel"
+            ? { type: "channel", channelId: notifyChannelId! }
+            : undefined,
     });
     await ctx.scheduler.runAfter(0, internal.backfill.prepare, { backfillId: id });
-    const label = { "30d": "last 30 days", "90d": "last 90 days", "1y": "last year", all: "all time" }[range];
-    await audit(ctx, guildId, ctx.actor, "tracker.backfill", `${tracker.emojiDisplay} ${tracker.name} (${label})`);
+    await audit(ctx, guildId, ctx.actor, "tracker.backfill", `${tracker.emojiDisplay} ${tracker.name} (${RANGE_LABELS[range]})`);
     return id;
   },
 });
@@ -172,7 +195,33 @@ export const finish = internalMutation({
   handler: async (ctx, { backfillId, status, error }) => {
     const job = await ctx.db.get(backfillId);
     if (!job || job.status !== "running") return;
-    await ctx.db.patch(backfillId, { status, error, finishedAt: Date.now(), updatedAt: Date.now() });
+    const now = Date.now();
+    await ctx.db.patch(backfillId, { status, error, finishedAt: now, updatedAt: now });
+    if (job.alert && now - job.startedAt >= ALERT_AFTER_MS) {
+      await ctx.scheduler.runAfter(0, internal.backfill.sendAlert, { backfillId });
+    }
+  },
+});
+
+export const alertContext = internalQuery({
+  args: { backfillId: v.id("backfills") },
+  handler: async (ctx, { backfillId }) => {
+    const job = await ctx.db.get(backfillId);
+    if (!job?.alert || job.status === "running") return null;
+    const tracker = await ctx.db.get(job.trackerId);
+    const guild = await ctx.db
+      .query("guilds")
+      .withIndex("by_guildId", (q) => q.eq("guildId", job.guildId))
+      .unique();
+    if (!tracker || !guild) return null;
+    return { job, tracker, guildName: guild.name };
+  },
+});
+
+export const setAlertError = internalMutation({
+  args: { backfillId: v.id("backfills"), error: v.string() },
+  handler: async (ctx, { backfillId, error }) => {
+    await ctx.db.patch(backfillId, { alertError: error });
   },
 });
 
@@ -427,6 +476,89 @@ export const step = internalAction({
     }
   },
 });
+
+/** Tell whoever asked that a long job has finished or failed. */
+export const sendAlert = internalAction({
+  args: { backfillId: v.id("backfills") },
+  handler: async (ctx, { backfillId }) => {
+    const data = await ctx.runQuery(internal.backfill.alertContext, { backfillId });
+    if (!data) return;
+    const { job, tracker, guildName } = data;
+    const alert = job.alert!;
+    const content = alertText(job, `${tracker.emojiDisplay} **${tracker.name}**`, guildName);
+    try {
+      let channelId: string;
+      if (alert.type === "dm") {
+        const dm = await discordRequest<{ id: string }>("/users/@me/channels", {
+          method: "POST",
+          body: { recipient_id: alert.userId },
+        });
+        channelId = dm.id;
+      } else {
+        // Only post in a channel of the server the job belongs to.
+        const channel = await discordRequest<{ guild_id?: string }>(`/channels/${alert.channelId}`);
+        if (channel.guild_id !== job.guildId) throw new Error("That channel isn't in this server.");
+        channelId = alert.channelId;
+      }
+      await postMessage(channelId, { content, allowed_mentions: { parse: [] } });
+    } catch (error) {
+      console.error("Backfill alert failed", error);
+      await ctx.runMutation(internal.backfill.setAlertError, {
+        backfillId,
+        error: alertFailure(alert.type, error),
+      });
+    }
+  },
+});
+
+const numberFormat = new Intl.NumberFormat("en-US");
+
+function alertText(job: Doc<"backfills">, label: string, guildName: string) {
+  const days = job.since === undefined ? undefined : Math.round((job.startedAt - job.since) / DAY);
+  const range =
+    days === undefined ? "all time" : days >= 365 ? "last year" : `last ${days} days`;
+  const found = `**${numberFormat.format(job.counted)}** new from **${numberFormat.format(job.scanned)}** messages`;
+  const link = optionalEnv("SITE_URL")
+    ? `\n[Open trackers](<${optionalEnv("SITE_URL")!.replace(/\/$/, "")}/g/${job.guildId}/trackers>)`
+    : "";
+  if (job.status === "done") {
+    const skipped = job.skipped.length
+      ? `\n-# Skipped ${job.skipped.map((c) => `#${c}`).join(", ")} (Otto can't read them)`
+      : "";
+    return (
+      `✅ Finished counting past messages for ${label} (${range}) in **${guildName}**.\n` +
+      `Found ${found} across ${job.channels.length} channel${job.channels.length === 1 ? "" : "s"} in ${duration((job.finishedAt ?? Date.now()) - job.startedAt)}.` +
+      skipped +
+      link
+    );
+  }
+  return (
+    `⚠️ Counting past messages for ${label} (${range}) in **${guildName}** stopped: ${job.error ?? "something went wrong"}\n` +
+    `It found ${found} first. Those counts are kept, and running it again won't count anything twice.` +
+    link
+  );
+}
+
+/** "45 minutes", "2 hours 5 minutes". */
+function duration(ms: number) {
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+  if (hours === 0) return plural(minutes, "minute");
+  return rest === 0 ? plural(hours, "hour") : `${plural(hours, "hour")} ${plural(rest, "minute")}`;
+}
+
+function alertFailure(type: "dm" | "channel", error: unknown) {
+  if (error instanceof DiscordApiError) {
+    // 50007: the person doesn't accept DMs from this server's members.
+    if (error.body.includes("50007")) return "Couldn't DM you: your Discord privacy settings block DMs from this server.";
+    if (error.status === 403) return "Otto isn't allowed to post in that channel.";
+    if (error.status === 404) return type === "dm" ? "Couldn't DM you." : "That channel no longer exists.";
+  }
+  if (error instanceof Error && error.message === "That channel isn't in this server.") return error.message;
+  return type === "dm" ? "Couldn't DM you." : "Couldn't post in that channel.";
+}
 
 /** Everyone who left this reaction, a page of 100 at a time. */
 async function reactionUsers(channelId: string, messageId: string, reaction: ApiReaction) {

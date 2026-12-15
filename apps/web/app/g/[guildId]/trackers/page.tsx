@@ -22,7 +22,7 @@ import {
 import { EmojiField, EmojiGlyph } from "@/components/app/emoji"
 import { trackerLabel } from "@/components/app/leaderboard-view"
 import { useGuild } from "@/components/app/guild-context"
-import { RolePicker } from "@/components/app/pickers"
+import { ChannelSelect, RolePicker } from "@/components/app/pickers"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -233,6 +233,7 @@ function TrackerDialog({ tracker, trigger }: { tracker?: Tracker; trigger: React
   const [pending, setPending] = React.useState(false)
   const startBackfill = useMutation(api.backfill.start)
   const [form, setForm] = React.useState(() => initialForm(tracker))
+  const [notify, setNotify] = React.useState(NOTIFY_DEFAULT)
   const isPhrase = form.kind === "phrase"
 
   const submit = async (event: React.FormEvent) => {
@@ -249,7 +250,7 @@ function TrackerDialog({ tracker, trigger }: { tracker?: Tracker; trigger: React
         const created = await create({ guildId, kind, ...fields })
         toast.add({ title: `Created ${label}`, type: "success" })
         if (backfill !== "none") {
-          await startBackfill({ guildId, trackerId: created._id, range: backfill }).catch((error) =>
+          await startBackfill({ guildId, trackerId: created._id, range: backfill, ...notifyArgs(notify) }).catch((error) =>
             toast.add({ title: "Couldn't count past messages", description: errorMessage(error), type: "error" }),
           )
         }
@@ -266,7 +267,10 @@ function TrackerDialog({ tracker, trigger }: { tracker?: Tracker; trigger: React
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (next) setForm(initialForm(tracker))
+        if (next) {
+          setForm(initialForm(tracker))
+          setNotify(NOTIFY_DEFAULT)
+        }
         setOpen(next)
       }}
     >
@@ -370,11 +374,18 @@ function TrackerDialog({ tracker, trigger }: { tracker?: Tracker; trigger: React
                 {form.backfill === "all" && <AllTimeNotice />}
               </Field>
             )}
+            {!tracker && form.backfill !== "none" && <NotifyField value={notify} onChange={setNotify} />}
           </FieldGroup>
           <DialogFooter>
             <Button
               type="submit"
-              disabled={pending || !form.name.trim() || !form.emoji.trim() || (isPhrase && form.phrase.trim().length < 2)}
+              disabled={
+                pending ||
+                !form.name.trim() ||
+                !form.emoji.trim() ||
+                (isPhrase && form.phrase.trim().length < 2) ||
+                (!tracker && form.backfill !== "none" && !notifyReady(notify))
+              }
             >
               {pending && <Spinner data-icon="inline-start" />}
               {tracker ? "Save" : "Create"}
@@ -521,10 +532,13 @@ function JobStatus({ job }: { job: Job | undefined }) {
   if (!job.finishedAt || openedAt - job.finishedAt > 24 * 60 * 60 * 1000) return null
   if (job.status === "failed") {
     return (
-      <p className="flex items-center gap-1.5 pt-1 text-sm text-destructive">
-        <Icon icon={AlertCircleIcon} className="size-3.5 shrink-0" />
-        <span>Counting past messages failed: {job.error}</span>
-      </p>
+      <div className="flex flex-col gap-0.5 pt-1 text-sm">
+        <p className="flex items-center gap-1.5 text-destructive">
+          <Icon icon={AlertCircleIcon} className="size-3.5 shrink-0" />
+          <span>Counting past messages failed: {job.error}</span>
+        </p>
+        {job.alertError && <p className="text-muted-foreground">{job.alertError}</p>}
+      </div>
     )
   }
   return (
@@ -533,8 +547,45 @@ function JobStatus({ job }: { job: Job | undefined }) {
       <span>
         {job.status === "cancelled" ? "Stopped counting past messages" : "Counted past messages"} ({found})
         {job.skipped.length > 0 && <>. Skipped {job.skipped.map((c) => `#${c}`).join(", ")} (no access)</>}
+        {job.alertError && <>. {job.alertError}</>}
       </span>
     </p>
+  )
+}
+
+type Notify = { notify: "dm" | "channel" | "off"; channelId: string | null }
+const NOTIFY_DEFAULT: Notify = { notify: "dm", channelId: null }
+
+const notifyReady = (n: Notify) => n.notify !== "channel" || n.channelId !== null
+
+function notifyArgs(n: Notify) {
+  return { notify: n.notify, notifyChannelId: n.notify === "channel" ? (n.channelId ?? undefined) : undefined }
+}
+
+/** How to say a "count past messages" job is done. */
+function NotifyField({ value, onChange }: { value: Notify; onChange: (value: Notify) => void }) {
+  return (
+    <Field>
+      <FieldLabel>When it&apos;s done</FieldLabel>
+      <ToggleGroup
+        variant="outline"
+        value={[value.notify]}
+        onValueChange={(next) => next[0] && onChange({ ...value, notify: next[0] as Notify["notify"] })}
+        className="flex-wrap"
+      >
+        <ToggleGroupItem value="dm">DM me</ToggleGroupItem>
+        <ToggleGroupItem value="channel">Post in a channel</ToggleGroupItem>
+        <ToggleGroupItem value="off">Don&apos;t notify</ToggleGroupItem>
+      </ToggleGroup>
+      {value.notify === "channel" && (
+        <ChannelSelect
+          id="notify-channel"
+          value={value.channelId}
+          onChange={(channelId) => onChange({ ...value, channelId })}
+        />
+      )}
+      <FieldDescription>Only if it takes more than a minute. Quicker jobs show their result here.</FieldDescription>
+    </Field>
   )
 }
 
@@ -543,12 +594,13 @@ function BackfillDialog({ tracker, running }: { tracker: Tracker; running: boole
   const start = useMutation(api.backfill.start)
   const [open, setOpen] = React.useState(false)
   const [range, setRange] = React.useState<Range>("90d")
+  const [notify, setNotify] = React.useState(NOTIFY_DEFAULT)
   const [pending, setPending] = React.useState(false)
 
   const submit = async () => {
     setPending(true)
     try {
-      await start({ guildId, trackerId: tracker._id, range })
+      await start({ guildId, trackerId: tracker._id, range, ...notifyArgs(notify) })
       setOpen(false)
     } catch (error) {
       toast.add({ title: "Couldn't start", description: errorMessage(error), type: "error" })
@@ -607,8 +659,9 @@ function BackfillDialog({ tracker, running }: { tracker: Tracker; running: boole
           </FieldDescription>
           {range === "all" && <AllTimeNotice />}
         </Field>
+        <NotifyField value={notify} onChange={setNotify} />
         <DialogFooter>
-          <Button onClick={submit} disabled={pending}>
+          <Button onClick={submit} disabled={pending || !notifyReady(notify)}>
             {pending && <Spinner data-icon="inline-start" />}
             Start counting
           </Button>
