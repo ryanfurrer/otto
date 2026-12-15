@@ -1,10 +1,6 @@
 import {
-  ActionRowBuilder,
   ApplicationCommandType,
-  ButtonBuilder,
-  ButtonStyle,
   ContextMenuCommandBuilder,
-  EmbedBuilder,
   Events,
   InteractionContextType,
   MessageFlags,
@@ -14,13 +10,14 @@ import {
   type MessageContextMenuCommandInteraction,
 } from "discord.js";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
+import { summaryEmbed, summaryLinkRow } from "@repo/backend/convex/lib/summaryEmbed";
 import { api, convex, errorMessage, secret } from "../../core/convex";
 import { on, type Feature, type MessageMenuCommand, type SlashCommand } from "../../core/types";
+import { autoSummary } from "./schedules";
 
 type Summary = FunctionReturnType<typeof api.summaries.summarize>;
 type Mode = FunctionArgs<typeof api.summaries.summarize>["mode"];
 
-const COLOR = 0x8e7ab5;
 const MAX_MESSAGES = 500;
 
 const SINCE_CHOICES = [
@@ -34,46 +31,14 @@ const SINCE_CHOICES = [
   { name: "the last 7 days", value: 10080 },
 ];
 
-function plural(n: number, word: string) {
-  return `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
-}
-
-function summaryEmbed(summary: Summary, channelId: string, mode: Mode) {
-  const first = Math.floor(summary.firstAt / 1000);
-  const last = Math.floor(summary.lastAt / 1000);
-  const capNote = !summary.capped
-    ? ""
-    : mode.kind === "from"
-      ? ` (only the first ${MAX_MESSAGES}, the most one summary reads)`
-      : ` (only the latest ${MAX_MESSAGES}, the most one summary reads)`;
-  const scope = `-# ${plural(summary.messageCount, "message")} in <#${channelId}>, from <t:${first}:R> to <t:${last}:R>${capNote}`;
-
-  return new EmbedBuilder()
-    .setColor(COLOR)
-    .setTitle("Summary")
-    .setURL(summary.firstUrl)
-    .setDescription(`${summary.overview}\n\n${scope}`.slice(0, 4096))
-    .addFields(
-      summary.topics.map((topic) => ({
-        name: topic.title.slice(0, 256) || "Topic",
-        value: (
-          topic.summary +
-          (topic.links.length ? `\nJump: ${topic.links.map((url, i) => `[${i + 1}](${url})`).join(", ")}` : "")
-        ).slice(0, 1024),
-      })),
-    )
-    .setFooter({ text: "AI summary by Claude. It can get things wrong." });
+function embedFor(summary: Summary, channelId: string, mode: Mode) {
+  return summaryEmbed(summary, channelId, {
+    kept: mode.kind === "from" ? "first" : "latest",
+    maxMessages: MAX_MESSAGES,
+  });
 }
 
 // ------------------------------------------------------------ replies
-
-function linkRow(firstUrl: string) {
-  return [
-    new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder().setLabel("Go to the first message").setStyle(ButtonStyle.Link).setURL(firstUrl),
-    ),
-  ];
-}
 
 /**
  * Defer (publicly unless `private`), summarize, and post. Errors only go to the
@@ -94,8 +59,8 @@ async function replyWithSummary(
       mode,
     );
     return await interaction.editReply({
-      embeds: [summaryEmbed(summary, interaction.channelId, mode)],
-      components: linkRow(summary.firstUrl),
+      embeds: [embedFor(summary, interaction.channelId, mode)],
+      components: [summaryLinkRow(summary.firstUrl)],
       allowedMentions: { parse: [] },
     });
   } catch (error) {
@@ -180,7 +145,7 @@ async function onMention(message: Message) {
   try {
     const summary = await summarizeFor(message.channelId, message.guildId, message.author.id, me.id, mode);
     await message.reply({
-      embeds: [summaryEmbed(summary, message.channelId, mode)],
+      embeds: [embedFor(summary, message.channelId, mode)],
       allowedMentions: { parse: [], repliedUser: false },
     });
   } catch (error) {
@@ -190,10 +155,10 @@ async function onMention(message: Message) {
   }
 }
 
-/** AI summaries: /summarize, Apps → Summarize from here, and @Otto summarize. */
+/** AI summaries: /summarize, Apps → Summarize from here, @Otto summarize, and /auto-summary. */
 export const summaries: Feature = {
   name: "summaries",
-  commands: [summarize],
+  commands: [summarize, autoSummary],
   messageMenus: [summarizeFromHere],
   events: [on(Events.MessageCreate, onMention)],
 };

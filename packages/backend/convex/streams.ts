@@ -19,7 +19,7 @@ import {
   managerMutation,
   managerQuery,
 } from "./lib/functions";
-import { deliverAlert, releaseSource, sourceUrl } from "./lib/streams";
+import { deliverAlert, pingRoles, releaseSource, sourceUrl } from "./lib/streams";
 import { PLATFORM_NAMES, STREAM_TEMPLATE_MAX } from "./lib/streamTemplates";
 import {
   deleteSubscription,
@@ -34,13 +34,21 @@ import {
 import { getChannel, looksLikeYouTube, parseYouTubeChannel, youtubeConfigured } from "./lib/youtube";
 
 const MAX_SUBSCRIPTIONS_PER_GUILD = 50;
+const MAX_PING_ROLES = 5;
+
+function checkPings(roleIds: string[]) {
+  const unique = [...new Set(roleIds)];
+  if (unique.some((id) => !/^\d{17,20}$/.test(id))) fail("INVALID", "That isn't a role.");
+  if (unique.length > MAX_PING_ROLES) fail("LIMIT", `An alert can ping up to ${MAX_PING_ROLES} roles.`);
+  return unique;
+}
 const vPlatform = v.union(v.literal("twitch"), v.literal("youtube"));
 
 function publicSubscription(sub: Doc<"streamSubscriptions">, source: Doc<"streamSources"> | null) {
   return {
     _id: sub._id,
     channelId: sub.channelId,
-    pingRoleId: sub.pingRoleId,
+    pingRoleIds: pingRoles(sub),
     template: sub.template,
     createdAt: sub.createdAt,
     source: source && {
@@ -134,7 +142,9 @@ export const add = managerAction({
   args: {
     url: v.string(),
     channelId: v.string(),
+    /** Older bots: one role. */
     pingRoleId: v.optional(v.string()),
+    pingRoleIds: v.optional(v.array(v.string())),
     template: v.optional(v.string()),
   },
   handler: async (
@@ -142,6 +152,7 @@ export const add = managerAction({
     { guildId, ...args },
   ): Promise<{ displayName: string; login: string; platform: "twitch" | "youtube"; alreadyFollowing: boolean }> => {
     checkTemplate(args.template);
+    const pingRoleIds = checkPings(args.pingRoleIds ?? (args.pingRoleId ? [args.pingRoleId] : []));
     const channel = await findChannel(ctx, args.url);
 
     const result: { sourceId: Id<"streamSources">; isNew: boolean; alreadyFollowing: boolean } =
@@ -151,7 +162,7 @@ export const add = managerAction({
         actorSource: ctx.actor.source,
         source: channel,
         channelId: args.channelId,
-        pingRoleId: args.pingRoleId,
+        pingRoleIds,
         template: args.template,
       });
 
@@ -192,7 +203,7 @@ export const upsertSubscription = internalMutation({
       avatarUrl: v.optional(v.string()),
     }),
     channelId: v.string(),
-    pingRoleId: v.optional(v.string()),
+    pingRoleIds: v.array(v.string()),
     template: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
@@ -231,7 +242,8 @@ export const upsertSubscription = internalMutation({
     if (existing) {
       await ctx.db.patch(existing._id, {
         channelId: args.channelId,
-        pingRoleId: args.pingRoleId,
+        pingRoleId: undefined,
+        pingRoleIds: args.pingRoleIds,
         template,
       });
       await audit(ctx, args.guildId, actor, "stream.update", label);
@@ -249,7 +261,7 @@ export const upsertSubscription = internalMutation({
         guildId: args.guildId,
         sourceId: source._id,
         channelId: args.channelId,
-        pingRoleId: args.pingRoleId,
+        pingRoleIds: args.pingRoleIds,
         template,
         addedBy: args.actorId,
         createdAt: Date.now(),
@@ -275,8 +287,10 @@ export const update = managerMutation({
   args: {
     subscriptionId: v.id("streamSubscriptions"),
     channelId: v.optional(v.string()),
-    /** null clears the ping. */
+    /** Older bots: one role; null clears the ping. */
     pingRoleId: v.optional(v.union(v.string(), v.null())),
+    /** Roles to ping; empty pings nobody. */
+    pingRoleIds: v.optional(v.array(v.string())),
     /** null or "" restores the default message. */
     template: v.optional(v.union(v.string(), v.null())),
   },
@@ -286,7 +300,11 @@ export const update = managerMutation({
     checkTemplate(changes.template);
     const patch: Partial<Doc<"streamSubscriptions">> = {};
     if (changes.channelId !== undefined) patch.channelId = changes.channelId;
-    if (changes.pingRoleId !== undefined) patch.pingRoleId = changes.pingRoleId ?? undefined;
+    const pings = changes.pingRoleIds ?? (changes.pingRoleId !== undefined ? (changes.pingRoleId ? [changes.pingRoleId] : []) : undefined);
+    if (pings !== undefined) {
+      patch.pingRoleIds = checkPings(pings);
+      patch.pingRoleId = undefined;
+    }
     if (changes.template !== undefined) patch.template = changes.template?.trim() || undefined;
     await ctx.db.patch(subscriptionId, patch);
     const source = await ctx.db.get(sub.sourceId);

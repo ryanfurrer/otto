@@ -9,7 +9,8 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { DEFAULT_RESCIND_TEMPLATE, ordinal, renderAnnouncement } from "./lib/announce";
-import { DiscordApiError, discordRequest, postMessage } from "./lib/discord";
+import { DiscordApiError, discordRequest, everyoneCanView, postMessage, userAvatarUrl } from "./lib/discord";
+import { SUMMARY_COLOR } from "./lib/summaryEmbed";
 
 export const context = internalQuery({
   args: { trackerId: v.id("trackers"), targetId: v.string() },
@@ -57,13 +58,14 @@ export const send = internalAction({
 
     const template =
       args.kind === "rescind" ? (announce.rescindTemplate ?? DEFAULT_RESCIND_TEMPLATE) : announce.template;
+    const messageUrl = `https://discord.com/channels/${args.guildId}/${args.channelId}/${args.messageId}`;
     const content = renderAnnouncement(template, {
       emoji: tracker.emojiDisplay,
       name: tracker.name,
       target: `<@${args.targetId}>`,
       reactor: `<@${args.reactorId}>`,
       count: ordinal(count),
-      link: `https://discord.com/channels/${args.guildId}/${args.channelId}/${args.messageId}`,
+      link: messageUrl,
     });
 
     let error: string | undefined;
@@ -73,9 +75,15 @@ export const send = internalAction({
       if (channel.guild_id !== tracker.guildId) {
         error = "That channel isn't in this server. Pick another one.";
       } else {
+        const quote = announce.quote ? await quoteEmbed(args, announce.channelId) : null;
         await postMessage(announce.channelId, {
           content,
+          ...(quote ? { embeds: [quote] } : {}),
+          components: [
+            { type: 1, components: [{ type: 2, style: 5, label: "Jump to message", url: messageUrl }] },
+          ],
           // Names show either way; only the person who got the point can be pinged.
+          // Mentions inside the quote never ping (embeds don't), and neither do the template's others.
           allowed_mentions: announce.ping ? { users: [args.targetId] } : { parse: [] },
         });
       }
@@ -86,6 +94,54 @@ export const send = internalAction({
     await ctx.runMutation(internal.announcements.setError, { trackerId: args.trackerId, error });
   },
 });
+
+type QuotedMessage = {
+  content: string;
+  timestamp: string;
+  author: { id: string; username: string; global_name?: string | null; avatar?: string | null };
+  attachments?: { filename: string; url: string; content_type?: string }[];
+};
+
+const QUOTE_MAX = 300;
+
+/**
+ * A card quoting the message that got the reaction: its author, text, first
+ * image and time. Skipped (null) when the message is in a channel not everyone
+ * in the server can see, unless the announcement posts in that same channel,
+ * so private text never lands somewhere more public. Also null when the
+ * message is gone or has nothing to show; the announcement posts without it.
+ */
+async function quoteEmbed(
+  args: { guildId: string; channelId: string; messageId: string },
+  announceChannelId: string,
+) {
+  try {
+    if (args.channelId !== announceChannelId && !(await everyoneCanView(args.guildId, args.channelId))) return null;
+    const [message, channel] = await Promise.all([
+      discordRequest<QuotedMessage>(`/channels/${args.channelId}/messages/${args.messageId}`),
+      discordRequest<{ name?: string }>(`/channels/${args.channelId}`),
+    ]);
+    const text = message.content.trim();
+    const attachments = message.attachments ?? [];
+    const image = attachments.find((a) => a.content_type?.startsWith("image/"));
+    const files = attachments.filter((a) => a !== image).map((a) => `📎 ${a.filename}`);
+    const description = [text.length > QUOTE_MAX ? `${text.slice(0, QUOTE_MAX - 1).trimEnd()}…` : text, ...files]
+      .filter(Boolean)
+      .join("\n");
+    if (!description && !image) return null;
+    const name = message.author.global_name || message.author.username;
+    return {
+      color: SUMMARY_COLOR,
+      author: { name: channel.name ? `${name} in #${channel.name}` : name, icon_url: userAvatarUrl(message.author) },
+      ...(description ? { description } : {}),
+      ...(image ? { image: { url: image.url } } : {}),
+      timestamp: message.timestamp,
+    };
+  } catch (error) {
+    console.warn("Couldn't quote the message", error);
+    return null;
+  }
+}
 
 function failure(error: unknown) {
   if (error instanceof DiscordApiError) {

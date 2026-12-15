@@ -25,14 +25,6 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty"
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
@@ -43,6 +35,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { ScrollRow } from "@/components/app/scroll-row"
 import { PERIODS, shiftBucket, type Period } from "@/lib/periods"
 
 type Tracker = { key: string; name: string; description?: string; emojiDisplay: string; emojiImageUrl?: string }
@@ -115,45 +108,20 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
     )
   }
 
-  const trackerItems = trackers.map((t) => ({ label: trackerLabel(t), value: t.key }))
-
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        {trackers.length > 1 && (
-          <Select
-            items={trackerItems}
-            value={tracker.key}
-            onValueChange={(v) => setParams({ tracker: v as string })}
-          >
-            <SelectTrigger className="w-48" aria-label="Tracker">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {trackers.map((t) => (
-                  <SelectItem key={t.key} value={t.key}>
-                    <EmojiGlyph display={t.emojiDisplay} imageUrl={t.emojiImageUrl} className="size-4 text-base" />
-                    {t.name}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        )}
-        <Tabs
-          value={period}
-          onValueChange={(v) => setParams({ period: v as Period })}
-        >
-          <TabsList>
-            {PERIODS.map((p) => (
-              <TabsTrigger key={p.value} value={p.value}>
-                {p.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-      </div>
+      {trackers.length > 1 && (
+        <TrackerTabs trackers={trackers} value={tracker.key} onChange={(key) => setParams({ tracker: key })} />
+      )}
+      <Tabs value={period} onValueChange={(v) => setParams({ period: v as Period })}>
+        <TabsList>
+          {PERIODS.map((p) => (
+            <TabsTrigger key={p.value} value={p.value}>
+              {p.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
 
       <Card>
         <CardHeader>
@@ -235,5 +203,31 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
         </CardContent>
       </Card>
     </div>
+  )
+}
+
+/** One row of tabs, one per tracker, that scrolls sideways when they don't all fit. */
+function TrackerTabs({
+  trackers,
+  value,
+  onChange,
+}: {
+  trackers: Tracker[]
+  value: string
+  onChange: (key: string) => void
+}) {
+  return (
+    <Tabs value={value} onValueChange={(v) => onChange(v as string)} className="border-b">
+      <ScrollRow activeKey={value} className="pb-[5px]">
+        <TabsList variant="line" aria-label="Tracker" className="gap-4">
+          {trackers.map((t) => (
+            <TabsTrigger key={t.key} value={t.key} className="flex-none px-0">
+              <EmojiGlyph display={t.emojiDisplay} imageUrl={t.emojiImageUrl} className="size-4 text-base" />
+              {t.name}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </ScrollRow>
+    </Tabs>
   )
 }

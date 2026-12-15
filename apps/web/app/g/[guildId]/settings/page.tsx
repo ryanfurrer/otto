@@ -7,7 +7,7 @@ import { api } from "@repo/backend/convex/_generated/api"
 import { Icon } from "@/components/ui/icon"
 import { LinkSquare02Icon } from "@hugeicons/core-free-icons"
 
-import type { LeaderboardVisibility } from "@/components/app/copy-leaderboard-link"
+import { CopyLeaderboardLink, type LeaderboardVisibility } from "@/components/app/copy-leaderboard-link"
 import { useGuild } from "@/components/app/guild-context"
 import { DangerZone, RestoreDataNotice } from "@/components/app/server-data"
 import { Button } from "@/components/ui/button"
@@ -169,14 +169,22 @@ export default function SettingsPage() {
               ))}
             </RadioGroup>
             {settings.leaderboardVisibility !== "managers" && (
-              <Button
-                variant="outline"
-                className="self-start"
-                render={<Link href={`/leaderboard/${guildId}`} target="_blank" />}
-              >
-                Open leaderboard page
-                <Icon icon={LinkSquare02Icon} data-icon="inline-end" />
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  render={<Link href={`/leaderboard/${guildId}`} target="_blank" />}
+                >
+                  Open leaderboard page
+                  <Icon icon={LinkSquare02Icon} data-icon="inline-end" />
+                </Button>
+                <CopyLeaderboardLink
+                  guildId={guildId}
+                  guildName={settings.name}
+                  visibility={settings.leaderboardVisibility}
+                  canManage
+                  label="Copy link"
+                />
+              </div>
             )}
           </FieldGroup>
         </CardContent>
@@ -205,6 +213,13 @@ export default function SettingsPage() {
             mention <span className="text-foreground">@Otto summarize</span>. Summaries are posted in
             the channel; <code className="text-foreground">/summarize private:True</code> keeps one
             to yourself.
+          </p>
+          <p>
+            To post a summary of a channel every day or week, set one up on the{" "}
+            <Link href={`/g/${guildId}/summaries`} className="text-foreground underline underline-offset-4">
+              Summaries
+            </Link>{" "}
+            page or with <code className="text-foreground">/auto-summary</code>.
           </p>
           <p>
             The messages being summarized are sent to Anthropic&apos;s Claude to write the summary.

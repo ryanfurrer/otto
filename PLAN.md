@@ -106,4 +106,8 @@ Build order, with each available from slash commands and the dashboard:
    one to yourself. Errors only show to whoever asked. Opt-in per server (Settings card and
    `/settings summaries`), 500 messages per summary, 30 s per person, 50 per server per
    24 h. Only usage rows (who, when) are stored. About 5 s for 60 messages on dev.
-   Next: automatic summaries per channel.
+   Built (phase 2): scheduled summaries, set up on the dashboard's Summaries page or with
+   `/auto-summary`. Daily or weekly at an hour in the server's timezone (the user's call: a
+   schedule, not every N messages), covering everything since the last one; quiet stretches
+   (fewer than N messages, default 10) roll into the next. Each posts in one or more channels
+   (default: the summarized one). Up to 10 per server, separate from the 50 a day.

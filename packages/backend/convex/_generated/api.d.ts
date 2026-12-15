@@ -11,6 +11,7 @@
 import type * as access from "../access.js";
 import type * as announcements from "../announcements.js";
 import type * as auth from "../auth.js";
+import type * as autoSummaries from "../autoSummaries.js";
 import type * as backfill from "../backfill.js";
 import type * as crons from "../crons.js";
 import type * as guildData from "../guildData.js";
@@ -27,8 +28,10 @@ import type * as lib_env from "../lib/env.js";
 import type * as lib_functions from "../lib/functions.js";
 import type * as lib_periods from "../lib/periods.js";
 import type * as lib_phrase from "../lib/phrase.js";
+import type * as lib_schedule from "../lib/schedule.js";
 import type * as lib_streamTemplates from "../lib/streamTemplates.js";
 import type * as lib_streams from "../lib/streams.js";
+import type * as lib_summaryEmbed from "../lib/summaryEmbed.js";
 import type * as lib_trackerLists from "../lib/trackerLists.js";
 import type * as lib_twitch from "../lib/twitch.js";
 import type * as lib_visibility from "../lib/visibility.js";
@@ -50,6 +53,7 @@ declare const fullApi: ApiFromModules<{
   access: typeof access;
   announcements: typeof announcements;
   auth: typeof auth;
+  autoSummaries: typeof autoSummaries;
   backfill: typeof backfill;
   crons: typeof crons;
   guildData: typeof guildData;
@@ -66,8 +70,10 @@ declare const fullApi: ApiFromModules<{
   "lib/functions": typeof lib_functions;
   "lib/periods": typeof lib_periods;
   "lib/phrase": typeof lib_phrase;
+  "lib/schedule": typeof lib_schedule;
   "lib/streamTemplates": typeof lib_streamTemplates;
   "lib/streams": typeof lib_streams;
+  "lib/summaryEmbed": typeof lib_summaryEmbed;
   "lib/trackerLists": typeof lib_trackerLists;
   "lib/twitch": typeof lib_twitch;
   "lib/visibility": typeof lib_visibility;

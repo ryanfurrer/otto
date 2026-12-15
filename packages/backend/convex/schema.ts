@@ -8,6 +8,16 @@ export const vActorSource = v.union(v.literal("discord"), v.literal("dashboard")
 export const vTrackerKind = v.union(v.literal("reaction"), v.literal("phrase"));
 /** Who can open a server's leaderboard. See lib/visibility.ts. */
 export const vLeaderboardVisibility = v.union(v.literal("public"), v.literal("members"), v.literal("managers"));
+/** How often a scheduled summary runs. */
+export const vFrequency = v.union(v.literal("daily"), v.literal("weekly"));
+
+/** How the last scheduled summary went. */
+export const vSummaryRun = v.union(
+  v.object({ status: v.literal("posted"), at: v.number(), messageCount: v.number() }),
+  v.object({ status: v.literal("skipped"), at: v.number(), messageCount: v.number() }),
+  v.object({ status: v.literal("failed"), at: v.number(), error: v.string() }),
+);
+
 /** Where a tracker counts: everywhere, only in `channelIds`, or everywhere except them. */
 export const vChannelMode = v.union(v.literal("all"), v.literal("only"), v.literal("except"));
 /** Reaction trackers: post in a channel every time a reaction counts. See lib/announce.ts. */
@@ -19,6 +29,8 @@ export const vAnnounce = v.object({
   rescindTemplate: v.optional(v.string()),
   /** Ping the person who got the point. Default: show their name without pinging. */
   ping: v.boolean(),
+  /** Quote the message that got the reaction under the announcement (skipped for private channels). */
+  quote: v.optional(v.boolean()),
 });
 export const vBackfillStatus = v.union(
   v.literal("running"),
@@ -291,7 +303,10 @@ export default defineSchema({
     guildId: v.string(),
     sourceId: v.id("streamSources"),
     channelId: v.string(),
+    /** Older subscriptions: one role to ping. Replaced by `pingRoleIds` when edited. */
     pingRoleId: v.optional(v.string()),
+    /** Roles to ping. The guild id means @everyone. */
+    pingRoleIds: v.optional(v.array(v.string())),
     template: v.optional(v.string()),
     addedBy: v.string(),
     createdAt: v.number(),
@@ -339,6 +354,36 @@ export default defineSchema({
     .index("by_guild_at", ["guildId", "at"])
     .index("by_guild_user_at", ["guildId", "userId", "at"])
     .index("by_at", ["at"]),
+
+  /**
+   * Scheduled summaries: summarize one channel daily or weekly and post the
+   * result in one or more channels. Separate from the per-day limit above.
+   */
+  summarySchedules: defineTable({
+    guildId: v.string(),
+    /** The channel to summarize. */
+    channelId: v.string(),
+    /** Where to post it. Empty = the summarized channel itself. */
+    postChannelIds: v.array(v.string()),
+    frequency: vFrequency,
+    /** 0-23 in the server's timezone. */
+    hour: v.number(),
+    /** Weekly: 0 = Sunday ... 6 = Saturday. */
+    weekday: v.optional(v.number()),
+    /** Don't post when fewer messages than this came in. */
+    minMessages: v.number(),
+    enabled: v.boolean(),
+    /** When it next runs. Missing while paused. */
+    nextRunAt: v.optional(v.number()),
+    /** The end of the last summarized stretch; the next one starts here. */
+    coveredUntil: v.optional(v.number()),
+    /** Set while a run is in progress, so two can't overlap. */
+    runningSince: v.optional(v.number()),
+    lastRun: v.optional(vSummaryRun),
+    createdAt: v.number(),
+  })
+    .index("by_guild", ["guildId"])
+    .index("by_next", ["nextRunAt"]),
 
   /** Cached Twitch app access token (single row). */
   twitchAuth: defineTable({

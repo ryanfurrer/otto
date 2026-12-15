@@ -213,6 +213,9 @@ const tracker: SlashCommand = {
             .setMaxLength(ANNOUNCE_TEMPLATE_MAX),
         )
         .addBooleanOption((o) => o.setName("ping").setDescription("Ping the person who got the point (default: no)"))
+        .addBooleanOption((o) =>
+          o.setName("quote").setDescription("Quote the message that got the reaction (skipped for private channels)"),
+        )
         .addBooleanOption((o) => o.setName("off").setDescription("Turn announcements off")),
     )
     .addSubcommand((s) =>
@@ -365,11 +368,12 @@ const tracker: SlashCommand = {
         const message = interaction.options.getString("message");
         const rescind = interaction.options.getString("rescind-message");
         const ping = interaction.options.getBoolean("ping");
+        const quote = interaction.options.getBoolean("quote");
         if (interaction.options.getBoolean("off")) {
           await convex().mutation(api.trackers.update, { ...base, trackerId: t._id, announce: null });
           return reply(`${t.emojiDisplay} **${t.name}** won't announce anymore.`);
         }
-        if (!channel && message === null && rescind === null && ping === null) {
+        if (!channel && message === null && rescind === null && ping === null && quote === null) {
           if (!t.announce) {
             return reply(
               `${t.emojiDisplay} **${t.name}** doesn't announce. Pick a \`channel\` to post in every time it counts.`,
@@ -387,6 +391,7 @@ const tracker: SlashCommand = {
             template: message ?? t.announce?.template ?? DEFAULT_ANNOUNCE_TEMPLATE,
             rescindTemplate: rescind ?? t.announce?.rescindTemplate ?? DEFAULT_RESCIND_TEMPLATE,
             ping: ping ?? t.announce?.ping ?? false,
+            quote: quote ?? t.announce?.quote ?? false,
           },
         });
         return reply(announceText(updated.emojiDisplay, updated.name, updated.announce!, undefined));
@@ -473,12 +478,13 @@ export const trackerCommands = [stats, tracker];
 function announceText(
   emojiDisplay: string,
   name: string,
-  announce: { channelId: string; template: string; rescindTemplate?: string; ping: boolean },
+  announce: { channelId: string; template: string; rescindTemplate?: string; ping: boolean; quote?: boolean },
   error: string | undefined,
 ) {
   return (
     `${emojiDisplay} **${name}** announces every counted reaction in <#${announce.channelId}>` +
     (announce.ping ? ", pinging the person who got the point." : " (names show without pinging).") +
+    (announce.quote ? " Quotes the message that got the reaction, except from channels not everyone can see." : "") +
     `\nMessage: \`${announce.template.replace(/`/g, "'")}\`` +
     `\nWhen taken back: \`${(announce.rescindTemplate ?? DEFAULT_RESCIND_TEMPLATE).replace(/`/g, "'")}\`` +
     (error ? `\n⚠️ ${error}` : "") +

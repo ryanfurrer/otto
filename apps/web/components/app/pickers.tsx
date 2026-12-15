@@ -10,19 +10,12 @@ import {
   ComboboxChipsInput,
   ComboboxContent,
   ComboboxEmpty,
+  ComboboxInput,
   ComboboxItem,
   ComboboxList,
   ComboboxValue,
   useComboboxAnchor,
 } from "@/components/ui/combobox"
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 
 /** Pick any number of roles. Values are role ids. */
 export function RolePicker({
@@ -156,7 +149,58 @@ export function ChannelPicker({
   )
 }
 
-/** Pick a text or announcement channel. */
+/** Pick any number of text or announcement channels, for where to post. */
+export function PostChannelsPicker({
+  value,
+  onChange,
+  id,
+  placeholder = "Add channels…",
+}: {
+  value: string[]
+  onChange: (value: string[]) => void
+  id?: string
+  placeholder?: string
+}) {
+  const { resources, channelName } = useGuild()
+  const anchor = useComboboxAnchor()
+  const channels = resources?.channels ?? []
+
+  return (
+    <Combobox
+      multiple
+      autoHighlight
+      items={channels.map((c) => c.id)}
+      value={value}
+      onValueChange={(next) => onChange(next as string[])}
+      itemToStringLabel={channelName}
+    >
+      <ComboboxChips ref={anchor}>
+        <ComboboxValue>
+          {(values: string[]) => (
+            <React.Fragment>
+              {values.map((channelId) => (
+                <ComboboxChip key={channelId}>{channelName(channelId)}</ComboboxChip>
+              ))}
+              <ComboboxChipsInput id={id} placeholder={values.length ? "" : placeholder} />
+            </React.Fragment>
+          )}
+        </ComboboxValue>
+      </ComboboxChips>
+      <ComboboxContent anchor={anchor}>
+        <ComboboxEmpty>{resources ? "No channels found." : "Loading channels…"}</ComboboxEmpty>
+        <ComboboxList>
+          {(channelId: string) => (
+            <ComboboxItem key={channelId} value={channelId}>
+              {channelName(channelId)}
+            </ComboboxItem>
+          )}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
+  )
+}
+
+/** Pick a text or announcement channel. Type to search. */
 export function ChannelSelect({
   value,
   onChange,
@@ -166,61 +210,80 @@ export function ChannelSelect({
   onChange: (value: string | null) => void
   id?: string
 }) {
-  const { resources } = useGuild()
-  const items = [
-    { label: "Pick a channel", value: null },
-    ...(resources?.channels ?? []).map((c) => ({ label: `#${c.name}`, value: c.id })),
-  ]
+  const { resources, channelName } = useGuild()
   return (
-    <Select items={items} value={value} onValueChange={(v) => onChange(v as string | null)}>
-      <SelectTrigger id={id} className="w-full">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectGroup>
-          {items.map((item) => (
-            <SelectItem key={item.value ?? "none"} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-      </SelectContent>
-    </Select>
+    <Combobox
+      autoHighlight
+      items={(resources?.channels ?? []).map((c) => c.id)}
+      value={value}
+      onValueChange={(next) => onChange((next as string | null) ?? null)}
+      itemToStringLabel={channelName}
+    >
+      <ComboboxInput id={id} placeholder="Pick a channel" className="w-full" />
+      <ComboboxContent>
+        <ComboboxEmpty>{resources ? "No channels found." : "Loading channels…"}</ComboboxEmpty>
+        <ComboboxList>
+          {(channelId: string) => (
+            <ComboboxItem key={channelId} value={channelId}>
+              {channelName(channelId)}
+            </ComboboxItem>
+          )}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
   )
 }
 
-/** Pick one role to ping, @everyone, or nobody. */
-export function PingRoleSelect({
+/** Pick roles to ping, including @everyone (the guild id). Empty pings nobody. */
+export function PingRolesPicker({
   value,
   onChange,
   id,
 }: {
-  value: string | null
-  onChange: (value: string | null) => void
+  value: string[]
+  onChange: (value: string[]) => void
   id?: string
 }) {
   const { resources, guildId } = useGuild()
-  const items = [
-    { label: "Don't ping anyone", value: null },
-    { label: "@everyone", value: guildId },
-    ...(resources?.roles ?? [])
-      .filter((r) => r.id !== guildId && !r.managed)
-      .map((r) => ({ label: `@${r.name}`, value: r.id })),
+  const anchor = useComboboxAnchor()
+  const roles = [
+    { id: guildId, name: "@everyone" },
+    ...(resources?.roles ?? []).filter((r) => r.id !== guildId && !r.managed).map((r) => ({ id: r.id, name: `@${r.name}` })),
   ]
+  const byId = new Map(roles.map((r) => [r.id, r.name]))
+  const label = (roleId: string) => byId.get(roleId) ?? "@unknown role"
+
   return (
-    <Select items={items} value={value} onValueChange={(v) => onChange(v as string | null)}>
-      <SelectTrigger id={id} className="w-full">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectGroup>
-          {items.map((item) => (
-            <SelectItem key={item.value ?? "none"} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-      </SelectContent>
-    </Select>
+    <Combobox
+      multiple
+      autoHighlight
+      items={roles.map((r) => r.id)}
+      value={value}
+      onValueChange={(next) => onChange(next as string[])}
+      itemToStringLabel={label}
+    >
+      <ComboboxChips ref={anchor}>
+        <ComboboxValue>
+          {(values: string[]) => (
+            <React.Fragment>
+              {values.map((roleId) => (
+                <ComboboxChip key={roleId}>{label(roleId)}</ComboboxChip>
+              ))}
+              <ComboboxChipsInput id={id} placeholder={values.length ? "" : "Don't ping anyone"} />
+            </React.Fragment>
+          )}
+        </ComboboxValue>
+      </ComboboxChips>
+      <ComboboxContent anchor={anchor}>
+        <ComboboxEmpty>{resources ? "No roles found." : "Loading roles…"}</ComboboxEmpty>
+        <ComboboxList>
+          {(roleId: string) => (
+            <ComboboxItem key={roleId} value={roleId}>
+              {label(roleId)}
+            </ComboboxItem>
+          )}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
   )
 }

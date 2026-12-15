@@ -94,6 +94,7 @@ const COMMANDS: { command: string; description: string; mods?: boolean }[] = [
   { command: "/tracker", description: "Create, edit and backfill trackers", mods: true },
   { command: "/streams", description: "Follow Twitch and YouTube channels for live alerts", mods: true },
   { command: "/summarize", description: "Catch up on a channel with an AI summary (when the server turns it on)" },
+  { command: "/auto-summary", description: "Post a summary of a channel every day or week", mods: true },
   { command: "/settings", description: "Timezone, week start and who can manage Otto", mods: true },
 ]
 

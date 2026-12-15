@@ -55,6 +55,13 @@ async function deleteTracker(ctx: MutationCtx, trackerId: Id<"trackers">) {
   await ctx.scheduler.runAfter(0, internal.trackers.purge, { trackerId });
 }
 
+async function schedulesOf(ctx: MutationCtx, guildId: string) {
+  return await ctx.db
+    .query("summarySchedules")
+    .withIndex("by_guild", (q) => q.eq("guildId", guildId))
+    .collect();
+}
+
 /**
  * Move trackers and alerts from one key to another right away (a server has
  * a handful), and the long tables (audit log, counting jobs) in batches.
@@ -72,6 +79,7 @@ async function moveData(ctx: MutationCtx, from: string, to: string) {
     .withIndex("by_guild", (q) => q.eq("guildId", from))
     .collect();
   for (const row of subs) await ctx.db.patch(row._id, { guildId: to });
+  for (const row of await schedulesOf(ctx, from)) await ctx.db.patch(row._id, { guildId: to });
   await ctx.scheduler.runAfter(0, internal.guildData.moveHistory, { from, to, before });
 }
 
@@ -212,6 +220,7 @@ export const restoreData = managerMutation({
       .collect()) {
       await deleteSubscription(ctx, sub);
     }
+    for (const row of await schedulesOf(ctx, guildId)) await ctx.db.delete(row._id);
 
     await moveData(ctx, deletion.archiveKey, guildId);
     // Totals were counted with these settings, so they come back together.
@@ -286,6 +295,7 @@ export const purge = internalMutation({
       .withIndex("by_guild", (q) => q.eq("guildId", key))
       .take(BATCH);
     for (const row of subs) await deleteSubscription(ctx, row);
+    for (const row of await schedulesOf(ctx, key)) await ctx.db.delete(row._id);
     const audits = await ctx.db
       .query("auditLog")
       .withIndex("by_guild", (q) => q.eq("guildId", key))
@@ -318,6 +328,7 @@ export const purge = internalMutation({
         .collect()) {
         await deleteSubscription(ctx, sub);
       }
+      for (const row of await schedulesOf(ctx, guild.guildId)) await ctx.db.delete(row._id);
       for (const row of await ctx.db
         .query("permissionCache")
         .withIndex("by_guild_user", (q) => q.eq("guildId", guild.guildId))

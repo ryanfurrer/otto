@@ -66,6 +66,7 @@ export type AnnounceDraft = {
   template: string
   rescindTemplate: string
   ping: boolean
+  quote: boolean
 }
 
 /** Where announcements go, what they say, and whether they ping. The on/off switch lives with the card. */
@@ -124,6 +125,21 @@ export function AnnounceEditor({
           id="tracker-announce-ping"
           checked={value.ping}
           onCheckedChange={(ping) => onChange({ ...value, ping })}
+        />
+      </Field>
+      <Field orientation="horizontal">
+        <FieldContent>
+          <FieldLabel htmlFor="tracker-announce-quote">Quote the message</FieldLabel>
+          <FieldDescription>
+            Show the message that got the reaction under the announcement, with who wrote it. Messages from channels
+            not everyone can see aren&apos;t quoted, so private text stays private. Every announcement has a button
+            that jumps to the message either way.
+          </FieldDescription>
+        </FieldContent>
+        <Switch
+          id="tracker-announce-quote"
+          checked={value.quote}
+          onCheckedChange={(quote) => onChange({ ...value, quote })}
         />
       </Field>
     </>

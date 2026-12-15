@@ -1,3 +1,4 @@
+import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { query, type MutationCtx } from "./_generated/server";
@@ -195,13 +196,14 @@ export const updateSettings = managerMutation({
 });
 
 export const auditLog = managerQuery({
-  args: {},
-  handler: async (ctx, { guildId }) => {
-    const rows = await ctx.db
+  args: { paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { guildId, paginationOpts }) => {
+    const result = await ctx.db
       .query("auditLog")
       .withIndex("by_guild", (q) => q.eq("guildId", guildId))
       .order("desc")
-      .take(100);
+      .paginate({ ...paginationOpts, numItems: Math.min(paginationOpts.numItems, 100) });
+    const rows = result.page;
     const actors = await Promise.all(
       [...new Set(rows.map((r) => r.actorId))].map(async (id) => [
         id,
@@ -212,16 +214,19 @@ export const auditLog = managerQuery({
       ] as const),
     );
     const byId = new Map(actors);
-    return rows.map((r) => ({
-      _id: r._id,
-      at: r.at,
-      action: r.action,
-      details: r.details,
-      source: r.source,
-      actorId: r.actorId,
-      actorName: byId.get(r.actorId)?.displayName,
-      actorAvatarUrl: byId.get(r.actorId)?.avatarUrl,
-    }));
+    return {
+      ...result,
+      page: rows.map((r) => ({
+        _id: r._id,
+        at: r.at,
+        action: r.action,
+        details: r.details,
+        source: r.source,
+        actorId: r.actorId,
+        actorName: byId.get(r.actorId)?.displayName,
+        actorAvatarUrl: byId.get(r.actorId)?.avatarUrl,
+      })),
+    };
   },
 });
 

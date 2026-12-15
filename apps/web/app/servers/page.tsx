@@ -138,8 +138,8 @@ function ServerList() {
                   canManage={guild.canManage}
                 />
                 {guild.canManage ? (
-                  <Button variant="outline" render={<Link href={`/g/${guild.guildId}`} />}>
-                    Manage
+                  <Button variant="outline" aria-label="Manage" render={<Link href={`/g/${guild.guildId}`} />}>
+                    <span className="hidden sm:inline">Manage</span>
                     <Icon icon={ArrowRight01Icon} data-icon="inline-end" />
                   </Button>
                 ) : (

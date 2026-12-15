@@ -11,6 +11,7 @@ import { Icon } from "@/components/ui/icon"
 import { Add01Icon, Alert02Icon, ArrowLeft01Icon, Cancel01Icon, Delete02Icon } from "@hugeicons/core-free-icons"
 
 import { CopyLeaderboardLink } from "@/components/app/copy-leaderboard-link"
+import { ScrollRow } from "@/components/app/scroll-row"
 import { EmojiField, EmojiGlyph, EmojiListField } from "@/components/app/emoji"
 import { useGuild } from "@/components/app/guild-context"
 import { phraseList, reactionsText, trackerLabel } from "@/components/app/leaderboard-view"
@@ -202,44 +203,124 @@ function TrackerHeader({ tracker, running }: { tracker: Tracker; running: boolea
   )
 }
 
-/** Links to each card; highlights the one in view on wide screens. */
-function SectionNav({ sections }: { sections: { id: string; label: string }[] }) {
-  const [active, setActive] = React.useState(sections[0]?.id)
-  React.useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
-        if (visible[0]) setActive(visible[0].target.id)
-      },
-      { rootMargin: "-80px 0px -60% 0px" },
-    )
-    for (const s of sections) {
-      const el = document.getElementById(s.id)
-      if (el) observer.observe(el)
-    }
-    return () => observer.disconnect()
-  }, [sections])
-
-  return (
-    <nav className="hidden lg:block">
-      <ul className="sticky top-6 flex flex-col">
-        {sections.map((s) => (
-          <li key={s.id}>
-            <a
-              href={`#${s.id}`}
-              className={cn(
-                "block border-s-2 px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground",
-                active === s.id ? "border-primary bg-muted/50 text-foreground" : "border-transparent",
-              )}
-            >
-              {s.label}
-            </a>
-          </li>
-        ))}
-      </ul>
-    </nav>
+/** Briefly outline the card a section link jumped to, so it's clear which one it is. */
+function flash(id: string) {
+  const el = document.getElementById(id)
+  if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
+  el.animate(
+    [
+      { outline: "2px solid var(--primary)", outlineOffset: "4px" },
+      { outline: "2px solid transparent", outlineOffset: "4px" },
+    ],
+    // Starts once the jump has scrolled it into view.
+    { duration: 1200, delay: 150, easing: "ease-out" },
   )
 }
+
+/**
+ * Links to each card, highlighting the one in view. Wide screens get a list
+ * beside the cards; narrower ones get a tab bar that sticks to the top.
+ */
+function SectionNav({ sections }: { sections: { id: string; label: string }[] }) {
+  const [active, setActive] = React.useState(sections[0]?.id)
+  /** A tapped section stays chosen while the page jumps to it. */
+  const chosen = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  /** The last section tapped, so the bottom of the page doesn't override it. */
+  const tapped = React.useRef<string | undefined>(undefined)
+  const ids = sections.map((s) => s.id).join(",")
+
+  // The section in view: the last one whose top has passed under the tab bar,
+  // or the last one once the page can't scroll any further.
+  React.useEffect(() => {
+    const list = ids.split(",")
+    let frame = 0
+    const update = () => {
+      frame = 0
+      if (chosen.current) return
+      let current = list[0]
+      for (const id of list) {
+        const el = document.getElementById(id)
+        if (el && el.getBoundingClientRect().top <= 120) current = id
+      }
+      const page = document.scrollingElement
+      if (page && page.scrollTop > 0 && page.scrollTop + page.clientHeight >= page.scrollHeight - 2) {
+        const mark = tapped.current
+        const top = mark ? document.getElementById(mark)?.getBoundingClientRect().top : undefined
+        current = mark && top !== undefined && top >= 0 && top < page.clientHeight ? mark : list[list.length - 1]
+      }
+      setActive(current)
+    }
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update)
+    }
+    onScroll()
+    window.addEventListener("scroll", onScroll, { passive: true })
+    window.addEventListener("resize", onScroll)
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(chosen.current)
+      window.removeEventListener("scroll", onScroll)
+      window.removeEventListener("resize", onScroll)
+    }
+  }, [ids])
+
+  const go = (id: string) => {
+    tapped.current = id
+    clearTimeout(chosen.current)
+    chosen.current = setTimeout(() => (chosen.current = undefined), 800)
+    setActive(id)
+    flash(id)
+  }
+
+  return (
+    <>
+      <nav aria-label="Sections" className="sticky top-0 z-10 -mx-4 min-w-0 border-b bg-background px-4 md:-mx-6 md:px-6 lg:hidden">
+        <ScrollRow activeKey={active}>
+          <ul className="flex gap-5">
+            {sections.map((s) => (
+              <li key={s.id} className="flex-none">
+                <a
+                  href={`#${s.id}`}
+                  aria-current={active === s.id ? "location" : undefined}
+                  onClick={() => go(s.id)}
+                  className={cn(
+                    "block py-3 text-sm whitespace-nowrap text-muted-foreground hover:text-foreground",
+                    active === s.id && "text-foreground shadow-[inset_0_-2px_0_var(--primary)]",
+                  )}
+                >
+                  {s.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </ScrollRow>
+      </nav>
+      <nav aria-label="Sections" className="hidden lg:block">
+        <ul className="sticky top-6 flex flex-col">
+          {sections.map((s) => (
+            <li key={s.id}>
+              <a
+                href={`#${s.id}`}
+                aria-current={active === s.id ? "location" : undefined}
+                onClick={() => go(s.id)}
+                className={cn(
+                  "block border-s-2 px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground",
+                  active === s.id ? "border-primary bg-muted/50 text-foreground" : "border-transparent",
+                )}
+              >
+                {s.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </>
+  )
+}
+
+/** On phones a card header's button moves under the description, so the text keeps its width. */
+const STACK_ON_PHONES = "max-sm:has-data-[slot=card-action]:grid-cols-1"
+const BELOW_ON_PHONES = "max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-3 max-sm:mt-2 max-sm:justify-self-start"
 
 /** Saves a card's changes; shared by every card. */
 function useSave(tracker: Tracker, success: string) {
@@ -295,7 +376,7 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
     setDraft({ ...draft, phrases: draft.phrases.map((p, j) => (j === i ? phrase : p)) })
 
   return (
-    <Card id="basics" className="scroll-mt-6">
+    <Card id="basics" className="scroll-mt-16 lg:scroll-mt-6">
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -437,7 +518,7 @@ function AccessCard({ tracker }: { tracker: Tracker }) {
   const { save, pending } = useSave(tracker, "Saved who can react")
 
   return (
-    <Card id="access" className="scroll-mt-6">
+    <Card id="access" className="scroll-mt-16 lg:scroll-mt-6">
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -495,7 +576,7 @@ function ChannelsCard({ tracker }: { tracker: Tracker }) {
   const { save, pending } = useSave(tracker, "Saved channels")
 
   return (
-    <Card id="channels" className="scroll-mt-6">
+    <Card id="channels" className="scroll-mt-16 lg:scroll-mt-6">
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -529,13 +610,14 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
     template: tracker.announce?.template ?? DEFAULT_ANNOUNCE_TEMPLATE,
     rescindTemplate: tracker.announce?.rescindTemplate ?? DEFAULT_RESCIND_TEMPLATE,
     ping: tracker.announce?.ping ?? false,
+    quote: tracker.announce?.quote ?? false,
   }
   const { draft, setDraft, dirty, reset } = useDraft(saved)
   const { save, pending } = useSave(tracker, draft.on ? "Saved announcements" : "Announcements off")
   const invalid = draft.on && (!draft.channelId || !draft.template.trim() || !draft.rescindTemplate.trim())
 
   return (
-    <Card id="announcements" className="scroll-mt-6">
+    <Card id="announcements" className="scroll-mt-16 lg:scroll-mt-6">
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -547,6 +629,7 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
                     template: draft.template,
                     rescindTemplate: draft.rescindTemplate,
                     ping: draft.ping,
+                    quote: draft.quote,
                   }
                 : null,
           })
@@ -603,15 +686,15 @@ function PastMessagesCard({
   job: Parameters<typeof JobStatus>[0]["job"]
 }) {
   return (
-    <Card id="past-messages" className="scroll-mt-6">
-      <CardHeader>
+    <Card id="past-messages" className="scroll-mt-16 lg:scroll-mt-6">
+      <CardHeader className={STACK_ON_PHONES}>
         <CardTitle>Past messages</CardTitle>
         <CardDescription>
           Count {tracker.kind === "phrase" ? `every ${phraseList(tracker.phrases)}` : reactionsText(tracker)} from
           before Otto was watching. Nothing is counted twice, so it&apos;s safe to run again, and it never posts
           announcements.
         </CardDescription>
-        <CardAction>
+        <CardAction className={BELOW_ON_PHONES}>
           <BackfillDialog tracker={tracker} running={running} variant="button" />
         </CardAction>
       </CardHeader>
@@ -629,14 +712,14 @@ function DangerCard({ tracker }: { tracker: Tracker }) {
   const router = useRouter()
   const remove = useMutation(api.trackers.remove)
   return (
-    <Card id="danger" className="scroll-mt-6 border-destructive/40">
-      <CardHeader>
+    <Card id="danger" className="scroll-mt-16 lg:scroll-mt-6 border-destructive/40">
+      <CardHeader className={STACK_ON_PHONES}>
         <CardTitle>Danger zone</CardTitle>
         <CardDescription>
           Deleting removes the tracker, its /{tracker.key} command and every count on its leaderboards. To pause
           counting instead, turn off Counting at the top.
         </CardDescription>
-        <CardAction>
+        <CardAction className={BELOW_ON_PHONES}>
           <AlertDialog>
             <AlertDialogTrigger
               render={

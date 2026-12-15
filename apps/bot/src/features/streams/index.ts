@@ -10,6 +10,11 @@ import { api, botAuth, convex } from "../../core/convex";
 import { UserError } from "../../core/errors";
 import type { Feature, SlashCommand } from "../../core/types";
 
+/** "@everyone and <@&1>": the guild id stands for @everyone. */
+function mentions(roleIds: string[], guildId: string) {
+  return roleIds.map((id) => (id === guildId ? "@everyone" : `<@&${id}>`)).join(" and ");
+}
+
 const streams: SlashCommand = {
   data: new SlashCommandBuilder()
     .setName("streams")
@@ -32,6 +37,7 @@ const streams: SlashCommand = {
             .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
         )
         .addRoleOption((o) => o.setName("ping").setDescription("Role to ping"))
+        .addRoleOption((o) => o.setName("also-ping").setDescription("Another role to ping (more on the dashboard)"))
         .addStringOption((o) =>
           o
             .setName("message")
@@ -81,17 +87,20 @@ const streams: SlashCommand = {
         if (me && !channel.permissionsFor(me)?.has([PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
           throw new UserError(`I can't post in <#${channel.id}>. Give me Send Messages and Embed Links there first.`);
         }
-        const role = interaction.options.getRole("ping");
+        const roles = [interaction.options.getRole("ping"), interaction.options.getRole("also-ping")]
+          .filter((r) => r !== null)
+          .map((r) => r.id);
+        const pingRoleIds = [...new Set(roles)];
         const result = await convex().action(api.streams.add, {
           ...base,
           url: interaction.options.getString("url", true),
           channelId: channel.id,
-          pingRoleId: role?.id,
+          pingRoleIds,
           template: interaction.options.getString("message") ?? undefined,
         });
         return interaction.editReply(
           `${result.alreadyFollowing ? "Updated" : "Following"} **${result.displayName}** on ${PLATFORM_NAMES[result.platform]}: alerts go to <#${channel.id}>` +
-            (role ? `, pinging ${role.id === interaction.guildId ? "@everyone" : `<@&${role.id}>`}` : "") +
+            (pingRoleIds.length ? `, pinging ${mentions(pingRoleIds, interaction.guildId)}` : "") +
             ".",
         );
       }
@@ -110,7 +119,7 @@ const streams: SlashCommand = {
         const lines = subs.map(
           (s) =>
             `${s.source?.isLive ? "🔴" : "⚫"} [${s.source?.displayName}](<${s.source?.isLive ? s.source.liveUrl : s.source?.url}>) (${s.source ? PLATFORM_NAMES[s.source.platform] : "?"}) → <#${s.channelId}>` +
-            (s.pingRoleId ? ` (pings ${s.pingRoleId === interaction.guildId ? "@everyone" : `<@&${s.pingRoleId}>`})` : ""),
+            (s.pingRoleIds.length ? ` (pings ${mentions(s.pingRoleIds, interaction.guildId)})` : ""),
         );
         return interaction.reply({
           content: lines.length ? lines.join("\n") : "Not following anyone yet. Try `/streams add`.",

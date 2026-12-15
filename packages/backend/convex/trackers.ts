@@ -83,7 +83,13 @@ export function publicTracker(t: Doc<"trackers">) {
 }
 
 /** Check announcement settings from a form or command. */
-function checkAnnounce(announce: { channelId: string; template: string; rescindTemplate?: string; ping: boolean }) {
+function checkAnnounce(announce: {
+  channelId: string
+  template: string
+  rescindTemplate?: string
+  ping: boolean
+  quote?: boolean
+}) {
   if (!/^\d{17,20}$/.test(announce.channelId)) fail("INVALID", "Pick a channel for announcements.");
   const template = checkAnnounceTemplate(announce.template);
   if (!template.ok) fail("INVALID", template.error);
@@ -98,6 +104,7 @@ function checkAnnounce(announce: { channelId: string; template: string; rescindT
     template: template.template,
     ...(rescindTemplate !== undefined ? { rescindTemplate } : {}),
     ping: announce.ping,
+    ...(announce.quote ? { quote: true } : {}),
   };
 }
 
@@ -131,6 +138,8 @@ const RESERVED_KEYS = new Set([
   "streams",
   "settings",
   "help",
+  "summarize",
+  "auto-summary",
 ]);
 
 /** A unique, command-safe key for a tracker name. */
@@ -472,7 +481,11 @@ export const update = managerMutation({
         patch.announce = next;
         // A new channel or message deserves a fresh start.
         patch.announceError = undefined;
-        notes.push(next ? `announcements → <#${next.channelId}>${next.ping ? " (pings)" : ""}` : "announcements off");
+        notes.push(
+          next
+            ? `announcements → <#${next.channelId}>${next.ping ? " (pings)" : ""}${next.quote ? " (quotes)" : ""}`
+            : "announcements off",
+        );
       }
     }
     if (changes.enabled !== undefined && changes.enabled !== tracker.enabled) {

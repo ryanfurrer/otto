@@ -13,6 +13,11 @@ export function sourceUrl(source: Pick<Doc<"streamSources">, "platform" | "login
   return source.platform === "youtube" ? youtubeChannelUrl(source.login) : `https://twitch.tv/${source.login}`;
 }
 
+/** The roles a subscription pings (the guild id means @everyone). */
+export function pingRoles(sub: Pick<Doc<"streamSubscriptions">, "pingRoleId" | "pingRoleIds">) {
+  return sub.pingRoleIds ?? (sub.pingRoleId ? [sub.pingRoleId] : []);
+}
+
 /** Post an alert to every active server that follows this source. */
 export async function deliverAlert(
   ctx: ActionCtx,
@@ -24,13 +29,15 @@ export async function deliverAlert(
   if (!delivery) return;
   for (const sub of delivery.targets) {
     const text = renderTemplate(sub.template ?? DEFAULT_TEMPLATES[source.platform], vars);
-    const isEveryone = sub.pingRoleId === sub.guildId;
-    const ping = sub.pingRoleId ? (isEveryone ? "@everyone " : `<@&${sub.pingRoleId}> `) : "";
+    const roles = pingRoles(sub);
+    const isEveryone = roles.includes(sub.guildId);
+    const others = roles.filter((id) => id !== sub.guildId);
+    const mentions = [...(isEveryone ? ["@everyone"] : []), ...others.map((id) => `<@&${id}>`)];
     try {
       await postMessage(sub.channelId, {
-        content: ping + text,
+        content: (mentions.length ? `${mentions.join(" ")} ` : "") + text,
         embeds: [embed],
-        allowed_mentions: isEveryone ? { parse: ["everyone"] } : { roles: sub.pingRoleId ? [sub.pingRoleId] : [] },
+        allowed_mentions: { parse: isEveryone ? ["everyone"] : [], roles: others },
       });
     } catch (error) {
       const reason =

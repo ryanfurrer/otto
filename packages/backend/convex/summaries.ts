@@ -28,8 +28,8 @@ const MAX_MESSAGE_CHARS = 1500;
 /** Default messages and replies. Everything else is a system message (joins, pins). */
 const TEXT_TYPES = new Set([0, 19]);
 
-type ApiUser = { id: string; username: string; global_name?: string | null; bot?: boolean };
-type ApiMessage = {
+export type ApiUser = { id: string; username: string; global_name?: string | null; bot?: boolean };
+export type ApiMessage = {
   id: string;
   type: number;
   content: string;
@@ -120,7 +120,7 @@ function accessError(error: unknown): never {
 }
 
 /** The newest `limit` messages, optionally only those after `since`. Oldest first. */
-async function fetchRecent(channelId: string, limit: number, since?: number) {
+export async function fetchRecent(channelId: string, limit: number, since?: number) {
   const out: ApiMessage[] = [];
   let before: string | undefined;
   let capped = false;
@@ -214,6 +214,48 @@ export type SummaryResult = {
   lastUrl: string;
 };
 
+/** The messages worth summarizing: members' text and replies, minus `skipUserId` (Otto itself). */
+export function readable(messages: ApiMessage[], skipUserId?: string) {
+  return messages.filter((m) => TEXT_TYPES.has(m.type) && m.author.id !== skipUserId && plainText(m) !== "");
+}
+
+/** Summarize `messages` (oldest first, not empty) with Claude, linking topics to their messages. */
+export async function summarizeMessages(
+  messages: ApiMessage[],
+  capped: boolean,
+  where: { guildId: string; channelId: string; server: string; channel: string },
+): Promise<SummaryResult> {
+  const number = new Map(messages.map((m, i) => [m.id, i + 1]));
+  const transcript = messages
+    .map((m, i) => {
+      const replyTo = m.message_reference?.message_id && number.get(m.message_reference.message_id);
+      const reply = replyTo ? ` [replying to ${replyTo}]` : "";
+      const bot = m.author.bot ? " (bot)" : "";
+      return `[${i + 1}] ${nameOf(m.author)}${bot}:${reply} ${plainText(m)}`;
+    })
+    .join("\n");
+
+  const summary = await summarizeTranscript(transcript, { server: where.server, channel: where.channel });
+  const link = (m: ApiMessage) => `https://discord.com/channels/${where.guildId}/${where.channelId}/${m.id}`;
+  return {
+    overview: summary.overview.trim(),
+    topics: summary.topics.slice(0, 6).map((topic) => ({
+      title: topic.title.trim().slice(0, 200),
+      summary: topic.summary.trim().slice(0, 900),
+      links: [...new Set(topic.messages)]
+        .filter((n) => n >= 1 && n <= messages.length)
+        .slice(0, 3)
+        .map((n) => link(messages[n - 1])),
+    })),
+    messageCount: messages.length,
+    capped,
+    firstAt: Date.parse(messages[0].timestamp),
+    lastAt: Date.parse(messages[messages.length - 1].timestamp),
+    firstUrl: link(messages[0]),
+    lastUrl: link(messages[messages.length - 1]),
+  };
+}
+
 export const summarize = botAction({
   args: {
     guildId: v.string(),
@@ -247,43 +289,14 @@ export const summarize = botAction({
       // Only worth mentioning when the range asked for had more than one summary reads.
       const capped = fetched.capped && (mode.kind === "from" || mode.sinceMinutes !== undefined);
 
-      const messages = fetched.messages.filter(
-        (m) => TEXT_TYPES.has(m.type) && m.author.id !== skipUserId && plainText(m) !== "",
-      );
+      const messages = readable(fetched.messages, skipUserId);
       if (messages.length === 0) fail("EMPTY", "There's nothing to summarize there yet.");
-
-      const number = new Map(messages.map((m, i) => [m.id, i + 1]));
-      const transcript = messages
-        .map((m, i) => {
-          const replyTo = m.message_reference?.message_id && number.get(m.message_reference.message_id);
-          const reply = replyTo ? ` [replying to ${replyTo}]` : "";
-          const bot = m.author.bot ? " (bot)" : "";
-          return `[${i + 1}] ${nameOf(m.author)}${bot}:${reply} ${plainText(m)}`;
-        })
-        .join("\n");
-
-      const summary = await summarizeTranscript(transcript, {
+      return await summarizeMessages(messages, capped, {
+        guildId,
+        channelId,
         server: guildName,
         channel: channel.name ?? "channel",
       });
-      const link = (m: ApiMessage) => `https://discord.com/channels/${guildId}/${channelId}/${m.id}`;
-      return {
-        overview: summary.overview.trim(),
-        topics: summary.topics.slice(0, 6).map((topic) => ({
-          title: topic.title.trim().slice(0, 200),
-          summary: topic.summary.trim().slice(0, 900),
-          links: [...new Set(topic.messages)]
-            .filter((n) => n >= 1 && n <= messages.length)
-            .slice(0, 3)
-            .map((n) => link(messages[n - 1])),
-        })),
-        messageCount: messages.length,
-        capped,
-        firstAt: Date.parse(messages[0].timestamp),
-        lastAt: Date.parse(messages[messages.length - 1].timestamp),
-        firstUrl: link(messages[0]),
-        lastUrl: link(messages[messages.length - 1]),
-      };
     } catch (error) {
       await ctx.runMutation(internal.summaries.release, { usageId });
       throw error;

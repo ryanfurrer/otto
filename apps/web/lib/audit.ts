@@ -8,6 +8,11 @@ export const ACTION_LABELS: Record<string, string> = {
   "stream.add": "Added live alert",
   "stream.update": "Edited live alert",
   "stream.remove": "Removed live alert",
+  "summary.schedule.create": "Scheduled a summary",
+  "summary.schedule.update": "Edited a scheduled summary",
+  "summary.schedule.pause": "Paused a scheduled summary",
+  "summary.schedule.resume": "Resumed a scheduled summary",
+  "summary.schedule.delete": "Removed a scheduled summary",
   "guild.remove": "Removed Otto",
   "guild.removeAndDelete": "Removed Otto and deleted data",
   "guild.deleteData": "Deleted server data",
@@ -16,4 +21,14 @@ export const ACTION_LABELS: Record<string, string> = {
 
 export function actionLabel(action: string) {
   return ACTION_LABELS[action] ?? action
+}
+
+/** Audit details store Discord mentions (<#channel>, <@&role>); swap in names. */
+export function auditDetails(
+  details: string,
+  names: { channelName: (id: string) => string; roleName: (id: string) => string },
+) {
+  return details
+    .replace(/<#(\d+)>/g, (_, id: string) => names.channelName(id))
+    .replace(/<@&(\d+)>/g, (_, id: string) => names.roleName(id))
 }

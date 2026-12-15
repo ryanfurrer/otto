@@ -14,6 +14,7 @@ import {
   Settings01Icon,
   Shield01Icon,
   TallyFiveIcon,
+  AiMagicIcon,
 } from "@hugeicons/core-free-icons"
 
 import { GuildProvider } from "@/components/app/guild-context"
@@ -41,6 +42,7 @@ import {
   SidebarMenuItem,
   SidebarProvider,
   SidebarTrigger,
+  useSidebar,
 } from "@/components/ui/sidebar"
 import { Spinner } from "@/components/ui/spinner"
 import { errorMessage } from "@/lib/errors"
@@ -61,6 +63,7 @@ const NAV_GROUPS = [
       { href: "/leaderboards", label: "Leaderboards", icon: RankingIcon },
       { href: "/trackers", label: "Trackers", icon: TallyFiveIcon },
       { href: "/streams", label: "Live alerts", icon: LiveStreaming01Icon },
+      { href: "/summaries", label: "Summaries", icon: AiMagicIcon },
     ],
   },
   {
@@ -183,6 +186,9 @@ function PageTitle({ guildId }: { guildId: string }) {
 function GuildSidebar({ guildId }: { guildId: string }) {
   const pathname = usePathname()
   const base = `/g/${guildId}`
+  const { setOpenMobile } = useSidebar()
+  // On phones the sidebar is a sheet over the page; close it once a link opens a page.
+  React.useEffect(() => setOpenMobile(false), [pathname, setOpenMobile])
 
   return (
     <Sidebar>

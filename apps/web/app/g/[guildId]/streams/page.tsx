@@ -23,7 +23,8 @@ import {
 
 import { UserAvatar } from "@/components/app/guild-avatar"
 import { useGuild } from "@/components/app/guild-context"
-import { ChannelSelect, PingRoleSelect } from "@/components/app/pickers"
+import { ChannelSelect, PingRolesPicker } from "@/components/app/pickers"
+import { RowActions } from "@/components/app/row-actions"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,7 +34,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -58,7 +58,6 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input"
 import {
   Item,
-  ItemActions,
   ItemContent,
   ItemDescription,
   ItemGroup,
@@ -70,6 +69,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import { errorMessage } from "@/lib/errors"
+import { useControlledOpen } from "@/lib/use-controlled-open"
 
 type Subscription = FunctionReturnType<typeof api.streams.list>[number]
 
@@ -84,7 +84,7 @@ function platformFor(input: string): Platform {
 }
 
 export default function StreamsPage() {
-  const { guildId, channelName, roleName } = useGuild()
+  const { guildId } = useGuild()
   const subs = useQuery(api.streams.list, { guildId })
 
   return (
@@ -122,53 +122,63 @@ export default function StreamsPage() {
       ) : (
         <ItemGroup>
           {subs.map((sub) => (
-            <Item key={sub._id} variant="outline">
-              <ItemMedia>
-                <UserAvatar
-                  name={sub.source?.displayName ?? "?"}
-                  avatarUrl={sub.source?.avatarUrl}
-                  className="size-10"
-                />
-              </ItemMedia>
-              <ItemContent>
-                <ItemTitle>
-                  <a href={sub.source?.url} target="_blank" rel="noreferrer" className="hover:underline">
-                    {sub.source?.displayName}
-                  </a>
-                  {sub.source && (
-                    <Badge variant="outline">
-                      <Icon icon={PLATFORM_ICONS[sub.source.platform]} data-icon="inline-start" />
-                      {PLATFORM_NAMES[sub.source.platform]}
-                    </Badge>
-                  )}
-                  {sub.source?.isLive && (
-                    <Badge variant="destructive" render={<a href={sub.source.liveUrl} target="_blank" rel="noreferrer" />}>
-                      Live
-                    </Badge>
-                  )}
-                  {sub.pingRoleId && <Badge variant="outline">Pings {roleName(sub.pingRoleId)}</Badge>}
-                  {sub.template && <Badge variant="outline">Custom message</Badge>}
-                </ItemTitle>
-                <ItemDescription>
-                  Posts in {channelName(sub.channelId)}
-                </ItemDescription>
-              </ItemContent>
-              <ItemActions>
-                <StreamDialog
-                  subscription={sub}
-                  trigger={
-                    <Button variant="ghost" size="icon" aria-label={`Edit ${sub.source?.displayName}`}>
-                      <Icon icon={PencilEdit01Icon} />
-                    </Button>
-                  }
-                />
-                <RemoveStream subscription={sub} />
-              </ItemActions>
-            </Item>
+            <StreamItem key={sub._id} sub={sub} />
           ))}
         </ItemGroup>
       )}
     </div>
+  )
+}
+
+function StreamItem({ sub }: { sub: Subscription }) {
+  const { channelName, roleName } = useGuild()
+  const [editing, setEditing] = React.useState(false)
+  const [removing, setRemoving] = React.useState(false)
+  return (
+    <Item variant="outline">
+      <ItemMedia>
+        <UserAvatar
+          name={sub.source?.displayName ?? "?"}
+          avatarUrl={sub.source?.avatarUrl}
+          className="size-10"
+        />
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle>
+          <a href={sub.source?.url} target="_blank" rel="noreferrer" className="hover:underline">
+            {sub.source?.displayName}
+          </a>
+          {sub.source && (
+            <Badge variant="outline">
+              <Icon icon={PLATFORM_ICONS[sub.source.platform]} data-icon="inline-start" />
+              {PLATFORM_NAMES[sub.source.platform]}
+            </Badge>
+          )}
+          {sub.source?.isLive && (
+            <Badge variant="destructive" render={<a href={sub.source.liveUrl} target="_blank" rel="noreferrer" />}>
+              Live
+            </Badge>
+          )}
+          {sub.pingRoleIds.length > 0 && (
+            <Badge variant="outline">
+              Pings {sub.pingRoleIds.map(roleName).join(", ")}
+            </Badge>
+          )}
+          {sub.template && <Badge variant="outline">Custom message</Badge>}
+        </ItemTitle>
+        <ItemDescription>
+          Posts in {channelName(sub.channelId)}
+        </ItemDescription>
+      </ItemContent>
+      <RowActions
+        actions={[
+          { label: "Edit", icon: PencilEdit01Icon, onSelect: () => setEditing(true) },
+          { label: "Remove", icon: Delete02Icon, onSelect: () => setRemoving(true), destructive: true },
+        ]}
+      />
+      <StreamDialog subscription={sub} open={editing} onOpenChange={setEditing} />
+      <RemoveStream subscription={sub} open={removing} onOpenChange={setRemoving} />
+    </Item>
   )
 }
 
@@ -182,25 +192,36 @@ function preview(template: string, streamer: string, platform: Platform) {
   })
 }
 
-function StreamDialog({ subscription, trigger }: { subscription?: Subscription; trigger: React.ReactElement }) {
+function StreamDialog({
+  subscription,
+  trigger,
+  ...control
+}: {
+  subscription?: Subscription
+  trigger?: React.ReactElement
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+}) {
   const { guildId } = useGuild()
   const add = useAction(api.streams.add)
   const update = useMutation(api.streams.update)
-  const [open, setOpen] = React.useState(false)
+  const [open, setOpen] = useControlledOpen(control)
   const [pending, setPending] = React.useState(false)
   const [url, setUrl] = React.useState("")
   const [channelId, setChannelId] = React.useState<string | null>(null)
-  const [pingRoleId, setPingRoleId] = React.useState<string | null>(null)
+  const [pingRoleIds, setPingRoleIds] = React.useState<string[]>([])
   const [template, setTemplate] = React.useState("")
 
-  const onOpenChange = (next: boolean) => {
-    if (next) {
+  // Fill the form each time the dialog opens, however it was opened.
+  const [filledFor, setFilledFor] = React.useState(false)
+  if (open !== filledFor) {
+    setFilledFor(open)
+    if (open) {
       setUrl(subscription?.source?.url ?? "")
       setChannelId(subscription?.channelId ?? null)
-      setPingRoleId(subscription?.pingRoleId ?? null)
+      setPingRoleIds(subscription?.pingRoleIds ?? [])
       setTemplate(subscription?.template ?? "")
     }
-    setOpen(next)
   }
 
   const platform = subscription?.source?.platform ?? platformFor(url)
@@ -215,14 +236,14 @@ function StreamDialog({ subscription, trigger }: { subscription?: Subscription; 
     setPending(true)
     try {
       if (subscription) {
-        await update({ guildId, subscriptionId: subscription._id, channelId, pingRoleId, template: template || null })
+        await update({ guildId, subscriptionId: subscription._id, channelId, pingRoleIds, template: template || null })
         toast.add({ title: "Saved", type: "success" })
       } else {
         const result = await add({
           guildId,
           url,
           channelId,
-          pingRoleId: pingRoleId ?? undefined,
+          pingRoleIds,
           template: template || undefined,
         })
         toast.add({ title: `Following ${result.displayName} on ${PLATFORM_NAMES[result.platform]}`, type: "success" })
@@ -236,8 +257,8 @@ function StreamDialog({ subscription, trigger }: { subscription?: Subscription; 
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger render={trigger} />
+    <Dialog open={open} onOpenChange={setOpen}>
+      {trigger && <DialogTrigger render={trigger} />}
       <DialogContent>
         <form onSubmit={submit} className="flex flex-col gap-6">
           <DialogHeader>
@@ -267,7 +288,8 @@ function StreamDialog({ subscription, trigger }: { subscription?: Subscription; 
             </Field>
             <Field>
               <FieldLabel htmlFor="stream-ping">Ping</FieldLabel>
-              <PingRoleSelect id="stream-ping" value={pingRoleId} onChange={setPingRoleId} />
+              <PingRolesPicker id="stream-ping" value={pingRoleIds} onChange={setPingRoleIds} />
+              <FieldDescription>Up to 5 roles.</FieldDescription>
             </Field>
             <Field>
               <FieldLabel htmlFor="stream-template">Message</FieldLabel>
@@ -297,19 +319,20 @@ function StreamDialog({ subscription, trigger }: { subscription?: Subscription; 
   )
 }
 
-function RemoveStream({ subscription }: { subscription: Subscription }) {
+function RemoveStream({
+  subscription,
+  open,
+  onOpenChange,
+}: {
+  subscription: Subscription
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
   const { guildId } = useGuild()
   const remove = useMutation(api.streams.remove)
   const name = subscription.source?.displayName ?? "this channel"
   return (
-    <AlertDialog>
-      <AlertDialogTrigger
-        render={
-          <Button variant="ghost" size="icon" aria-label={`Remove ${name}`}>
-            <Icon icon={Delete02Icon} />
-          </Button>
-        }
-      />
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Stop alerts for {name}?</AlertDialogTitle>

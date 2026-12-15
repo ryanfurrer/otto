@@ -117,6 +117,36 @@ export type ApiChannel = {
   permission_overwrites?: ApiOverwrite[];
 };
 
+/** Thread channel types: announcement thread, public thread, private thread. */
+const THREAD_TYPES = [10, 11, 12];
+const PRIVATE_THREAD = 12;
+
+/**
+ * Whether everyone in the server can see a channel: @everyone's server
+ * permissions plus the channel's @everyone overwrite. A thread follows its
+ * parent channel, and private threads never count as visible to everyone.
+ */
+export async function everyoneCanView(guildId: string, channelId: string): Promise<boolean> {
+  let channel = await discordRequest<ApiChannel & { guild_id?: string }>(`/channels/${channelId}`);
+  if (channel.guild_id !== guildId) return false;
+  if (THREAD_TYPES.includes(channel.type)) {
+    if (channel.type === PRIVATE_THREAD || !channel.parent_id) return false;
+    channel = await discordRequest<ApiChannel & { guild_id?: string }>(`/channels/${channel.parent_id}`);
+  }
+  const roles = await discordRequest<ApiRole[]>(`/guilds/${guildId}/roles`);
+  let perms = BigInt(roles.find((r) => r.id === guildId)?.permissions ?? "0");
+  if ((perms & ADMINISTRATOR) !== 0n) return true;
+  const everyone = (channel.permission_overwrites ?? []).find((o) => o.id === guildId);
+  if (everyone) perms = (perms & ~BigInt(everyone.deny)) | BigInt(everyone.allow);
+  return (perms & VIEW_CHANNEL) !== 0n;
+}
+
+/** A user's avatar, or Discord's default one. */
+export function userAvatarUrl(user: { id: string; avatar?: string | null }) {
+  if (user.avatar) return `${CDN}/avatars/${user.id}/${user.avatar}.png?size=64`;
+  return `${CDN}/embed/avatars/${Number((BigInt(user.id) >> 22n) % 6n)}.png`;
+}
+
 /** Channel types: text, voice, category, announcement, stage, forum, media. */
 export const CHANNEL = { text: 0, voice: 2, category: 4, announcement: 5, stage: 13, forum: 15, media: 16 } as const;
 /** Channels whose own messages can be read (voice and stage have a text chat). */
@@ -245,6 +275,7 @@ export function customEmojiUrl(id: string, animated: boolean) {
 export type DiscordMessage = {
   content?: string;
   embeds?: unknown[];
+  components?: unknown[];
   allowed_mentions?: { parse?: string[]; roles?: string[]; users?: string[] };
 };
 

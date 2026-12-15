@@ -33,6 +33,12 @@ crons.daily(
   internal.youtube.renewLeases,
 );
 
+crons.interval(
+  "start scheduled summaries",
+  { minutes: 5 },
+  internal.autoSummaries.startDue,
+);
+
 crons.daily(
   "prune old summary usage",
   { hourUTC: 10, minuteUTC: 30 },

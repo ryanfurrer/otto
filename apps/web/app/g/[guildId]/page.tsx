@@ -17,6 +17,7 @@ import { EmojiGlyph } from "@/components/app/emoji"
 import { UserAvatar } from "@/components/app/guild-avatar"
 import { useGuild } from "@/components/app/guild-context"
 import { phraseList } from "@/components/app/leaderboard-view"
+import { timeAgo } from "@/lib/time"
 import { RestoreDataNotice } from "@/components/app/server-data"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -38,14 +39,14 @@ import {
   ItemTitle,
 } from "@/components/ui/item"
 import { Skeleton } from "@/components/ui/skeleton"
-import { actionLabel } from "@/lib/audit"
+import { actionLabel, auditDetails } from "@/lib/audit"
 
 type Overview = FunctionReturnType<typeof api.guilds.overview>
 
 const MEDALS = ["🥇", "🥈", "🥉"]
 
 export default function OverviewPage() {
-  const { guildId } = useGuild()
+  const { guildId, channelName, roleName } = useGuild()
   const data = useQuery(api.guilds.overview, { guildId })
 
   if (data === undefined) {
@@ -198,7 +199,11 @@ export default function OverviewPage() {
                         {row.actor.displayName}{" "}
                         <span className="text-muted-foreground">{actionLabel(row.action).toLowerCase()}</span>
                       </span>
-                      {row.details && <span className="truncate text-muted-foreground">{row.details}</span>}
+                      {row.details && (
+                        <span className="truncate text-muted-foreground">
+                          {auditDetails(row.details, { channelName, roleName })}
+                        </span>
+                      )}
                     </div>
                     <time className="shrink-0 text-xs text-muted-foreground" dateTime={new Date(row.at).toISOString()}>
                       {timeAgo(row.at)}
@@ -269,12 +274,3 @@ function Suggestions({ data, base }: { data: Overview; base: string }) {
   )
 }
 
-const relative = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" })
-
-function timeAgo(at: number) {
-  const minutes = Math.round((at - Date.now()) / 60_000)
-  if (Math.abs(minutes) < 60) return relative.format(minutes, "minute")
-  const hours = Math.round(minutes / 60)
-  if (Math.abs(hours) < 24) return relative.format(hours, "hour")
-  return relative.format(Math.round(hours / 24), "day")
-}

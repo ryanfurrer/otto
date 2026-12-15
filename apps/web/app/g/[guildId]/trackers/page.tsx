@@ -14,6 +14,7 @@ import {
 } from "@hugeicons/core-free-icons"
 
 import { CopyLeaderboardLink } from "@/components/app/copy-leaderboard-link"
+import { ROW_ACTIONS_BELOW_ON_PHONES } from "@/components/app/row-actions"
 import { EmojiField, EmojiGlyph } from "@/components/app/emoji"
 import { phraseList, trackerLabel } from "@/components/app/leaderboard-view"
 import { useGuild } from "@/components/app/guild-context"
@@ -165,7 +166,7 @@ export default function TrackersPage() {
                   )}
                   <JobStatus job={jobs?.find((j) => j.trackerId === tracker._id)} />
                 </ItemContent>
-                <ItemActions>
+                <ItemActions className={ROW_ACTIONS_BELOW_ON_PHONES}>
                   {settings && (
                     <CopyLeaderboardLink
                       guildId={guildId}
