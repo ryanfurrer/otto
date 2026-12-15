@@ -9,7 +9,7 @@ import { publicTracker } from "./trackers";
 export const DEFAULT_TIMEZONE = "America/Chicago";
 
 /** Seed a guild the first time the bot sees it, so it works with zero setup. */
-async function seedGuild(ctx: MutationCtx, guildId: string) {
+export async function seedGuild(ctx: MutationCtx, guildId: string) {
   const now = Date.now();
   await ctx.db.insert("trackers", {
     guildId,

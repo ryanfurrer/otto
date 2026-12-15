@@ -8,6 +8,7 @@ import { Icon } from "@/components/ui/icon"
 import { LinkSquare02Icon } from "@hugeicons/core-free-icons"
 
 import { useGuild } from "@/components/app/guild-context"
+import { DangerZone, RestoreDataNotice } from "@/components/app/server-data"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -57,6 +58,7 @@ export default function SettingsPage() {
 
   return (
     <div className="flex max-w-2xl flex-col gap-6">
+      <RestoreDataNotice />
       <Card>
         <CardHeader>
           <CardTitle>Leaderboard periods</CardTitle>
@@ -144,6 +146,8 @@ export default function SettingsPage() {
           </FieldGroup>
         </CardContent>
       </Card>
+
+      <DangerZone guildName={settings.name} />
     </div>
   )
 }

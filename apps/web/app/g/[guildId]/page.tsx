@@ -16,6 +16,7 @@ import {
 import { EmojiGlyph } from "@/components/app/emoji"
 import { UserAvatar } from "@/components/app/guild-avatar"
 import { useGuild } from "@/components/app/guild-context"
+import { RestoreDataNotice } from "@/components/app/server-data"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -59,6 +60,7 @@ export default function OverviewPage() {
   const base = `/g/${guildId}`
   return (
     <div className="flex max-w-5xl flex-col gap-8">
+      <RestoreDataNotice />
       <Suggestions data={data} base={base} />
 
       <section className="flex flex-col gap-4">

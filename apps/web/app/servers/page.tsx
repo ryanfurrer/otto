@@ -6,9 +6,10 @@ import { useAction, useConvexAuth, useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import type { ManagedGuild } from "@repo/backend/convex/access"
 import { Icon } from "@/components/ui/icon"
-import { ArrowRight01Icon, Link04Icon, ServerStack01Icon, Tick02Icon } from "@hugeicons/core-free-icons"
+import { ArrowRight01Icon, ServerStack01Icon } from "@hugeicons/core-free-icons"
 
 import { AddOttoButton } from "@/components/app/add-otto"
+import { CopyLeaderboardLink } from "@/components/app/copy-leaderboard-link"
 import { GuildAvatar } from "@/components/app/guild-avatar"
 import { SignInCard } from "@/components/app/sign-in-card"
 import { BrandLink } from "@/components/app/brand-link"
@@ -35,8 +36,6 @@ import {
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
-import { toast } from "@/components/ui/toast"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { errorMessage } from "@/lib/errors"
 import { DISCORD_CALLBACK_PATH, serverListUrl } from "@/lib/site"
 
@@ -132,7 +131,12 @@ function ServerList() {
                 </ItemDescription>
               </ItemContent>
               <ItemActions>
-                <CopyLeaderboardLink guild={guild} />
+                <CopyLeaderboardLink
+                  guildId={guild.guildId}
+                  guildName={guild.name}
+                  isPublic={guild.publicLeaderboard}
+                  canManage={guild.canManage}
+                />
                 {guild.canManage ? (
                   <Button variant="outline" render={<Link href={`/g/${guild.guildId}`} />}>
                     Manage
@@ -154,54 +158,6 @@ function ServerList() {
 
       <AddOttoSection />
     </div>
-  )
-}
-
-/**
- * Copies the server's public leaderboard link. Disabled, with a pointer to
- * Settings, while the leaderboard is private.
- */
-function CopyLeaderboardLink({ guild }: { guild: ManagedGuild }) {
-  const [copied, setCopied] = React.useState(false)
-  const reset = React.useRef<ReturnType<typeof setTimeout>>(undefined)
-  React.useEffect(() => () => clearTimeout(reset.current), [])
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(`${window.location.origin}/leaderboard/${guild.guildId}`)
-      toast.add({ title: "Copied the leaderboard link", description: guild.name, type: "success" })
-      // Show a checkmark in place for a moment.
-      setCopied(true)
-      clearTimeout(reset.current)
-      reset.current = setTimeout(() => setCopied(false), 2000)
-    } catch {
-      toast.add({ title: "Couldn't copy the link", type: "error" })
-    }
-  }
-  const hint = guild.publicLeaderboard
-    ? copied
-      ? "Copied"
-      : "Copy the public leaderboard link"
-    : guild.canManage
-      ? "The leaderboard is private. Turn on Public leaderboard in Settings to share it."
-      : "The leaderboard is private. A bot manager can make it public."
-
-  return (
-    <Tooltip>
-      {/* A disabled button doesn't get hover events, so the wrapper carries the tooltip. */}
-      <TooltipTrigger render={<span tabIndex={guild.publicLeaderboard ? -1 : 0} className="inline-flex" />}>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={hint}
-          disabled={!guild.publicLeaderboard}
-          onClick={copy}
-        >
-          <Icon icon={copied ? Tick02Icon : Link04Icon} />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent className="max-w-64">{hint}</TooltipContent>
-    </Tooltip>
   )
 }
 

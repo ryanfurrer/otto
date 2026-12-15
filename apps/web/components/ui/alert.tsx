@@ -3,13 +3,18 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
 const alertVariants = cva(
-  "group/alert relative grid w-full gap-0.5 rounded-2xl border px-4 py-3 text-start text-sm has-data-[slot=alert-action]:relative has-data-[slot=alert-action]:pe-18 has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-2.5 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-4",
+  "group/alert relative grid w-full gap-0.5 rounded-2xl border px-4 py-3 text-start text-sm has-data-[slot=alert-action]:relative has-data-[slot=alert-action]:pe-18 has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-2.5 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: "bg-card text-card-foreground",
+        default: "bg-card text-card-foreground *:[svg]:text-current",
+        info: "border-info/30 bg-info/8 *:data-[slot=alert-title]:text-info *:[svg]:text-info dark:bg-info/12",
+        success:
+          "border-success/30 bg-success/8 *:data-[slot=alert-title]:text-success *:[svg]:text-success dark:bg-success/12",
+        warning:
+          "border-warning/30 bg-warning/8 *:data-[slot=alert-title]:text-warning *:[svg]:text-warning dark:bg-warning/12",
         destructive:
-          "bg-card text-destructive *:data-[slot=alert-description]:text-destructive/90 *:[svg]:text-current",
+          "border-destructive/30 bg-destructive/8 *:data-[slot=alert-title]:text-destructive *:[svg]:text-destructive dark:bg-destructive/12",
       },
     },
     defaultVariants: {

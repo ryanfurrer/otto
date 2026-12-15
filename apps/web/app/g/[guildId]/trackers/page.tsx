@@ -10,10 +10,13 @@ import { Icon } from "@/components/ui/icon"
 import {
   Add01Icon,
   Delete02Icon,
+  InformationCircleIcon,
   PencilEdit01Icon,
   RankingIcon,
   TallyFiveIcon,
   TimeQuarterPassIcon,
+  AlertCircleIcon,
+  CheckmarkCircle02Icon,
 } from "@hugeicons/core-free-icons"
 
 import { EmojiField, EmojiGlyph } from "@/components/app/emoji"
@@ -31,6 +34,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -363,6 +367,7 @@ function TrackerDialog({ tracker, trigger }: { tracker?: Tracker; trigger: React
                   ))}
                 </ToggleGroup>
                 <FieldDescription>Start the leaderboard with what members already said or reacted.</FieldDescription>
+                {form.backfill === "all" && <AllTimeNotice />}
               </Field>
             )}
           </FieldGroup>
@@ -515,12 +520,20 @@ function JobStatus({ job }: { job: Job | undefined }) {
   // Results stay up for a day, then the row goes back to normal.
   if (!job.finishedAt || openedAt - job.finishedAt > 24 * 60 * 60 * 1000) return null
   if (job.status === "failed") {
-    return <p className="pt-1 text-sm text-destructive">Counting past messages failed: {job.error}</p>
+    return (
+      <p className="flex items-center gap-1.5 pt-1 text-sm text-destructive">
+        <Icon icon={AlertCircleIcon} className="size-3.5 shrink-0" />
+        <span>Counting past messages failed: {job.error}</span>
+      </p>
+    )
   }
   return (
-    <p className="pt-1 text-sm text-muted-foreground">
-      {job.status === "cancelled" ? "Stopped counting past messages" : "Counted past messages"} ({found})
-      {job.skipped.length > 0 && <>. Skipped {job.skipped.map((c) => `#${c}`).join(", ")} (no access)</>}
+    <p className="flex items-center gap-1.5 pt-1 text-sm text-muted-foreground">
+      {job.status === "done" && <Icon icon={CheckmarkCircle02Icon} className="size-3.5 shrink-0 text-success" />}
+      <span>
+        {job.status === "cancelled" ? "Stopped counting past messages" : "Counted past messages"} ({found})
+        {job.skipped.length > 0 && <>. Skipped {job.skipped.map((c) => `#${c}`).join(", ")} (no access)</>}
+      </span>
     </p>
   )
 }
@@ -589,9 +602,10 @@ function BackfillDialog({ tracker, running }: { tracker: Tracker; running: boole
             ))}
           </ToggleGroup>
           <FieldDescription>
-            Text and announcement channels Otto can read. Threads aren&apos;t included. Big servers can take a
-            while; you can leave this page.
+            Text and announcement channels Otto can read. Threads aren&apos;t included. You can leave this page
+            while it runs.
           </FieldDescription>
+          {range === "all" && <AllTimeNotice />}
         </Field>
         <DialogFooter>
           <Button onClick={submit} disabled={pending}>
@@ -601,5 +615,20 @@ function BackfillDialog({ tracker, running }: { tracker: Tracker; running: boole
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** Shown when "All time" is picked: the whole history can be a lot of messages. */
+function AllTimeNotice() {
+  return (
+    <Alert variant="info">
+      <Icon icon={InformationCircleIcon} />
+      <AlertTitle>All time can take a while</AlertTitle>
+      <AlertDescription>
+        Otto reads every message the server has ever sent, about 100 at a time. A few thousand messages take a
+        minute or two; years of history can take an hour or more. Progress shows on the tracker, and you can
+        cancel any time.
+      </AlertDescription>
+    </Alert>
   )
 }

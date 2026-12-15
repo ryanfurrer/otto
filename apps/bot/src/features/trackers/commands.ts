@@ -200,8 +200,9 @@ const tracker: SlashCommand = {
         const t = find();
         const range = (interaction.options.getString("range") ?? "90d") as "30d" | "90d" | "1y" | "all";
         const jobId = await convex().mutation(api.backfill.start, { ...base, trackerId: t._id, range });
-        await reply(`Counting past messages for ${t.emojiDisplay} **${t.name}**...`);
-        followBackfill(interaction, base, jobId, `${t.emojiDisplay} **${t.name}**`);
+        const note = range === "all" ? "\n-# All time can take a while on a busy server. I'll keep this message updated." : ""
+        await reply(`Counting past messages for ${t.emojiDisplay} **${t.name}**...${note}`);
+        followBackfill(interaction, base, jobId, `${t.emojiDisplay} **${t.name}**`, note);
         return;
       }
       case "delete": {
@@ -224,6 +225,8 @@ function followBackfill(
   base: { guildId: string; bot: ReturnType<typeof botAuth> },
   jobId: string,
   label: string,
+  /** Shown under the progress while it runs. */
+  note = "",
 ) {
   let lastEdit = 0;
   let done = false;
@@ -251,7 +254,8 @@ function followBackfill(
       const content =
         job.status === "running"
           ? `Counting past messages for ${label}: ${found} so far` +
-            (job.currentChannel ? ` (in #${job.currentChannel}, channel ${job.channelIndex + 1} of ${job.channelCount})` : "")
+            (job.currentChannel ? ` (in #${job.currentChannel}, channel ${job.channelIndex + 1} of ${job.channelCount})` : "") +
+            note
           : job.status === "done"
             ? `Done counting past messages for ${label}: ${found}.${skipped}`
             : job.status === "cancelled"

@@ -39,6 +39,28 @@ export default defineSchema({
     joinedAt: v.number(),
   }).index("by_guildId", ["guildId"]),
 
+  /**
+   * "Delete server data": a soft delete. The server's trackers, alerts, past
+   * counting jobs and audit log are moved under `archiveKey` (so nothing that
+   * looks up the real guild id sees them) and erased for good at `purgeAt`,
+   * unless a manager restores them first.
+   */
+  guildDeletions: defineTable({
+    guildId: v.string(),
+    archiveKey: v.string(),
+    requestedBy: v.string(),
+    requestedAt: v.number(),
+    purgeAt: v.number(),
+    status: v.union(v.literal("pending"), v.literal("restored"), v.literal("purged")),
+    /** Settings at the time, put back on restore. */
+    settings: v.object({
+      timezone: v.string(),
+      weekStart: vWeekStart,
+      managerRoleIds: v.array(v.string()),
+      publicLeaderboard: v.boolean(),
+    }),
+  }).index("by_guild", ["guildId", "requestedAt"]),
+
   /** Display info for people who show up on leaderboards. */
   discordUsers: defineTable({
     userId: v.string(),

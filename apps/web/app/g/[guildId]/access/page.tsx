@@ -47,7 +47,7 @@ export default function AccessPage() {
         </CardHeader>
         <CardContent>
           <FieldGroup>
-            <Alert>
+            <Alert variant="info">
               <AlertTitle>Always managers</AlertTitle>
               <AlertDescription>
                 The server owner and anyone with Administrator or Manage Server.

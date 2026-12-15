@@ -138,19 +138,19 @@ function ToastIcon({ type }: { type: string | undefined }) {
 
   if (type === "success") {
     icon = (
-      <Icon icon={CheckmarkCircle02Icon} aria-hidden="true" />
+      <Icon icon={CheckmarkCircle02Icon} className="text-success" aria-hidden="true" />
     )
   }
 
   if (type === "info") {
     icon = (
-      <Icon icon={InformationCircleIcon} aria-hidden="true" />
+      <Icon icon={InformationCircleIcon} className="text-info" aria-hidden="true" />
     )
   }
 
   if (type === "warning") {
     icon = (
-      <Icon icon={Alert02Icon} aria-hidden="true" />
+      <Icon icon={Alert02Icon} className="text-warning" aria-hidden="true" />
     )
   }
 

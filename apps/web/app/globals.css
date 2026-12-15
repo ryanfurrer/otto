@@ -24,6 +24,9 @@
     --color-input: var(--input);
     --color-border: var(--border);
     --color-destructive: var(--destructive);
+    --color-info: var(--info);
+    --color-success: var(--success);
+    --color-warning: var(--warning);
     --color-accent-foreground: var(--accent-foreground);
     --color-accent: var(--accent);
     --color-muted-foreground: var(--muted-foreground);
@@ -62,7 +65,13 @@
     --muted-foreground: oklch(0.542 0.034 322.5);
     --accent: oklch(0.96 0.003 325.6);
     --accent-foreground: oklch(0.212 0.019 322.12);
-    --destructive: oklch(0.577 0.245 27.325);
+    /* Meaning colors, tuned to sit with the mauve neutrals: hues lean warm,
+       chroma stays dusty, and each passes AA as text on the page and on its
+       own tint. */
+    --destructive: oklch(0.55 0.2 20);
+    --info: oklch(0.52 0.13 302);
+    --success: oklch(0.52 0.11 158);
+    --warning: oklch(0.55 0.13 58);
     --border: oklch(0.922 0.005 325.62);
     --input: oklch(0.922 0.005 325.62);
     --ring: oklch(0.711 0.019 323.02);
@@ -97,7 +106,10 @@
     --muted-foreground: oklch(0.711 0.019 323.02);
     --accent: oklch(0.263 0.024 320.12);
     --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
+    --destructive: oklch(0.71 0.17 18);
+    --info: oklch(0.8 0.1 305);
+    --success: oklch(0.8 0.11 162);
+    --warning: oklch(0.83 0.12 72);
     --border: oklch(1 0 0 / 10%);
     --input: oklch(1 0 0 / 15%);
     --ring: oklch(0.542 0.034 322.5);

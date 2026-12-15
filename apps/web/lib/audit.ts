@@ -8,6 +8,10 @@ export const ACTION_LABELS: Record<string, string> = {
   "stream.add": "Added live alert",
   "stream.update": "Edited live alert",
   "stream.remove": "Removed live alert",
+  "guild.remove": "Removed Otto",
+  "guild.removeAndDelete": "Removed Otto and deleted data",
+  "guild.deleteData": "Deleted server data",
+  "guild.restoreData": "Restored server data",
 }
 
 export function actionLabel(action: string) {
