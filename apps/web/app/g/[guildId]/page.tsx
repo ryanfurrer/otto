@@ -236,7 +236,7 @@ function Suggestions({ data, base }: { data: Overview; base: string }) {
       description: "Post in a channel when someone goes live on Twitch.",
       href: `${base}/streams`,
     },
-    !data.publicLeaderboard && {
+    data.leaderboardVisibility === "managers" && {
       icon: Globe02Icon,
       title: "Share the leaderboard",
       description: "Let members see it on the web, and link it from /kudos and friends.",

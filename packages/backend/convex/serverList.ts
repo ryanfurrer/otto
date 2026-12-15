@@ -60,13 +60,14 @@ export const save = internalMutation({
   args: {
     discordId: v.string(),
     guilds: v.array(v.object({ id: v.string(), name: v.string(), iconUrl: v.optional(v.string()) })),
+    memberGuildIds: v.array(v.string()),
   },
-  handler: async (ctx, { discordId, guilds }) => {
+  handler: async (ctx, { discordId, guilds, memberGuildIds }) => {
     const existing = await ctx.db
       .query("serverLists")
       .withIndex("by_user", (q) => q.eq("discordId", discordId))
       .unique();
-    const row = { discordId, guilds, fetchedAt: Date.now() };
+    const row = { discordId, guilds, memberGuildIds, fetchedAt: Date.now() };
     if (existing) await ctx.db.replace(existing._id, row);
     else await ctx.db.insert("serverLists", row);
   },
@@ -139,6 +140,7 @@ async function readServerList(code: string, redirectUri: string) {
     );
     return {
       discordId: me.id,
+      memberGuildIds: guilds.map((g) => g.id),
       guilds: guilds
         .filter((g) => {
           const permissions = BigInt(g.permissions);

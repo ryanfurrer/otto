@@ -25,6 +25,7 @@ import type * as lib_functions from "../lib/functions.js";
 import type * as lib_periods from "../lib/periods.js";
 import type * as lib_phrase from "../lib/phrase.js";
 import type * as lib_twitch from "../lib/twitch.js";
+import type * as lib_visibility from "../lib/visibility.js";
 import type * as serverList from "../serverList.js";
 import type * as streams from "../streams.js";
 import type * as trackers from "../trackers.js";
@@ -54,6 +55,7 @@ declare const fullApi: ApiFromModules<{
   "lib/periods": typeof lib_periods;
   "lib/phrase": typeof lib_phrase;
   "lib/twitch": typeof lib_twitch;
+  "lib/visibility": typeof lib_visibility;
   serverList: typeof serverList;
   streams: typeof streams;
   trackers: typeof trackers;

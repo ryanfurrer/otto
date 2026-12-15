@@ -8,21 +8,23 @@ import { Button } from "@/components/ui/button"
 import { toast } from "@/components/ui/toast"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
+export type LeaderboardVisibility = "public" | "members" | "managers"
+
 /**
- * Copies a server's public leaderboard link, swapping to a checkmark for a
- * moment after it works. Disabled while the leaderboard is private, with a
- * tooltip that says how to make it public.
+ * Copies a server's web leaderboard link, swapping to a checkmark for a
+ * moment after it works. Disabled while only managers can see the
+ * leaderboard, with a tooltip that says how to share it.
  */
 export function CopyLeaderboardLink({
   guildId,
   guildName,
-  isPublic,
+  visibility,
   canManage,
   label,
 }: {
   guildId: string
   guildName: string
-  isPublic: boolean
+  visibility: LeaderboardVisibility
   canManage: boolean
   /** Show a text label next to the icon; otherwise it's an icon button. */
   label?: string
@@ -30,6 +32,8 @@ export function CopyLeaderboardLink({
   const [copied, setCopied] = React.useState(false)
   const reset = React.useRef<ReturnType<typeof setTimeout>>(undefined)
   React.useEffect(() => () => clearTimeout(reset.current), [])
+
+  const shareable = visibility !== "managers"
 
   const copy = async () => {
     try {
@@ -43,26 +47,28 @@ export function CopyLeaderboardLink({
     }
   }
 
-  const hint = isPublic
-    ? copied
-      ? "Copied"
-      : "Copy the public leaderboard link"
-    : canManage
-      ? "The leaderboard is private. Turn on Show leaderboard publicly in Settings to share it."
-      : "The leaderboard is private. A bot manager can make it public."
+  const hint = copied
+    ? "Copied"
+    : visibility === "public"
+      ? "Copy the leaderboard link (anyone can open it)"
+      : visibility === "members"
+        ? "Copy the leaderboard link (members sign in with Discord to see it)"
+        : canManage
+          ? "Only managers can see the leaderboard. Change who can see it in Settings to share it."
+          : "Only managers can see the leaderboard. A bot manager can share it with members."
   const icon = <Icon icon={copied ? Tick02Icon : Link04Icon} data-icon={label ? "inline-start" : undefined} />
 
   return (
     <Tooltip>
       {/* A disabled button doesn't get hover events, so the wrapper carries the tooltip. */}
-      <TooltipTrigger render={<span tabIndex={isPublic ? -1 : 0} className="inline-flex" />}>
+      <TooltipTrigger render={<span tabIndex={shareable ? -1 : 0} className="inline-flex" />}>
         {label ? (
-          <Button variant="outline" disabled={!isPublic} onClick={copy}>
+          <Button variant="outline" disabled={!shareable} onClick={copy}>
             {icon}
             {copied ? "Copied" : label}
           </Button>
         ) : (
-          <Button variant="ghost" size="icon" aria-label={hint} disabled={!isPublic} onClick={copy}>
+          <Button variant="ghost" size="icon" aria-label={hint} disabled={!shareable} onClick={copy}>
             {icon}
           </Button>
         )}

@@ -5,6 +5,13 @@ import type { Feature, SlashCommand } from "../../core/types";
 
 const TIMEZONES = Intl.supportedValuesOf("timeZone");
 
+type Visibility = "public" | "members" | "managers";
+const VISIBILITY_LABELS: Record<Visibility, string> = {
+  public: "public, anyone with the link",
+  members: "members only, after signing in with Discord",
+  managers: "bot managers only",
+};
+
 const settings: SlashCommand = {
   data: new SlashCommandBuilder()
     .setName("settings")
@@ -32,9 +39,15 @@ const settings: SlashCommand = {
     )
     .addSubcommand((s) =>
       s
-        .setName("public-leaderboard")
-        .setDescription("Let anyone view this server's leaderboard on the web.")
-        .addBooleanOption((o) => o.setName("enabled").setDescription("On or off").setRequired(true)),
+        .setName("leaderboard")
+        .setDescription("Who can open this server's leaderboard on the web.")
+        .addStringOption((o) =>
+          o.setName("visibility").setDescription("Who can see it").setRequired(true).addChoices(
+            { name: "Public: anyone with the link", value: "public" },
+            { name: "Members only: sign in with Discord", value: "members" },
+            { name: "Bot managers only", value: "managers" },
+          ),
+        ),
     )
     .addSubcommand((s) =>
       s
@@ -68,12 +81,14 @@ const settings: SlashCommand = {
       let changes: {
         timezone?: string;
         weekStart?: "monday" | "sunday";
-        publicLeaderboard?: boolean;
+        leaderboardVisibility?: Visibility;
         managerRoleIds?: string[];
       } = {};
       if (sub === "timezone") changes = { timezone: interaction.options.getString("timezone", true) };
       if (sub === "week-start") changes = { weekStart: interaction.options.getString("day", true) as "monday" | "sunday" };
-      if (sub === "public-leaderboard") changes = { publicLeaderboard: interaction.options.getBoolean("enabled", true) };
+      if (sub === "leaderboard") {
+        changes = { leaderboardVisibility: interaction.options.getString("visibility", true) as Visibility };
+      }
       if (sub === "manager-role") {
         const current = await convex().query(api.guilds.getSettings, base);
         const role = interaction.options.getRole("role", true);
@@ -93,7 +108,7 @@ const settings: SlashCommand = {
         sub === "view" ? "**Settings**" : "**Saved.** Current settings:",
         `Timezone: \`${s.timezone}\``,
         `Weeks start on: ${s.weekStart === "monday" ? "Monday" : "Sunday"}`,
-        `Public leaderboard: ${s.publicLeaderboard ? `on (${env.dashboardUrl}/leaderboard/${s.guildId})` : "off"}`,
+        `Leaderboard: ${VISIBILITY_LABELS[s.leaderboardVisibility]} (${env.dashboardUrl}/leaderboard/${s.guildId})`,
         `Manager roles: ${s.managerRoleIds.length ? s.managerRoleIds.map((r) => `<@&${r}>`).join(" ") : "none (owner, Administrator and Manage Server always can)"}`,
         `Dashboard: ${env.dashboardUrl}/g/${s.guildId}`,
       ].join("\n"),

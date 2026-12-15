@@ -4,7 +4,15 @@ import { query, type MutationCtx } from "./_generated/server";
 import { audit } from "./lib/audit";
 import { botMutation, fail, getGuild, managerMutation, managerQuery } from "./lib/functions";
 import { bucketForDate, bucketLabel, isValidTimezone, localDate, vWeekStart } from "./lib/periods";
+import { leaderboardVisibility, type LeaderboardVisibility } from "./lib/visibility";
 import { publicTracker } from "./trackers";
+import { vLeaderboardVisibility } from "./schema";
+
+const VISIBILITY_LABELS: Record<LeaderboardVisibility, string> = {
+  public: "public",
+  members: "members only",
+  managers: "managers only",
+};
 
 export const DEFAULT_TIMEZONE = "America/Chicago";
 
@@ -66,7 +74,7 @@ async function upsertGuild(
     timezone: DEFAULT_TIMEZONE,
     weekStart: "monday",
     managerRoleIds: [],
-    publicLeaderboard: true,
+    leaderboardVisibility: "public",
     joinedAt: Date.now(),
   });
   await seedGuild(ctx, info.guildId);
@@ -118,7 +126,7 @@ export const getSettings = managerQuery({
       timezone: guild.timezone,
       weekStart: guild.weekStart,
       managerRoleIds: guild.managerRoleIds,
-      publicLeaderboard: guild.publicLeaderboard,
+      leaderboardVisibility: leaderboardVisibility(guild),
       viewer: { discordId: actor.discordId, isAdmin: actor.isAdmin },
     };
   },
@@ -128,6 +136,8 @@ export const updateSettings = managerMutation({
   args: {
     timezone: v.optional(v.string()),
     weekStart: v.optional(vWeekStart),
+    leaderboardVisibility: v.optional(vLeaderboardVisibility),
+    /** Older bots: true = public, false = managers only. */
     publicLeaderboard: v.optional(v.boolean()),
     managerRoleIds: v.optional(v.array(v.string())),
   },
@@ -147,12 +157,13 @@ export const updateSettings = managerMutation({
       patch.weekStart = changes.weekStart;
       notes.push(`week starts → ${changes.weekStart}`);
     }
-    if (
-      changes.publicLeaderboard !== undefined &&
-      changes.publicLeaderboard !== guild.publicLeaderboard
-    ) {
-      patch.publicLeaderboard = changes.publicLeaderboard;
-      notes.push(`public leaderboard → ${changes.publicLeaderboard ? "on" : "off"}`);
+    const visibility =
+      changes.leaderboardVisibility ??
+      (changes.publicLeaderboard === undefined ? undefined : changes.publicLeaderboard ? "public" : "managers");
+    if (visibility !== undefined && visibility !== leaderboardVisibility(guild)) {
+      patch.leaderboardVisibility = visibility;
+      patch.publicLeaderboard = undefined;
+      notes.push(`leaderboard → ${VISIBILITY_LABELS[visibility]}`);
     }
     if (changes.managerRoleIds !== undefined) {
       // Manager roles can't grant themselves more: only real admins edit this.
@@ -285,7 +296,7 @@ export const overview = managerQuery({
       boards: boards.map((b) => ({ ...b, top: b.top.map((e) => ({ ...person(e.userId), count: e.count })) })),
       alertCount: subs.length,
       live,
-      publicLeaderboard: guild.publicLeaderboard,
+      leaderboardVisibility: leaderboardVisibility(guild),
       recent: recent.map((r) => ({
         _id: r._id,
         at: r.at,

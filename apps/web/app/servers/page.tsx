@@ -125,8 +125,8 @@ function ServerList() {
                 <ItemDescription>
                   {guild.canManage
                     ? "Configure trackers, alerts and settings."
-                    : guild.publicLeaderboard
-                      ? "View the leaderboard."
+                    : guild.leaderboardVisibility !== "managers"
+                      ? "View the leaderboard and your stats."
                       : "You don't have bot manager access here."}
                 </ItemDescription>
               </ItemContent>
@@ -134,7 +134,7 @@ function ServerList() {
                 <CopyLeaderboardLink
                   guildId={guild.guildId}
                   guildName={guild.name}
-                  isPublic={guild.publicLeaderboard}
+                  visibility={guild.leaderboardVisibility}
                   canManage={guild.canManage}
                 />
                 {guild.canManage ? (
@@ -143,7 +143,7 @@ function ServerList() {
                     <Icon icon={ArrowRight01Icon} data-icon="inline-end" />
                   </Button>
                 ) : (
-                  guild.publicLeaderboard && (
+                  guild.leaderboardVisibility !== "managers" && (
                     <Button variant="outline" render={<Link href={`/leaderboard/${guild.guildId}`} />}>
                       Leaderboard
                       <Icon icon={ArrowRight01Icon} data-icon="inline-end" />

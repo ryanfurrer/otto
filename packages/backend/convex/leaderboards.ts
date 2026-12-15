@@ -1,11 +1,19 @@
 /**
- * Leaderboard reads. Readable by the bot, by bot managers on the dashboard,
- * and by anyone at all when the guild's public leaderboard is on.
+ * Leaderboard reads. Readable by the bot, and on the web by whoever the
+ * server's leaderboard visibility allows: anyone, signed-in members, or bot
+ * managers. Membership comes from the same Discord checks the dashboard caches.
  */
 import { v } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
-import { assertBotSecret, fail, getGuild, resolveActor } from "./lib/functions";
+import {
+  assertBotSecret,
+  fail,
+  getDashboardDiscordId,
+  getGuild,
+  PERMISSION_TTL_MS,
+} from "./lib/functions";
+import { leaderboardVisibility } from "./lib/visibility";
 import {
   PERIODS,
   bucketForDate,
@@ -16,6 +24,42 @@ import {
   type Period,
 } from "./lib/periods";
 import { publicTracker } from "./trackers";
+
+/**
+ * What the signed-in web viewer knows about their place in a server, from the
+ * cached Discord check. `null` means unknown or out of date: ask
+ * `access.refreshGuild` to check again.
+ */
+async function viewerStanding(ctx: QueryCtx, guildId: string) {
+  const discordId = await getDashboardDiscordId(ctx);
+  if (!discordId) return { discordId: null, standing: null };
+  const row = await ctx.db
+    .query("permissionCache")
+    .withIndex("by_guild_user", (q) => q.eq("guildId", guildId).eq("discordId", discordId))
+    .unique();
+  const fresh = row && Date.now() - row.checkedAt <= PERMISSION_TTL_MS;
+  // Older rows don't record membership, but managers are always members.
+  const isMember = fresh ? (row.isMember ?? (row.canManage ? true : undefined)) : undefined;
+  return {
+    discordId,
+    standing: isMember === undefined ? null : { isMember, canManage: row!.canManage },
+  };
+}
+
+type Access = "ok" | "signin" | "check" | "denied";
+
+async function viewerAccess(ctx: QueryCtx, guild: Doc<"guilds">) {
+  const visibility = leaderboardVisibility(guild);
+  const viewer = await viewerStanding(ctx, guild.guildId);
+  let access: Access = "ok";
+  if (visibility !== "public") {
+    if (!viewer.discordId) access = "signin";
+    else if (!viewer.standing) access = "check";
+    else if (visibility === "members") access = viewer.standing.isMember ? "ok" : "denied";
+    else access = viewer.standing.canManage ? "ok" : "denied";
+  }
+  return { visibility, viewer, access };
+}
 
 async function requireViewer(
   ctx: QueryCtx,
@@ -28,9 +72,15 @@ async function requireViewer(
     assertBotSecret(botSecret);
     return guild;
   }
-  if (guild.publicLeaderboard) return guild;
-  const actor = await resolveActor(ctx, guild, undefined);
-  if (!actor?.canManage) fail("FORBIDDEN", "This leaderboard isn't public.");
+  const { access, visibility } = await viewerAccess(ctx, guild);
+  if (access === "signin") fail("UNAUTHENTICATED", "Sign in to see this leaderboard.");
+  if (access === "check") fail("PERMISSION_STALE", "Permission check expired, refresh needed.");
+  if (access === "denied") {
+    fail(
+      "FORBIDDEN",
+      visibility === "members" ? "Only members of this server can see its leaderboard." : "This leaderboard is private.",
+    );
+  }
   return guild;
 }
 
@@ -68,24 +118,48 @@ async function profilesFor(ctx: QueryCtx, userIds: string[]) {
   return new Map(rows.filter((r) => r !== null).map((r) => [r!.userId, r!]));
 }
 
-/** The guild's public face: name and trackers, if its leaderboard is public. */
-export const publicGuild = query({
+/**
+ * The server's leaderboard page: its name and trackers if the viewer may see
+ * them, otherwise why not. Null if Otto doesn't know the server.
+ *
+ * - `signin`: members only, and nobody is signed in.
+ * - `check`: signed in, but membership needs a fresh Discord check (`access.refreshGuild`).
+ * - `denied`: not a member (members only), or not a manager (managers only).
+ */
+export const leaderboardGuild = query({
   args: { guildId: v.string() },
   handler: async (ctx, { guildId }) => {
     const guild = await getGuild(ctx, guildId);
-    if (!guild || !guild.publicLeaderboard) return null;
+    if (!guild) return null;
+    const { access, visibility, viewer } = await viewerAccess(ctx, guild);
+    if (access !== "ok") {
+      // Members-only boards can say whose they are; private ones don't.
+      const named = visibility === "members";
+      return {
+        access,
+        visibility,
+        name: named ? guild.name : undefined,
+        iconUrl: named ? guild.iconUrl : undefined,
+      } as const;
+    }
     const trackers = await ctx.db
       .query("trackers")
       .withIndex("by_guild", (q) => q.eq("guildId", guildId))
       .collect();
     return {
+      access: "ok",
+      visibility,
       guildId,
       name: guild.name,
       iconUrl: guild.iconUrl,
       timezone: guild.timezone,
       weekStart: guild.weekStart,
       trackers: trackers.filter((t) => t.enabled).map(publicTracker),
-    };
+      /** The signed-in viewer, for "Your stats". `isMember` null = not checked yet. */
+      viewer: viewer.discordId
+        ? { discordId: viewer.discordId, isMember: viewer.standing?.isMember ?? null }
+        : null,
+    } as const;
   },
 });
 
@@ -137,7 +211,7 @@ export const get = query({
       period: args.period,
       bucket,
       label: bucketLabel(args.period, bucket),
-      publicLeaderboard: guild.publicLeaderboard,
+      leaderboardVisibility: leaderboardVisibility(guild),
       entries,
     };
   },

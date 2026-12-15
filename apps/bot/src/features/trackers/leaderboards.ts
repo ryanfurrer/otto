@@ -50,8 +50,8 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
         : `Nobody yet. React to a message with ${board.tracker.emojiDisplay} to get started!`,
     );
   }
-  // Only link to the web leaderboard when it's public, so the link always works.
-  if (board.publicLeaderboard) lines.push("", `[Full leaderboard ↗](${url})`);
+  // Everyone here is a member, so the link works unless only managers can see it.
+  if (board.leaderboardVisibility !== "managers") lines.push("", `[Full leaderboard ↗](${url})`);
 
   const embed = new EmbedBuilder()
     // The period sits in small text above the title, e.g. "Week of Dec 14, 2026".

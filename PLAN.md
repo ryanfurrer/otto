@@ -51,19 +51,24 @@ Every config change, from Discord or the dashboard, goes through the same
 
 Build order, with each available from slash commands and the dashboard:
 
-1. **Backfill alerts.** When counting past messages finishes or fails, DM whoever
+1. ✅ **Backfill alerts.** When counting past messages finishes or fails, DM whoever
    started it (default) or post in a chosen channel. Can be turned off per job.
-2. **Channel filters.** Trackers (phrase and emoji) count in all channels (default),
+2. ✅ **Channel filters.** Trackers (phrase and emoji) count in all channels (default),
    only chosen channels, or all except chosen ones, picked in a combo box. A category
    covers its channels, including later ones; threads follow their parent channel.
    Counting past messages respects the filter and also reads threads, forum posts and
    voice chats. Existing counts are kept when the filter changes. The Trackers page
    warns about channels Otto can't read.
-3. **Member access.** Leaderboard visibility becomes a per-server setting: Public,
+3. ✅ **Member access.** Leaderboard visibility becomes a per-server setting: Public,
    Members only (signed in, membership checked) or Managers only. Members get a page
    per server with every leaderboard and their own stats. The server list uses the
    member's own Discord server list from sign-in rather than one Discord call per
    server Otto is in.
+   Built: `leaderboardVisibility` replaces `publicLeaderboard` (old rows read as
+   public/managers until next saved). `/settings leaderboard visibility:`, a radio
+   group in Settings. `/leaderboard/[id]` signs people in, checks membership once
+   (cached 12h, "Check again" after joining) and shows "Your stats". Managers-only
+   boards don't reveal the server name to outsiders.
 4. **Link previews.** Each server's leaderboard link gets its own preview image
    (server name, icon, top 3), refreshed every few minutes. Only Public leaderboards
    show data; others get the generic Otto image. Only Otto's own links: Discord takes

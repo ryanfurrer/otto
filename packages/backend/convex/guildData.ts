@@ -17,6 +17,7 @@ import { internalMutation, type MutationCtx } from "./_generated/server";
 import { DEFAULT_TIMEZONE, seedGuild } from "./guilds";
 import { audit } from "./lib/audit";
 import { DiscordApiError, discordRequest } from "./lib/discord";
+import { leaderboardVisibility } from "./lib/visibility";
 import { type Actor, fail, managerAction, managerMutation, managerQuery } from "./lib/functions";
 
 export const RESTORE_DAYS = 30;
@@ -128,7 +129,7 @@ async function archiveGuild(ctx: MutationCtx, guild: Doc<"guilds">, actorId: str
       timezone: guild.timezone,
       weekStart: guild.weekStart,
       managerRoleIds: guild.managerRoleIds,
-      publicLeaderboard: guild.publicLeaderboard,
+      leaderboardVisibility: leaderboardVisibility(guild),
     },
   });
   await moveData(ctx, guild.guildId, archiveKey);
@@ -138,7 +139,8 @@ async function archiveGuild(ctx: MutationCtx, guild: Doc<"guilds">, actorId: str
     timezone: DEFAULT_TIMEZONE,
     weekStart: "monday",
     managerRoleIds: [],
-    publicLeaderboard: true,
+    leaderboardVisibility: "public",
+    publicLeaderboard: undefined,
   });
   await seedGuild(ctx, guild.guildId);
   return { purgeAt };
@@ -215,7 +217,14 @@ export const restoreData = managerMutation({
 
     await moveData(ctx, deletion.archiveKey, guildId);
     // Totals were counted with these settings, so they come back together.
-    await ctx.db.patch(ctx.guild._id, deletion.settings);
+    const { timezone, weekStart, managerRoleIds } = deletion.settings;
+    await ctx.db.patch(ctx.guild._id, {
+      timezone,
+      weekStart,
+      managerRoleIds,
+      leaderboardVisibility: leaderboardVisibility(deletion.settings),
+      publicLeaderboard: undefined,
+    });
     await ctx.db.patch(deletionId, { status: "restored" });
     await audit(ctx, guildId, ctx.actor, "guild.restoreData");
   },

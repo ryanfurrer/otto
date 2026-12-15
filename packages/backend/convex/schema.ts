@@ -6,6 +6,8 @@ export const vTrackerAccess = v.union(v.literal("everyone"), v.literal("roles"))
 export const vActorSource = v.union(v.literal("discord"), v.literal("dashboard"));
 /** What a tracker counts: emoji reactions, or a phrase in messages. */
 export const vTrackerKind = v.union(v.literal("reaction"), v.literal("phrase"));
+/** Who can open a server's leaderboard. See lib/visibility.ts. */
+export const vLeaderboardVisibility = v.union(v.literal("public"), v.literal("members"), v.literal("managers"));
 /** Where a tracker counts: everywhere, only in `channelIds`, or everywhere except them. */
 export const vChannelMode = v.union(v.literal("all"), v.literal("only"), v.literal("except"));
 export const vBackfillStatus = v.union(
@@ -42,7 +44,9 @@ export default defineSchema({
     weekStart: vWeekStart,
     /** Roles that can manage the bot, on top of owner/Administrator/Manage Server. */
     managerRoleIds: v.array(v.string()),
-    publicLeaderboard: v.boolean(),
+    leaderboardVisibility: v.optional(vLeaderboardVisibility),
+    /** Before `leaderboardVisibility`: true = public, false = managers only. */
+    publicLeaderboard: v.optional(v.boolean()),
     joinedAt: v.number(),
   }).index("by_guildId", ["guildId"]),
 
@@ -64,7 +68,8 @@ export default defineSchema({
       timezone: v.string(),
       weekStart: vWeekStart,
       managerRoleIds: v.array(v.string()),
-      publicLeaderboard: v.boolean(),
+      leaderboardVisibility: v.optional(vLeaderboardVisibility),
+      publicLeaderboard: v.optional(v.boolean()),
     }),
   }).index("by_guild", ["guildId", "requestedAt"]),
 
@@ -95,12 +100,16 @@ export default defineSchema({
   serverLists: defineTable({
     discordId: v.string(),
     guilds: v.array(v.object({ id: v.string(), name: v.string(), iconUrl: v.optional(v.string()) })),
+    /** Every server they're in, so the dashboard only checks those. Missing on older lists. */
+    memberGuildIds: v.optional(v.array(v.string())),
     fetchedAt: v.number(),
   }).index("by_user", ["discordId"]),
 
   permissionCache: defineTable({
     guildId: v.string(),
     discordId: v.string(),
+    /** Missing on rows from before members could view leaderboards. */
+    isMember: v.optional(v.boolean()),
     canManage: v.boolean(),
     isAdmin: v.boolean(),
     checkedAt: v.number(),

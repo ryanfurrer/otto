@@ -28,7 +28,7 @@ export default function LeaderboardsPage() {
           <CopyLeaderboardLink
             guildId={guildId}
             guildName={settings.name}
-            isPublic={settings.publicLeaderboard}
+            visibility={settings.leaderboardVisibility}
             canManage
             label="Copy link"
           />

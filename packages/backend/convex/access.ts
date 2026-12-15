@@ -26,6 +26,10 @@ import {
   vBotAuth,
   type Actor,
 } from "./lib/functions";
+import { leaderboardVisibility, type LeaderboardVisibility } from "./lib/visibility";
+
+/** A shared server list this recent narrows down which servers to check. */
+const SERVER_LIST_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const managerActor = internalQuery({
   args: { guildId: v.string(), bot: v.optional(vBotAuth) },
@@ -40,18 +44,40 @@ type ViewerGuild = {
   name: string;
   iconUrl?: string;
   managerRoleIds: string[];
-  publicLeaderboard: boolean;
+  leaderboardVisibility: LeaderboardVisibility;
 };
 
 export const viewerContext = internalQuery({
   args: {},
   handler: async (
     ctx,
-  ): Promise<{ discordId: string | null; guilds: ViewerGuild[] }> => {
+  ): Promise<{ discordId: string | null; guilds: ViewerGuild[]; memberGuildIds: string[] | null }> => {
     const discordId = await getDashboardDiscordId(ctx);
     const guilds = await ctx.db.query("guilds").collect();
+    // The servers they're in, from the list they last shared with the dashboard
+    // plus servers already confirmed. Null means check every server Otto is in.
+    let memberGuildIds: string[] | null = null;
+    if (discordId) {
+      const list = await ctx.db
+        .query("serverLists")
+        .withIndex("by_user", (q) => q.eq("discordId", discordId))
+        .unique();
+      if (list?.memberGuildIds && Date.now() - list.fetchedAt < SERVER_LIST_TTL_MS) {
+        const known = await ctx.db
+          .query("permissionCache")
+          .withIndex("by_user", (q) => q.eq("discordId", discordId))
+          .collect();
+        memberGuildIds = [
+          ...new Set([
+            ...list.memberGuildIds,
+            ...known.filter((r) => r.isMember || r.canManage).map((r) => r.guildId),
+          ]),
+        ];
+      }
+    }
     return {
       discordId,
+      memberGuildIds,
       guilds: guilds
         .filter((g) => g.active)
         .map((g) => ({
@@ -59,7 +85,7 @@ export const viewerContext = internalQuery({
           name: g.name,
           iconUrl: g.iconUrl,
           managerRoleIds: g.managerRoleIds,
-          publicLeaderboard: g.publicLeaderboard,
+          leaderboardVisibility: leaderboardVisibility(g),
         })),
     };
   },
@@ -69,6 +95,7 @@ export const writePermission = internalMutation({
   args: {
     guildId: v.string(),
     discordId: v.string(),
+    isMember: v.boolean(),
     canManage: v.boolean(),
     isAdmin: v.boolean(),
   },
@@ -98,6 +125,7 @@ async function checkGuild(
   await ctx.runMutation(internal.access.writePermission, {
     guildId: guild.guildId,
     discordId,
+    isMember: access.isMember,
     canManage,
     isAdmin: access.isAdmin,
   });
@@ -111,19 +139,23 @@ export type ManagedGuild = {
   iconUrl?: string;
   canManage: boolean;
   isAdmin: boolean;
-  publicLeaderboard: boolean;
+  leaderboardVisibility: LeaderboardVisibility;
 };
 
 export const myGuilds = action({
   args: {},
   handler: async (ctx): Promise<ManagedGuild[]> => {
-    const { discordId, guilds } = await ctx.runQuery(
+    const { discordId, guilds, memberGuildIds } = await ctx.runQuery(
       internal.access.viewerContext,
       {},
     );
     if (!discordId) fail("UNAUTHENTICATED", "Sign in first.");
+    // With their server list, only servers they're in need a Discord check.
+    const candidates = memberGuildIds
+      ? guilds.filter((g) => memberGuildIds.includes(g.guildId))
+      : guilds;
     const results = await Promise.all(
-      guilds.map(async (guild) => {
+      candidates.map(async (guild) => {
         try {
           const access = await checkGuild(ctx, discordId, guild);
           return { ...guild, ...access };
@@ -143,7 +175,7 @@ export const myGuilds = action({
         iconUrl: g!.iconUrl,
         canManage: g!.canManage,
         isAdmin: g!.isAdmin,
-        publicLeaderboard: g!.publicLeaderboard,
+        leaderboardVisibility: g!.leaderboardVisibility,
       }));
   },
 });
