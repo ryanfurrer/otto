@@ -45,7 +45,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { PERIODS, shiftBucket, type Period } from "@/lib/periods"
 
-type Tracker = { key: string; name: string; emojiDisplay: string; emojiImageUrl?: string }
+type Tracker = { key: string; name: string; description?: string; emojiDisplay: string; emojiImageUrl?: string }
 
 const MEDALS = ["🥇", "🥈", "🥉"]
 
@@ -161,7 +161,10 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
             <EmojiGlyph display={tracker.emojiDisplay} imageUrl={tracker.emojiImageUrl} className="text-xl" />
             {tracker.name}
           </CardTitle>
-          <CardDescription>{board ? board.label : "Loading…"}</CardDescription>
+          <CardDescription className="flex flex-col gap-1">
+            {tracker.description && <span className="text-foreground">{tracker.description}</span>}
+            <span>{board ? board.label : "Loading…"}</span>
+          </CardDescription>
           {period !== "all" && board && (
             <CardAction className="flex gap-1">
               <Button

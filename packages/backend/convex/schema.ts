@@ -149,6 +149,8 @@ export default defineSchema({
     guildId: v.string(),
     key: v.string(),
     name: v.string(),
+    /** What it's for, shown with its leaderboard. Optional. */
+    description: v.optional(v.string()),
     /** Missing on trackers made before phrase trackers existed: those are "reaction". */
     kind: v.optional(vTrackerKind),
     /** Phrase trackers: the text to look for, matched as whole words. */

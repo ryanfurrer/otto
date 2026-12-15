@@ -57,7 +57,7 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
     // The period sits in small text above the title, e.g. "Week of Dec 14, 2026".
     .setAuthor({ name: board.label })
     .setTitle(`${board.tracker.emojiDisplay} ${board.tracker.name}`)
-    .setDescription(lines.join("\n"))
+    .setDescription([...(board.tracker.description ? [`-# ${board.tracker.description}`, ""] : []), ...lines].join("\n"))
     .setColor(0x5865f2);
 
   await interaction.editReply({ embeds: [embed], allowedMentions: { parse: [] } });

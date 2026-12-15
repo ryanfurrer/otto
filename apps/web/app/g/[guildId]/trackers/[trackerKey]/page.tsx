@@ -6,7 +6,7 @@ import { useParams, useRouter } from "next/navigation"
 import { useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import { DEFAULT_ANNOUNCE_TEMPLATE, DEFAULT_RESCIND_TEMPLATE } from "@repo/backend/convex/lib/announce"
-import { MAX_EMOJIS, MAX_PHRASES } from "@repo/backend/convex/lib/trackerLists"
+import { DESCRIPTION_MAX, MAX_EMOJIS, MAX_PHRASES } from "@repo/backend/convex/lib/trackerLists"
 import { Icon } from "@/components/ui/icon"
 import { Add01Icon, Alert02Icon, ArrowLeft01Icon, Cancel01Icon, Delete02Icon } from "@hugeicons/core-free-icons"
 
@@ -57,6 +57,7 @@ import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
+import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { errorMessage } from "@/lib/errors"
@@ -279,6 +280,7 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
   const isPhrase = tracker.kind === "phrase"
   const { draft, setDraft, dirty, reset } = useDraft({
     name: tracker.name,
+    description: tracker.description ?? "",
     emoji: tracker.emojiDisplay,
     emojis: tracker.emojis.map((e) => e.emojiDisplay),
     phrases: tracker.phrases,
@@ -299,8 +301,8 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
           e.preventDefault()
           void save(
             isPhrase
-              ? { name: draft.name, emoji: draft.emoji, phrases, matchCase: draft.matchCase }
-              : { name: draft.name, emojis: draft.emojis },
+              ? { name: draft.name, description: draft.description, emoji: draft.emoji, phrases, matchCase: draft.matchCase }
+              : { name: draft.name, description: draft.description, emojis: draft.emojis },
           )
         }}
         className="flex flex-col gap-6"
@@ -331,6 +333,21 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
                 </Field>
               )}
             </div>
+            <Field>
+              <FieldLabel htmlFor="tracker-description">
+                Description <span className="font-normal text-muted-foreground">(optional)</span>
+              </FieldLabel>
+              <Textarea
+                id="tracker-description"
+                maxLength={DESCRIPTION_MAX}
+                value={draft.description}
+                onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+                placeholder={isPhrase ? "Every time someone can't believe what they just read." : "Thank someone for helping out."}
+              />
+              <FieldDescription>
+                What it&apos;s for. Shown on its leaderboard, here and in Discord.
+              </FieldDescription>
+            </Field>
             {!isPhrase && (
               <Field>
                 <FieldLabel htmlFor="tracker-emoji">Emoji</FieldLabel>

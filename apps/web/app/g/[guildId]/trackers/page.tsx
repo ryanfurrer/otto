@@ -140,6 +140,7 @@ export default function TrackersPage() {
                     <Badge variant="secondary" className="font-mono">/{tracker.key}</Badge>
                     {!tracker.enabled && <Badge variant="outline">Off</Badge>}
                   </ItemTitle>
+                  {tracker.description && <p className="text-sm">{tracker.description}</p>}
                   <ItemDescription>
                     {tracker.kind === "phrase"
                       ? `Counts messages that say ${phraseList(tracker.phrases)}`

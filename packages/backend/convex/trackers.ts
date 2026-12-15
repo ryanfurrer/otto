@@ -21,7 +21,7 @@ import {
 } from "./lib/functions";
 import { bucketsFor, type Bucket } from "./lib/periods";
 import { PHRASE_MAX, PHRASE_MIN } from "./lib/phrase";
-import { MAX_EMOJIS, MAX_PHRASES } from "./lib/trackerLists";
+import { DESCRIPTION_MAX, MAX_EMOJIS, MAX_PHRASES } from "./lib/trackerLists";
 
 const MAX_TRACKERS = 25;
 
@@ -62,6 +62,7 @@ export function publicTracker(t: Doc<"trackers">) {
     _id: t._id,
     key: t.key,
     name: t.name,
+    description: t.description,
     kind: trackerKind(t),
     phrase: t.phrase,
     phrases: trackerPhrases(t),
@@ -278,12 +279,22 @@ function checkPhrases(existing: Doc<"trackers">[], inputs: string[], selfId?: Id
   return phrases;
 }
 
+/** Tidy a description. Empty means none. */
+function checkDescription(input: string) {
+  const description = input.trim().replace(/\s+/g, " ");
+  if (description.length > DESCRIPTION_MAX) {
+    fail("INVALID", `Descriptions can be up to ${DESCRIPTION_MAX} characters.`);
+  }
+  return description || undefined;
+}
+
 const quoted = (phrases: string[]) => phrases.map((p) => `"${p}"`).join(", ");
 const displayed = (emojis: ParsedEmoji[]) => emojis.map((e) => e.emojiDisplay).join(" ");
 
 export const create = managerMutation({
   args: {
     name: v.string(),
+    description: v.optional(v.string()),
     /** Reaction trackers: the emoji to count. Phrase trackers: the emoji shown with the name. */
     emoji: v.optional(v.string()),
     /** Reaction trackers: every emoji to count, first one shown with the name. Replaces `emoji`. */
@@ -316,6 +327,7 @@ export const create = managerMutation({
       guildId,
       key: keyFor(name, existing),
       name,
+      description: args.description === undefined ? undefined : checkDescription(args.description),
       kind,
       ...(kind === "phrase" ? { ...phraseFields(phrases), matchCase: args.matchCase ?? false } : {}),
       ...emojiFields(emojis),
@@ -348,6 +360,8 @@ export const update = managerMutation({
   args: {
     trackerId: v.id("trackers"),
     name: v.optional(v.string()),
+    /** An empty string removes it. */
+    description: v.optional(v.string()),
     /** Reaction trackers: the new first emoji (the others stay). Phrase trackers: the emoji shown. */
     emoji: v.optional(v.string()),
     /** Reaction trackers: every emoji to count, first one shown with the name. */
@@ -379,6 +393,13 @@ export const update = managerMutation({
       const key = keyFor(name, await trackersFor(ctx, guildId), trackerId);
       if (key !== tracker.key) patch.key = key;
       notes.push(`name → ${name}`);
+    }
+    if (changes.description !== undefined) {
+      const description = checkDescription(changes.description);
+      if (description !== tracker.description) {
+        patch.description = description;
+        notes.push(description ? "description updated" : "description removed");
+      }
     }
     if (trackerKind(tracker) === "reaction") {
       const current = trackerEmojis(tracker);

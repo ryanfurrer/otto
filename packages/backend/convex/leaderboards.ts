@@ -126,6 +126,7 @@ function boardTracker(t: Doc<"trackers">) {
   return {
     key: t.key,
     name: t.name,
+    description: t.description,
     kind: trackerKind(t),
     emojiDisplay: t.emojiDisplay,
     emojiImageUrl: t.emojiImageUrl,

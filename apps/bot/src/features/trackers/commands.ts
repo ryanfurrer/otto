@@ -14,7 +14,7 @@ import {
   DEFAULT_ANNOUNCE_TEMPLATE,
   DEFAULT_RESCIND_TEMPLATE,
 } from "@repo/backend/convex/lib/announce";
-import { splitEmojis, splitPhrases } from "@repo/backend/convex/lib/trackerLists";
+import { DESCRIPTION_MAX, splitEmojis, splitPhrases } from "@repo/backend/convex/lib/trackerLists";
 import { autocompleteTracker } from "./shared";
 
 const stats: SlashCommand = {
@@ -62,6 +62,9 @@ const tracker: SlashCommand = {
         .addStringOption((o) =>
           o.setName("emoji").setDescription("One or more unicode or server emoji, e.g. 🙌 👏 (up to 10)").setRequired(true),
         )
+        .addStringOption((o) =>
+          o.setName("description").setDescription("What it's for, shown with its leaderboard").setMaxLength(DESCRIPTION_MAX),
+        )
         .addBooleanOption((o) =>
           o.setName("restricted").setDescription("Only managers and chosen roles can use it (default: no)"),
         )
@@ -81,6 +84,9 @@ const tracker: SlashCommand = {
             .setMaxLength(1100),
         )
         .addStringOption((o) => o.setName("emoji").setDescription("Shown with its name (default: 💬)"))
+        .addStringOption((o) =>
+          o.setName("description").setDescription("What it's for, shown with its leaderboard").setMaxLength(DESCRIPTION_MAX),
+        )
         .addBooleanOption((o) => o.setName("match-case").setDescription("Only count exact capitalization (default: no)")),
     )
     .addSubcommand((s) =>
@@ -89,6 +95,12 @@ const tracker: SlashCommand = {
         .setDescription("Change a tracker.")
         .addStringOption((o) => o.setName("tracker").setDescription("Which tracker").setRequired(true).setAutocomplete(true))
         .addStringOption((o) => o.setName("name").setDescription("New name").setMaxLength(32))
+        .addStringOption((o) =>
+          o
+            .setName("description")
+            .setDescription('What it\'s for, shown with its leaderboard. Type "none" to remove it.')
+            .setMaxLength(DESCRIPTION_MAX),
+        )
         .addStringOption((o) =>
           o.setName("emoji").setDescription("Reaction trackers: every emoji to count, e.g. 🙌 👏. Phrase trackers: the emoji shown."),
         )
@@ -233,7 +245,8 @@ const tracker: SlashCommand = {
             : `managers${t.roleIds.length ? " + " + t.roleIds.map((r) => `<@&${r}>`).join(" ") : " only"}`) +
           (t.allowSelf ? ", self-reactions count" : "")) +
       channelsText(t) +
-      (t.announce ? `, announces in <#${t.announce.channelId}>` : "");
+      (t.announce ? `, announces in <#${t.announce.channelId}>` : "") +
+      (t.description ? `\n-# ${t.description}` : "");
 
     switch (sub) {
       case "list":
@@ -242,6 +255,7 @@ const tracker: SlashCommand = {
         const created = await convex().mutation(api.trackers.create, {
           ...base,
           name: interaction.options.getString("name", true),
+          description: interaction.options.getString("description") ?? undefined,
           emojis: splitEmojis(interaction.options.getString("emoji", true)),
           access: interaction.options.getBoolean("restricted") ? "roles" : "everyone",
           allowSelf: interaction.options.getBoolean("allow-self") ?? false,
@@ -253,6 +267,7 @@ const tracker: SlashCommand = {
           ...base,
           kind: "phrase",
           name: interaction.options.getString("name", true),
+          description: interaction.options.getString("description") ?? undefined,
           phrases: splitPhrases(interaction.options.getString("phrase", true)),
           emoji: interaction.options.getString("emoji") ?? "💬",
           matchCase: interaction.options.getBoolean("match-case") ?? false,
@@ -264,10 +279,12 @@ const tracker: SlashCommand = {
         const t = find();
         const emoji = interaction.options.getString("emoji");
         const phrase = interaction.options.getString("phrase");
+        const description = interaction.options.getString("description");
         const updated = await convex().mutation(api.trackers.update, {
           ...base,
           trackerId: t._id,
           name: interaction.options.getString("name") ?? undefined,
+          description: description === null ? undefined : description.trim().toLowerCase() === "none" ? "" : description,
           ...(emoji === null ? {} : t.kind === "phrase" ? { emoji } : { emojis: splitEmojis(emoji) }),
           phrases: phrase === null ? undefined : splitPhrases(phrase),
           matchCase: interaction.options.getBoolean("match-case") ?? undefined,
