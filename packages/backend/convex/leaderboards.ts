@@ -5,7 +5,7 @@
  */
 import { v } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import {
   assertBotSecret,
   fail,
@@ -118,6 +118,97 @@ async function profilesFor(ctx: QueryCtx, userIds: string[]) {
   return new Map(rows.filter((r) => r !== null).map((r) => [r!.userId, r!]));
 }
 
+/** The top `limit` members of one board, with shared ranks for ties. */
+async function rankedEntries(
+  ctx: QueryCtx,
+  trackerId: Id<"trackers">,
+  period: Period,
+  bucket: string,
+  limit: number,
+) {
+  const rows = await ctx.db
+    .query("trackerTotals")
+    .withIndex("by_board", (q) =>
+      q.eq("trackerId", trackerId).eq("period", period).eq("bucket", bucket),
+    )
+    .order("desc")
+    .take(limit);
+  const profiles = await profilesFor(ctx, rows.map((r) => r.userId));
+
+  let rank = 0;
+  let previous: number | null = null;
+  return rows.map((row, index) => {
+    if (row.count !== previous) rank = index + 1;
+    previous = row.count;
+    const profile = profiles.get(row.userId);
+    return {
+      rank,
+      userId: row.userId,
+      count: row.count,
+      displayName: profile?.displayName ?? "Unknown user",
+      username: profile?.username,
+      avatarUrl: profile?.avatarUrl,
+    };
+  });
+}
+
+/**
+ * What a shared leaderboard link shows in Discord, iMessage and so on. Needs
+ * no sign-in, so only Public boards include names and counts; members-only
+ * boards give just the server's name, and managers-only boards nothing at all.
+ * Null if Otto doesn't know the server.
+ */
+export const preview = query({
+  args: {
+    guildId: v.string(),
+    /** Tracker key from the link; defaults to the first one that's on. */
+    tracker: v.optional(v.string()),
+    period: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const guild = await getGuild(ctx, args.guildId);
+    if (!guild) return null;
+    const visibility = leaderboardVisibility(guild);
+    if (visibility === "managers") return { visibility } as const;
+    if (visibility === "members") {
+      return { visibility, name: guild.name, iconUrl: guild.iconUrl } as const;
+    }
+
+    const trackers = (
+      await ctx.db
+        .query("trackers")
+        .withIndex("by_guild", (q) => q.eq("guildId", args.guildId))
+        .collect()
+    ).filter((t) => t.enabled);
+    const tracker = trackers.find((t) => t.key === args.tracker) ?? trackers[0];
+    const base = { visibility, name: guild.name, iconUrl: guild.iconUrl } as const;
+    if (!tracker) return { ...base, board: null };
+
+    const period: Period = PERIODS.includes(args.period as Period) ? (args.period as Period) : "all";
+    const bucket = bucketForDate(period, localDate(Date.now(), guild.timezone), guild.weekStart);
+    const entries = await rankedEntries(ctx, tracker._id, period, bucket, 3);
+    return {
+      ...base,
+      board: {
+        tracker: {
+          key: tracker.key,
+          name: tracker.name,
+          emojiDisplay: tracker.emojiDisplay,
+          emojiImageUrl: tracker.emojiImageUrl,
+        },
+        period,
+        label: bucketLabel(period, bucket),
+        entries: entries.map((e) => ({
+          rank: e.rank,
+          count: e.count,
+          displayName: e.displayName,
+          avatarUrl: e.avatarUrl,
+        })),
+      },
+    };
+  },
+});
+
 /**
  * The server's leaderboard page: its name and trackers if the viewer may see
  * them, otherwise why not. Null if Otto doesn't know the server.
@@ -181,30 +272,7 @@ export const get = query({
     const bucket = resolveBucket(guild, args.period, args.date);
     const limit = Math.min(Math.max(args.limit ?? 10, 1), 100);
 
-    const rows = await ctx.db
-      .query("trackerTotals")
-      .withIndex("by_board", (q) =>
-        q.eq("trackerId", tracker._id).eq("period", args.period).eq("bucket", bucket),
-      )
-      .order("desc")
-      .take(limit);
-    const profiles = await profilesFor(ctx, rows.map((r) => r.userId));
-
-    let rank = 0;
-    let previous: number | null = null;
-    const entries = rows.map((row, index) => {
-      if (row.count !== previous) rank = index + 1;
-      previous = row.count;
-      const profile = profiles.get(row.userId);
-      return {
-        rank,
-        userId: row.userId,
-        count: row.count,
-        displayName: profile?.displayName ?? "Unknown user",
-        username: profile?.username,
-        avatarUrl: profile?.avatarUrl,
-      };
-    });
+    const entries = await rankedEntries(ctx, tracker._id, args.period, bucket, limit);
 
     return {
       tracker: publicTracker(tracker),

@@ -1,25 +1,12 @@
-import { readFile } from "node:fs/promises"
-import { join } from "node:path"
 import { ImageResponse } from "next/og"
 
-import { BRAND } from "@/lib/site"
+import { loadOgAssets, OG_COLORS as C, OG_SIZE } from "@/lib/og"
 
 // The link-preview image for every page. Rendered once at build time.
+// Leaderboard links get their own: app/leaderboard/[guildId]/og/route.tsx.
 export const alt = "Otto, a friendly Discord bot with emoji leaderboards and Twitch live alerts"
-export const size = { width: 1200, height: 630 }
+export const size = OG_SIZE
 export const contentType = "image/png"
-
-// The site's dark theme, converted from the oklch values in globals.css
-// (the image renderer only understands hex/rgb).
-const C = {
-  background: "#0c090c",
-  card: "#1d161e",
-  muted: "#2a212c",
-  mutedForeground: "#a89ea9",
-  faint: "#6f6570",
-  foreground: "#fafafa",
-  border: "rgba(255,255,255,0.10)",
-}
 
 const ROWS = [
   { medal: "🥇", name: "Maya", count: 42 },
@@ -29,12 +16,7 @@ const ROWS = [
 ]
 
 export default async function Image() {
-  const [regular, semibold, logo] = await Promise.all([
-    readFile(join(process.cwd(), "assets/fonts/Geist-400.ttf")),
-    readFile(join(process.cwd(), "assets/fonts/Geist-600.ttf")),
-    readFile(join(process.cwd(), "public", BRAND.logo)),
-  ])
-  const logoSrc = `data:image/png;base64,${logo.toString("base64")}`
+  const { fonts, logoSrc } = await loadOgAssets()
 
   return new ImageResponse(
     (
@@ -131,12 +113,6 @@ export default async function Image() {
         </div>
       </div>
     ),
-    {
-      ...size,
-      fonts: [
-        { name: "Geist", data: regular, weight: 400, style: "normal" },
-        { name: "Geist", data: semibold, weight: 600, style: "normal" },
-      ],
-    },
+    { ...size, fonts },
   )
 }

@@ -45,6 +45,10 @@ Every config change, from Discord or the dashboard, goes through the same
 - [ ] Verify end to end with real Discord + Twitch credentials on a cloud Convex deployment
 - [ ] Manual count corrections for managers
 - [ ] Rate limits on config commands if the bot goes public (convex rate-limiter component)
+- [ ] YouTube live alerts, alongside Twitch in `/streams` and the Streams page (requested 2026-12-15).
+  YouTube has no EventSub equivalent for "went live": likely WebSub (PubSubHubbub) on
+  the channel's feed to hear about new videos, then the Data API to see whether it's a
+  live broadcast, with a periodic check as backup. The Data API has a daily quota.
 - [ ] Another stream platform via the same source → subscription fan-out (e.g. Kick)
 
 ## Next features (planned 2026-12-15)
@@ -69,10 +73,13 @@ Build order, with each available from slash commands and the dashboard:
    group in Settings. `/leaderboard/[id]` signs people in, checks membership once
    (cached 12h, "Check again" after joining) and shows "Your stats". Managers-only
    boards don't reveal the server name to outsiders.
-4. **Link previews.** Each server's leaderboard link gets its own preview image
+4. ✅ **Link previews.** Each server's leaderboard link gets its own preview image
    (server name, icon, top 3), refreshed every few minutes. Only Public leaderboards
    show data; others get the generic Otto image. Only Otto's own links: Discord takes
    a link's preview from the linked site, so other sites' previews can't change.
+   Built: `leaderboards.preview` (no sign-in; data only for Public boards), page
+   metadata in `app/leaderboard/[guildId]/page.tsx`, image at `…/og` (5-minute CDN
+   cache, `v=` in the URL changes every 5 minutes). Follows `?tracker=&period=`.
 5. **Penalty announcements.** Opt-in per emoji tracker: a channel and a message
    template. Every counted reaction posts its own announcement. Mentions show the
    name without pinging by default.
