@@ -1,0 +1,143 @@
+"use client"
+
+import * as React from "react"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { Search01Icon, SmileIcon } from "@hugeicons/core-free-icons"
+
+import { useGuild } from "@/components/app/guild-context"
+import { Button } from "@/components/ui/button"
+import {
+  EmojiPicker,
+  EmojiPickerContent,
+  EmojiPickerFooter,
+  EmojiPickerSearch,
+} from "@/components/ui/emoji-picker"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { cn } from "@/lib/utils"
+
+/** Shows a tracker's emoji: the custom emoji image, or the unicode character. */
+export function EmojiGlyph({
+  display,
+  imageUrl,
+  className,
+}: {
+  display: string
+  imageUrl?: string
+  className?: string
+}) {
+  if (imageUrl) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={imageUrl} alt={display} className={cn("inline-block size-6 object-contain", className)} />
+  }
+  return <span className={cn("text-2xl leading-none", className)}>{display}</span>
+}
+
+/**
+ * Pick a tracker's emoji: any standard emoji, or one of the server's own.
+ * The value is what the backend expects: the unicode emoji, or `<:name:id>`.
+ */
+export function EmojiField({
+  value,
+  onChange,
+  id,
+}: {
+  value: string
+  onChange: (value: string) => void
+  id?: string
+}) {
+  const { resources } = useGuild()
+  // Animated emoji need Nitro to react with, so trackers can't use them.
+  const serverEmojis = (resources?.emojis ?? []).filter((e) => !e.animated)
+  const [open, setOpen] = React.useState(false)
+  const [search, setSearch] = React.useState("")
+  const selectedCustom = serverEmojis.find((e) => e.display === value)
+  const query = search.trim().toLowerCase().replace(/:/g, "")
+  const shownServerEmojis = query
+    ? serverEmojis.filter((e) => e.name.toLowerCase().includes(query))
+    : serverEmojis
+  const pick = (emoji: string) => {
+    onChange(emoji)
+    setOpen(false)
+  }
+
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (next) setSearch("")
+      }}
+    >
+      <PopoverTrigger
+        render={
+          <Button id={id} type="button" variant="outline" className="w-fit justify-start" />
+        }
+      >
+        {value ? (
+          <EmojiGlyph display={value} imageUrl={selectedCustom?.imageUrl} className="size-5 text-lg" />
+        ) : (
+          <HugeiconsIcon icon={SmileIcon} data-icon="inline-start" />
+        )}
+        {value ? (selectedCustom ? `:${selectedCustom.name}:` : "Change emoji") : "Pick an emoji"}
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-fit gap-0 overflow-hidden p-0">
+        <Tabs defaultValue={selectedCustom ? "server" : "standard"} className="gap-0">
+          <TabsList className="m-2">
+            <TabsTrigger value="standard">Standard</TabsTrigger>
+            <TabsTrigger value="server">This server ({serverEmojis.length})</TabsTrigger>
+          </TabsList>
+          <TabsContent value="standard">
+            <EmojiPicker
+              className="h-80 border-t"
+              columns={9}
+              onEmojiSelect={({ emoji }) => pick(emoji)}
+            >
+              <EmojiPickerSearch placeholder="Search emoji…" autoFocus />
+              <EmojiPickerContent />
+              <EmojiPickerFooter />
+            </EmojiPicker>
+          </TabsContent>
+          <TabsContent value="server" className="flex h-80 w-[18.5rem] flex-col border-t">
+            <div className="flex h-9 items-center gap-2 border-b px-3">
+              <HugeiconsIcon icon={Search01Icon} className="size-4 shrink-0 opacity-50" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search server emoji…"
+                aria-label="Search server emoji"
+                autoFocus
+                className="flex h-10 w-full bg-transparent py-3 text-sm outline-hidden placeholder:text-muted-foreground"
+              />
+            </div>
+            <div className="flex-1 overflow-y-auto p-2">
+              {shownServerEmojis.length === 0 ? (
+                <p className="p-2 text-sm text-muted-foreground">
+                  {serverEmojis.length === 0
+                    ? "This server has no custom emoji that can be used (animated ones need Nitro)."
+                    : "No emoji found."}
+                </p>
+              ) : (
+                <div className="grid grid-cols-7 gap-1">
+                  {shownServerEmojis.map((emoji) => (
+                    <Button
+                      key={emoji.id}
+                      type="button"
+                      variant={emoji.display === value ? "secondary" : "ghost"}
+                      size="icon"
+                      onClick={() => pick(emoji.display)}
+                      aria-label={emoji.name}
+                      title={`:${emoji.name}:`}
+                    >
+                      <EmojiGlyph display={emoji.display} imageUrl={emoji.imageUrl} className="size-6" />
+                    </Button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </TabsContent>
+        </Tabs>
+      </PopoverContent>
+    </Popover>
+  )
+}

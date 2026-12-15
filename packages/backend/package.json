@@ -1,0 +1,18 @@
+{
+  "name": "@repo/backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "convex dev",
+    "deploy": "convex deploy",
+    "typecheck": "tsc --noEmit -p convex"
+  },
+  "dependencies": {
+    "@convex-dev/auth": "^2.1.0",
+    "convex": "^1.51.2",
+    "convex-helpers": "^0.1.139"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}

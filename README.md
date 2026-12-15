@@ -1,0 +1,102 @@
+# Otto: Discord bot + dashboard
+
+Kudos leaderboards, joke ban counts, and Twitch live alerts for any number of
+Discord servers, with a web dashboard for bot managers and a public leaderboard page.
+
+```
+apps/bot           discord.js gateway process: reactions + slash commands
+apps/web           Next.js landing page, dashboard and public leaderboard (shadcn/ui)
+packages/backend   Convex: database, all logic, Discord login, Twitch webhooks, crons
+```
+
+See [PLAN.md](./PLAN.md) for the design and roadmap.
+
+## One-time setup
+
+### 1. Discord application
+
+In the [Discord Developer Portal](https://discord.com/developers/applications), create an application. Then:
+
+- **Bot** tab: reset and copy the **token**. No privileged intents are needed.
+- **OAuth2** tab: copy the **Client ID** and **Client Secret**. Add the redirect
+  `<CONVEX_SITE_URL>/oauth/discord/callback`. Step 2 prints `CONVEX_SITE_URL`.
+
+### 2. Convex backend
+
+```sh
+pnpm install
+cd packages/backend
+npx convex dev            # first run: log in / create a project (keep it running)
+```
+
+In another terminal, from the repo root (`pnpm convex ...` runs the Convex CLI in
+`packages/backend` for you, which is where it has to run):
+
+```sh
+pnpm convex env set AUTH_DISCORD_CLIENT_ID <client id>
+pnpm convex env set AUTH_DISCORD_CLIENT_SECRET <client secret>
+pnpm convex env set DISCORD_BOT_TOKEN <bot token>
+pnpm convex env set BOT_SECRET <any long random string>
+pnpm convex env set SITE_URL http://localhost:3000
+pnpm convex env get CONVEX_SITE_URL   # use this for the OAuth redirect above
+```
+
+### 3. Bot
+
+```sh
+cp apps/bot/.env.example apps/bot/.env     # fill it in (CONVEX_URL is in packages/backend/.env.local)
+pnpm dev:bot
+```
+
+The bot registers its slash commands every time it starts, so there's no deploy step.
+Shared commands (`/ping`, `/stats`, ...) register globally, so every server gets them.
+Each tracker also gets its own leaderboard command per server (`/kudos`, `/bans`), which
+updates as soon as a tracker is created, renamed or deleted, from Discord or the dashboard.
+If a command doesn't show up, press Ctrl+R in Discord to refresh its command list.
+
+To try a new command in your test server before every server gets it, set `DEV_GUILD_ID`
+in `apps/bot/.env` and add `devOnly: true` to the command. Remove the flag to release it.
+
+Invite it with the landing page's **Add to Discord** button, or with
+`https://discord.com/oauth2/authorize?client_id=<id>&scope=bot+applications.commands&permissions=216064`.
+
+### 4. Dashboard
+
+```sh
+cp apps/web/.env.example apps/web/.env.local   # NEXT_PUBLIC_CONVEX_URL + NEXT_PUBLIC_DISCORD_CLIENT_ID
+pnpm dev:web
+```
+
+### 5. Twitch alerts (optional)
+
+1. Register an app at [dev.twitch.tv/console](https://dev.twitch.tv/console). Any OAuth
+   redirect works; it isn't used.
+2. Set the credentials:
+
+   ```sh
+   pnpm convex env set TWITCH_CLIENT_ID <id>
+   pnpm convex env set TWITCH_CLIENT_SECRET <secret>
+   pnpm convex env set TWITCH_EVENTSUB_SECRET <random 10-100 char string>
+   ```
+
+Twitch must reach `<CONVEX_SITE_URL>/twitch/eventsub` over HTTPS. That works on a Convex
+cloud deployment, but not on a local one.
+
+## Adding a feature
+
+1. **Backend:** add `packages/backend/convex/<feature>.ts`. Use `managerQuery` /
+   `managerMutation` / `managerAction` from `convex/lib/functions.ts` for anything
+   configurable. The same function then works from slash commands and the dashboard,
+   with permission checks and `ctx.guild` / `ctx.actor` provided.
+2. **Bot:** add `apps/bot/src/features/<feature>/index.ts` exporting a `Feature`
+   (commands, per-server `guildCommands`, and/or events). List it in
+   `apps/bot/src/features/index.ts` and restart the bot.
+3. **Dashboard:** add `apps/web/app/g/[guildId]/<feature>/page.tsx` and a `NAV` entry in
+   `apps/web/app/g/[guildId]/layout.tsx`.
+
+## Deploying
+
+- **Backend:** `cd packages/backend && npx convex deploy`. Set the same env vars on the prod
+  deployment, with `SITE_URL` set to the real dashboard URL.
+- **Dashboard:** Vercel or similar, root `apps/web`.
+- **Bot:** any always-on host (Railway, Fly.io, a VPS) running `pnpm --filter @repo/bot start`.

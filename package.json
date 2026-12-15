@@ -1,0 +1,12 @@
+{
+  "name": "discord-bot",
+  "private": true,
+  "packageManager": "pnpm@11.1.3",
+  "scripts": {
+    "dev:backend": "pnpm --filter @repo/backend dev",
+    "dev:bot": "pnpm --filter @repo/bot dev",
+    "dev:web": "pnpm --filter web dev",
+    "convex": "pnpm --filter @repo/backend exec convex",
+    "typecheck": "pnpm -r typecheck"
+  }
+}

@@ -1,0 +1,118 @@
+import {
+  ChannelType,
+  InteractionContextType,
+  MessageFlags,
+  PermissionFlagsBits,
+  SlashCommandBuilder,
+} from "discord.js";
+import { api, botAuth, convex } from "../../core/convex";
+import { UserError } from "../../core/errors";
+import type { Feature, SlashCommand } from "../../core/types";
+
+const streams: SlashCommand = {
+  data: new SlashCommandBuilder()
+    .setName("streams")
+    .setDescription("Twitch live alerts (bot managers).")
+    .setContexts(InteractionContextType.Guild)
+    .addSubcommand((s) =>
+      s
+        .setName("add")
+        .setDescription("Post an alert when a Twitch channel goes live.")
+        .addStringOption((o) =>
+          o.setName("url").setDescription("Twitch channel URL, e.g. https://twitch.tv/name").setRequired(true),
+        )
+        .addChannelOption((o) =>
+          o
+            .setName("channel")
+            .setDescription("Where to post (default: this channel)")
+            .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
+        )
+        .addRoleOption((o) => o.setName("ping").setDescription("Role to ping"))
+        .addStringOption((o) =>
+          o
+            .setName("message")
+            .setDescription("Custom text. Use {streamer}, {title}, {game}, {url}")
+            .setMaxLength(500),
+        ),
+    )
+    .addSubcommand((s) =>
+      s
+        .setName("remove")
+        .setDescription("Stop alerts for a Twitch channel.")
+        .addStringOption((o) =>
+          o.setName("streamer").setDescription("Which one").setRequired(true).setAutocomplete(true),
+        ),
+    )
+    .addSubcommand((s) => s.setName("list").setDescription("List followed Twitch channels.")),
+
+  async autocomplete(interaction) {
+    const typed = interaction.options.getFocused().toLowerCase();
+    const subs = await convex().query(api.streams.list, {
+      guildId: interaction.guildId,
+      bot: botAuth(interaction),
+    });
+    await interaction.respond(
+      subs
+        .filter((s) => s.source && s.source.login.includes(typed))
+        .slice(0, 25)
+        .map((s) => ({ name: s.source!.displayName, value: s.source!.login })),
+    );
+  },
+
+  async execute(interaction) {
+    const base = { guildId: interaction.guildId, bot: botAuth(interaction) };
+    switch (interaction.options.getSubcommand()) {
+      case "add": {
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+        const channel = interaction.options.getChannel("channel") ?? interaction.channel;
+        if (!channel) throw new UserError("Pick a channel to post in.");
+        const me = interaction.guild.members.me;
+        if (me && !channel.permissionsFor(me)?.has([PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
+          throw new UserError(`I can't post in <#${channel.id}>. Give me Send Messages and Embed Links there first.`);
+        }
+        const role = interaction.options.getRole("ping");
+        const result = await convex().action(api.streams.add, {
+          ...base,
+          url: interaction.options.getString("url", true),
+          channelId: channel.id,
+          pingRoleId: role?.id,
+          template: interaction.options.getString("message") ?? undefined,
+        });
+        return interaction.editReply(
+          `${result.alreadyFollowing ? "Updated" : "Following"} **${result.displayName}**: alerts go to <#${channel.id}>` +
+            (role ? `, pinging ${role.id === interaction.guildId ? "@everyone" : `<@&${role.id}>`}` : "") +
+            ".",
+        );
+      }
+      case "remove": {
+        const login = interaction.options.getString("streamer", true);
+        const sub = await convex().query(api.streams.findByLogin, { ...base, login });
+        if (!sub) throw new UserError(`This server isn't following "${login}".`);
+        await convex().mutation(api.streams.remove, { ...base, subscriptionId: sub._id });
+        return interaction.reply({
+          content: `Stopped alerts for **${sub.source?.displayName ?? login}**.`,
+          flags: MessageFlags.Ephemeral,
+        });
+      }
+      case "list": {
+        const subs = await convex().query(api.streams.list, base);
+        const lines = subs.map(
+          (s) =>
+            `${s.source?.isLive ? "🔴" : "⚫"} [${s.source?.displayName}](<${s.source?.url}>) → <#${s.channelId}>` +
+            (s.pingRoleId ? ` (pings ${s.pingRoleId === interaction.guildId ? "@everyone" : `<@&${s.pingRoleId}>`})` : ""),
+        );
+        return interaction.reply({
+          content: lines.length ? lines.join("\n") : "Not following anyone yet. Try `/streams add`.",
+          flags: MessageFlags.Ephemeral,
+          allowedMentions: { parse: [] },
+        });
+      }
+    }
+  },
+};
+
+/** Live notifications. Delivery itself happens in Convex (Twitch webhooks → Discord REST). */
+export const streamAlerts: Feature = {
+  name: "streams",
+  commands: [streams],
+};

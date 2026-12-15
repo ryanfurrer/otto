@@ -1,0 +1,107 @@
+import { InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
+import { api, botAuth, convex } from "../../core/convex";
+import { env } from "../../core/env";
+import type { Feature, SlashCommand } from "../../core/types";
+
+const TIMEZONES = Intl.supportedValuesOf("timeZone");
+
+const settings: SlashCommand = {
+  data: new SlashCommandBuilder()
+    .setName("settings")
+    .setDescription("Server settings for the bot (bot managers).")
+    .setContexts(InteractionContextType.Guild)
+    .addSubcommand((s) => s.setName("view").setDescription("Show the current settings."))
+    .addSubcommand((s) =>
+      s
+        .setName("timezone")
+        .setDescription("Timezone used for daily/weekly/monthly/yearly leaderboards.")
+        .addStringOption((o) =>
+          o.setName("timezone").setDescription("e.g. America/Chicago").setRequired(true).setAutocomplete(true),
+        ),
+    )
+    .addSubcommand((s) =>
+      s
+        .setName("week-start")
+        .setDescription("Which day weekly leaderboards start on.")
+        .addStringOption((o) =>
+          o.setName("day").setDescription("Monday or Sunday").setRequired(true).addChoices(
+            { name: "Monday", value: "monday" },
+            { name: "Sunday", value: "sunday" },
+          ),
+        ),
+    )
+    .addSubcommand((s) =>
+      s
+        .setName("public-leaderboard")
+        .setDescription("Let anyone view this server's leaderboard on the web.")
+        .addBooleanOption((o) => o.setName("enabled").setDescription("On or off").setRequired(true)),
+    )
+    .addSubcommand((s) =>
+      s
+        .setName("manager-role")
+        .setDescription("Let a role manage the bot (Manage Server only).")
+        .addStringOption((o) =>
+          o.setName("action").setDescription("Add or remove").setRequired(true).addChoices(
+            { name: "add", value: "add" },
+            { name: "remove", value: "remove" },
+          ),
+        )
+        .addRoleOption((o) => o.setName("role").setDescription("The role").setRequired(true)),
+    ),
+
+  async autocomplete(interaction) {
+    const typed = interaction.options.getFocused().toLowerCase();
+    await interaction.respond(
+      TIMEZONES.filter((tz) => tz.toLowerCase().includes(typed))
+        .slice(0, 25)
+        .map((tz) => ({ name: tz, value: tz })),
+    );
+  },
+
+  async execute(interaction) {
+    const base = { guildId: interaction.guildId, bot: botAuth(interaction) };
+    const sub = interaction.options.getSubcommand();
+    const reply = (content: string) =>
+      interaction.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+
+    if (sub !== "view") {
+      let changes: {
+        timezone?: string;
+        weekStart?: "monday" | "sunday";
+        publicLeaderboard?: boolean;
+        managerRoleIds?: string[];
+      } = {};
+      if (sub === "timezone") changes = { timezone: interaction.options.getString("timezone", true) };
+      if (sub === "week-start") changes = { weekStart: interaction.options.getString("day", true) as "monday" | "sunday" };
+      if (sub === "public-leaderboard") changes = { publicLeaderboard: interaction.options.getBoolean("enabled", true) };
+      if (sub === "manager-role") {
+        const current = await convex().query(api.guilds.getSettings, base);
+        const role = interaction.options.getRole("role", true);
+        changes = {
+          managerRoleIds:
+            interaction.options.getString("action", true) === "add"
+              ? [...current.managerRoleIds, role.id]
+              : current.managerRoleIds.filter((r) => r !== role.id),
+        };
+      }
+      await convex().mutation(api.guilds.updateSettings, { ...base, ...changes });
+    }
+
+    const s = await convex().query(api.guilds.getSettings, base);
+    return reply(
+      [
+        sub === "view" ? "**Settings**" : "**Saved.** Current settings:",
+        `Timezone: \`${s.timezone}\``,
+        `Weeks start on: ${s.weekStart === "monday" ? "Monday" : "Sunday"}`,
+        `Public leaderboard: ${s.publicLeaderboard ? `on (${env.dashboardUrl}/leaderboard/${s.guildId})` : "off"}`,
+        `Manager roles: ${s.managerRoleIds.length ? s.managerRoleIds.map((r) => `<@&${r}>`).join(" ") : "none (owner, Administrator and Manage Server always can)"}`,
+        `Dashboard: ${env.dashboardUrl}/g/${s.guildId}`,
+      ].join("\n"),
+    );
+  },
+};
+
+export const serverSettings: Feature = {
+  name: "settings",
+  commands: [settings],
+};

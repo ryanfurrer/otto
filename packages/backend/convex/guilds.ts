@@ -1,0 +1,206 @@
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
+import type { MutationCtx } from "./_generated/server";
+import { audit } from "./lib/audit";
+import { botMutation, fail, managerMutation, managerQuery } from "./lib/functions";
+import { isValidTimezone, vWeekStart } from "./lib/periods";
+
+export const DEFAULT_TIMEZONE = "America/Chicago";
+
+/** Seed a guild the first time the bot sees it, so it works with zero setup. */
+async function seedGuild(ctx: MutationCtx, guildId: string) {
+  const now = Date.now();
+  await ctx.db.insert("trackers", {
+    guildId,
+    key: "kudos",
+    name: "Kudos",
+    emoji: "🙌",
+    emojiDisplay: "🙌",
+    access: "everyone",
+    roleIds: [],
+    allowSelf: false,
+    enabled: true,
+    createdAt: now,
+  });
+  await ctx.db.insert("trackers", {
+    guildId,
+    key: "bans",
+    name: "Bans",
+    emoji: "🔨",
+    emojiDisplay: "🔨",
+    // Only bot managers until someone picks roles.
+    access: "roles",
+    roleIds: [],
+    allowSelf: false,
+    enabled: true,
+    createdAt: now,
+  });
+}
+
+const vGuildInfo = v.object({
+  guildId: v.string(),
+  name: v.string(),
+  iconUrl: v.optional(v.string()),
+});
+
+async function upsertGuild(
+  ctx: MutationCtx,
+  info: { guildId: string; name: string; iconUrl?: string },
+) {
+  const existing = await ctx.db
+    .query("guilds")
+    .withIndex("by_guildId", (q) => q.eq("guildId", info.guildId))
+    .unique();
+  if (existing) {
+    await ctx.db.patch(existing._id, {
+      name: info.name,
+      iconUrl: info.iconUrl,
+      active: true,
+    });
+    return false;
+  }
+  await ctx.db.insert("guilds", {
+    ...info,
+    active: true,
+    timezone: DEFAULT_TIMEZONE,
+    weekStart: "monday",
+    managerRoleIds: [],
+    publicLeaderboard: true,
+    joinedAt: Date.now(),
+  });
+  await seedGuild(ctx, info.guildId);
+  return true;
+}
+
+/** Bot joined a server, or a server changed its name/icon. */
+export const syncFromBot = botMutation({
+  args: { guild: vGuildInfo },
+  handler: async (ctx, { guild }) => {
+    return { created: await upsertGuild(ctx, guild) };
+  },
+});
+
+/** On startup: upsert every guild the bot is in, deactivate the rest. */
+export const syncAllFromBot = botMutation({
+  args: { guilds: v.array(vGuildInfo) },
+  handler: async (ctx, { guilds }) => {
+    const present = new Set(guilds.map((g) => g.guildId));
+    for (const guild of guilds) await upsertGuild(ctx, guild);
+    for (const row of await ctx.db.query("guilds").collect()) {
+      if (row.active && !present.has(row.guildId)) {
+        await ctx.db.patch(row._id, { active: false });
+      }
+    }
+  },
+});
+
+/** Bot was removed. Keep the data in case it's re-added. */
+export const leaveFromBot = botMutation({
+  args: { guildId: v.string() },
+  handler: async (ctx, { guildId }) => {
+    const existing = await ctx.db
+      .query("guilds")
+      .withIndex("by_guildId", (q) => q.eq("guildId", guildId))
+      .unique();
+    if (existing) await ctx.db.patch(existing._id, { active: false });
+  },
+});
+
+export const getSettings = managerQuery({
+  args: {},
+  handler: async (ctx) => {
+    const { guild, actor } = ctx;
+    return {
+      guildId: guild.guildId,
+      name: guild.name,
+      iconUrl: guild.iconUrl,
+      timezone: guild.timezone,
+      weekStart: guild.weekStart,
+      managerRoleIds: guild.managerRoleIds,
+      publicLeaderboard: guild.publicLeaderboard,
+      viewer: { discordId: actor.discordId, isAdmin: actor.isAdmin },
+    };
+  },
+});
+
+export const updateSettings = managerMutation({
+  args: {
+    timezone: v.optional(v.string()),
+    weekStart: v.optional(vWeekStart),
+    publicLeaderboard: v.optional(v.boolean()),
+    managerRoleIds: v.optional(v.array(v.string())),
+  },
+  handler: async (ctx, { guildId, ...changes }) => {
+    const { guild, actor } = ctx;
+    const patch: Partial<typeof guild> = {};
+    const notes: string[] = [];
+
+    if (changes.timezone !== undefined && changes.timezone !== guild.timezone) {
+      if (!isValidTimezone(changes.timezone)) {
+        fail("INVALID", `"${changes.timezone}" isn't a valid IANA timezone, e.g. America/Chicago.`);
+      }
+      patch.timezone = changes.timezone;
+      notes.push(`timezone → ${changes.timezone}`);
+    }
+    if (changes.weekStart !== undefined && changes.weekStart !== guild.weekStart) {
+      patch.weekStart = changes.weekStart;
+      notes.push(`week starts → ${changes.weekStart}`);
+    }
+    if (
+      changes.publicLeaderboard !== undefined &&
+      changes.publicLeaderboard !== guild.publicLeaderboard
+    ) {
+      patch.publicLeaderboard = changes.publicLeaderboard;
+      notes.push(`public leaderboard → ${changes.publicLeaderboard ? "on" : "off"}`);
+    }
+    if (changes.managerRoleIds !== undefined) {
+      // Manager roles can't grant themselves more: only real admins edit this.
+      if (!actor.isAdmin) {
+        fail("FORBIDDEN", "Only the owner and members with Manage Server can change manager roles.");
+      }
+      patch.managerRoleIds = [...new Set(changes.managerRoleIds)].slice(0, 25);
+      notes.push(`manager roles → ${patch.managerRoleIds.length}`);
+    }
+    if (notes.length === 0) return { changed: false };
+
+    await ctx.db.patch(guild._id, patch);
+    await audit(ctx, guildId, actor, "settings.update", notes.join(", "));
+
+    // Bucket boundaries moved: recount from the raw events.
+    if (patch.timezone !== undefined || patch.weekStart !== undefined) {
+      await ctx.scheduler.runAfter(0, internal.trackers.rebuildGuild, { guildId });
+    }
+    return { changed: true };
+  },
+});
+
+export const auditLog = managerQuery({
+  args: {},
+  handler: async (ctx, { guildId }) => {
+    const rows = await ctx.db
+      .query("auditLog")
+      .withIndex("by_guild", (q) => q.eq("guildId", guildId))
+      .order("desc")
+      .take(100);
+    const actors = await Promise.all(
+      [...new Set(rows.map((r) => r.actorId))].map(async (id) => [
+        id,
+        await ctx.db
+          .query("discordUsers")
+          .withIndex("by_userId", (q) => q.eq("userId", id))
+          .unique(),
+      ] as const),
+    );
+    const byId = new Map(actors);
+    return rows.map((r) => ({
+      _id: r._id,
+      at: r.at,
+      action: r.action,
+      details: r.details,
+      source: r.source,
+      actorId: r.actorId,
+      actorName: byId.get(r.actorId)?.displayName,
+      actorAvatarUrl: byId.get(r.actorId)?.avatarUrl,
+    }));
+  },
+});

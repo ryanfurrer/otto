@@ -1,0 +1,225 @@
+"use client"
+
+import * as React from "react"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { useQuery } from "convex/react"
+import { api } from "@repo/backend/convex/_generated/api"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { ArrowLeft01Icon, ArrowRight01Icon, ChampionIcon } from "@hugeicons/core-free-icons"
+
+import { EmojiGlyph } from "@/components/app/emoji"
+import { UserAvatar } from "@/components/app/guild-avatar"
+import { Button } from "@/components/ui/button"
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Skeleton } from "@/components/ui/skeleton"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { PERIODS, shiftBucket, type Period } from "@/lib/periods"
+
+type Tracker = { key: string; name: string; emojiDisplay: string; emojiImageUrl?: string }
+
+const MEDALS = ["🥇", "🥈", "🥉"]
+
+/** A tracker's name led by its emoji, for plain-text spots (custom emoji can't render there). */
+export function trackerLabel(t: { name: string; emojiDisplay: string }) {
+  return t.emojiDisplay.startsWith("<") ? t.name : `${t.emojiDisplay} ${t.name}`
+}
+
+/**
+ * Tracker picker + period tabs + ranked table. Used by the dashboard and the public page.
+ * The tracker and period live in the URL (`?tracker=kudos&period=week`), so links
+ * from Discord open the right board and the page can be shared as-is.
+ */
+export function LeaderboardView(props: { guildId: string; trackers: Tracker[] }) {
+  return (
+    <React.Suspense fallback={<Skeleton className="h-96" />}>
+      <LeaderboardViewInner {...props} />
+    </React.Suspense>
+  )
+}
+
+function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers: Tracker[] }) {
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const trackerKey = searchParams.get("tracker")
+  const periodParam = searchParams.get("period")
+  const period: Period = PERIODS.some((p) => p.value === periodParam) ? (periodParam as Period) : "all"
+  /** undefined = the current period; otherwise any date inside the shown period. */
+  const [date, setDate] = React.useState<string | undefined>(undefined)
+
+  const setParams = (changes: { tracker?: string; period?: Period }) => {
+    const params = new URLSearchParams(searchParams.toString())
+    for (const [key, value] of Object.entries(changes)) params.set(key, value)
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false })
+    setDate(undefined)
+  }
+
+  const tracker = trackers.find((t) => t.key === trackerKey) ?? trackers[0]
+  const board = useQuery(
+    api.leaderboards.get,
+    tracker ? { guildId, tracker: tracker.key, period, date, limit: 25 } : "skip",
+  )
+
+  if (!tracker) {
+    return (
+      <Empty className="border">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <HugeiconsIcon icon={ChampionIcon} />
+          </EmptyMedia>
+          <EmptyTitle>No trackers yet</EmptyTitle>
+          <EmptyDescription>Once a tracker exists, its leaderboard shows up here.</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    )
+  }
+
+  const trackerItems = trackers.map((t) => ({ label: trackerLabel(t), value: t.key }))
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-3">
+        {trackers.length > 1 && (
+          <Select
+            items={trackerItems}
+            value={tracker.key}
+            onValueChange={(v) => setParams({ tracker: v as string })}
+          >
+            <SelectTrigger className="w-48" aria-label="Tracker">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {trackers.map((t) => (
+                  <SelectItem key={t.key} value={t.key}>
+                    <EmojiGlyph display={t.emojiDisplay} imageUrl={t.emojiImageUrl} className="size-4 text-base" />
+                    {t.name}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        )}
+        <Tabs
+          value={period}
+          onValueChange={(v) => setParams({ period: v as Period })}
+        >
+          <TabsList>
+            {PERIODS.map((p) => (
+              <TabsTrigger key={p.value} value={p.value}>
+                {p.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <EmojiGlyph display={tracker.emojiDisplay} imageUrl={tracker.emojiImageUrl} className="text-xl" />
+            {tracker.name}
+          </CardTitle>
+          <CardDescription>{board ? board.label : "Loading…"}</CardDescription>
+          {period !== "all" && board && (
+            <CardAction className="flex gap-1">
+              <Button
+                variant="outline"
+                size="icon"
+                aria-label="Previous period"
+                onClick={() => setDate(shiftBucket(period, board.bucket, -1))}
+              >
+                <HugeiconsIcon icon={ArrowLeft01Icon} />
+              </Button>
+              <Button
+                variant="outline"
+                size="icon"
+                aria-label="Next period"
+                disabled={date === undefined}
+                onClick={() => {
+                  const next = shiftBucket(period, board.bucket, 1)
+                  const afterNext = next && shiftBucket(period, next, 1)
+                  const today = new Date().toISOString().slice(0, 10)
+                  // Stepping into the current period: follow "now" again.
+                  setDate(afterNext && afterNext > today ? undefined : next)
+                }}
+              >
+                <HugeiconsIcon icon={ArrowRight01Icon} />
+              </Button>
+            </CardAction>
+          )}
+        </CardHeader>
+        <CardContent>
+          {!board ? (
+            <div className="flex flex-col gap-2">
+              <Skeleton className="h-10" />
+              <Skeleton className="h-10" />
+              <Skeleton className="h-10" />
+            </div>
+          ) : board.entries.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">Nobody yet for this period.</p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-12">#</TableHead>
+                  <TableHead>Member</TableHead>
+                  <TableHead className="text-end">Count</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {board.entries.map((entry) => (
+                  <TableRow key={entry.userId}>
+                    <TableCell className="font-medium tabular-nums">
+                      {MEDALS[entry.rank - 1] ?? entry.rank}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <UserAvatar name={entry.displayName} avatarUrl={entry.avatarUrl} className="size-7" />
+                        <span className="truncate">{entry.displayName}</span>
+                        {entry.username && (
+                          <span className="hidden truncate text-muted-foreground sm:inline">@{entry.username}</span>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-end font-medium tabular-nums">{entry.count}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

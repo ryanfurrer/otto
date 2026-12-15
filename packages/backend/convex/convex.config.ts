@@ -1,0 +1,33 @@
+import { defineApp } from "convex/server";
+import { v } from "convex/values";
+import auth from "@convex-dev/auth/convex.config";
+import authDiscord from "@convex-dev/auth/components/discord/convex.config";
+
+const app = defineApp({
+  env: {
+    /** Where the dashboard is served. Defaults to http://localhost:3000. */
+    SITE_URL: v.optional(v.string()),
+    /** Shared secret the bot process sends with every call. */
+    BOT_SECRET: v.optional(v.string()),
+    /** Bot token, used for Discord REST calls (alerts, permission checks). */
+    DISCORD_BOT_TOKEN: v.optional(v.string()),
+    /** The Discord application's OAuth2 client id and secret (dashboard login). */
+    AUTH_DISCORD_CLIENT_ID: v.string(),
+    AUTH_DISCORD_CLIENT_SECRET: v.string(),
+    /** Optional: only needed once you turn on Twitch alerts. */
+    TWITCH_CLIENT_ID: v.optional(v.string()),
+    TWITCH_CLIENT_SECRET: v.optional(v.string()),
+    TWITCH_EVENTSUB_SECRET: v.optional(v.string()),
+  },
+});
+
+app.use(auth);
+app.use(authDiscord, {
+  httpPrefix: "/oauth/discord",
+  env: {
+    CLIENT_ID: app.env.AUTH_DISCORD_CLIENT_ID,
+    CLIENT_SECRET: app.env.AUTH_DISCORD_CLIENT_SECRET,
+  },
+});
+
+export default app;
