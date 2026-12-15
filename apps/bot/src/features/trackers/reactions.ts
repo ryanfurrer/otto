@@ -12,6 +12,7 @@ import {
 } from "discord.js";
 import { api, convex, memberAuth, secret } from "../../core/convex";
 import { on } from "../../core/types";
+import { channelPath } from "./shared";
 
 /** Custom emoji id, or the unicode emoji minus variation selectors and skin tones (🙌🏽 → 🙌). */
 function emojiKey(emoji: { id: string | null; name: string | null }) {
@@ -48,6 +49,7 @@ const added = on(Events.MessageReactionAdd, async (rawReaction, rawUser) => {
     emoji: emojiKey(reaction.emoji),
     messageId: message.id,
     channelId: message.channelId,
+    channelPath: channelPath(message.channel),
     reactor: (({ userId, isAdmin, roleIds }) => ({ userId, isAdmin, roleIds }))(memberAuth(reactor)),
     targetId: message.author.id,
     profiles: [profile(user, reactor), profile(message.author, target)],

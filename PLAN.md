@@ -56,8 +56,9 @@ Build order, with each available from slash commands and the dashboard:
 2. **Channel filters.** Trackers (phrase and emoji) count in all channels (default),
    only chosen channels, or all except chosen ones, picked in a combo box. A category
    covers its channels, including later ones; threads follow their parent channel.
-   Counting past messages respects the filter. Existing counts are kept when the
-   filter changes.
+   Counting past messages respects the filter and also reads threads, forum posts and
+   voice chats. Existing counts are kept when the filter changes. The Trackers page
+   warns about channels Otto can't read.
 3. **Member access.** Leaderboard visibility becomes a per-server setting: Public,
    Members only (signed in, membership checked) or Managers only. Members get a page
    per server with every leaderboard and their own stats. The server list uses the

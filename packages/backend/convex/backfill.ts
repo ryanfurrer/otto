@@ -14,13 +14,19 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { audit } from "./lib/audit";
 import {
+  type ApiChannel,
   type ApiGuild,
+  botReadAccess,
+  CHANNEL,
   DiscordApiError,
   discordRequest,
+  MESSAGE_CHANNEL_TYPES,
+  THREAD_PARENT_TYPES,
   memberAccessIn,
   type MemberAccess,
   postMessage,
 } from "./lib/discord";
+import { countsInChannel } from "./lib/channels";
 import { emojiKey } from "./lib/emoji";
 import { optionalEnv } from "./lib/env";
 import { fail, managerMutation, managerQuery } from "./lib/functions";
@@ -34,8 +40,8 @@ const RANGES = { "30d": 30 * DAY, "90d": 90 * DAY, "1y": 365 * DAY } as const;
 const STALL_MS = 15 * 60 * 1000;
 /** Events per mutation, to stay well under Convex's write limits. */
 const CHUNK = 150;
-/** Jobs that finish faster than this don't send an alert: the person is likely still watching. */
-const ALERT_AFTER_MS = 60 * 1000;
+/** Pages of archived threads to list per channel (100 each). */
+const MAX_THREAD_PAGES = 20;
 
 export const vRange = v.union(v.literal("30d"), v.literal("90d"), v.literal("1y"), v.literal("all"));
 const RANGE_LABELS = { "30d": "last 30 days", "90d": "last 90 days", "1y": "last year", all: "all time" } as const;
@@ -177,11 +183,13 @@ export const setChannels = internalMutation({
   args: {
     backfillId: v.id("backfills"),
     channels: v.array(v.object({ id: v.string(), name: v.string() })),
+    /** Channels in the filter that Otto can't read. */
+    skipped: v.array(v.string()),
   },
-  handler: async (ctx, { backfillId, channels }) => {
+  handler: async (ctx, { backfillId, channels, skipped }) => {
     const job = await ctx.db.get(backfillId);
     if (!job || job.status !== "running") return;
-    await ctx.db.patch(backfillId, { channels, updatedAt: Date.now() });
+    await ctx.db.patch(backfillId, { channels, skipped, updatedAt: Date.now() });
     await ctx.scheduler.runAfter(0, internal.backfill.step, { backfillId });
   },
 });
@@ -197,7 +205,7 @@ export const finish = internalMutation({
     if (!job || job.status !== "running") return;
     const now = Date.now();
     await ctx.db.patch(backfillId, { status, error, finishedAt: now, updatedAt: now });
-    if (job.alert && now - job.startedAt >= ALERT_AFTER_MS) {
+    if (job.alert) {
       await ctx.scheduler.runAfter(0, internal.backfill.sendAlert, { backfillId });
     }
   },
@@ -335,23 +343,59 @@ function profileOf(user: ApiUser): typeof vProfile.type {
   };
 }
 
-/** List the text and announcement channels to scan. */
+/**
+ * List what to scan: text, announcement, voice and stage chats, then threads
+ * and forum posts, keeping only what the tracker's channel filter covers.
+ * Channels Otto can't read are noted as skipped up front.
+ */
 export const prepare = internalAction({
   args: { backfillId: v.id("backfills") },
   handler: async (ctx, { backfillId }) => {
     const data = await ctx.runQuery(internal.backfill.context, { backfillId });
     if (!data) return;
+    const { job, tracker } = data;
     try {
-      const channels = await discordRequest<{ id: string; name: string; type: number; position: number }[]>(
-        `/guilds/${data.job.guildId}/channels`,
-      );
-      await ctx.runMutation(internal.backfill.setChannels, {
-        backfillId,
-        channels: channels
-          .filter((c) => c.type === 0 || c.type === 5)
-          .sort((a, b) => a.position - b.position)
-          .map((c) => ({ id: c.id, name: c.name })),
+      const [guild, all] = await Promise.all([
+        discordRequest<ApiGuild>(`/guilds/${job.guildId}`),
+        discordRequest<ApiChannel[]>(`/guilds/${job.guildId}/channels`),
+      ]);
+      const canRead = await botReadAccess(guild);
+      const byId = new Map(all.map((c) => [c.id, c]));
+      /** The channel and its category. */
+      const pathOf = (c: ApiChannel) => (c.parent_id ? [c.id, c.parent_id] : [c.id]);
+      // Discord's order: categories by position, then channels within them.
+      const order = (c: ApiChannel) => {
+        const category = c.parent_id ? byId.get(c.parent_id) : undefined;
+        return [category?.position ?? -1, c.position];
+      };
+      const sorted = [...all].sort((a, b) => {
+        const [ca, pa] = order(a);
+        const [cb, pb] = order(b);
+        return ca - cb || pa - pb;
       });
+      const wanted = sorted.filter((c) => countsInChannel(tracker, pathOf(c)));
+
+      const channels: { id: string; name: string }[] = [];
+      const skipped: string[] = [];
+      for (const c of wanted) {
+        if (!MESSAGE_CHANNEL_TYPES.includes(c.type)) continue;
+        if (canRead(c)) channels.push({ id: c.id, name: c.name });
+        else skipped.push(c.name);
+      }
+
+      // Threads follow their parent's filter and access.
+      const parents = wanted.filter((c) => THREAD_PARENT_TYPES.includes(c.type));
+      for (const c of parents) {
+        if (!canRead(c) && (c.type === CHANNEL.forum || c.type === CHANNEL.media)) skipped.push(c.name);
+      }
+      const readableParents = new Set(parents.filter(canRead).map((c) => c.id));
+      for (const thread of await listThreads(job.guildId, parents.filter(canRead), job.since)) {
+        if (!thread.parent_id || !readableParents.has(thread.parent_id)) continue;
+        if (!countsInChannel(tracker, [thread.id, ...pathOf(byId.get(thread.parent_id)!)])) continue;
+        channels.push({ id: thread.id, name: thread.name });
+      }
+
+      await ctx.runMutation(internal.backfill.setChannels, { backfillId, channels, skipped });
     } catch (error) {
       await ctx.runMutation(internal.backfill.finish, {
         backfillId,
@@ -361,6 +405,56 @@ export const prepare = internalAction({
     }
   },
 });
+
+type ApiThread = ApiChannel & { thread_metadata?: { archive_timestamp: string } };
+type ThreadPage = { threads: ApiThread[]; members?: { id: string }[]; has_more?: boolean };
+const PRIVATE_THREAD = 12;
+
+/**
+ * Active threads, plus archived public threads and archived private threads
+ * Otto has joined. Threads archived before `since` are left out: everything in
+ * them is older than the range.
+ */
+async function listThreads(guildId: string, parents: ApiChannel[], since: number | undefined) {
+  const found = new Map<string, ApiThread>();
+  const active = await discordRequest<ThreadPage>(`/guilds/${guildId}/threads/active`);
+  const joined = new Set((active.members ?? []).map((m) => m.id));
+  for (const t of active.threads) {
+    if (t.type !== PRIVATE_THREAD || joined.has(t.id)) found.set(t.id, t);
+  }
+
+  const archivedSince = (t: ApiThread) =>
+    since === undefined || !t.thread_metadata || Date.parse(t.thread_metadata.archive_timestamp) >= since;
+
+  for (const parent of parents) {
+    const lists = [`/channels/${parent.id}/threads/archived/public`];
+    if (parent.type === CHANNEL.text) lists.push(`/channels/${parent.id}/users/@me/threads/archived/private`);
+    for (const path of lists) {
+      const byTime = path.endsWith("/public");
+      let before: string | undefined;
+      for (let page = 0; page < MAX_THREAD_PAGES; page++) {
+        let result: ThreadPage;
+        try {
+          result = await discordRequest<ThreadPage>(
+            `${path}?limit=100${before ? `&before=${encodeURIComponent(before)}` : ""}`,
+          );
+        } catch (error) {
+          // No access to this channel's threads: leave them out.
+          if (error instanceof DiscordApiError && (error.status === 403 || error.status === 404)) break;
+          throw error;
+        }
+        const inRange = result.threads.filter(archivedSince);
+        for (const t of inRange) found.set(t.id, t);
+        const last = result.threads[result.threads.length - 1];
+        // Public archives are newest-archived first, so one out of range means the rest are too.
+        if (!result.has_more || !last || (byTime && inRange.length < result.threads.length)) break;
+        before = byTime ? last.thread_metadata?.archive_timestamp : last.id;
+        if (!before) break;
+      }
+    }
+  }
+  return [...found.values()];
+}
 
 /** Scan one page (up to 100 messages) of the current channel. */
 export const step = internalAction({
@@ -523,7 +617,7 @@ function alertText(job: Doc<"backfills">, label: string, guildName: string) {
     : "";
   if (job.status === "done") {
     const skipped = job.skipped.length
-      ? `\n-# Skipped ${job.skipped.map((c) => `#${c}`).join(", ")} (Otto can't read them)`
+      ? `\n-# Skipped ${channelList(job.skipped)} (Otto can't read them)`
       : "";
     return (
       `✅ Finished counting past messages for ${label} (${range}) in **${guildName}**.\n` +
@@ -539,9 +633,16 @@ function alertText(job: Doc<"backfills">, label: string, guildName: string) {
   );
 }
 
-/** "45 minutes", "2 hours 5 minutes". */
+/** "#a, #b, #c and 4 more" */
+function channelList(names: string[], max = 5) {
+  const shown = names.slice(0, max).map((c) => `#${c}`).join(", ");
+  return names.length > max ? `${shown} and ${names.length - max} more` : shown;
+}
+
+/** "less than a minute", "45 minutes", "2 hours 5 minutes". */
 function duration(ms: number) {
-  const minutes = Math.max(1, Math.round(ms / 60_000));
+  if (ms < 60_000) return "less than a minute";
+  const minutes = Math.round(ms / 60_000);
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
   const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;

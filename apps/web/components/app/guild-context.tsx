@@ -41,7 +41,7 @@ export function GuildProvider({
 
   const value = React.useMemo<GuildContextValue>(() => {
     const roles = new Map(resources?.roles.map((r) => [r.id, r.name]))
-    const channels = new Map(resources?.channels.map((c) => [c.id, c.name]))
+    const channels = new Map(resources?.allChannels.map((c) => [c.id, c.name]))
     return {
       guildId,
       isAdmin,

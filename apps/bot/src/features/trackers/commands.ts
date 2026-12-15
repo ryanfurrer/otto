@@ -97,6 +97,39 @@ const tracker: SlashCommand = {
     )
     .addSubcommand((s) =>
       s
+        .setName("channels")
+        .setDescription("Choose where a tracker counts. Leave the options empty to see its current channels.")
+        .addStringOption((o) => o.setName("tracker").setDescription("Which tracker").setRequired(true).setAutocomplete(true))
+        .addStringOption((o) =>
+          o.setName("mode").setDescription("Where it counts").addChoices(
+            { name: "All channels", value: "all" },
+            { name: "Only chosen channels", value: "only" },
+            { name: "All except chosen channels", value: "except" },
+          ),
+        )
+        .addChannelOption((o) =>
+          o
+            .setName("channel")
+            .setDescription("A channel or category to add to or remove from the list. Threads follow their channel.")
+            .addChannelTypes(
+              ChannelType.GuildText,
+              ChannelType.GuildAnnouncement,
+              ChannelType.GuildVoice,
+              ChannelType.GuildStageVoice,
+              ChannelType.GuildForum,
+              ChannelType.GuildMedia,
+              ChannelType.GuildCategory,
+            ),
+        )
+        .addStringOption((o) =>
+          o.setName("action").setDescription("Add or remove the channel (default: add)").addChoices(
+            { name: "add", value: "add" },
+            { name: "remove", value: "remove" },
+          ),
+        ),
+    )
+    .addSubcommand((s) =>
+      s
         .setName("backfill")
         .setDescription("Count past messages for a tracker. Safe to run again: nothing counts twice.")
         .addStringOption((o) => o.setName("tracker").setDescription("Which tracker").setRequired(true).setAutocomplete(true))
@@ -109,7 +142,7 @@ const tracker: SlashCommand = {
           ),
         )
         .addStringOption((o) =>
-          o.setName("notify").setDescription("If it takes a while, how to say it's done (default: DM me)").addChoices(
+          o.setName("notify").setDescription("How to say it's done (default: DM me)").addChoices(
             { name: "DM me", value: "dm" },
             { name: "Post in a channel", value: "channel" },
             { name: "Don't notify", value: "off" },
@@ -149,7 +182,8 @@ const tracker: SlashCommand = {
         : (t.access === "everyone"
             ? "anyone can react"
             : `managers${t.roleIds.length ? " + " + t.roleIds.map((r) => `<@&${r}>`).join(" ") : " only"}`) +
-          (t.allowSelf ? ", self-reactions count" : ""));
+          (t.allowSelf ? ", self-reactions count" : "")) +
+      channelsText(t);
 
     switch (sub) {
       case "list":
@@ -210,6 +244,34 @@ const tracker: SlashCommand = {
           allowedMentions: { parse: [] },
         });
       }
+      case "channels": {
+        const t = find();
+        const mode = interaction.options.getString("mode") as "all" | "only" | "except" | null;
+        const channel = interaction.options.getChannel("channel");
+        if (!mode && !channel) return reply(`${t.emojiDisplay} **${t.name}** counts ${channelsText(t, true)}.`);
+
+        let ids = t.channelIds;
+        if (channel) {
+          const removing = interaction.options.getString("action") === "remove";
+          ids = removing ? ids.filter((id) => id !== channel.id) : [...new Set([...ids, channel.id])];
+        }
+        let nextMode = mode ?? t.channelMode;
+        if (channel && nextMode === "all") {
+          throw new UserError("Pick a `mode` too: only the chosen channels, or all except them.");
+        }
+        // Removing the last channel means it counts everywhere again.
+        if (nextMode !== "all" && ids.length === 0) nextMode = "all";
+        const updated = await convex().mutation(api.trackers.update, {
+          ...base,
+          trackerId: t._id,
+          channelMode: nextMode,
+          channelIds: nextMode === "all" ? [] : ids,
+        });
+        return reply(
+          `${updated.emojiDisplay} **${updated.name}** now counts ${channelsText(updated, true)}.\n` +
+            "-# Counts made so far stay. To count past messages in newly included channels, use `/tracker backfill`.",
+        );
+      }
       case "backfill": {
         const t = find();
         const range = (interaction.options.getString("range") ?? "90d") as "30d" | "90d" | "1y" | "all";
@@ -221,7 +283,7 @@ const tracker: SlashCommand = {
         const where = notify === "dm" ? "I'll DM you" : notify === "channel" ? `I'll post in <#${notifyChannelId}>` : "";
         const note =
           (range === "all" ? "\n-# All time can take a while on a busy server. I'll keep this message updated." : "") +
-          (where ? `\n-# If it takes more than a minute, ${where} when it's done.` : "");
+          (where ? `\n-# ${where} when it's done.` : "");
         await reply(`Counting past messages for ${t.emojiDisplay} **${t.name}**...${note}`);
         followBackfill(interaction, base, jobId, `${t.emojiDisplay} **${t.name}**`, note);
         return;
@@ -269,9 +331,7 @@ function followBackfill(
       if (!finished && Date.now() - lastEdit < 4000) return;
       lastEdit = Date.now();
       const found = `**${job.counted}** new from **${job.scanned.toLocaleString("en-US")}** messages`;
-      const skipped = job.skipped.length
-        ? `\nSkipped (no access): ${job.skipped.map((c) => `#${c}`).join(", ")}`
-        : "";
+      const skipped = job.skipped.length ? `\nSkipped (no access): ${channelList(job.skipped)}` : "";
       const content =
         job.status === "running"
           ? `Counting past messages for ${label}: ${found} so far` +
@@ -289,6 +349,20 @@ function followBackfill(
   );
   // In case it finished before onUpdate returned.
   if (done) unsubscribe();
+}
+
+/** Where a tracker counts: ", only in #a #b" for lists, or "in all channels" when `standalone`. */
+function channelsText(t: { channelMode: "all" | "only" | "except"; channelIds: string[] }, standalone = false) {
+  const list = t.channelIds.map((id) => `<#${id}>`).join(" ");
+  if (t.channelMode === "only") return `${standalone ? "" : ", "}only in ${list}`;
+  if (t.channelMode === "except") return `${standalone ? "" : ", "}everywhere except ${list}`;
+  return standalone ? "in all channels" : "";
+}
+
+/** "#a, #b, #c and 4 more" */
+function channelList(names: string[], max = 5) {
+  const shown = names.slice(0, max).map((c) => `#${c}`).join(", ");
+  return names.length > max ? `${shown} and ${names.length - max} more` : shown;
 }
 
 export const trackerCommands = [stats, tracker];

@@ -6,7 +6,8 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { vTrackerAccess, vTrackerKind } from "./schema";
+import { vChannelMode, vTrackerAccess, vTrackerKind } from "./schema";
+import { countsInChannel, MAX_FILTER_CHANNELS, type ChannelMode } from "./lib/channels";
 import { audit } from "./lib/audit";
 import { normalizeEmoji, parseEmoji } from "./lib/emoji";
 import {
@@ -42,8 +43,26 @@ export function publicTracker(t: Doc<"trackers">) {
     access: t.access,
     roleIds: t.roleIds,
     allowSelf: t.allowSelf,
+    channelMode: t.channelMode ?? "all",
+    channelIds: t.channelIds ?? [],
     enabled: t.enabled,
   };
+}
+
+/** Check a channel filter from a form or command. */
+function checkChannels(mode: ChannelMode, ids: string[] | undefined) {
+  const channelIds = [...new Set(ids ?? [])];
+  if (channelIds.some((id) => !/^\d{17,20}$/.test(id))) fail("INVALID", "That isn't a channel.");
+  if (channelIds.length > MAX_FILTER_CHANNELS) {
+    fail("LIMIT", `A tracker can list up to ${MAX_FILTER_CHANNELS} channels.`);
+  }
+  if (mode !== "all" && channelIds.length === 0) fail("INVALID", "Pick at least one channel.");
+  return { channelMode: mode, channelIds: mode === "all" ? [] : channelIds };
+}
+
+function describeChannels(mode: ChannelMode, ids: string[]) {
+  if (mode === "all") return "all channels";
+  return `${mode === "only" ? "only" : "all except"} ${ids.length} channel${ids.length === 1 ? "" : "s"}`;
 }
 
 /**
@@ -182,6 +201,8 @@ export const create = managerMutation({
     access: v.optional(vTrackerAccess),
     roleIds: v.optional(v.array(v.string())),
     allowSelf: v.optional(v.boolean()),
+    channelMode: v.optional(vChannelMode),
+    channelIds: v.optional(v.array(v.string())),
   },
   handler: async (ctx, { guildId, ...args }) => {
     const name = args.name.trim();
@@ -209,6 +230,7 @@ export const create = managerMutation({
       access: kind === "reaction" ? (args.access ?? "everyone") : "everyone",
       roleIds: kind === "reaction" ? (args.roleIds ?? []) : [],
       allowSelf: kind === "reaction" ? (args.allowSelf ?? false) : true,
+      ...checkChannels(args.channelMode ?? "all", args.channelIds),
       enabled: true,
       createdAt: Date.now(),
     });
@@ -239,6 +261,8 @@ export const update = managerMutation({
     access: v.optional(vTrackerAccess),
     roleIds: v.optional(v.array(v.string())),
     allowSelf: v.optional(v.boolean()),
+    channelMode: v.optional(vChannelMode),
+    channelIds: v.optional(v.array(v.string())),
     enabled: v.optional(v.boolean()),
   },
   handler: async (ctx, { guildId, trackerId, ...changes }) => {
@@ -293,6 +317,17 @@ export const update = managerMutation({
     if (changes.allowSelf !== undefined && changes.allowSelf !== tracker.allowSelf) {
       patch.allowSelf = changes.allowSelf;
       notes.push(`self reactions → ${changes.allowSelf ? "count" : "ignored"}`);
+    }
+    if (changes.channelMode !== undefined || changes.channelIds !== undefined) {
+      const channels = checkChannels(
+        changes.channelMode ?? tracker.channelMode ?? "all",
+        changes.channelIds ?? tracker.channelIds,
+      );
+      const before = { mode: tracker.channelMode ?? "all", ids: tracker.channelIds ?? [] };
+      if (channels.channelMode !== before.mode || channels.channelIds.join() !== before.ids.join()) {
+        Object.assign(patch, channels);
+        notes.push(`channels → ${describeChannels(channels.channelMode, channels.channelIds)}`);
+      }
     }
     if (changes.enabled !== undefined && changes.enabled !== tracker.enabled) {
       patch.enabled = changes.enabled;
@@ -381,6 +416,8 @@ export const recordReaction = botMutation({
     emoji: v.string(),
     messageId: v.string(),
     channelId: v.string(),
+    /** The channel, then its parent and category, for channel filters. Missing = just `channelId`. */
+    channelPath: v.optional(v.array(v.string())),
     reactor: v.object({
       userId: v.string(),
       isAdmin: v.boolean(),
@@ -404,6 +441,7 @@ export const recordReaction = botMutation({
     const counted: string[] = [];
     for (const tracker of trackers) {
       if (!tracker.enabled || trackerKind(tracker) !== "reaction") continue;
+      if (!countsInChannel(tracker, args.channelPath ?? [args.channelId])) continue;
       if (!tracker.allowSelf && args.reactor.userId === args.targetId) continue;
       if (
         tracker.access === "roles" &&
@@ -520,8 +558,11 @@ export const setPhraseMatches = botMutation({
     guildId: v.string(),
     messageId: v.string(),
     channelId: v.string(),
+    /** The channel, then its parent and category, for channel filters. Missing = just `channelId`. */
+    channelPath: v.optional(v.array(v.string())),
     /** When the message was posted. */
     at: v.number(),
+    /** Trackers whose phrase the text matches, wherever it was posted. */
     trackerIds: v.array(v.id("trackers")),
     /** Who wrote it. Only needed when something matches. */
     author: v.optional(vProfile),
@@ -541,7 +582,10 @@ export const setPhraseMatches = botMutation({
           q.eq("trackerId", tracker._id).eq("messageId", args.messageId),
         )
         .first();
-      const matches = tracker.enabled && args.trackerIds.includes(tracker._id);
+      const saysIt = args.trackerIds.includes(tracker._id);
+      // The channel filter only decides what gets counted. A message that stops
+      // matching (edited or deleted) is still uncounted wherever it is.
+      const matches = tracker.enabled && saysIt && countsInChannel(tracker, args.channelPath ?? [args.channelId]);
       if (matches && !existing && args.author) {
         const buckets = bucketsFor(args.at, guild.timezone, guild.weekStart);
         await ctx.db.insert("trackerEvents", {
@@ -556,7 +600,7 @@ export const setPhraseMatches = botMutation({
         });
         await adjustTotals(ctx, args.guildId, tracker._id, args.author.userId, buckets, 1);
         counted.push(tracker.name);
-      } else if (!matches && existing && tracker.enabled) {
+      } else if (!saysIt && existing && tracker.enabled) {
         // Edited so it no longer matches, or deleted. (Disabled trackers keep their counts.)
         await adjustTotals(ctx, args.guildId, tracker._id, existing.targetId, existing.buckets, -1);
         await ctx.db.delete(existing._id);

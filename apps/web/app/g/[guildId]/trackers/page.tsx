@@ -17,12 +17,13 @@ import {
   TimeQuarterPassIcon,
   AlertCircleIcon,
   CheckmarkCircle02Icon,
+  ViewOffSlashIcon,
 } from "@hugeicons/core-free-icons"
 
 import { EmojiField, EmojiGlyph } from "@/components/app/emoji"
 import { trackerLabel } from "@/components/app/leaderboard-view"
 import { useGuild } from "@/components/app/guild-context"
-import { ChannelSelect, RolePicker } from "@/components/app/pickers"
+import { ChannelPicker, ChannelSelect, RolePicker } from "@/components/app/pickers"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -91,7 +92,7 @@ const RANGES: { value: Range; label: string }[] = [
 ]
 
 export default function TrackersPage() {
-  const { guildId, roleName } = useGuild()
+  const { guildId, roleName, channelName } = useGuild()
   const trackers = useQuery(api.trackers.list, { guildId })
   const jobs = useQuery(api.backfill.latest, { guildId })
   const update = useMutation(api.trackers.update)
@@ -115,6 +116,10 @@ export default function TrackersPage() {
             their phrase.
           </p>
           <p>
+            Otto only counts in channels it can see. Discord doesn&apos;t tell Otto about channels hidden from it,
+            so they don&apos;t show up anywhere here.
+          </p>
+          <p>
             See who&apos;s winning on{" "}
             <Link href={`/g/${guildId}/leaderboards`} className="text-foreground underline underline-offset-4">
               Leaderboards
@@ -131,6 +136,8 @@ export default function TrackersPage() {
           }
         />
       </div>
+
+      {trackers !== undefined && trackers.length > 0 && <UnreadableChannels />}
 
       {trackers === undefined ? (
         <div className="flex flex-col gap-3">
@@ -175,6 +182,12 @@ export default function TrackersPage() {
                       : tracker.roleIds.length
                         ? `Managers and ${tracker.roleIds.map(roleName).join(", ")}`
                         : "Bot managers only"}
+                  {tracker.channelMode !== "all" && (
+                    <>
+                      . {tracker.channelMode === "only" ? "Only in" : "Everywhere except"}{" "}
+                      {tracker.channelIds.map(channelName).join(", ")}
+                    </>
+                  )}
                 </ItemDescription>
                 <JobStatus job={jobs?.find((j) => j.trackerId === tracker._id)} />
               </ItemContent>
@@ -239,8 +252,12 @@ function TrackerDialog({ tracker, trigger }: { tracker?: Tracker; trigger: React
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     setPending(true)
-    const { kind, backfill, phrase, matchCase, access, roleIds, allowSelf, ...common } = form
-    const fields = kind === "phrase" ? { ...common, phrase, matchCase } : { ...common, access, roleIds, allowSelf }
+    const { kind, backfill, phrase, matchCase, access, roleIds, allowSelf, channelMode, channelIds, ...common } = form
+    const channels = { channelMode, channelIds: channelMode === "all" ? [] : channelIds }
+    const fields =
+      kind === "phrase"
+        ? { ...common, ...channels, phrase, matchCase }
+        : { ...common, ...channels, access, roleIds, allowSelf }
     const label = trackerLabel({ name: form.name, emojiDisplay: form.emoji })
     try {
       if (tracker) {
@@ -351,6 +368,7 @@ function TrackerDialog({ tracker, trigger }: { tracker?: Tracker; trigger: React
             ) : (
               <ReactionFields form={form} setForm={setForm} />
             )}
+            <ChannelFields form={form} setForm={setForm} />
             {!tracker && (
               <Field>
                 <FieldLabel>Count past messages</FieldLabel>
@@ -384,6 +402,7 @@ function TrackerDialog({ tracker, trigger }: { tracker?: Tracker; trigger: React
                 !form.name.trim() ||
                 !form.emoji.trim() ||
                 (isPhrase && form.phrase.trim().length < 2) ||
+                (form.channelMode !== "all" && form.channelIds.length === 0) ||
                 (!tracker && form.backfill !== "none" && !notifyReady(notify))
               }
             >
@@ -450,7 +469,68 @@ function initialForm(tracker?: Tracker) {
     access: (tracker?.access ?? "everyone") as "everyone" | "roles",
     roleIds: tracker?.roleIds ?? [],
     allowSelf: tracker?.allowSelf ?? false,
+    channelMode: (tracker?.channelMode ?? "all") as "all" | "only" | "except",
+    channelIds: tracker?.channelIds ?? [],
   }
+}
+
+/** Where the tracker counts. */
+function ChannelFields({ form, setForm }: { form: Form; setForm: (form: Form) => void }) {
+  return (
+    <Field>
+      <FieldLabel>Channels</FieldLabel>
+      <ToggleGroup
+        variant="outline"
+        value={[form.channelMode]}
+        onValueChange={(value) => {
+          const channelMode = value[0] as Form["channelMode"] | undefined
+          if (channelMode) setForm({ ...form, channelMode })
+        }}
+        className="flex-wrap"
+      >
+        <ToggleGroupItem value="all">All channels</ToggleGroupItem>
+        <ToggleGroupItem value="only">Only these</ToggleGroupItem>
+        <ToggleGroupItem value="except">All except these</ToggleGroupItem>
+      </ToggleGroup>
+      {form.channelMode !== "all" && (
+        <ChannelPicker
+          id="tracker-channels"
+          value={form.channelIds}
+          onChange={(channelIds) => setForm({ ...form, channelIds })}
+        />
+      )}
+      <FieldDescription>
+        {form.channelMode === "all"
+          ? "Counts everywhere Otto can read."
+          : "A category covers every channel in it, including new ones. Threads and forum posts follow their channel. Changing this keeps counts already made."}{" "}
+        Channels hidden from Otto don&apos;t show up here, and nothing in them is counted.
+      </FieldDescription>
+    </Field>
+  )
+}
+
+/**
+ * Channels Otto can see but can't read the history of. Channels hidden from
+ * Otto entirely aren't listed: Discord doesn't tell Otto they exist.
+ */
+function UnreadableChannels() {
+  const { resources } = useGuild()
+  const hidden = (resources?.allChannels ?? []).filter((c) => !c.readable && c.type !== 4)
+  if (hidden.length === 0) return null
+  const shown = hidden.slice(0, 6).map((c) => `#${c.name}`)
+  const list = hidden.length > shown.length ? `${shown.join(", ")} and ${hidden.length - shown.length} more` : shown.join(", ")
+  return (
+    <Alert variant="warning">
+      <Icon icon={ViewOffSlashIcon} />
+      <AlertTitle>
+        Otto can&apos;t read {hidden.length} channel{hidden.length === 1 ? "" : "s"}
+      </AlertTitle>
+      <AlertDescription>
+        Reactions and phrases in {list} aren&apos;t counted. To count them, give Otto&apos;s role View Channel and
+        Read Message History there. If they&apos;re private on purpose, you can ignore this.
+      </AlertDescription>
+    </Alert>
+  )
 }
 
 function DeleteTracker({ tracker }: { tracker: Tracker }) {
@@ -546,11 +626,17 @@ function JobStatus({ job }: { job: Job | undefined }) {
       {job.status === "done" && <Icon icon={CheckmarkCircle02Icon} className="size-3.5 shrink-0 text-success" />}
       <span>
         {job.status === "cancelled" ? "Stopped counting past messages" : "Counted past messages"} ({found})
-        {job.skipped.length > 0 && <>. Skipped {job.skipped.map((c) => `#${c}`).join(", ")} (no access)</>}
+        {job.skipped.length > 0 && <>. Skipped {channelList(job.skipped)} (no access)</>}
         {job.alertError && <>. {job.alertError}</>}
       </span>
     </p>
   )
+}
+
+/** "#a, #b, #c and 4 more" */
+function channelList(names: string[], max = 5) {
+  const shown = names.slice(0, max).map((c) => `#${c}`).join(", ")
+  return names.length > max ? `${shown} and ${names.length - max} more` : shown
 }
 
 type Notify = { notify: "dm" | "channel" | "off"; channelId: string | null }
@@ -584,7 +670,6 @@ function NotifyField({ value, onChange }: { value: Notify; onChange: (value: Not
           onChange={(channelId) => onChange({ ...value, channelId })}
         />
       )}
-      <FieldDescription>Only if it takes more than a minute. Quicker jobs show their result here.</FieldDescription>
     </Field>
   )
 }
@@ -654,8 +739,8 @@ function BackfillDialog({ tracker, running }: { tracker: Tracker; running: boole
             ))}
           </ToggleGroup>
           <FieldDescription>
-            Text and announcement channels Otto can read. Threads aren&apos;t included. You can leave this page
-            while it runs.
+            Every channel, thread, forum post and voice chat this tracker counts in, if Otto can read it. You can
+            leave this page while it runs.
           </FieldDescription>
           {range === "all" && <AllTimeNotice />}
         </Field>

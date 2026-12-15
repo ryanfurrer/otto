@@ -1,4 +1,4 @@
-import type { AutocompleteInteraction } from "discord.js";
+import type { AutocompleteInteraction, GuildTextBasedChannel } from "discord.js";
 import { api, convex, secret } from "../../core/convex";
 
 export const PERIOD_CHOICES = [
@@ -42,4 +42,17 @@ export async function autocompleteTracker(
 
 export function medal(rank: number) {
   return rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : `**${rank}.**`;
+}
+
+/** The channel, then its parent channel (for threads) and category: what channel filters match on. */
+export function channelPath(channel: GuildTextBasedChannel): string[] {
+  const path = [channel.id];
+  if (channel.isThread()) {
+    if (channel.parentId) path.push(channel.parentId);
+    const category = channel.parent?.parentId;
+    if (category) path.push(category);
+  } else if (channel.parentId) {
+    path.push(channel.parentId);
+  }
+  return path;
 }

@@ -104,8 +104,77 @@ export async function memberAccessIn(guild: ApiGuild, userId: string): Promise<M
   };
 }
 
+const VIEW_CHANNEL = 1n << 10n;
+const READ_MESSAGE_HISTORY = 1n << 16n;
+
+type ApiOverwrite = { id: string; type: number; allow: string; deny: string };
+export type ApiChannel = {
+  id: string;
+  name: string;
+  type: number;
+  parent_id: string | null;
+  position: number;
+  permission_overwrites?: ApiOverwrite[];
+};
+
+/** Channel types: text, voice, category, announcement, stage, forum, media. */
+export const CHANNEL = { text: 0, voice: 2, category: 4, announcement: 5, stage: 13, forum: 15, media: 16 } as const;
+/** Channels whose own messages can be read (voice and stage have a text chat). */
+export const MESSAGE_CHANNEL_TYPES: number[] = [CHANNEL.text, CHANNEL.announcement, CHANNEL.voice, CHANNEL.stage];
+/** Channels that hold threads (forum and media posts are threads). */
+export const THREAD_PARENT_TYPES: number[] = [CHANNEL.text, CHANNEL.announcement, CHANNEL.forum, CHANNEL.media];
+
+/** Otto's own user id, which is the first part of its token. */
+function botUserId() {
+  return atob(requireEnv("DISCORD_BOT_TOKEN").split(".")[0]);
+}
+
+/**
+ * Whether Otto can read each channel's messages (View Channel and Read Message
+ * History), following Discord's order: roles, then @everyone, role and member
+ * overwrites on the channel.
+ */
+export async function botReadAccess(guild: ApiGuild) {
+  const botId = botUserId();
+  const member = await discordRequest<ApiMember>(`/guilds/${guild.id}/members/${botId}`);
+  const held = new Set([guild.id, ...member.roles]);
+  let base = 0n;
+  for (const role of guild.roles) if (held.has(role.id)) base |= BigInt(role.permissions);
+  const needed = VIEW_CHANNEL | READ_MESSAGE_HISTORY;
+
+  return (channel: ApiChannel) => {
+    if ((base & ADMINISTRATOR) !== 0n) return true;
+    const overwrites = channel.permission_overwrites ?? [];
+    let perms = base;
+    const everyone = overwrites.find((o) => o.id === guild.id);
+    if (everyone) perms = (perms & ~BigInt(everyone.deny)) | BigInt(everyone.allow);
+    let allow = 0n;
+    let deny = 0n;
+    for (const o of overwrites) {
+      if (o.type === 0 && o.id !== guild.id && member.roles.includes(o.id)) {
+        allow |= BigInt(o.allow);
+        deny |= BigInt(o.deny);
+      }
+    }
+    perms = (perms & ~deny) | allow;
+    const own = overwrites.find((o) => o.type === 1 && o.id === botId);
+    if (own) perms = (perms & ~BigInt(own.deny)) | BigInt(own.allow);
+    return (perms & needed) === needed;
+  };
+}
+
 export type GuildResources = {
+  /** Text and announcement channels, which Otto can post in. */
   channels: { id: string; name: string; type: number; parentId: string | null; position: number }[];
+  /** Every channel and category, for channel filters, with whether Otto can read it. */
+  allChannels: {
+    id: string;
+    name: string;
+    type: number;
+    parentId: string | null;
+    position: number;
+    readable: boolean;
+  }[];
   roles: { id: string; name: string; color: number; position: number; managed: boolean }[];
   emojis: { id: string; name: string; animated: boolean; imageUrl: string; display: string }[];
 };
@@ -116,14 +185,24 @@ export async function fetchGuildResources(
 ): Promise<GuildResources> {
   const [guild, channels, emojis] = await Promise.all([
     discordRequest<ApiGuild>(`/guilds/${guildId}`),
-    discordRequest<
-      { id: string; name: string; type: number; parent_id: string | null; position: number }[]
-    >(`/guilds/${guildId}/channels`),
+    discordRequest<ApiChannel[]>(`/guilds/${guildId}/channels`),
     discordRequest<{ id: string; name: string; animated?: boolean }[]>(
       `/guilds/${guildId}/emojis`,
     ),
   ]);
+  const canRead = await botReadAccess(guild);
+  const listed: number[] = [CHANNEL.category, ...MESSAGE_CHANNEL_TYPES, CHANNEL.forum, CHANNEL.media];
   return {
+    allChannels: channels
+      .filter((c) => listed.includes(c.type))
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        type: c.type,
+        parentId: c.parent_id,
+        position: c.position,
+        readable: c.type === CHANNEL.category || canRead(c),
+      })),
     // 0 = text, 5 = announcement
     channels: channels
       .filter((c) => c.type === 0 || c.type === 5)

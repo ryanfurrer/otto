@@ -6,6 +6,8 @@ export const vTrackerAccess = v.union(v.literal("everyone"), v.literal("roles"))
 export const vActorSource = v.union(v.literal("discord"), v.literal("dashboard"));
 /** What a tracker counts: emoji reactions, or a phrase in messages. */
 export const vTrackerKind = v.union(v.literal("reaction"), v.literal("phrase"));
+/** Where a tracker counts: everywhere, only in `channelIds`, or everywhere except them. */
+export const vChannelMode = v.union(v.literal("all"), v.literal("only"), v.literal("except"));
 export const vBackfillStatus = v.union(
   v.literal("running"),
   v.literal("done"),
@@ -145,6 +147,10 @@ export default defineSchema({
     access: vTrackerAccess,
     roleIds: v.array(v.string()),
     allowSelf: v.boolean(),
+    /** Missing = "all". See lib/channels.ts. */
+    channelMode: v.optional(vChannelMode),
+    /** Channels or categories for "only" / "except". */
+    channelIds: v.optional(v.array(v.string())),
     enabled: v.boolean(),
     createdAt: v.number(),
   })
@@ -196,7 +202,7 @@ export default defineSchema({
     finishedAt: v.optional(v.number()),
     /** Who started it. Missing on jobs from before alerts existed. */
     startedBy: v.optional(v.string()),
-    /** Where to say it's finished, if it takes a while. Missing = no alert. */
+    /** Where to say it's finished. Missing = no alert. */
     alert: v.optional(vBackfillAlert),
     /** Why the alert couldn't be sent. */
     alertError: v.optional(v.string()),

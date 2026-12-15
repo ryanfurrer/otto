@@ -17,6 +17,7 @@ import type * as guilds from "../guilds.js";
 import type * as http from "../http.js";
 import type * as leaderboards from "../leaderboards.js";
 import type * as lib_audit from "../lib/audit.js";
+import type * as lib_channels from "../lib/channels.js";
 import type * as lib_discord from "../lib/discord.js";
 import type * as lib_emoji from "../lib/emoji.js";
 import type * as lib_env from "../lib/env.js";
@@ -45,6 +46,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   leaderboards: typeof leaderboards;
   "lib/audit": typeof lib_audit;
+  "lib/channels": typeof lib_channels;
   "lib/discord": typeof lib_discord;
   "lib/emoji": typeof lib_emoji;
   "lib/env": typeof lib_env;

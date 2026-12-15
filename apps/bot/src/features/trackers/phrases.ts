@@ -14,6 +14,7 @@ import {
 import { api, convex, secret } from "../../core/convex";
 import { on } from "../../core/types";
 import { phraseTrackers } from "./live";
+import { channelPath } from "./shared";
 
 type AnyMessage = OmitPartialGroupDMChannel<Message | PartialMessage>;
 
@@ -37,6 +38,7 @@ async function sync(message: Message<true>, trackerIds: ReturnType<typeof matchi
     guildId: message.guildId,
     messageId: message.id,
     channelId: message.channelId,
+    channelPath: channelPath(message.channel),
     at: message.createdTimestamp,
     trackerIds: trackerIds.map((t) => t.id),
     author: {
