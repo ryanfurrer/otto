@@ -15,7 +15,6 @@ import {
 } from "discord.js";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { api, convex, errorMessage, secret } from "../../core/convex";
-import { UserError } from "../../core/errors";
 import { on, type Feature, type MessageMenuCommand, type SlashCommand } from "../../core/types";
 
 type Summary = FunctionReturnType<typeof api.summaries.summarize>;
@@ -126,27 +125,17 @@ const summarize: SlashCommand = {
     .setContexts(InteractionContextType.Guild)
     .addIntegerOption((o) =>
       o
-        .setName("messages")
-        .setDescription("How many recent messages (default 100)")
-        .setMinValue(10)
-        .setMaxValue(MAX_MESSAGES),
-    )
-    .addIntegerOption((o) =>
-      o
         .setName("since")
-        .setDescription(`Everything from a time period (up to ${MAX_MESSAGES} messages)`)
+        .setDescription(`How far back to go (up to the latest ${MAX_MESSAGES} messages)`)
+        .setRequired(true)
         .addChoices(...SINCE_CHOICES),
     )
     .addBooleanOption((o) => o.setName("private").setDescription("Only you see the summary (default: posted in the channel)")),
 
   async execute(interaction) {
-    const count = interaction.options.getInteger("messages") ?? undefined;
-    const sinceMinutes = interaction.options.getInteger("since") ?? undefined;
-    if (count !== undefined && sinceMinutes !== undefined) {
-      throw new UserError("Pick either `messages` or `since`, not both.");
-    }
+    const sinceMinutes = interaction.options.getInteger("since", true);
     const isPrivate = interaction.options.getBoolean("private") ?? false;
-    return replyWithSummary(interaction, { kind: "recent", count, sinceMinutes }, isPrivate);
+    return replyWithSummary(interaction, { kind: "recent", sinceMinutes }, isPrivate);
   },
 };
 
@@ -164,13 +153,11 @@ const summarizeFromHere: MessageMenuCommand = {
 // ------------------------------------------------------------ @Otto summarize
 
 /**
- * "@Otto summarize" (100 messages), "@Otto summarize 200", "@Otto summarize 2h",
+ * "@Otto summarize" (the latest messages), "@Otto summarize 2h" (a time span),
  * or as a reply to a message: everything from that message on. Replies publicly.
  */
 function mentionMode(message: Message, arg: string | undefined): Mode {
   if (message.reference?.messageId) return { kind: "from", messageId: message.reference.messageId };
-  const count = arg && /^\d{1,4}$/.test(arg) ? Number(arg) : undefined;
-  if (count) return { kind: "recent", count: Math.min(Math.max(count, 10), MAX_MESSAGES) };
   const span = arg && /^(\d{1,3})\s*(m|min|mins|h|hr|hrs|d|day|days)$/i.exec(arg);
   if (span) {
     const unit = span[2].toLowerCase()[0];

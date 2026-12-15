@@ -99,9 +99,9 @@ Build order, with each available from slash commands and the dashboard:
    asked, with a Share button, and link each topic to its messages. Message text is
    sent to the AI provider but never stored, so servers opt in and see a notice.
    Target: under 30 seconds per summary.
-   Built: `/summarize` (100 messages by default, or `messages:` / `since:`), Apps →
-   Summarize from here, `@Otto summarize` (a count like 200, a span like 2h, or as a reply
-   to start from that message). Summaries post in the channel by default (the user's call:
+   Built: `/summarize since:` (required, 30 minutes to 7 days; no message-count option, the
+   user's call), Apps → Summarize from here, `@Otto summarize` (latest 100 messages, a
+   span like 2h, or as a reply to start from that message). Summaries post in the channel by default (the user's call:
    no Share step), with a Go to the first message button; `/summarize private:True` keeps
    one to yourself. Errors only show to whoever asked. Opt-in per server (Settings card and
    `/settings summaries`), 500 messages per summary, 30 s per person, 50 per server per
