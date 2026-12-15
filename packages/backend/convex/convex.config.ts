@@ -22,6 +22,8 @@ const app = defineApp({
     YOUTUBE_API_KEY: v.optional(v.string()),
     /** Random string (under 200 bytes) that signs YouTube push notifications. */
     YOUTUBE_WEBSUB_SECRET: v.optional(v.string()),
+    /** Optional: only needed once you turn on AI summaries. */
+    ANTHROPIC_API_KEY: v.optional(v.string()),
   },
 });
 

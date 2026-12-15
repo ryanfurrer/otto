@@ -128,6 +128,7 @@ export const getSettings = managerQuery({
       weekStart: guild.weekStart,
       managerRoleIds: guild.managerRoleIds,
       leaderboardVisibility: leaderboardVisibility(guild),
+      summaries: guild.summaries ?? false,
       viewer: { discordId: actor.discordId, isAdmin: actor.isAdmin },
     };
   },
@@ -141,6 +142,8 @@ export const updateSettings = managerMutation({
     /** Older bots: true = public, false = managers only. */
     publicLeaderboard: v.optional(v.boolean()),
     managerRoleIds: v.optional(v.array(v.string())),
+    /** AI summaries on or off. */
+    summaries: v.optional(v.boolean()),
   },
   handler: async (ctx, { guildId, ...changes }) => {
     const { guild, actor } = ctx;
@@ -173,6 +176,10 @@ export const updateSettings = managerMutation({
       }
       patch.managerRoleIds = [...new Set(changes.managerRoleIds)].slice(0, 25);
       notes.push(`manager roles → ${patch.managerRoleIds.length}`);
+    }
+    if (changes.summaries !== undefined && changes.summaries !== (guild.summaries ?? false)) {
+      patch.summaries = changes.summaries;
+      notes.push(`AI summaries → ${changes.summaries ? "on" : "off"}`);
     }
     if (notes.length === 0) return { changed: false };
 

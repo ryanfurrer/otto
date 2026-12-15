@@ -99,6 +99,19 @@ uploads feed every 5 minutes as a backup, and asks the Data API whether new vide
 live. That costs about 1 quota unit per check of up to 50 videos, well inside the default
 10,000 units a day.
 
+### 7. AI summaries (optional)
+
+1. Create an API key in the [Claude Console](https://platform.claude.com/settings/keys).
+2. Set it:
+
+   ```sh
+   pnpm convex env set ANTHROPIC_API_KEY <key>
+   ```
+
+Each server still has to turn summaries on (Settings, or `/settings summaries`), since
+message text is sent to Anthropic to write them. The model is set in
+`packages/backend/convex/lib/claude.ts` (`SUMMARY_MODEL`).
+
 ## Adding a feature
 
 1. **Backend:** add `packages/backend/convex/<feature>.ts`. Use `managerQuery` /

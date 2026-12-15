@@ -57,6 +57,8 @@ export default defineSchema({
     leaderboardVisibility: v.optional(vLeaderboardVisibility),
     /** Before `leaderboardVisibility`: true = public, false = managers only. */
     publicLeaderboard: v.optional(v.boolean()),
+    /** AI summaries opted in. Off until a manager turns it on. */
+    summaries: v.optional(v.boolean()),
     joinedAt: v.number(),
   }).index("by_guildId", ["guildId"]),
 
@@ -80,6 +82,7 @@ export default defineSchema({
       managerRoleIds: v.array(v.string()),
       leaderboardVisibility: v.optional(vLeaderboardVisibility),
       publicLeaderboard: v.optional(v.boolean()),
+      summaries: v.optional(v.boolean()),
     }),
   }).index("by_guild", ["guildId", "requestedAt"]),
 
@@ -305,6 +308,21 @@ export default defineSchema({
     .index("by_video", ["videoId"])
     .index("by_source", ["sourceId"])
     .index("by_state_next", ["state", "nextCheckAt"]),
+
+  // ----------------------------------------------------------- summaries
+
+  /**
+   * One row per AI summary, for cooldowns and the daily limit. Only who and
+   * when: message text and summaries are never stored.
+   */
+  summaryUsage: defineTable({
+    guildId: v.string(),
+    userId: v.string(),
+    at: v.number(),
+  })
+    .index("by_guild_at", ["guildId", "at"])
+    .index("by_guild_user_at", ["guildId", "userId", "at"])
+    .index("by_at", ["at"]),
 
   /** Cached Twitch app access token (single row). */
   twitchAuth: defineTable({

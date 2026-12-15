@@ -1,6 +1,6 @@
 import { DiscordAPIError, type Client } from "discord.js";
 import { env } from "./env";
-import type { Feature, SlashCommand } from "./types";
+import type { Feature, MessageMenuCommand, SlashCommand } from "./types";
 
 const PUSH_DELAY_MS = 1500;
 
@@ -17,6 +17,8 @@ const PUSH_DELAY_MS = 1500;
  */
 export class CommandRegistry {
   readonly static = new Map<string, SlashCommand>();
+  /** Apps menu entries on messages, by name. */
+  readonly messageMenus = new Map<string, MessageMenuCommand>();
   /** feature name -> guildId -> commands */
   private readonly perGuild = new Map<string, Map<string, SlashCommand[]>>();
   /** What we last sent Discord per guild, to skip no-op updates. */
@@ -32,6 +34,12 @@ export class CommandRegistry {
         }
         this.static.set(command.data.name, command);
       }
+      for (const menu of feature.messageMenus ?? []) {
+        if (this.messageMenus.has(menu.data.name)) {
+          throw new Error(`Duplicate message menu "${menu.data.name}" (feature ${feature.name})`);
+        }
+        this.messageMenus.set(menu.data.name, menu);
+      }
     }
   }
 
@@ -45,9 +53,13 @@ export class CommandRegistry {
 
   /** Register static commands and start every per-server source. Call once on ready. */
   async start(client: Client<true>) {
-    const body = [...this.static.values()].filter((c) => !c.devOnly).map((c) => c.data.toJSON());
-    await client.application.commands.set(body);
-    console.log(`Registered ${body.length} global commands: ${body.map((c) => `/${c.name}`).join(", ")}`);
+    const slash = [...this.static.values()].filter((c) => !c.devOnly).map((c) => c.data.toJSON());
+    const menus = [...this.messageMenus.values()].map((m) => m.data.toJSON());
+    await client.application.commands.set([...slash, ...menus]);
+    console.log(
+      `Registered ${slash.length} global commands: ${slash.map((c) => `/${c.name}`).join(", ")}` +
+        (menus.length ? `, and message menus: ${menus.map((m) => `"${m.name}"`).join(", ")}` : ""),
+    );
 
     for (const feature of this.features) {
       if (!feature.guildCommands) continue;

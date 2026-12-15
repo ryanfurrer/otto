@@ -33,4 +33,10 @@ crons.daily(
   internal.youtube.renewLeases,
 );
 
+crons.daily(
+  "prune old summary usage",
+  { hourUTC: 10, minuteUTC: 30 },
+  internal.summaries.pruneUsage,
+);
+
 export default crons;

@@ -51,6 +51,12 @@ const settings: SlashCommand = {
     )
     .addSubcommand((s) =>
       s
+        .setName("summaries")
+        .setDescription("Turn AI summaries (/summarize) on or off. Message text is sent to an AI provider.")
+        .addBooleanOption((o) => o.setName("enabled").setDescription("On or off").setRequired(true)),
+    )
+    .addSubcommand((s) =>
+      s
         .setName("manager-role")
         .setDescription("Let a role manage the bot (Manage Server only).")
         .addStringOption((o) =>
@@ -83,12 +89,14 @@ const settings: SlashCommand = {
         weekStart?: "monday" | "sunday";
         leaderboardVisibility?: Visibility;
         managerRoleIds?: string[];
+        summaries?: boolean;
       } = {};
       if (sub === "timezone") changes = { timezone: interaction.options.getString("timezone", true) };
       if (sub === "week-start") changes = { weekStart: interaction.options.getString("day", true) as "monday" | "sunday" };
       if (sub === "leaderboard") {
         changes = { leaderboardVisibility: interaction.options.getString("visibility", true) as Visibility };
       }
+      if (sub === "summaries") changes = { summaries: interaction.options.getBoolean("enabled", true) };
       if (sub === "manager-role") {
         const current = await convex().query(api.guilds.getSettings, base);
         const role = interaction.options.getRole("role", true);
@@ -109,6 +117,7 @@ const settings: SlashCommand = {
         `Timezone: \`${s.timezone}\``,
         `Weeks start on: ${s.weekStart === "monday" ? "Monday" : "Sunday"}`,
         `Leaderboard: ${VISIBILITY_LABELS[s.leaderboardVisibility]} (${env.dashboardUrl}/leaderboard/${s.guildId})`,
+        `AI summaries: ${s.summaries ? "on (message text is sent to Anthropic's Claude to summarize, never stored)" : "off"}`,
         `Manager roles: ${s.managerRoleIds.length ? s.managerRoleIds.map((r) => `<@&${r}>`).join(" ") : "none (owner, Administrator and Manage Server always can)"}`,
         `Dashboard: ${env.dashboardUrl}/g/${s.guildId}`,
       ].join("\n"),

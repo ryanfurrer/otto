@@ -46,15 +46,21 @@ export function registerFeatures(client: Client, features: Feature[]) {
       return;
     }
 
-    if (!interaction.isChatInputCommand()) return;
-    const command = commands.resolve(interaction.guildId, interaction.commandName);
-    if (!command) return;
+    let run: (() => Promise<unknown>) | undefined;
+    if (interaction.isChatInputCommand()) {
+      const command = commands.resolve(interaction.guildId, interaction.commandName);
+      if (command) run = () => command.execute(interaction);
+    } else if (interaction.isMessageContextMenuCommand()) {
+      const menu = commands.messageMenus.get(interaction.commandName);
+      if (menu) run = () => menu.execute(interaction);
+    }
+    if (!run) return;
     try {
-      await command.execute(interaction);
+      await run();
     } catch (error) {
       const content = errorMessage(error);
       if (interaction.deferred || interaction.replied) {
-        await interaction.editReply({ content, embeds: [] }).catch(() => {});
+        await interaction.editReply({ content, embeds: [], components: [] }).catch(() => {});
       } else {
         await interaction.reply({ content, flags: MessageFlags.Ephemeral }).catch(() => {});
       }

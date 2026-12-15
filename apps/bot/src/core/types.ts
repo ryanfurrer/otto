@@ -3,6 +3,8 @@ import type {
   ChatInputCommandInteraction,
   Client,
   ClientEvents,
+  ContextMenuCommandBuilder,
+  MessageContextMenuCommandInteraction,
   SlashCommandBuilder,
   SlashCommandOptionsOnlyBuilder,
   SlashCommandSubcommandsOnlyBuilder,
@@ -17,6 +19,12 @@ export type SlashCommand = {
   devOnly?: boolean;
   execute(interaction: ChatInputCommandInteraction<"cached">): Promise<unknown>;
   autocomplete?(interaction: AutocompleteInteraction<"cached">): Promise<unknown>;
+};
+
+/** An entry in a message's Apps menu (right-click or long-press a message). */
+export type MessageMenuCommand = {
+  data: ContextMenuCommandBuilder;
+  execute(interaction: MessageContextMenuCommandInteraction<"cached">): Promise<unknown>;
 };
 
 export type EventHandler<E extends keyof ClientEvents = keyof ClientEvents> = {
@@ -45,6 +53,8 @@ export type Feature = {
   commands?: SlashCommand[];
   /** Different per server. */
   guildCommands?: GuildCommandSource;
+  /** Apps menu entries on messages. Registered everywhere, like `commands`. */
+  messageMenus?: MessageMenuCommand[];
   events?: EventHandler<any>[];
 };
 

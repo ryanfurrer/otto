@@ -126,6 +126,7 @@ async function archiveGuild(ctx: MutationCtx, guild: Doc<"guilds">, actorId: str
       weekStart: guild.weekStart,
       managerRoleIds: guild.managerRoleIds,
       leaderboardVisibility: leaderboardVisibility(guild),
+      summaries: guild.summaries,
     },
   });
   await moveData(ctx, guild.guildId, archiveKey);
@@ -137,6 +138,7 @@ async function archiveGuild(ctx: MutationCtx, guild: Doc<"guilds">, actorId: str
     managerRoleIds: [],
     leaderboardVisibility: "public",
     publicLeaderboard: undefined,
+    summaries: undefined,
   });
   await seedGuild(ctx, guild.guildId);
   return { purgeAt };
@@ -213,11 +215,12 @@ export const restoreData = managerMutation({
 
     await moveData(ctx, deletion.archiveKey, guildId);
     // Totals were counted with these settings, so they come back together.
-    const { timezone, weekStart, managerRoleIds } = deletion.settings;
+    const { timezone, weekStart, managerRoleIds, summaries } = deletion.settings;
     await ctx.db.patch(ctx.guild._id, {
       timezone,
       weekStart,
       managerRoleIds,
+      summaries,
       leaderboardVisibility: leaderboardVisibility(deletion.settings),
       publicLeaderboard: undefined,
     });

@@ -91,7 +91,7 @@ Build order, with each available from slash commands and the dashboard:
    Counting past messages never announces; removing a reaction doesn't delete the post.
    Public leaderboard reads now return a slim tracker (no roles, channels or
    announcement settings).
-6. **AI summaries.** `/summarize`, `@Otto summarize` and **Apps → Summarize from
+6. ✅ **AI summaries** (phase 1 built 2026-12-15; automatic summaries still to do). `/summarize`, `@Otto summarize` and **Apps → Summarize from
    here**, plus automatic summaries per channel (every N messages or on a schedule).
    Model: Claude Haiku 5.5 (one setting, easy to change). Discord's Integrations
    settings control who can run the command; Otto adds cooldowns, a message cap per
@@ -99,3 +99,10 @@ Build order, with each available from slash commands and the dashboard:
    asked, with a Share button, and link each topic to its messages. Message text is
    sent to the AI provider but never stored, so servers opt in and see a notice.
    Target: under 30 seconds per summary.
+   Built: `/summarize` (100 messages by default, or `messages:` / `since:`), Apps →
+   Summarize from here, `@Otto summarize` (a count like 200, a span like 2h, or as a reply
+   to start from that message). Ephemeral replies have Share in channel and Go to the first
+   message buttons; the mention reply is public. Opt-in per server (Settings card and
+   `/settings summaries`), 500 messages per summary, 30 s per person, 50 per server per
+   24 h. Only usage rows (who, when) are stored. About 5 s for 60 messages on dev.
+   Next: automatic summaries per channel.

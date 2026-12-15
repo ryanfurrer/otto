@@ -13,6 +13,7 @@ import { DangerZone, RestoreDataNotice } from "@/components/app/server-data"
 import { Button } from "@/components/ui/button"
 import {
   Card,
+  CardAction,
   CardContent,
   CardDescription,
   CardHeader,
@@ -35,6 +36,7 @@ import {
   FieldTitle,
 } from "@/components/ui/field"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Switch } from "@/components/ui/switch"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { toast } from "@/components/ui/toast"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -177,6 +179,41 @@ export default function SettingsPage() {
               </Button>
             )}
           </FieldGroup>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>AI summaries</CardTitle>
+          <CardDescription>
+            Let members catch up on a channel with a short AI summary of what they missed.
+          </CardDescription>
+          <CardAction>
+            <Switch
+              aria-label="AI summaries"
+              checked={settings.summaries}
+              onCheckedChange={(on) =>
+                void save({ summaries: on }, on ? "AI summaries are on" : "AI summaries are off")
+              }
+            />
+          </CardAction>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3 text-sm text-muted-foreground">
+          <p>
+            Members can run <code className="text-foreground">/summarize</code>, pick{" "}
+            <span className="text-foreground">Apps → Summarize from here</span> on a message, or
+            mention <span className="text-foreground">@Otto summarize</span>. The first two are
+            visible only to whoever asked, with a button to share in the channel.
+          </p>
+          <p>
+            The messages being summarized are sent to Anthropic&apos;s Claude to write the summary.
+            Otto doesn&apos;t store the messages or the summaries. Each summary reads up to 500
+            messages, each person can make one every 30 seconds, and the server can make 50 a day.
+          </p>
+          <p>
+            To limit who can use <code className="text-foreground">/summarize</code>, use Discord&apos;s
+            Server Settings → Integrations → Otto.
+          </p>
         </CardContent>
       </Card>
 
