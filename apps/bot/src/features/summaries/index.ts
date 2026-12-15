@@ -9,8 +9,9 @@ import {
   InteractionContextType,
   MessageFlags,
   SlashCommandBuilder,
-  type ButtonInteraction,
+  type ChatInputCommandInteraction,
   type Message,
+  type MessageContextMenuCommandInteraction,
 } from "discord.js";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { api, convex, errorMessage, secret } from "../../core/convex";
@@ -21,9 +22,6 @@ type Summary = FunctionReturnType<typeof api.summaries.summarize>;
 type Mode = FunctionArgs<typeof api.summaries.summarize>["mode"];
 
 const COLOR = 0x8e7ab5;
-const SHARE_PREFIX = "summary-share:";
-/** Summaries kept for the Share button. Discord's own limit on editing the reply is 15 minutes. */
-const SHARE_TTL_MS = 15 * 60 * 1000;
 const MAX_MESSAGES = 500;
 
 const SINCE_CHOICES = [
@@ -68,52 +66,44 @@ function summaryEmbed(summary: Summary, channelId: string, mode: Mode) {
     .setFooter({ text: "AI summary by Claude. It can get things wrong." });
 }
 
-// ------------------------------------------------------------ sharing
+// ------------------------------------------------------------ replies
 
-const pending = new Map<string, { embed: EmbedBuilder; userId: string; expires: number }>();
-
-function rememberForSharing(key: string, embed: EmbedBuilder, userId: string) {
-  const now = Date.now();
-  for (const [k, entry] of pending) if (entry.expires < now) pending.delete(k);
-  pending.set(key, { embed, userId, expires: now + SHARE_TTL_MS });
-}
-
-function replyComponents(key: string, firstUrl: string) {
+function linkRow(firstUrl: string) {
   return [
     new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder().setCustomId(SHARE_PREFIX + key).setLabel("Share in channel").setStyle(ButtonStyle.Primary),
       new ButtonBuilder().setLabel("Go to the first message").setStyle(ButtonStyle.Link).setURL(firstUrl),
     ),
   ];
 }
 
-async function share(interaction: ButtonInteraction) {
-  const key = interaction.customId.slice(SHARE_PREFIX.length);
-  const entry = pending.get(key);
-  if (!entry || entry.expires < Date.now() || entry.userId !== interaction.user.id) {
-    return interaction.reply({
-      content: "This summary has expired. Run `/summarize` again to share a fresh one.",
-      flags: MessageFlags.Ephemeral,
-    });
-  }
-  const channel = interaction.channel;
-  if (!channel?.isSendable()) {
-    return interaction.reply({ content: "I can't post in this channel.", flags: MessageFlags.Ephemeral });
-  }
+/**
+ * Defer (publicly unless `private`), summarize, and post. Errors only go to the
+ * person who asked, so "summaries are off" never lands in the channel.
+ */
+async function replyWithSummary(
+  interaction: ChatInputCommandInteraction<"cached"> | MessageContextMenuCommandInteraction<"cached">,
+  mode: Mode,
+  isPrivate: boolean,
+) {
+  await interaction.deferReply(isPrivate ? { flags: MessageFlags.Ephemeral } : {});
   try {
-    await channel.send({
-      content: `<@${interaction.user.id}> shared a summary:`,
-      embeds: [entry.embed],
+    const summary = await summarizeFor(
+      interaction.channelId,
+      interaction.guildId,
+      interaction.user.id,
+      interaction.client.user.id,
+      mode,
+    );
+    return await interaction.editReply({
+      embeds: [summaryEmbed(summary, interaction.channelId, mode)],
+      components: linkRow(summary.firstUrl),
       allowedMentions: { parse: [] },
     });
-  } catch {
-    return interaction.reply({
-      content: "I couldn't post here. Give me Send Messages and Embed Links in this channel.",
-      flags: MessageFlags.Ephemeral,
-    });
+  } catch (error) {
+    if (isPrivate) throw error; // The registry edits the private reply.
+    await interaction.deleteReply().catch(() => {});
+    return interaction.followUp({ content: errorMessage(error), flags: MessageFlags.Ephemeral });
   }
-  pending.delete(key);
-  return interaction.update({ content: "Shared in the channel.", components: [] });
 }
 
 // ------------------------------------------------------------ commands
@@ -132,7 +122,7 @@ async function summarizeFor(channelId: string, guildId: string, userId: string, 
 const summarize: SlashCommand = {
   data: new SlashCommandBuilder()
     .setName("summarize")
-    .setDescription("Summarize this channel's recent messages with AI. Only you see it unless you share it.")
+    .setDescription("Summarize this channel's recent messages with AI.")
     .setContexts(InteractionContextType.Guild)
     .addIntegerOption((o) =>
       o
@@ -146,7 +136,8 @@ const summarize: SlashCommand = {
         .setName("since")
         .setDescription(`Everything from a time period (up to ${MAX_MESSAGES} messages)`)
         .addChoices(...SINCE_CHOICES),
-    ),
+    )
+    .addBooleanOption((o) => o.setName("private").setDescription("Only you see the summary (default: posted in the channel)")),
 
   async execute(interaction) {
     const count = interaction.options.getInteger("messages") ?? undefined;
@@ -154,18 +145,8 @@ const summarize: SlashCommand = {
     if (count !== undefined && sinceMinutes !== undefined) {
       throw new UserError("Pick either `messages` or `since`, not both.");
     }
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    const mode: Mode = { kind: "recent", count, sinceMinutes };
-    const summary = await summarizeFor(
-      interaction.channelId,
-      interaction.guildId,
-      interaction.user.id,
-      interaction.client.user.id,
-      mode,
-    );
-    const embed = summaryEmbed(summary, interaction.channelId, mode);
-    rememberForSharing(interaction.id, embed, interaction.user.id);
-    return interaction.editReply({ embeds: [embed], components: replyComponents(interaction.id, summary.firstUrl) });
+    const isPrivate = interaction.options.getBoolean("private") ?? false;
+    return replyWithSummary(interaction, { kind: "recent", count, sinceMinutes }, isPrivate);
   },
 };
 
@@ -176,18 +157,7 @@ const summarizeFromHere: MessageMenuCommand = {
     .setContexts(InteractionContextType.Guild),
 
   async execute(interaction) {
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    const mode: Mode = { kind: "from", messageId: interaction.targetId };
-    const summary = await summarizeFor(
-      interaction.channelId,
-      interaction.guildId,
-      interaction.user.id,
-      interaction.client.user.id,
-      mode,
-    );
-    const embed = summaryEmbed(summary, interaction.channelId, mode);
-    rememberForSharing(interaction.id, embed, interaction.user.id);
-    return interaction.editReply({ embeds: [embed], components: replyComponents(interaction.id, summary.firstUrl) });
+    return replyWithSummary(interaction, { kind: "from", messageId: interaction.targetId }, false);
   },
 };
 
@@ -238,10 +208,5 @@ export const summaries: Feature = {
   name: "summaries",
   commands: [summarize],
   messageMenus: [summarizeFromHere],
-  events: [
-    on(Events.MessageCreate, onMention),
-    on(Events.InteractionCreate, async (interaction) => {
-      if (interaction.isButton() && interaction.customId.startsWith(SHARE_PREFIX)) await share(interaction);
-    }),
-  ],
+  events: [on(Events.MessageCreate, onMention)],
 };

@@ -101,8 +101,9 @@ Build order, with each available from slash commands and the dashboard:
    Target: under 30 seconds per summary.
    Built: `/summarize` (100 messages by default, or `messages:` / `since:`), Apps →
    Summarize from here, `@Otto summarize` (a count like 200, a span like 2h, or as a reply
-   to start from that message). Ephemeral replies have Share in channel and Go to the first
-   message buttons; the mention reply is public. Opt-in per server (Settings card and
+   to start from that message). Summaries post in the channel by default (the user's call:
+   no Share step), with a Go to the first message button; `/summarize private:True` keeps
+   one to yourself. Errors only show to whoever asked. Opt-in per server (Settings card and
    `/settings summaries`), 500 messages per summary, 30 s per person, 50 per server per
    24 h. Only usage rows (who, when) are stored. About 5 s for 60 messages on dev.
    Next: automatic summaries per channel.

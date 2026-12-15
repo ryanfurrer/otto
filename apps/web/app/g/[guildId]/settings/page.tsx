@@ -202,8 +202,9 @@ export default function SettingsPage() {
           <p>
             Members can run <code className="text-foreground">/summarize</code>, pick{" "}
             <span className="text-foreground">Apps → Summarize from here</span> on a message, or
-            mention <span className="text-foreground">@Otto summarize</span>. The first two are
-            visible only to whoever asked, with a button to share in the channel.
+            mention <span className="text-foreground">@Otto summarize</span>. Summaries are posted in
+            the channel; <code className="text-foreground">/summarize private:True</code> keeps one
+            to yourself.
           </p>
           <p>
             The messages being summarized are sent to Anthropic&apos;s Claude to write the summary.
