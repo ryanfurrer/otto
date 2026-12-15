@@ -8,6 +8,12 @@ import {
 import { api, botAuth, convex, convexLive, errorMessage, secret } from "../../core/convex";
 import { UserError } from "../../core/errors";
 import type { SlashCommand } from "../../core/types";
+import {
+  ANNOUNCE_PLACEHOLDERS,
+  ANNOUNCE_TEMPLATE_MAX,
+  DEFAULT_ANNOUNCE_TEMPLATE,
+  DEFAULT_RESCIND_TEMPLATE,
+} from "@repo/backend/convex/lib/announce";
 import { autocompleteTracker } from "./shared";
 
 const stats: SlashCommand = {
@@ -157,6 +163,32 @@ const tracker: SlashCommand = {
     )
     .addSubcommand((s) =>
       s
+        .setName("announce")
+        .setDescription("Post in a channel every time an emoji tracker counts. Leave the options empty to see the setup.")
+        .addStringOption((o) => o.setName("tracker").setDescription("Which tracker").setRequired(true).setAutocomplete(true))
+        .addChannelOption((o) =>
+          o
+            .setName("channel")
+            .setDescription("Where to post (turns announcements on)")
+            .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
+        )
+        .addStringOption((o) =>
+          o
+            .setName("message")
+            .setDescription("Use {emoji} {name} {target} {reactor} {count} {link}")
+            .setMaxLength(ANNOUNCE_TEMPLATE_MAX),
+        )
+        .addStringOption((o) =>
+          o
+            .setName("rescind-message")
+            .setDescription("Posted when someone takes their reaction back. Same placeholders.")
+            .setMaxLength(ANNOUNCE_TEMPLATE_MAX),
+        )
+        .addBooleanOption((o) => o.setName("ping").setDescription("Ping the person who got the point (default: no)"))
+        .addBooleanOption((o) => o.setName("off").setDescription("Turn announcements off")),
+    )
+    .addSubcommand((s) =>
+      s
         .setName("delete")
         .setDescription("Delete a tracker and all of its counts.")
         .addStringOption((o) => o.setName("tracker").setDescription("Which tracker").setRequired(true).setAutocomplete(true))
@@ -183,7 +215,8 @@ const tracker: SlashCommand = {
             ? "anyone can react"
             : `managers${t.roleIds.length ? " + " + t.roleIds.map((r) => `<@&${r}>`).join(" ") : " only"}`) +
           (t.allowSelf ? ", self-reactions count" : "")) +
-      channelsText(t);
+      channelsText(t) +
+      (t.announce ? `, announces in <#${t.announce.channelId}>` : "");
 
     switch (sub) {
       case "list":
@@ -288,6 +321,39 @@ const tracker: SlashCommand = {
         followBackfill(interaction, base, jobId, `${t.emojiDisplay} **${t.name}**`, note);
         return;
       }
+      case "announce": {
+        const t = find();
+        if (t.kind === "phrase") throw new UserError("Announcements are for emoji trackers.");
+        const channel = interaction.options.getChannel("channel");
+        const message = interaction.options.getString("message");
+        const rescind = interaction.options.getString("rescind-message");
+        const ping = interaction.options.getBoolean("ping");
+        if (interaction.options.getBoolean("off")) {
+          await convex().mutation(api.trackers.update, { ...base, trackerId: t._id, announce: null });
+          return reply(`${t.emojiDisplay} **${t.name}** won't announce anymore.`);
+        }
+        if (!channel && message === null && rescind === null && ping === null) {
+          if (!t.announce) {
+            return reply(
+              `${t.emojiDisplay} **${t.name}** doesn't announce. Pick a \`channel\` to post in every time it counts.`,
+            );
+          }
+          return reply(announceText(t.emojiDisplay, t.name, t.announce, t.announceError));
+        }
+        const channelId = channel?.id ?? t.announce?.channelId;
+        if (!channelId) throw new UserError("Pick a `channel` to post in.");
+        const updated = await convex().mutation(api.trackers.update, {
+          ...base,
+          trackerId: t._id,
+          announce: {
+            channelId,
+            template: message ?? t.announce?.template ?? DEFAULT_ANNOUNCE_TEMPLATE,
+            rescindTemplate: rescind ?? t.announce?.rescindTemplate ?? DEFAULT_RESCIND_TEMPLATE,
+            ping: ping ?? t.announce?.ping ?? false,
+          },
+        });
+        return reply(announceText(updated.emojiDisplay, updated.name, updated.announce!, undefined));
+      }
       case "delete": {
         if (!interaction.options.getBoolean("confirm", true)) return reply("Not deleted.");
         const t = find();
@@ -366,3 +432,19 @@ function channelList(names: string[], max = 5) {
 }
 
 export const trackerCommands = [stats, tracker];
+
+function announceText(
+  emojiDisplay: string,
+  name: string,
+  announce: { channelId: string; template: string; rescindTemplate?: string; ping: boolean },
+  error: string | undefined,
+) {
+  return (
+    `${emojiDisplay} **${name}** announces every counted reaction in <#${announce.channelId}>` +
+    (announce.ping ? ", pinging the person who got the point." : " (names show without pinging).") +
+    `\nMessage: \`${announce.template.replace(/`/g, "'")}\`` +
+    `\nWhen taken back: \`${(announce.rescindTemplate ?? DEFAULT_RESCIND_TEMPLATE).replace(/`/g, "'")}\`` +
+    (error ? `\n⚠️ ${error}` : "") +
+    `\n-# ${ANNOUNCE_PLACEHOLDERS.map((p) => `{${p.key}} ${p.description}`).join(", ")}`
+  );
+}

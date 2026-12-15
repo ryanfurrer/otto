@@ -23,7 +23,7 @@ import {
   vPeriod,
   type Period,
 } from "./lib/periods";
-import { publicTracker } from "./trackers";
+import { trackerKind } from "./trackers";
 
 /**
  * What the signed-in web viewer knows about their place in a server, from the
@@ -116,6 +116,20 @@ async function profilesFor(ctx: QueryCtx, userIds: string[]) {
     ),
   );
   return new Map(rows.filter((r) => r !== null).map((r) => [r!.userId, r!]));
+}
+
+/**
+ * A tracker as leaderboards show it. These reads can be public, so no roles,
+ * channels or announcement settings.
+ */
+function boardTracker(t: Doc<"trackers">) {
+  return {
+    key: t.key,
+    name: t.name,
+    kind: trackerKind(t),
+    emojiDisplay: t.emojiDisplay,
+    emojiImageUrl: t.emojiImageUrl,
+  };
 }
 
 /** The top `limit` members of one board, with shared ranks for ties. */
@@ -245,7 +259,7 @@ export const leaderboardGuild = query({
       iconUrl: guild.iconUrl,
       timezone: guild.timezone,
       weekStart: guild.weekStart,
-      trackers: trackers.filter((t) => t.enabled).map(publicTracker),
+      trackers: trackers.filter((t) => t.enabled).map(boardTracker),
       /** The signed-in viewer, for "Your stats". `isMember` null = not checked yet. */
       viewer: viewer.discordId
         ? { discordId: viewer.discordId, isMember: viewer.standing?.isMember ?? null }
@@ -275,7 +289,7 @@ export const get = query({
     const entries = await rankedEntries(ctx, tracker._id, args.period, bucket, limit);
 
     return {
-      tracker: publicTracker(tracker),
+      tracker: boardTracker(tracker),
       period: args.period,
       bucket,
       label: bucketLabel(args.period, bucket),
@@ -319,7 +333,7 @@ export const userStats = query({
             .unique();
           counts[period] = row?.count ?? 0;
         }
-        return { tracker: publicTracker(tracker), counts };
+        return { tracker: boardTracker(tracker), counts };
       }),
     );
     const profile = (await profilesFor(ctx, [args.userId])).get(args.userId);

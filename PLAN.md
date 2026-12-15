@@ -80,9 +80,16 @@ Build order, with each available from slash commands and the dashboard:
    Built: `leaderboards.preview` (no sign-in; data only for Public boards), page
    metadata in `app/leaderboard/[guildId]/page.tsx`, image at `…/og` (5-minute CDN
    cache, `v=` in the URL changes every 5 minutes). Follows `?tracker=&period=`.
-5. **Penalty announcements.** Opt-in per emoji tracker: a channel and a message
+5. ✅ **Penalty announcements.** Opt-in per emoji tracker: a channel and a message
    template. Every counted reaction posts its own announcement. Mentions show the
    name without pinging by default.
+   Built: `announce` {channelId, template, ping} on trackers, `/tracker announce`, an
+   "Announce each one" section in the tracker dialog (placeholder buttons, live
+   preview). `recordReaction` schedules `announcements.send`, which checks the channel
+   is in the same server and records `announceError` (shown on the Trackers page).
+   Counting past messages never announces; removing a reaction doesn't delete the post.
+   Public leaderboard reads now return a slim tracker (no roles, channels or
+   announcement settings).
 6. **AI summaries.** `/summarize`, `@Otto summarize` and **Apps → Summarize from
    here**, plus automatic summaries per channel (every N messages or on a schedule).
    Model: Claude Haiku 5.5 (one setting, easy to change). Discord's Integrations

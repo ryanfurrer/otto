@@ -10,6 +10,16 @@ export const vTrackerKind = v.union(v.literal("reaction"), v.literal("phrase"));
 export const vLeaderboardVisibility = v.union(v.literal("public"), v.literal("members"), v.literal("managers"));
 /** Where a tracker counts: everywhere, only in `channelIds`, or everywhere except them. */
 export const vChannelMode = v.union(v.literal("all"), v.literal("only"), v.literal("except"));
+/** Reaction trackers: post in a channel every time a reaction counts. See lib/announce.ts. */
+export const vAnnounce = v.object({
+  channelId: v.string(),
+  /** With {emoji} {name} {target} {reactor} {count} {link}. */
+  template: v.string(),
+  /** Posted when someone removes their reaction. Missing = DEFAULT_RESCIND_TEMPLATE. */
+  rescindTemplate: v.optional(v.string()),
+  /** Ping the person who got the point. Default: show their name without pinging. */
+  ping: v.boolean(),
+});
 export const vBackfillStatus = v.union(
   v.literal("running"),
   v.literal("done"),
@@ -160,6 +170,10 @@ export default defineSchema({
     channelMode: v.optional(vChannelMode),
     /** Channels or categories for "only" / "except". */
     channelIds: v.optional(v.array(v.string())),
+    /** Missing = no announcements. Reaction trackers only. */
+    announce: v.optional(vAnnounce),
+    /** Why the last announcement couldn't be posted. Cleared when one works. */
+    announceError: v.optional(v.string()),
     enabled: v.boolean(),
     createdAt: v.number(),
   })

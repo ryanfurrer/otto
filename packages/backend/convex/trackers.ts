@@ -6,7 +6,8 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { vChannelMode, vTrackerAccess, vTrackerKind } from "./schema";
+import { vAnnounce, vChannelMode, vTrackerAccess, vTrackerKind } from "./schema";
+import { checkAnnounceTemplate } from "./lib/announce";
 import { countsInChannel, MAX_FILTER_CHANNELS, type ChannelMode } from "./lib/channels";
 import { audit } from "./lib/audit";
 import { normalizeEmoji, parseEmoji } from "./lib/emoji";
@@ -45,7 +46,28 @@ export function publicTracker(t: Doc<"trackers">) {
     allowSelf: t.allowSelf,
     channelMode: t.channelMode ?? "all",
     channelIds: t.channelIds ?? [],
+    announce: t.announce ?? null,
+    announceError: t.announceError,
     enabled: t.enabled,
+  };
+}
+
+/** Check announcement settings from a form or command. */
+function checkAnnounce(announce: { channelId: string; template: string; rescindTemplate?: string; ping: boolean }) {
+  if (!/^\d{17,20}$/.test(announce.channelId)) fail("INVALID", "Pick a channel for announcements.");
+  const template = checkAnnounceTemplate(announce.template);
+  if (!template.ok) fail("INVALID", template.error);
+  let rescindTemplate: string | undefined;
+  if (announce.rescindTemplate !== undefined) {
+    const checked = checkAnnounceTemplate(announce.rescindTemplate);
+    if (!checked.ok) fail("INVALID", checked.error.replace("announcement message", "take-back message"));
+    rescindTemplate = checked.template;
+  }
+  return {
+    channelId: announce.channelId,
+    template: template.template,
+    ...(rescindTemplate !== undefined ? { rescindTemplate } : {}),
+    ping: announce.ping,
   };
 }
 
@@ -263,6 +285,8 @@ export const update = managerMutation({
     allowSelf: v.optional(v.boolean()),
     channelMode: v.optional(vChannelMode),
     channelIds: v.optional(v.array(v.string())),
+    /** Reaction trackers: announce each counted reaction. `null` turns it off. */
+    announce: v.optional(v.union(v.null(), vAnnounce)),
     enabled: v.optional(v.boolean()),
   },
   handler: async (ctx, { guildId, trackerId, ...changes }) => {
@@ -305,6 +329,7 @@ export const update = managerMutation({
       delete changes.access;
       delete changes.roleIds;
       delete changes.allowSelf;
+      delete changes.announce;
     }
     if (changes.access !== undefined && changes.access !== tracker.access) {
       patch.access = changes.access;
@@ -327,6 +352,15 @@ export const update = managerMutation({
       if (channels.channelMode !== before.mode || channels.channelIds.join() !== before.ids.join()) {
         Object.assign(patch, channels);
         notes.push(`channels → ${describeChannels(channels.channelMode, channels.channelIds)}`);
+      }
+    }
+    if (changes.announce !== undefined) {
+      const next = changes.announce === null ? undefined : checkAnnounce(changes.announce);
+      if (JSON.stringify(next) !== JSON.stringify(tracker.announce)) {
+        patch.announce = next;
+        // A new channel or message deserves a fresh start.
+        patch.announceError = undefined;
+        notes.push(next ? `announcements → <#${next.channelId}>${next.ping ? " (pings)" : ""}` : "announcements off");
       }
     }
     if (changes.enabled !== undefined && changes.enabled !== tracker.enabled) {
@@ -472,6 +506,16 @@ export const recordReaction = botMutation({
       });
       await adjustTotals(ctx, args.guildId, tracker._id, args.targetId, buckets, 1);
       counted.push(tracker.name);
+      if (tracker.announce) {
+        await ctx.scheduler.runAfter(0, internal.announcements.send, {
+          trackerId: tracker._id,
+          guildId: args.guildId,
+          channelId: args.channelId,
+          messageId: args.messageId,
+          reactorId: args.reactor.userId,
+          targetId: args.targetId,
+        });
+      }
     }
     if (counted.length > 0) {
       for (const profile of args.profiles) await upsertProfile(ctx, profile);
@@ -508,6 +552,17 @@ export const removeReaction = botMutation({
       await adjustTotals(ctx, args.guildId, tracker._id, event.targetId, event.buckets, -1);
       await ctx.db.delete(event._id);
       removed++;
+      if (tracker.announce && tracker.enabled) {
+        await ctx.scheduler.runAfter(0, internal.announcements.send, {
+          trackerId: tracker._id,
+          guildId: args.guildId,
+          channelId: event.channelId,
+          messageId: args.messageId,
+          reactorId: args.reactorId,
+          targetId: event.targetId,
+          kind: "rescind",
+        });
+      }
     }
     return { removed };
   },

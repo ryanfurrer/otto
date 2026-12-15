@@ -9,6 +9,7 @@ import type { FunctionReturnType } from "convex/server"
 import { Icon } from "@/components/ui/icon"
 import {
   Add01Icon,
+  Alert02Icon,
   Delete02Icon,
   InformationCircleIcon,
   PencilEdit01Icon,
@@ -63,6 +64,7 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
 import {
   Item,
   ItemActions,
@@ -79,6 +81,14 @@ import { toast } from "@/components/ui/toast"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { errorMessage } from "@/lib/errors"
+import {
+  ANNOUNCE_PLACEHOLDERS,
+  ANNOUNCE_TEMPLATE_MAX,
+  DEFAULT_ANNOUNCE_TEMPLATE,
+  DEFAULT_RESCIND_TEMPLATE,
+  ordinal,
+  renderAnnouncement,
+} from "@repo/backend/convex/lib/announce"
 
 type Tracker = FunctionReturnType<typeof api.trackers.list>[number]
 type Job = FunctionReturnType<typeof api.backfill.latest>[number]
@@ -189,6 +199,18 @@ export default function TrackersPage() {
                     </>
                   )}
                 </ItemDescription>
+                {tracker.announce && (
+                  <p className="text-sm text-muted-foreground">
+                    Announces in {channelName(tracker.announce.channelId)}
+                    {tracker.announce.ping ? " (pings)" : ""}
+                  </p>
+                )}
+                {tracker.announceError && (
+                  <p className="flex items-start gap-1.5 text-sm text-warning">
+                    <Icon icon={Alert02Icon} className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                    {tracker.announceError}
+                  </p>
+                )}
                 <JobStatus job={jobs?.find((j) => j.trackerId === tracker._id)} />
               </ItemContent>
               <ItemActions>
@@ -252,19 +274,49 @@ function TrackerDialog({ tracker, trigger }: { tracker?: Tracker; trigger: React
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     setPending(true)
-    const { kind, backfill, phrase, matchCase, access, roleIds, allowSelf, channelMode, channelIds, ...common } = form
+    const {
+      kind,
+      backfill,
+      phrase,
+      matchCase,
+      access,
+      roleIds,
+      allowSelf,
+      channelMode,
+      channelIds,
+      announceOn,
+      announceChannelId,
+      announceTemplate,
+      announceRescindTemplate,
+      announcePing,
+      ...common
+    } = form
     const channels = { channelMode, channelIds: channelMode === "all" ? [] : channelIds }
     const fields =
       kind === "phrase"
         ? { ...common, ...channels, phrase, matchCase }
         : { ...common, ...channels, access, roleIds, allowSelf }
+    const announce =
+      announceOn && announceChannelId
+        ? {
+            channelId: announceChannelId,
+            template: announceTemplate,
+            rescindTemplate: announceRescindTemplate,
+            ping: announcePing,
+          }
+        : null
     const label = trackerLabel({ name: form.name, emojiDisplay: form.emoji })
     try {
       if (tracker) {
-        await update({ guildId, trackerId: tracker._id, ...fields })
+        await update({ guildId, trackerId: tracker._id, ...fields, ...(kind === "reaction" ? { announce } : {}) })
         toast.add({ title: `Saved ${label}`, type: "success" })
       } else {
         const created = await create({ guildId, kind, ...fields })
+        if (kind === "reaction" && announce) {
+          await update({ guildId, trackerId: created._id, announce }).catch((error) =>
+            toast.add({ title: "Couldn't turn on announcements", description: errorMessage(error), type: "error" }),
+          )
+        }
         toast.add({ title: `Created ${label}`, type: "success" })
         if (backfill !== "none") {
           await startBackfill({ guildId, trackerId: created._id, range: backfill, ...notifyArgs(notify) }).catch((error) =>
@@ -368,6 +420,7 @@ function TrackerDialog({ tracker, trigger }: { tracker?: Tracker; trigger: React
             ) : (
               <ReactionFields form={form} setForm={setForm} />
             )}
+            {!isPhrase && <AnnounceFields form={form} setForm={setForm} />}
             <ChannelFields form={form} setForm={setForm} />
             {!tracker && (
               <Field>
@@ -403,6 +456,9 @@ function TrackerDialog({ tracker, trigger }: { tracker?: Tracker; trigger: React
                 !form.emoji.trim() ||
                 (isPhrase && form.phrase.trim().length < 2) ||
                 (form.channelMode !== "all" && form.channelIds.length === 0) ||
+                (!isPhrase &&
+                  form.announceOn &&
+                  (!form.announceChannelId || !form.announceTemplate.trim() || !form.announceRescindTemplate.trim())) ||
                 (!tracker && form.backfill !== "none" && !notifyReady(notify))
               }
             >
@@ -471,7 +527,157 @@ function initialForm(tracker?: Tracker) {
     allowSelf: tracker?.allowSelf ?? false,
     channelMode: (tracker?.channelMode ?? "all") as "all" | "only" | "except",
     channelIds: tracker?.channelIds ?? [],
+    announceOn: Boolean(tracker?.announce),
+    announceChannelId: tracker?.announce?.channelId ?? (null as string | null),
+    announceTemplate: tracker?.announce?.template ?? DEFAULT_ANNOUNCE_TEMPLATE,
+    announceRescindTemplate: tracker?.announce?.rescindTemplate ?? DEFAULT_RESCIND_TEMPLATE,
+    announcePing: tracker?.announce?.ping ?? false,
   }
+}
+
+/** Posting in a channel every time a reaction counts: reaction trackers only. */
+function AnnounceFields({ form, setForm }: { form: Form; setForm: (form: Form) => void }) {
+  const { channelName } = useGuild()
+  const sample = {
+    emoji: form.emoji || "🙌",
+    name: form.name || "Kudos",
+    target: "@Sam",
+    reactor: "@Maya",
+    count: ordinal(12),
+    link: form.announceChannelId ? `${channelName(form.announceChannelId)} › message` : "#general › message",
+  }
+
+  return (
+    <>
+      <Field orientation="horizontal">
+        <FieldContent>
+          <FieldLabel htmlFor="tracker-announce">Announce each one</FieldLabel>
+          <FieldDescription>
+            Post in a channel every time a reaction counts, and when someone takes theirs back.
+          </FieldDescription>
+        </FieldContent>
+        <Switch
+          id="tracker-announce"
+          checked={form.announceOn}
+          onCheckedChange={(announceOn) => setForm({ ...form, announceOn })}
+        />
+      </Field>
+      {form.announceOn && (
+        <>
+          <Field>
+            <FieldLabel htmlFor="tracker-announce-channel">Post in</FieldLabel>
+            <ChannelSelect
+              id="tracker-announce-channel"
+              value={form.announceChannelId}
+              onChange={(announceChannelId) => setForm({ ...form, announceChannelId })}
+            />
+          </Field>
+          <TemplateField
+            id="tracker-announce-message"
+            label="When a reaction counts"
+            value={form.announceTemplate}
+            onChange={(announceTemplate) => setForm({ ...form, announceTemplate })}
+            sample={sample}
+          />
+          <TemplateField
+            id="tracker-announce-rescind"
+            label="When someone takes theirs back"
+            value={form.announceRescindTemplate}
+            onChange={(announceRescindTemplate) => setForm({ ...form, announceRescindTemplate })}
+            sample={{ ...sample, count: ordinal(11) }}
+          />
+          <Field orientation="horizontal">
+            <FieldContent>
+              <FieldLabel htmlFor="tracker-announce-ping">Ping them</FieldLabel>
+              <FieldDescription>
+                Notify the person who got the point. Off, their name still shows, just without a notification.
+              </FieldDescription>
+            </FieldContent>
+            <Switch
+              id="tracker-announce-ping"
+              checked={form.announcePing}
+              onCheckedChange={(announcePing) => setForm({ ...form, announcePing })}
+            />
+          </Field>
+        </>
+      )}
+    </>
+  )
+}
+
+/** An announcement message: placeholder buttons that insert at the cursor, and a preview. */
+function TemplateField({
+  id,
+  label,
+  value,
+  onChange,
+  sample,
+}: {
+  id: string
+  label: string
+  value: string
+  onChange: (value: string) => void
+  sample: Parameters<typeof renderAnnouncement>[1]
+}) {
+  const ref = React.useRef<HTMLTextAreaElement>(null)
+
+  const insert = (placeholder: string) => {
+    const el = ref.current
+    const text = `{${placeholder}}`
+    if (!el) return onChange((value + text).slice(0, ANNOUNCE_TEMPLATE_MAX))
+    const start = el.selectionStart ?? value.length
+    const end = el.selectionEnd ?? start
+    onChange((value.slice(0, start) + text + value.slice(end)).slice(0, ANNOUNCE_TEMPLATE_MAX))
+    requestAnimationFrame(() => {
+      el.focus()
+      el.setSelectionRange(start + text.length, start + text.length)
+    })
+  }
+
+  return (
+    <Field>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Textarea
+        ref={ref}
+        id={id}
+        rows={2}
+        maxLength={ANNOUNCE_TEMPLATE_MAX}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <div className="flex flex-wrap gap-1.5">
+        {ANNOUNCE_PLACEHOLDERS.map((p) => (
+          <Tooltip key={p.key}>
+            <TooltipTrigger
+              render={
+                <Button type="button" variant="outline" size="xs" className="font-mono" onClick={() => insert(p.key)} />
+              }
+            >
+              {`{${p.key}}`}
+            </TooltipTrigger>
+            <TooltipContent>Insert {p.description}</TooltipContent>
+          </Tooltip>
+        ))}
+      </div>
+      <div className="border bg-muted/40 px-3 py-2 text-sm">
+        <span className="text-xs text-muted-foreground">Preview</span>
+        <p className="break-words whitespace-pre-wrap">{withBold(renderAnnouncement(value, sample))}</p>
+      </div>
+    </Field>
+  )
+}
+
+/** Discord's **bold**, for the announcement preview. */
+function withBold(text: string) {
+  return text.split(/(\*\*[^*]+\*\*)/g).map((part, i) =>
+    part.startsWith("**") && part.endsWith("**") && part.length > 4 ? (
+      <strong key={i} className="font-semibold">
+        {part.slice(2, -2)}
+      </strong>
+    ) : (
+      part
+    ),
+  )
 }
 
 /** Where the tracker counts. */

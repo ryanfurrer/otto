@@ -9,6 +9,7 @@
  */
 
 import type * as access from "../access.js";
+import type * as announcements from "../announcements.js";
 import type * as auth from "../auth.js";
 import type * as backfill from "../backfill.js";
 import type * as crons from "../crons.js";
@@ -16,6 +17,7 @@ import type * as guildData from "../guildData.js";
 import type * as guilds from "../guilds.js";
 import type * as http from "../http.js";
 import type * as leaderboards from "../leaderboards.js";
+import type * as lib_announce from "../lib/announce.js";
 import type * as lib_audit from "../lib/audit.js";
 import type * as lib_channels from "../lib/channels.js";
 import type * as lib_discord from "../lib/discord.js";
@@ -39,6 +41,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   access: typeof access;
+  announcements: typeof announcements;
   auth: typeof auth;
   backfill: typeof backfill;
   crons: typeof crons;
@@ -46,6 +49,7 @@ declare const fullApi: ApiFromModules<{
   guilds: typeof guilds;
   http: typeof http;
   leaderboards: typeof leaderboards;
+  "lib/announce": typeof lib_announce;
   "lib/audit": typeof lib_audit;
   "lib/channels": typeof lib_channels;
   "lib/discord": typeof lib_discord;
