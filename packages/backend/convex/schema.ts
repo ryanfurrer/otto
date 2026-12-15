@@ -250,15 +250,21 @@ export default defineSchema({
 
   /** One row per followed streamer, shared by every guild that follows them. */
   streamSources: defineTable({
-    platform: v.literal("twitch"),
+    platform: v.union(v.literal("twitch"), v.literal("youtube")),
+    /** Twitch user id, or YouTube channel id (UC…). */
     externalId: v.string(),
+    /** Twitch login, or YouTube handle without the @ (the channel id when there's none). */
     login: v.string(),
     displayName: v.string(),
     avatarUrl: v.optional(v.string()),
     isLive: v.boolean(),
     lastLiveAt: v.optional(v.number()),
-    /** EventSub subscription ids (stream.online + stream.offline). */
+    /** Twitch: EventSub subscription ids (stream.online + stream.offline). Empty for YouTube. */
     eventSubIds: v.array(v.string()),
+    /** YouTube: the video that's live right now. */
+    liveVideoId: v.optional(v.string()),
+    /** YouTube: when the WebSub lease ends (unset until the hub confirms). */
+    websubExpiresAt: v.optional(v.number()),
   }).index("by_platform_external", ["platform", "externalId"]),
 
   /** A guild following a streamer: where to post and whom to ping. */
@@ -281,6 +287,24 @@ export default defineSchema({
     streamId: v.string(),
     at: v.number(),
   }).index("by_source_stream", ["sourceId", "streamId"]),
+
+  /**
+   * YouTube videos Otto has looked at, so each is only checked again while it
+   * might still go live (upcoming) or end (live). "done" rows stop the feed
+   * check from looking them up again.
+   */
+  youtubeVideos: defineTable({
+    sourceId: v.id("streamSources"),
+    videoId: v.string(),
+    state: v.union(v.literal("upcoming"), v.literal("live"), v.literal("done")),
+    scheduledStartAt: v.optional(v.number()),
+    /** For upcoming and live videos: when to look again. */
+    nextCheckAt: v.number(),
+    firstSeenAt: v.number(),
+  })
+    .index("by_video", ["videoId"])
+    .index("by_source", ["sourceId"])
+    .index("by_state_next", ["state", "nextCheckAt"]),
 
   /** Cached Twitch app access token (single row). */
   twitchAuth: defineTable({

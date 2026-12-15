@@ -45,10 +45,11 @@ Every config change, from Discord or the dashboard, goes through the same
 - [ ] Verify end to end with real Discord + Twitch credentials on a cloud Convex deployment
 - [ ] Manual count corrections for managers
 - [ ] Rate limits on config commands if the bot goes public (convex rate-limiter component)
-- [ ] YouTube live alerts, alongside Twitch in `/streams` and the Streams page (requested 2026-12-15).
-  YouTube has no EventSub equivalent for "went live": likely WebSub (PubSubHubbub) on
-  the channel's feed to hear about new videos, then the Data API to see whether it's a
-  live broadcast, with a periodic check as backup. The Data API has a daily quota.
+- [x] YouTube live alerts, alongside Twitch in `/streams` and the Streams page (built 2026-12-15).
+  WebSub pushes on each channel's uploads, plus the free uploads feed every 5 minutes as a
+  backup, then the Data API (1 unit per 50 videos) to see what's live. Upcoming streams
+  are re-checked around their start time and live ones until they end. Streams already
+  running when a channel is added, or found more than 3 hours in, aren't announced.
 - [ ] Another stream platform via the same source → subscription fan-out (e.g. Kick)
 
 ## Next features (planned 2026-12-15)

@@ -26,12 +26,16 @@ import type * as lib_env from "../lib/env.js";
 import type * as lib_functions from "../lib/functions.js";
 import type * as lib_periods from "../lib/periods.js";
 import type * as lib_phrase from "../lib/phrase.js";
+import type * as lib_streamTemplates from "../lib/streamTemplates.js";
+import type * as lib_streams from "../lib/streams.js";
 import type * as lib_twitch from "../lib/twitch.js";
 import type * as lib_visibility from "../lib/visibility.js";
+import type * as lib_youtube from "../lib/youtube.js";
 import type * as serverList from "../serverList.js";
 import type * as streams from "../streams.js";
 import type * as trackers from "../trackers.js";
 import type * as users from "../users.js";
+import type * as youtube from "../youtube.js";
 
 import type {
   ApiFromModules,
@@ -58,12 +62,16 @@ declare const fullApi: ApiFromModules<{
   "lib/functions": typeof lib_functions;
   "lib/periods": typeof lib_periods;
   "lib/phrase": typeof lib_phrase;
+  "lib/streamTemplates": typeof lib_streamTemplates;
+  "lib/streams": typeof lib_streams;
   "lib/twitch": typeof lib_twitch;
   "lib/visibility": typeof lib_visibility;
+  "lib/youtube": typeof lib_youtube;
   serverList: typeof serverList;
   streams: typeof streams;
   trackers: typeof trackers;
   users: typeof users;
+  youtube: typeof youtube;
 }>;
 
 /**

@@ -15,4 +15,22 @@ crons.weekly(
   internal.streams.pruneAnnouncements,
 );
 
+crons.interval(
+  "check youtube feeds",
+  { minutes: 5 },
+  internal.youtube.pollFeeds,
+);
+
+crons.interval(
+  "recheck upcoming and live youtube streams",
+  { minutes: 2 },
+  internal.youtube.checkDue,
+);
+
+crons.daily(
+  "renew youtube websub leases",
+  { hourUTC: 9, minuteUTC: 30 },
+  internal.youtube.renewLeases,
+);
+
 export default crons;

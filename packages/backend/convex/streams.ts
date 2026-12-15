@@ -1,6 +1,8 @@
 /**
- * Live alerts. One streamSources row per streamer (one set of EventSub
- * subscriptions), fanned out to every guild subscription that follows them.
+ * Live alerts. One streamSources row per streamer (Twitch channel or YouTube
+ * channel), fanned out to every guild subscription that follows them.
+ * Twitch pushes stream.online through EventSub (this file); YouTube is
+ * watched in youtube.ts.
  */
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
@@ -11,13 +13,14 @@ import {
   internalQuery,
 } from "./_generated/server";
 import { audit } from "./lib/audit";
-import { DiscordApiError, postMessage } from "./lib/discord";
 import {
   fail,
   managerAction,
   managerMutation,
   managerQuery,
 } from "./lib/functions";
+import { deliverAlert, releaseSource, sourceUrl } from "./lib/streams";
+import { PLATFORM_NAMES, STREAM_TEMPLATE_MAX } from "./lib/streamTemplates";
 import {
   deleteSubscription,
   getStream,
@@ -28,9 +31,10 @@ import {
   twitchConfigured,
   type TwitchStream,
 } from "./lib/twitch";
+import { getChannel, looksLikeYouTube, parseYouTubeChannel, youtubeConfigured } from "./lib/youtube";
 
-export const DEFAULT_TEMPLATE = "**{streamer}** is live on Twitch! {url}";
 const MAX_SUBSCRIPTIONS_PER_GUILD = 50;
+const vPlatform = v.union(v.literal("twitch"), v.literal("youtube"));
 
 function publicSubscription(sub: Doc<"streamSubscriptions">, source: Doc<"streamSources"> | null) {
   return {
@@ -46,9 +50,19 @@ function publicSubscription(sub: Doc<"streamSubscriptions">, source: Doc<"stream
       avatarUrl: source.avatarUrl,
       isLive: source.isLive,
       lastLiveAt: source.lastLiveAt,
-      url: `https://twitch.tv/${source.login}`,
+      url: sourceUrl(source),
+      liveUrl:
+        source.platform === "youtube" && source.isLive && source.liveVideoId
+          ? `https://www.youtube.com/watch?v=${source.liveVideoId}`
+          : sourceUrl(source),
     },
   };
+}
+
+function checkTemplate(template: string | null | undefined) {
+  if (template && template.trim().length > STREAM_TEMPLATE_MAX) {
+    fail("INVALID", `Keep the message under ${STREAM_TEMPLATE_MAX} characters.`);
+  }
 }
 
 // ------------------------------------------------------------ config
@@ -66,6 +80,56 @@ export const list = managerQuery({
   },
 });
 
+type FoundChannel = {
+  platform: "twitch" | "youtube";
+  externalId: string;
+  login: string;
+  displayName: string;
+  avatarUrl?: string;
+};
+
+/** Turn a pasted Twitch or YouTube link (or name) into the channel it points at. */
+async function findChannel(ctx: Parameters<typeof getUserByLogin>[0], input: string): Promise<FoundChannel> {
+  if (looksLikeYouTube(input)) {
+    if (!youtubeConfigured()) {
+      fail("NOT_CONFIGURED", "YouTube alerts aren't set up on this bot yet (missing YouTube credentials).");
+    }
+    const ref = parseYouTubeChannel(input);
+    if (!ref) {
+      fail("INVALID", "That doesn't look like a YouTube channel link, e.g. https://www.youtube.com/@name.");
+    }
+    if (ref.kind === "custom") {
+      fail("INVALID", "YouTube can't look up /c/ links. Use the channel's @handle link instead.");
+    }
+    const channel = await getChannel(ref);
+    if (!channel) fail("NOT_FOUND", "There's no YouTube channel at that link.");
+    return {
+      platform: "youtube",
+      externalId: channel.id,
+      login: channel.login,
+      displayName: channel.title,
+      avatarUrl: channel.avatarUrl,
+    };
+  }
+
+  if (!twitchConfigured()) {
+    fail("NOT_CONFIGURED", "Twitch alerts aren't set up on this bot yet (missing Twitch credentials).");
+  }
+  const login = parseTwitchLogin(input);
+  if (!login) {
+    fail("INVALID", "Paste a Twitch or YouTube channel link, e.g. https://twitch.tv/name or https://www.youtube.com/@name.");
+  }
+  const user = await getUserByLogin(ctx, login);
+  if (!user) fail("NOT_FOUND", `There's no Twitch channel called "${login}".`);
+  return {
+    platform: "twitch",
+    externalId: user.id,
+    login: user.login,
+    displayName: user.display_name,
+    avatarUrl: user.profile_image_url || undefined,
+  };
+}
+
 export const add = managerAction({
   args: {
     url: v.string(),
@@ -73,38 +137,45 @@ export const add = managerAction({
     pingRoleId: v.optional(v.string()),
     template: v.optional(v.string()),
   },
-  handler: async (ctx, { guildId, ...args }): Promise<{ displayName: string; login: string; alreadyFollowing: boolean }> => {
-    if (!twitchConfigured()) {
-      fail("NOT_CONFIGURED", "Twitch alerts aren't set up on this bot yet (missing Twitch credentials).");
-    }
-    const login = parseTwitchLogin(args.url);
-    if (!login) fail("INVALID", "That doesn't look like a Twitch channel URL, e.g. https://twitch.tv/name.");
-    const user = await getUserByLogin(ctx, login);
-    if (!user) fail("NOT_FOUND", `There's no Twitch channel called "${login}".`);
+  handler: async (
+    ctx,
+    { guildId, ...args },
+  ): Promise<{ displayName: string; login: string; platform: "twitch" | "youtube"; alreadyFollowing: boolean }> => {
+    checkTemplate(args.template);
+    const channel = await findChannel(ctx, args.url);
 
-    const result: { sourceId: Id<"streamSources">; needsEventSub: boolean; alreadyFollowing: boolean } =
+    const result: { sourceId: Id<"streamSources">; isNew: boolean; alreadyFollowing: boolean } =
       await ctx.runMutation(internal.streams.upsertSubscription, {
         guildId,
         actorId: ctx.actor.discordId,
         actorSource: ctx.actor.source,
-        source: {
-          externalId: user.id,
-          login: user.login,
-          displayName: user.display_name,
-          avatarUrl: user.profile_image_url || undefined,
-        },
+        source: channel,
         channelId: args.channelId,
         pingRoleId: args.pingRoleId,
         template: args.template,
       });
-    if (result.needsEventSub) {
-      const eventSubIds = await subscribeToBroadcaster(ctx, user.id);
+
+    if (channel.platform === "twitch" && result.isNew) {
+      const eventSubIds = await subscribeToBroadcaster(ctx, channel.externalId);
       await ctx.runMutation(internal.streams.setEventSubIds, {
         sourceId: result.sourceId,
         eventSubIds,
       });
     }
-    return { displayName: user.display_name, login: user.login, alreadyFollowing: result.alreadyFollowing };
+    if (channel.platform === "youtube" && result.isNew) {
+      // Subscribe for pushes and note what's already out there, so old
+      // uploads (or a stream that's already running) aren't announced.
+      await ctx.runAction(internal.youtube.setUpSource, {
+        sourceId: result.sourceId,
+        channelId: channel.externalId,
+      });
+    }
+    return {
+      displayName: channel.displayName,
+      login: channel.login,
+      platform: channel.platform,
+      alreadyFollowing: result.alreadyFollowing,
+    };
   },
 });
 
@@ -114,6 +185,7 @@ export const upsertSubscription = internalMutation({
     actorId: v.string(),
     actorSource: v.union(v.literal("discord"), v.literal("dashboard")),
     source: v.object({
+      platform: vPlatform,
       externalId: v.string(),
       login: v.string(),
       displayName: v.string(),
@@ -124,22 +196,25 @@ export const upsertSubscription = internalMutation({
     template: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    const { platform, ...details } = args.source;
     let source = await ctx.db
       .query("streamSources")
       .withIndex("by_platform_external", (q) =>
-        q.eq("platform", "twitch").eq("externalId", args.source.externalId),
+        q.eq("platform", platform).eq("externalId", details.externalId),
       )
       .unique();
+    // Twitch sources without EventSub ids (a failed setup) get another go.
+    const isNew = !source || (platform === "twitch" && source.eventSubIds.length === 0);
     if (source) {
       await ctx.db.patch(source._id, {
-        login: args.source.login,
-        displayName: args.source.displayName,
-        avatarUrl: args.source.avatarUrl,
+        login: details.login,
+        displayName: details.displayName,
+        avatarUrl: details.avatarUrl,
       });
     } else {
       const id = await ctx.db.insert("streamSources", {
-        platform: "twitch",
-        ...args.source,
+        platform,
+        ...details,
         isLive: false,
         eventSubIds: [],
       });
@@ -147,6 +222,7 @@ export const upsertSubscription = internalMutation({
     }
 
     const actor = { discordId: args.actorId, source: args.actorSource };
+    const label = `${source.displayName} (${PLATFORM_NAMES[platform]})`;
     const existing = await ctx.db
       .query("streamSubscriptions")
       .withIndex("by_guild_source", (q) => q.eq("guildId", args.guildId).eq("sourceId", source._id))
@@ -158,7 +234,7 @@ export const upsertSubscription = internalMutation({
         pingRoleId: args.pingRoleId,
         template,
       });
-      await audit(ctx, args.guildId, actor, "stream.update", source.displayName);
+      await audit(ctx, args.guildId, actor, "stream.update", label);
     } else {
       const count = (
         await ctx.db
@@ -167,7 +243,7 @@ export const upsertSubscription = internalMutation({
           .collect()
       ).length;
       if (count >= MAX_SUBSCRIPTIONS_PER_GUILD) {
-        fail("LIMIT", `A server can follow up to ${MAX_SUBSCRIPTIONS_PER_GUILD} streamers.`);
+        fail("LIMIT", `A server can follow up to ${MAX_SUBSCRIPTIONS_PER_GUILD} channels.`);
       }
       await ctx.db.insert("streamSubscriptions", {
         guildId: args.guildId,
@@ -178,11 +254,11 @@ export const upsertSubscription = internalMutation({
         addedBy: args.actorId,
         createdAt: Date.now(),
       });
-      await audit(ctx, args.guildId, actor, "stream.add", source.displayName);
+      await audit(ctx, args.guildId, actor, "stream.add", label);
     }
     return {
       sourceId: source._id,
-      needsEventSub: source.eventSubIds.length === 0,
+      isNew,
       alreadyFollowing: existing !== null,
     };
   },
@@ -207,13 +283,20 @@ export const update = managerMutation({
   handler: async (ctx, { guildId, subscriptionId, ...changes }) => {
     const sub = await ctx.db.get(subscriptionId);
     if (!sub || sub.guildId !== guildId) fail("NOT_FOUND", "Subscription not found.");
+    checkTemplate(changes.template);
     const patch: Partial<Doc<"streamSubscriptions">> = {};
     if (changes.channelId !== undefined) patch.channelId = changes.channelId;
     if (changes.pingRoleId !== undefined) patch.pingRoleId = changes.pingRoleId ?? undefined;
     if (changes.template !== undefined) patch.template = changes.template?.trim() || undefined;
     await ctx.db.patch(subscriptionId, patch);
     const source = await ctx.db.get(sub.sourceId);
-    await audit(ctx, guildId, ctx.actor, "stream.update", source?.displayName);
+    await audit(
+      ctx,
+      guildId,
+      ctx.actor,
+      "stream.update",
+      source ? `${source.displayName} (${PLATFORM_NAMES[source.platform]})` : undefined,
+    );
   },
 });
 
@@ -224,35 +307,47 @@ export const remove = managerMutation({
     if (!sub || sub.guildId !== guildId) fail("NOT_FOUND", "Subscription not found.");
     await ctx.db.delete(subscriptionId);
     const source = await ctx.db.get(sub.sourceId);
-    await audit(ctx, guildId, ctx.actor, "stream.remove", source?.displayName);
+    await audit(
+      ctx,
+      guildId,
+      ctx.actor,
+      "stream.remove",
+      source ? `${source.displayName} (${PLATFORM_NAMES[source.platform]})` : undefined,
+    );
     const remaining = await ctx.db
       .query("streamSubscriptions")
       .withIndex("by_source", (q) => q.eq("sourceId", sub.sourceId))
       .first();
-    if (!remaining && source) {
-      await ctx.db.delete(source._id);
-      if (source.eventSubIds.length > 0) {
-        await ctx.scheduler.runAfter(0, internal.streams.unsubscribe, {
-          eventSubIds: source.eventSubIds,
-        });
-      }
-    }
+    if (!remaining && source) await releaseSource(ctx, source);
     return { displayName: source?.displayName };
   },
 });
 
-/** For the bot's /streams remove: find a guild's subscription by Twitch login. */
+/**
+ * For the bot's /streams remove: find a guild's subscription. Autocomplete
+ * sends "platform:login"; typed text is matched against either platform.
+ */
 export const findByLogin = managerQuery({
   args: { login: v.string() },
   handler: async (ctx, { guildId, login }) => {
-    const parsed = parseTwitchLogin(login) ?? login.toLowerCase();
+    const prefixed = /^(twitch|youtube):(.+)$/.exec(login);
+    const platform = prefixed?.[1];
+    const wanted = (prefixed?.[2] ?? login).trim().replace(/^@/, "").toLowerCase();
     const subs = await ctx.db
       .query("streamSubscriptions")
       .withIndex("by_guild", (q) => q.eq("guildId", guildId))
       .collect();
+    const twitchLogin = parseTwitchLogin(login);
     for (const sub of subs) {
       const source = await ctx.db.get(sub.sourceId);
-      if (source?.login === parsed) return publicSubscription(sub, source);
+      if (!source || (platform && source.platform !== platform)) continue;
+      if (
+        source.login.toLowerCase() === wanted ||
+        (source.platform === "twitch" && source.login === twitchLogin) ||
+        source.displayName.toLowerCase() === wanted
+      ) {
+        return publicSubscription(sub, source);
+      }
     }
     return null;
   },
@@ -273,17 +368,7 @@ export const unsubscribe = internalAction({
 
 // ------------------------------------------------------- notifications
 
-export const sourceByExternalId = internalQuery({
-  args: { externalId: v.string() },
-  handler: async (ctx, { externalId }) => {
-    return await ctx.db
-      .query("streamSources")
-      .withIndex("by_platform_external", (q) => q.eq("platform", "twitch").eq("externalId", externalId))
-      .unique();
-  },
-});
-
-/** Mark live and claim the announcement. False if it was already announced. */
+/** Mark live and claim the announcement. Null if it was already announced. */
 export const claimAnnouncement = internalMutation({
   args: { externalId: v.string(), streamId: v.string() },
   handler: async (ctx, { externalId, streamId }) => {
@@ -335,13 +420,6 @@ export const deliveryTargets = internalQuery({
   },
 });
 
-export function renderTemplate(
-  template: string,
-  vars: { streamer: string; title: string; game: string; url: string },
-) {
-  return template.replace(/\{(streamer|title|game|url)\}/g, (_, key: keyof typeof vars) => vars[key]);
-}
-
 /** stream.online arrived: fetch details (retrying while Helix catches up), then post. */
 export const announce = internalAction({
   args: {
@@ -382,14 +460,8 @@ export const announce = internalAction({
 
     const delivery = await ctx.runQuery(internal.streams.deliveryTargets, { sourceId });
     if (!delivery) return;
-    const { source, targets } = delivery;
-    const url = `https://twitch.tv/${source.login}`;
-    const vars = {
-      streamer: source.displayName,
-      title: stream?.title ?? "",
-      game: stream?.game_name ?? "",
-      url,
-    };
+    const { source } = delivery;
+    const url = sourceUrl(source);
     const embed = {
       title: stream?.title || `${source.displayName} is live`,
       url,
@@ -407,44 +479,32 @@ export const announce = internalAction({
       timestamp: stream?.started_at ?? new Date().toISOString(),
       footer: { text: "Twitch" },
     };
-
-    for (const sub of targets) {
-      const text = renderTemplate(sub.template ?? DEFAULT_TEMPLATE, vars);
-      const isEveryone = sub.pingRoleId === sub.guildId;
-      const ping = sub.pingRoleId ? (isEveryone ? "@everyone " : `<@&${sub.pingRoleId}> `) : "";
-      try {
-        await postMessage(sub.channelId, {
-          content: ping + text,
-          embeds: [embed],
-          allowed_mentions: isEveryone
-            ? { parse: ["everyone"] }
-            : { roles: sub.pingRoleId ? [sub.pingRoleId] : [] },
-        });
-      } catch (error) {
-        const reason =
-          error instanceof DiscordApiError && error.status === 403
-            ? "missing permission to post"
-            : String(error);
-        console.error(`Alert for ${source.login} to ${sub.guildId}/${sub.channelId} failed: ${reason}`);
-      }
-    }
+    await deliverAlert(
+      ctx,
+      source,
+      { streamer: source.displayName, title: stream?.title ?? "", game: stream?.game_name ?? "", url },
+      embed,
+    );
   },
 });
 
 // ------------------------------------------------------------ upkeep
 
-export const allSources = internalQuery({
+export const twitchSources = internalQuery({
   args: {},
   handler: async (ctx): Promise<Doc<"streamSources">[]> =>
-    await ctx.db.query("streamSources").collect(),
+    await ctx.db
+      .query("streamSources")
+      .withIndex("by_platform_external", (q) => q.eq("platform", "twitch"))
+      .collect(),
 });
 
-/** Daily: make sure every followed streamer has healthy EventSub subscriptions. */
+/** Daily: make sure every followed Twitch channel has healthy EventSub subscriptions. */
 export const reconcile = internalAction({
   args: {},
   handler: async (ctx) => {
     if (!twitchConfigured()) return;
-    const sources = await ctx.runQuery(internal.streams.allSources, {});
+    const sources = await ctx.runQuery(internal.streams.twitchSources, {});
     const live = await listSubscriptions(ctx);
     const healthy = new Set(live.filter((s) => s.status === "enabled").map((s) => s.id));
     const wanted = new Set<string>();
@@ -477,6 +537,13 @@ export const pruneAnnouncements = internalMutation({
     const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
     const old = await ctx.db.query("streamAnnouncements").order("asc").take(500);
     for (const row of old) if (row.at < cutoff) await ctx.db.delete(row._id);
+    // YouTube videos settled long ago. The feed only lists the latest 15, so
+    // anything this old won't come back round.
+    const settled = await ctx.db
+      .query("youtubeVideos")
+      .withIndex("by_state_next", (q) => q.eq("state", "done").lt("nextCheckAt", cutoff))
+      .take(500);
+    for (const row of settled) await ctx.db.delete(row._id);
   },
 });
 

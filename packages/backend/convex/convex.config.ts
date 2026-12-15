@@ -18,6 +18,10 @@ const app = defineApp({
     TWITCH_CLIENT_ID: v.optional(v.string()),
     TWITCH_CLIENT_SECRET: v.optional(v.string()),
     TWITCH_EVENTSUB_SECRET: v.optional(v.string()),
+    /** Optional: only needed once you turn on YouTube alerts. */
+    YOUTUBE_API_KEY: v.optional(v.string()),
+    /** Random string (under 200 bytes) that signs YouTube push notifications. */
+    YOUTUBE_WEBSUB_SECRET: v.optional(v.string()),
   },
 });
 

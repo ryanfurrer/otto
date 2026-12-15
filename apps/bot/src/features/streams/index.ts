@@ -5,6 +5,7 @@ import {
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from "discord.js";
+import { PLATFORM_NAMES } from "@repo/backend/convex/lib/streamTemplates";
 import { api, botAuth, convex } from "../../core/convex";
 import { UserError } from "../../core/errors";
 import type { Feature, SlashCommand } from "../../core/types";
@@ -12,14 +13,17 @@ import type { Feature, SlashCommand } from "../../core/types";
 const streams: SlashCommand = {
   data: new SlashCommandBuilder()
     .setName("streams")
-    .setDescription("Twitch live alerts (bot managers).")
+    .setDescription("Twitch and YouTube live alerts (bot managers).")
     .setContexts(InteractionContextType.Guild)
     .addSubcommand((s) =>
       s
         .setName("add")
-        .setDescription("Post an alert when a Twitch channel goes live.")
+        .setDescription("Post an alert when a Twitch or YouTube channel goes live.")
         .addStringOption((o) =>
-          o.setName("url").setDescription("Twitch channel URL, e.g. https://twitch.tv/name").setRequired(true),
+          o
+            .setName("url")
+            .setDescription("Channel link, e.g. https://twitch.tv/name or https://youtube.com/@name")
+            .setRequired(true),
         )
         .addChannelOption((o) =>
           o
@@ -38,12 +42,12 @@ const streams: SlashCommand = {
     .addSubcommand((s) =>
       s
         .setName("remove")
-        .setDescription("Stop alerts for a Twitch channel.")
+        .setDescription("Stop alerts for a channel.")
         .addStringOption((o) =>
           o.setName("streamer").setDescription("Which one").setRequired(true).setAutocomplete(true),
         ),
     )
-    .addSubcommand((s) => s.setName("list").setDescription("List followed Twitch channels.")),
+    .addSubcommand((s) => s.setName("list").setDescription("List followed channels.")),
 
   async autocomplete(interaction) {
     const typed = interaction.options.getFocused().toLowerCase();
@@ -53,9 +57,16 @@ const streams: SlashCommand = {
     });
     await interaction.respond(
       subs
-        .filter((s) => s.source && s.source.login.includes(typed))
+        .filter(
+          (s) =>
+            s.source &&
+            (s.source.login.includes(typed) || s.source.displayName.toLowerCase().includes(typed)),
+        )
         .slice(0, 25)
-        .map((s) => ({ name: s.source!.displayName, value: s.source!.login })),
+        .map((s) => ({
+          name: `${s.source!.displayName} (${PLATFORM_NAMES[s.source!.platform]})`,
+          value: `${s.source!.platform}:${s.source!.login}`,
+        })),
     );
   },
 
@@ -79,7 +90,7 @@ const streams: SlashCommand = {
           template: interaction.options.getString("message") ?? undefined,
         });
         return interaction.editReply(
-          `${result.alreadyFollowing ? "Updated" : "Following"} **${result.displayName}**: alerts go to <#${channel.id}>` +
+          `${result.alreadyFollowing ? "Updated" : "Following"} **${result.displayName}** on ${PLATFORM_NAMES[result.platform]}: alerts go to <#${channel.id}>` +
             (role ? `, pinging ${role.id === interaction.guildId ? "@everyone" : `<@&${role.id}>`}` : "") +
             ".",
         );
@@ -87,7 +98,7 @@ const streams: SlashCommand = {
       case "remove": {
         const login = interaction.options.getString("streamer", true);
         const sub = await convex().query(api.streams.findByLogin, { ...base, login });
-        if (!sub) throw new UserError(`This server isn't following "${login}".`);
+        if (!sub) throw new UserError(`This server isn't following "${login.replace(/^(twitch|youtube):/, "")}".`);
         await convex().mutation(api.streams.remove, { ...base, subscriptionId: sub._id });
         return interaction.reply({
           content: `Stopped alerts for **${sub.source?.displayName ?? login}**.`,
@@ -98,7 +109,7 @@ const streams: SlashCommand = {
         const subs = await convex().query(api.streams.list, base);
         const lines = subs.map(
           (s) =>
-            `${s.source?.isLive ? "🔴" : "⚫"} [${s.source?.displayName}](<${s.source?.url}>) → <#${s.channelId}>` +
+            `${s.source?.isLive ? "🔴" : "⚫"} [${s.source?.displayName}](<${s.source?.isLive ? s.source.liveUrl : s.source?.url}>) (${s.source ? PLATFORM_NAMES[s.source.platform] : "?"}) → <#${s.channelId}>` +
             (s.pingRoleId ? ` (pings ${s.pingRoleId === interaction.guildId ? "@everyone" : `<@&${s.pingRoleId}>`})` : ""),
         );
         return interaction.reply({
@@ -111,7 +122,7 @@ const streams: SlashCommand = {
   },
 };
 
-/** Live notifications. Delivery itself happens in Convex (Twitch webhooks → Discord REST). */
+/** Live notifications. Delivery itself happens in Convex (Twitch and YouTube webhooks → Discord REST). */
 export const streamAlerts: Feature = {
   name: "streams",
   commands: [streams],

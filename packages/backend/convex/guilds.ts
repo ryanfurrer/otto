@@ -4,6 +4,7 @@ import { query, type MutationCtx } from "./_generated/server";
 import { audit } from "./lib/audit";
 import { botMutation, fail, getGuild, managerMutation, managerQuery } from "./lib/functions";
 import { bucketForDate, bucketLabel, isValidTimezone, localDate, vWeekStart } from "./lib/periods";
+import { sourceUrl } from "./lib/streams";
 import { leaderboardVisibility, type LeaderboardVisibility } from "./lib/visibility";
 import { publicTracker } from "./trackers";
 import { vLeaderboardVisibility } from "./schema";
@@ -255,9 +256,13 @@ export const overview = managerQuery({
       .filter((s) => s !== null && s.isLive)
       .map((s) => ({
         login: s!.login,
+        platform: s!.platform,
         displayName: s!.displayName,
         avatarUrl: s!.avatarUrl,
-        url: `https://twitch.tv/${s!.login}`,
+        url:
+          s!.platform === "youtube" && s!.liveVideoId
+            ? `https://www.youtube.com/watch?v=${s!.liveVideoId}`
+            : sourceUrl(s!),
       }));
 
     const recent = await ctx.db

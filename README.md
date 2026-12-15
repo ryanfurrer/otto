@@ -1,12 +1,12 @@
 # Otto: Discord bot + dashboard
 
-Kudos leaderboards, joke ban counts, and Twitch live alerts for any number of
+Kudos leaderboards, joke ban counts, and Twitch and YouTube live alerts for any number of
 Discord servers, with a web dashboard for bot managers and a public leaderboard page.
 
 ```
 apps/bot           discord.js gateway process: reactions + slash commands
 apps/web           Next.js landing page, dashboard and public leaderboard (shadcn/ui)
-packages/backend   Convex: database, all logic, Discord login, Twitch webhooks, crons
+packages/backend   Convex: database, all logic, Discord login, Twitch and YouTube webhooks, crons
 ```
 
 See [PLAN.md](./PLAN.md) for the design and roadmap.
@@ -81,6 +81,23 @@ pnpm dev:web
 
 Twitch must reach `<CONVEX_SITE_URL>/twitch/eventsub` over HTTPS. That works on a Convex
 cloud deployment, but not on a local one.
+
+### 6. YouTube alerts (optional)
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project,
+   enable **YouTube Data API v3**, and create an API key (restrict it to that API).
+2. Set the key and a random secret that signs YouTube's push notifications:
+
+   ```sh
+   pnpm convex env set YOUTUBE_API_KEY <key>
+   pnpm convex env set YOUTUBE_WEBSUB_SECRET <random string under 200 characters>
+   ```
+
+YouTube has no "went live" webhook. Otto subscribes to each channel's uploads through
+YouTube's WebSub hub (which calls `<CONVEX_SITE_URL>/youtube/websub`), checks the free
+uploads feed every 5 minutes as a backup, and asks the Data API whether new videos are
+live. That costs about 1 quota unit per check of up to 50 videos, well inside the default
+10,000 units a day.
 
 ## Adding a feature
 

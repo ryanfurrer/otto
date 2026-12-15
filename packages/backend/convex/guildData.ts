@@ -17,6 +17,7 @@ import { internalMutation, type MutationCtx } from "./_generated/server";
 import { DEFAULT_TIMEZONE, seedGuild } from "./guilds";
 import { audit } from "./lib/audit";
 import { DiscordApiError, discordRequest } from "./lib/discord";
+import { releaseSource } from "./lib/streams";
 import { leaderboardVisibility } from "./lib/visibility";
 import { type Actor, fail, managerAction, managerMutation, managerQuery } from "./lib/functions";
 
@@ -45,12 +46,7 @@ async function deleteSubscription(ctx: MutationCtx, sub: Doc<"streamSubscription
     .withIndex("by_source", (q) => q.eq("sourceId", sub.sourceId))
     .first();
   const source = remaining ? null : await ctx.db.get(sub.sourceId);
-  if (source) {
-    await ctx.db.delete(source._id);
-    if (source.eventSubIds.length > 0) {
-      await ctx.scheduler.runAfter(0, internal.streams.unsubscribe, { eventSubIds: source.eventSubIds });
-    }
-  }
+  if (source) await releaseSource(ctx, source);
 }
 
 /** Delete a tracker now; its counts are erased in the background. */

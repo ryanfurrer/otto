@@ -56,7 +56,7 @@ const FEATURES = [
     icon: LiveStreaming01Icon,
     title: "Live alerts",
     description:
-      "Follow Twitch channels and Otto posts the moment they go live, in the channel you pick, with an optional role ping and your own message.",
+      "Follow Twitch and YouTube channels and Otto posts the moment they go live, in the channel you pick, with an optional role ping and your own message.",
   },
   {
     icon: Globe02Icon,
@@ -92,7 +92,7 @@ const COMMANDS: { command: string; description: string; mods?: boolean }[] = [
   { command: "/stats", description: "Someone's counts across every tracker" },
   { command: "/dashboard", description: "Links to the dashboard and public leaderboards" },
   { command: "/tracker", description: "Create, edit and backfill trackers", mods: true },
-  { command: "/streams", description: "Follow Twitch channels for live alerts", mods: true },
+  { command: "/streams", description: "Follow Twitch and YouTube channels for live alerts", mods: true },
   { command: "/settings", description: "Timezone, week start and who can manage Otto", mods: true },
 ]
 
@@ -288,7 +288,7 @@ export default function Landing() {
 
       <footer className="flex flex-wrap justify-between gap-2 border-t px-4 py-6 text-sm text-muted-foreground md:px-8">
         <span>{SITE.name}</span>
-        <span>Not affiliated with Discord or Twitch.</span>
+        <span>Not affiliated with Discord, Twitch or YouTube.</span>
       </footer>
     </div>
   )

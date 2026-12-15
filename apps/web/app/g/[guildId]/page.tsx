@@ -161,7 +161,7 @@ export default function OverviewPage() {
                     </ItemMedia>
                     <ItemContent>
                       <ItemTitle>{s.displayName}</ItemTitle>
-                      <ItemDescription>twitch.tv/{s.login}</ItemDescription>
+                      <ItemDescription>{s.platform === "youtube" ? "YouTube" : "Twitch"}</ItemDescription>
                     </ItemContent>
                     <ItemActions>
                       <Badge variant="destructive">Live</Badge>
@@ -233,7 +233,7 @@ function Suggestions({ data, base }: { data: Overview; base: string }) {
     data.alertCount === 0 && {
       icon: LiveStreaming01Icon,
       title: "Announce streams",
-      description: "Post in a channel when someone goes live on Twitch.",
+      description: "Post in a channel when someone goes live on Twitch or YouTube.",
       href: `${base}/streams`,
     },
     data.leaderboardVisibility === "managers" && {

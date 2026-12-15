@@ -5,7 +5,21 @@ import { useAction, useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import type { FunctionReturnType } from "convex/server"
 import { Icon } from "@/components/ui/icon"
-import { Add01Icon, Delete02Icon, LiveStreaming01Icon, PencilEdit01Icon } from "@hugeicons/core-free-icons"
+import {
+  Add01Icon,
+  Delete02Icon,
+  LiveStreaming01Icon,
+  PencilEdit01Icon,
+  TwitchIcon,
+  YoutubeIcon,
+} from "@hugeicons/core-free-icons"
+import {
+  DEFAULT_TEMPLATES,
+  PLATFORM_NAMES,
+  STREAM_TEMPLATE_MAX,
+  renderTemplate,
+  type Platform,
+} from "@repo/backend/convex/lib/streamTemplates"
 
 import { UserAvatar } from "@/components/app/guild-avatar"
 import { useGuild } from "@/components/app/guild-context"
@@ -59,7 +73,15 @@ import { errorMessage } from "@/lib/errors"
 
 type Subscription = FunctionReturnType<typeof api.streams.list>[number]
 
-const DEFAULT_TEMPLATE = "**{streamer}** is live on Twitch! {url}"
+const PLATFORM_ICONS = { twitch: TwitchIcon, youtube: YoutubeIcon } as const
+
+/** Mirrors the backend's check, so the dialog can preview the right default. */
+function platformFor(input: string): Platform {
+  const text = input.trim()
+  return /(^|\/\/|\.)(youtube\.com|youtu\.be)\b/i.test(text) || text.startsWith("@") || /^UC[\w-]{22}$/.test(text)
+    ? "youtube"
+    : "twitch"
+}
 
 export default function StreamsPage() {
   const { guildId, channelName, roleName } = useGuild()
@@ -69,8 +91,8 @@ export default function StreamsPage() {
     <div className="flex max-w-3xl flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <p className="max-w-prose text-sm text-muted-foreground">
-          Post an alert when a Twitch channel goes live. Twitch notifies the bot directly, so alerts
-          arrive within seconds.
+          Post an alert when a Twitch or YouTube channel goes live. Twitch alerts arrive within
+          seconds. YouTube alerts usually take a minute or two, and at most about five.
         </p>
         <StreamDialog
           trigger={
@@ -91,7 +113,7 @@ export default function StreamsPage() {
               <Icon icon={LiveStreaming01Icon} />
             </EmptyMedia>
             <EmptyTitle>No live alerts</EmptyTitle>
-            <EmptyDescription>Add a Twitch channel to get notified when it goes live.</EmptyDescription>
+            <EmptyDescription>Add a Twitch or YouTube channel to get notified when it goes live.</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             <StreamDialog trigger={<Button>Add channel</Button>} />
@@ -113,7 +135,17 @@ export default function StreamsPage() {
                   <a href={sub.source?.url} target="_blank" rel="noreferrer" className="hover:underline">
                     {sub.source?.displayName}
                   </a>
-                  {sub.source?.isLive && <Badge variant="destructive">Live</Badge>}
+                  {sub.source && (
+                    <Badge variant="outline">
+                      <Icon icon={PLATFORM_ICONS[sub.source.platform]} data-icon="inline-start" />
+                      {PLATFORM_NAMES[sub.source.platform]}
+                    </Badge>
+                  )}
+                  {sub.source?.isLive && (
+                    <Badge variant="destructive" render={<a href={sub.source.liveUrl} target="_blank" rel="noreferrer" />}>
+                      Live
+                    </Badge>
+                  )}
                   {sub.pingRoleId && <Badge variant="outline">Pings {roleName(sub.pingRoleId)}</Badge>}
                   {sub.template && <Badge variant="outline">Custom message</Badge>}
                 </ItemTitle>
@@ -140,12 +172,14 @@ export default function StreamsPage() {
   )
 }
 
-function preview(template: string, streamer: string) {
-  return template
-    .replaceAll("{streamer}", streamer)
-    .replaceAll("{title}", "Late night ranked grind")
-    .replaceAll("{game}", "Some Game")
-    .replaceAll("{url}", `https://twitch.tv/${streamer.toLowerCase()}`)
+function preview(template: string, streamer: string, platform: Platform) {
+  const handle = streamer.toLowerCase().replace(/[^a-z0-9_]/g, "")
+  return renderTemplate(template, {
+    streamer,
+    title: "Late night ranked grind",
+    game: platform === "twitch" ? "Some Game" : "",
+    url: platform === "twitch" ? `https://twitch.tv/${handle}` : "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  })
 }
 
 function StreamDialog({ subscription, trigger }: { subscription?: Subscription; trigger: React.ReactElement }) {
@@ -169,7 +203,11 @@ function StreamDialog({ subscription, trigger }: { subscription?: Subscription; 
     setOpen(next)
   }
 
-  const streamerName = subscription?.source?.displayName ?? (url.split("/").filter(Boolean).pop() || "Streamer")
+  const platform = subscription?.source?.platform ?? platformFor(url)
+  const defaultTemplate = DEFAULT_TEMPLATES[platform]
+  const streamerName =
+    subscription?.source?.displayName ??
+    (url.split(/[/?#]/).filter(Boolean).pop()?.replace(/^@/, "") || "Streamer")
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -187,7 +225,7 @@ function StreamDialog({ subscription, trigger }: { subscription?: Subscription; 
           pingRoleId: pingRoleId ?? undefined,
           template: template || undefined,
         })
-        toast.add({ title: `Following ${result.displayName}`, type: "success" })
+        toast.add({ title: `Following ${result.displayName} on ${PLATFORM_NAMES[result.platform]}`, type: "success" })
       }
       setOpen(false)
     } catch (error) {
@@ -203,13 +241,13 @@ function StreamDialog({ subscription, trigger }: { subscription?: Subscription; 
       <DialogContent>
         <form onSubmit={submit} className="flex flex-col gap-6">
           <DialogHeader>
-            <DialogTitle>{subscription ? `Edit ${subscription.source?.displayName}` : "Add a Twitch channel"}</DialogTitle>
+            <DialogTitle>{subscription ? `Edit ${subscription.source?.displayName}` : "Add a channel"}</DialogTitle>
             <DialogDescription>An alert is posted each time the channel goes live.</DialogDescription>
           </DialogHeader>
           <FieldGroup>
             {!subscription && (
               <Field>
-                <FieldLabel htmlFor="stream-url">Twitch channel</FieldLabel>
+                <FieldLabel htmlFor="stream-url">Channel link</FieldLabel>
                 <Input
                   id="stream-url"
                   required
@@ -217,6 +255,9 @@ function StreamDialog({ subscription, trigger }: { subscription?: Subscription; 
                   onChange={(e) => setUrl(e.target.value)}
                   placeholder="https://twitch.tv/name"
                 />
+                <FieldDescription>
+                  A Twitch link, or a YouTube link like https://www.youtube.com/@name.
+                </FieldDescription>
               </Field>
             )}
             <Field>
@@ -232,14 +273,15 @@ function StreamDialog({ subscription, trigger }: { subscription?: Subscription; 
               <FieldLabel htmlFor="stream-template">Message</FieldLabel>
               <Textarea
                 id="stream-template"
-                maxLength={500}
+                maxLength={STREAM_TEMPLATE_MAX}
                 value={template}
                 onChange={(e) => setTemplate(e.target.value)}
-                placeholder={DEFAULT_TEMPLATE}
+                placeholder={defaultTemplate}
               />
               <FieldDescription>
-                Use {"{streamer}"}, {"{title}"}, {"{game}"} and {"{url}"}. Preview:{" "}
-                {preview(template || DEFAULT_TEMPLATE, streamerName)}
+                Use {"{streamer}"}, {"{title}"} and {"{url}"}
+                {platform === "twitch" && <>, plus {"{game}"} on Twitch</>}. Preview:{" "}
+                {preview(template || defaultTemplate, streamerName, platform)}
               </FieldDescription>
             </Field>
           </FieldGroup>

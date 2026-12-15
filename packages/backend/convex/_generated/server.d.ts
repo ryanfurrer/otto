@@ -38,6 +38,8 @@ type Env = {
   readonly TWITCH_CLIENT_ID: string | undefined;
   readonly TWITCH_CLIENT_SECRET: string | undefined;
   readonly TWITCH_EVENTSUB_SECRET: string | undefined;
+  readonly YOUTUBE_API_KEY: string | undefined;
+  readonly YOUTUBE_WEBSUB_SECRET: string | undefined;
 };
 
 /**
