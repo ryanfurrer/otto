@@ -140,6 +140,20 @@ export const list = managerQuery({
   },
 });
 
+/** How much a tracker has counted, for its dashboard page. */
+export const summary = managerQuery({
+  args: { trackerId: v.id("trackers") },
+  handler: async (ctx, { guildId, trackerId }) => {
+    await requireTracker(ctx, guildId, trackerId);
+    const rows = await ctx.db
+      .query("trackerTotals")
+      .withIndex("by_board", (q) => q.eq("trackerId", trackerId).eq("period", "all").eq("bucket", "all"))
+      .collect();
+    const counted = rows.filter((r) => r.count > 0);
+    return { total: counted.reduce((sum, r) => sum + r.count, 0), people: counted.length };
+  },
+});
+
 /**
  * For the bot: every active server's enabled trackers. They become per-server
  * slash commands, and phrase trackers tell the bot what to look for in
@@ -267,7 +281,7 @@ export const create = managerMutation({
   },
 });
 
-async function requireTracker(ctx: MutationCtx, guildId: string, trackerId: Id<"trackers">) {
+async function requireTracker(ctx: QueryCtx, guildId: string, trackerId: Id<"trackers">) {
   const tracker = await ctx.db.get(trackerId);
   if (!tracker || tracker.guildId !== guildId) fail("NOT_FOUND", "Tracker not found.");
   return tracker;

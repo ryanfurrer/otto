@@ -1,0 +1,607 @@
+"use client"
+
+import * as React from "react"
+import Link from "next/link"
+import { useParams, useRouter } from "next/navigation"
+import { useMutation, useQuery } from "convex/react"
+import { api } from "@repo/backend/convex/_generated/api"
+import { DEFAULT_ANNOUNCE_TEMPLATE, DEFAULT_RESCIND_TEMPLATE } from "@repo/backend/convex/lib/announce"
+import { Icon } from "@/components/ui/icon"
+import { Alert02Icon, ArrowLeft01Icon, Delete02Icon } from "@hugeicons/core-free-icons"
+
+import { CopyLeaderboardLink } from "@/components/app/copy-leaderboard-link"
+import { EmojiField, EmojiGlyph } from "@/components/app/emoji"
+import { useGuild } from "@/components/app/guild-context"
+import { trackerLabel } from "@/components/app/leaderboard-view"
+import { RolePicker } from "@/components/app/pickers"
+import { BackfillDialog, JobStatus, type Tracker } from "@/components/app/trackers/backfill"
+import {
+  AnnounceEditor,
+  ChannelFilterField,
+  UnreadableChannels,
+  type AnnounceDraft,
+} from "@/components/app/trackers/fields"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Spinner } from "@/components/ui/spinner"
+import { Switch } from "@/components/ui/switch"
+import { toast } from "@/components/ui/toast"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { errorMessage } from "@/lib/errors"
+import { useDraft } from "@/lib/use-draft"
+import { cn } from "@/lib/utils"
+
+type Update = Omit<Parameters<ReturnType<typeof useMutation<typeof api.trackers.update>>>[0], "guildId" | "trackerId">
+
+/** One tracker's settings, a card per topic. Each card saves on its own. */
+export default function TrackerPage() {
+  const { guildId } = useGuild()
+  const { trackerKey } = useParams<{ trackerKey: string }>()
+  const router = useRouter()
+  const trackers = useQuery(api.trackers.list, { guildId })
+  const jobs = useQuery(api.backfill.latest, { guildId })
+  const base = `/g/${guildId}/trackers`
+
+  // Renaming changes the key (and so the URL). Keep following the same tracker.
+  const [lastId, setLastId] = React.useState<string | null>(null)
+  const tracker =
+    trackers?.find((t) => t.key === decodeURIComponent(trackerKey)) ?? trackers?.find((t) => t._id === lastId)
+  if (tracker && tracker._id !== lastId) setLastId(tracker._id)
+  const renamedTo = tracker && tracker.key !== decodeURIComponent(trackerKey) ? tracker.key : null
+  React.useEffect(() => {
+    if (renamedTo) router.replace(`${base}/${encodeURIComponent(renamedTo)}`, { scroll: false })
+  }, [renamedTo, base, router])
+
+  if (trackers === undefined) {
+    return (
+      <div className="flex max-w-4xl flex-col gap-6">
+        <Skeleton className="h-16" />
+        <Skeleton className="h-64" />
+      </div>
+    )
+  }
+  if (!tracker) {
+    return (
+      <Empty className="max-w-3xl border">
+        <EmptyHeader>
+          <EmptyTitle>Tracker not found</EmptyTitle>
+          <EmptyDescription>It may have been deleted.</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button variant="outline" render={<Link href={base} />}>
+            Back to trackers
+          </Button>
+        </EmptyContent>
+      </Empty>
+    )
+  }
+
+  const isPhrase = tracker.kind === "phrase"
+  const sections = [
+    { id: "basics", label: "Basics" },
+    ...(isPhrase ? [] : [{ id: "access", label: "Who can react" }]),
+    { id: "channels", label: "Channels" },
+    ...(isPhrase ? [] : [{ id: "announcements", label: "Announcements" }]),
+    { id: "past-messages", label: "Past messages" },
+    { id: "danger", label: "Danger zone" },
+  ]
+  const job = jobs?.find((j) => j.trackerId === tracker._id)
+  const running = jobs?.some((j) => j.status === "running") ?? false
+
+  return (
+    <div className="flex max-w-4xl flex-col gap-6">
+      <title>{`${trackerLabel(tracker)} tracker`}</title>
+      <TrackerHeader tracker={tracker} running={running} />
+      <div className="grid gap-6 lg:grid-cols-[10rem_1fr]">
+        <SectionNav sections={sections} />
+        <div className="flex min-w-0 flex-col gap-6">
+          <BasicsCard tracker={tracker} />
+          {!isPhrase && <AccessCard tracker={tracker} />}
+          <ChannelsCard tracker={tracker} />
+          {!isPhrase && <AnnounceCard tracker={tracker} />}
+          <PastMessagesCard tracker={tracker} running={running} job={job} />
+          <DangerCard tracker={tracker} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function TrackerHeader({ tracker, running }: { tracker: Tracker; running: boolean }) {
+  const { guildId } = useGuild()
+  const update = useMutation(api.trackers.update)
+  const summary = useQuery(api.trackers.summary, { guildId, trackerId: tracker._id })
+  const settings = useQuery(api.guilds.getSettings, { guildId })
+  const countFormat = new Intl.NumberFormat()
+
+  const toggle = async (enabled: boolean) => {
+    try {
+      await update({ guildId, trackerId: tracker._id, enabled })
+    } catch (error) {
+      toast.add({ title: "Couldn't update", description: errorMessage(error), type: "error" })
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Button variant="link" className="h-auto self-start p-0 text-muted-foreground" render={<Link href={`/g/${guildId}/trackers`} />}>
+        <Icon icon={ArrowLeft01Icon} data-icon="inline-start" />
+        Trackers
+      </Button>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <EmojiGlyph display={tracker.emojiDisplay} imageUrl={tracker.emojiImageUrl} className="size-9 text-3xl" />
+          <div className="flex min-w-0 flex-col gap-1">
+            <h2 className="flex flex-wrap items-center gap-2 text-xl font-medium">
+              {tracker.name}
+              <Badge variant="secondary" className="font-mono">/{tracker.key}</Badge>
+              <Badge variant="outline">{tracker.kind === "phrase" ? "Phrase" : "Emoji reactions"}</Badge>
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              {summary === undefined
+                ? " "
+                : summary.total === 0
+                  ? "Nothing counted yet."
+                  : `${countFormat.format(summary.total)} counted all-time, for ${countFormat.format(summary.people)} ${summary.people === 1 ? "person" : "people"}.`}
+              {!tracker.enabled && " Counting is off."}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {settings && (
+            <CopyLeaderboardLink
+              guildId={guildId}
+              guildName={settings.name}
+              visibility={settings.leaderboardVisibility}
+              canManage
+              tracker={tracker.key}
+              label="Copy leaderboard link"
+            />
+          )}
+          <BackfillDialog tracker={tracker} running={running} variant="button" />
+          <label className="flex items-center gap-2 border px-3 py-1.5 text-sm">
+            <Switch checked={tracker.enabled} onCheckedChange={(enabled) => void toggle(enabled)} />
+            Counting
+          </label>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Links to each card; highlights the one in view on wide screens. */
+function SectionNav({ sections }: { sections: { id: string; label: string }[] }) {
+  const [active, setActive] = React.useState(sections[0]?.id)
+  React.useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
+        if (visible[0]) setActive(visible[0].target.id)
+      },
+      { rootMargin: "-80px 0px -60% 0px" },
+    )
+    for (const s of sections) {
+      const el = document.getElementById(s.id)
+      if (el) observer.observe(el)
+    }
+    return () => observer.disconnect()
+  }, [sections])
+
+  return (
+    <nav className="hidden lg:block">
+      <ul className="sticky top-6 flex flex-col">
+        {sections.map((s) => (
+          <li key={s.id}>
+            <a
+              href={`#${s.id}`}
+              className={cn(
+                "block border-s-2 px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground",
+                active === s.id ? "border-primary bg-muted/50 text-foreground" : "border-transparent",
+              )}
+            >
+              {s.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  )
+}
+
+/** Saves a card's changes; shared by every card. */
+function useSave(tracker: Tracker, success: string) {
+  const { guildId } = useGuild()
+  const update = useMutation(api.trackers.update)
+  const [pending, setPending] = React.useState(false)
+  const save = async (changes: Update) => {
+    setPending(true)
+    try {
+      await update({ guildId, trackerId: tracker._id, ...changes })
+      toast.add({ title: success, type: "success" })
+    } catch (error) {
+      toast.add({ title: "Couldn't save", description: errorMessage(error), type: "error" })
+    } finally {
+      setPending(false)
+    }
+  }
+  return { save, pending }
+}
+
+function SaveFooter({ dirty, pending, onReset, disabled }: { dirty: boolean; pending: boolean; onReset: () => void; disabled?: boolean }) {
+  return (
+    <CardFooter className="justify-end gap-2 border-t">
+      {dirty && (
+        <Button type="button" variant="ghost" onClick={onReset} disabled={pending}>
+          Discard
+        </Button>
+      )}
+      <Button type="submit" disabled={!dirty || pending || disabled}>
+        {pending && <Spinner data-icon="inline-start" />}
+        Save
+      </Button>
+    </CardFooter>
+  )
+}
+
+function BasicsCard({ tracker }: { tracker: Tracker }) {
+  const isPhrase = tracker.kind === "phrase"
+  const { draft, setDraft, dirty, reset } = useDraft({
+    name: tracker.name,
+    emoji: tracker.emojiDisplay,
+    phrase: tracker.phrase ?? "",
+    matchCase: tracker.matchCase,
+  })
+  const { save, pending } = useSave(tracker, "Saved")
+  const invalid = !draft.name.trim() || !draft.emoji.trim() || (isPhrase && draft.phrase.trim().length < 2)
+
+  return (
+    <Card id="basics" className="scroll-mt-6">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          void save(isPhrase ? draft : { name: draft.name, emoji: draft.emoji })
+        }}
+        className="flex flex-col gap-6"
+      >
+        <CardHeader>
+          <CardTitle>Basics</CardTitle>
+          <CardDescription>
+            Its name is also its slash command: renaming {tracker.name} changes /{tracker.key} too.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <FieldGroup>
+            <div className="grid gap-4 sm:grid-cols-[1fr_10rem]">
+              <Field>
+                <FieldLabel htmlFor="tracker-name">Name</FieldLabel>
+                <Input
+                  id="tracker-name"
+                  required
+                  maxLength={32}
+                  value={draft.name}
+                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="tracker-emoji">Emoji</FieldLabel>
+                <EmojiField id="tracker-emoji" value={draft.emoji} onChange={(emoji) => setDraft({ ...draft, emoji })} />
+              </Field>
+            </div>
+            {isPhrase && (
+              <>
+                <Field>
+                  <FieldLabel htmlFor="tracker-phrase">Phrase</FieldLabel>
+                  <Input
+                    id="tracker-phrase"
+                    required
+                    minLength={2}
+                    maxLength={100}
+                    value={draft.phrase}
+                    onChange={(e) => setDraft({ ...draft, phrase: e.target.value })}
+                  />
+                  <FieldDescription>
+                    Matches whole words anywhere in a message, once per message. &quot;ayo wtf&quot; matches
+                    &quot;bro ayo wtf?!&quot; but not &quot;kayo wtf&quot;.
+                  </FieldDescription>
+                </Field>
+                <Field orientation="horizontal">
+                  <FieldContent>
+                    <FieldLabel htmlFor="tracker-case">Match case</FieldLabel>
+                    <FieldDescription>Only count it with this exact capitalization.</FieldDescription>
+                  </FieldContent>
+                  <Switch
+                    id="tracker-case"
+                    checked={draft.matchCase}
+                    onCheckedChange={(matchCase) => setDraft({ ...draft, matchCase })}
+                  />
+                </Field>
+              </>
+            )}
+          </FieldGroup>
+        </CardContent>
+        <SaveFooter dirty={dirty} pending={pending} onReset={reset} disabled={invalid} />
+      </form>
+    </Card>
+  )
+}
+
+function AccessCard({ tracker }: { tracker: Tracker }) {
+  const { draft, setDraft, dirty, reset } = useDraft({
+    access: tracker.access,
+    roleIds: tracker.roleIds,
+    allowSelf: tracker.allowSelf,
+  })
+  const { save, pending } = useSave(tracker, "Saved who can react")
+
+  return (
+    <Card id="access" className="scroll-mt-6">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          void save(draft)
+        }}
+        className="flex flex-col gap-6"
+      >
+        <CardHeader>
+          <CardTitle>Who can react</CardTitle>
+          <CardDescription>Whose {tracker.emojiDisplay.startsWith("<") ? "reactions" : `${tracker.emojiDisplay} reactions`} count.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <FieldGroup>
+            <Field>
+              <ToggleGroup
+                variant="outline"
+                value={[draft.access]}
+                onValueChange={(value) => {
+                  const access = value[0] as "everyone" | "roles" | undefined
+                  if (access) setDraft({ ...draft, access })
+                }}
+              >
+                <ToggleGroupItem value="everyone">Everyone</ToggleGroupItem>
+                <ToggleGroupItem value="roles">Managers + roles</ToggleGroupItem>
+              </ToggleGroup>
+            </Field>
+            {draft.access === "roles" && (
+              <Field>
+                <FieldLabel htmlFor="tracker-roles">Allowed roles</FieldLabel>
+                <RolePicker id="tracker-roles" value={draft.roleIds} onChange={(roleIds) => setDraft({ ...draft, roleIds })} />
+                <FieldDescription>Bot managers can always use it. Leave empty for managers only.</FieldDescription>
+              </Field>
+            )}
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel htmlFor="tracker-self">Count self-reactions</FieldLabel>
+                <FieldDescription>Reacting to your own message gives you a point.</FieldDescription>
+              </FieldContent>
+              <Switch
+                id="tracker-self"
+                checked={draft.allowSelf}
+                onCheckedChange={(allowSelf) => setDraft({ ...draft, allowSelf })}
+              />
+            </Field>
+          </FieldGroup>
+        </CardContent>
+        <SaveFooter dirty={dirty} pending={pending} onReset={reset} />
+      </form>
+    </Card>
+  )
+}
+
+function ChannelsCard({ tracker }: { tracker: Tracker }) {
+  const { draft, setDraft, dirty, reset } = useDraft({ mode: tracker.channelMode, ids: tracker.channelIds })
+  const { save, pending } = useSave(tracker, "Saved channels")
+
+  return (
+    <Card id="channels" className="scroll-mt-6">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          void save({ channelMode: draft.mode, channelIds: draft.mode === "all" ? [] : draft.ids })
+        }}
+        className="flex flex-col gap-6"
+      >
+        <CardHeader>
+          <CardTitle>Channels</CardTitle>
+          <CardDescription>Where it counts.</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <ChannelFilterField mode={draft.mode} ids={draft.ids} onChange={(mode, ids) => setDraft({ mode, ids })} />
+          <UnreadableChannels />
+        </CardContent>
+        <SaveFooter
+          dirty={dirty}
+          pending={pending}
+          onReset={reset}
+          disabled={draft.mode !== "all" && draft.ids.length === 0}
+        />
+      </form>
+    </Card>
+  )
+}
+
+function AnnounceCard({ tracker }: { tracker: Tracker }) {
+  const saved: AnnounceDraft = {
+    on: Boolean(tracker.announce),
+    channelId: tracker.announce?.channelId ?? null,
+    template: tracker.announce?.template ?? DEFAULT_ANNOUNCE_TEMPLATE,
+    rescindTemplate: tracker.announce?.rescindTemplate ?? DEFAULT_RESCIND_TEMPLATE,
+    ping: tracker.announce?.ping ?? false,
+  }
+  const { draft, setDraft, dirty, reset } = useDraft(saved)
+  const { save, pending } = useSave(tracker, draft.on ? "Saved announcements" : "Announcements off")
+  const invalid = draft.on && (!draft.channelId || !draft.template.trim() || !draft.rescindTemplate.trim())
+
+  return (
+    <Card id="announcements" className="scroll-mt-6">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          void save({
+            announce:
+              draft.on && draft.channelId
+                ? {
+                    channelId: draft.channelId,
+                    template: draft.template,
+                    rescindTemplate: draft.rescindTemplate,
+                    ping: draft.ping,
+                  }
+                : null,
+          })
+        }}
+        className="flex flex-col gap-6"
+      >
+        <CardHeader>
+          <CardTitle>Announcements</CardTitle>
+          <CardDescription>
+            Post in a channel every time a reaction counts, and when someone takes theirs back.
+          </CardDescription>
+          <CardAction>
+            <Switch
+              aria-label="Announce each one"
+              checked={draft.on}
+              onCheckedChange={(on) => setDraft({ ...draft, on })}
+            />
+          </CardAction>
+        </CardHeader>
+        {(draft.on || tracker.announceError) && (
+          <CardContent>
+            <FieldGroup>
+              {tracker.announceError && (
+                <Alert variant="warning">
+                  <Icon icon={Alert02Icon} />
+                  <AlertTitle>The last announcement didn&apos;t post</AlertTitle>
+                  <AlertDescription>{tracker.announceError}</AlertDescription>
+                </Alert>
+              )}
+              {draft.on && (
+                <AnnounceEditor
+                  value={draft}
+                  onChange={setDraft}
+                  emoji={tracker.emojiDisplay}
+                  name={tracker.name}
+                />
+              )}
+            </FieldGroup>
+          </CardContent>
+        )}
+        <SaveFooter dirty={dirty} pending={pending} onReset={reset} disabled={invalid} />
+      </form>
+    </Card>
+  )
+}
+
+function PastMessagesCard({
+  tracker,
+  running,
+  job,
+}: {
+  tracker: Tracker
+  running: boolean
+  job: Parameters<typeof JobStatus>[0]["job"]
+}) {
+  return (
+    <Card id="past-messages" className="scroll-mt-6">
+      <CardHeader>
+        <CardTitle>Past messages</CardTitle>
+        <CardDescription>
+          Count {tracker.kind === "phrase" ? `every "${tracker.phrase}"` : `${tracker.emojiDisplay} reactions`} from
+          before Otto was watching. Nothing is counted twice, so it&apos;s safe to run again, and it never posts
+          announcements.
+        </CardDescription>
+        <CardAction>
+          <BackfillDialog tracker={tracker} running={running} variant="button" />
+        </CardAction>
+      </CardHeader>
+      {job && (
+        <CardContent>
+          <JobStatus job={job} />
+        </CardContent>
+      )}
+    </Card>
+  )
+}
+
+function DangerCard({ tracker }: { tracker: Tracker }) {
+  const { guildId } = useGuild()
+  const router = useRouter()
+  const remove = useMutation(api.trackers.remove)
+  return (
+    <Card id="danger" className="scroll-mt-6 border-destructive/40">
+      <CardHeader>
+        <CardTitle>Danger zone</CardTitle>
+        <CardDescription>
+          Deleting removes the tracker, its /{tracker.key} command and every count on its leaderboards. To pause
+          counting instead, turn off Counting at the top.
+        </CardDescription>
+        <CardAction>
+          <AlertDialog>
+            <AlertDialogTrigger
+              render={
+                <Button variant="destructive">
+                  <Icon icon={Delete02Icon} data-icon="inline-start" />
+                  Delete
+                </Button>
+              }
+            />
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Delete {trackerLabel(tracker)}?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  This deletes the tracker and every count on its leaderboards. It can&apos;t be undone.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  variant="destructive"
+                  onClick={async () => {
+                    try {
+                      await remove({ guildId, trackerId: tracker._id })
+                      toast.add({ title: `Deleted ${trackerLabel(tracker)}`, type: "success" })
+                      router.push(`/g/${guildId}/trackers`)
+                    } catch (error) {
+                      toast.add({ title: "Couldn't delete", description: errorMessage(error), type: "error" })
+                    }
+                  }}
+                >
+                  Delete
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </CardAction>
+      </CardHeader>
+    </Card>
+  )
+}

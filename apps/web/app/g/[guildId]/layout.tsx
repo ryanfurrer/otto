@@ -158,11 +158,20 @@ export default function GuildLayout({ children }: { children: React.ReactNode })
   )
 }
 
+/** The nav item a path belongs to, including pages inside it (like one tracker's page). */
+function navFor(pathname: string, base: string) {
+  return (
+    NAV.find((n) => pathname === base + n.href) ??
+    NAV.filter((n) => n.href && pathname.startsWith(`${base + n.href}/`)).sort((a, b) => b.href.length - a.href.length)[0] ??
+    NAV[0]
+  )
+}
+
 function PageTitle({ guildId }: { guildId: string }) {
   const pathname = usePathname()
   const settings = useQuery(api.guilds.getSettings, { guildId })
   const base = `/g/${guildId}`
-  const current = NAV.find((n) => pathname === base + n.href) ?? NAV[0]
+  const current = navFor(pathname, base)
   return (
     <>
       <title>{settings ? `${current.label} for ${settings.name}` : current.label}</title>
@@ -193,7 +202,7 @@ function GuildSidebar({ guildId }: { guildId: string }) {
                 {group.items.map((item) => (
                   <SidebarMenuItem key={item.label}>
                     <SidebarMenuButton
-                      isActive={pathname === base + item.href}
+                      isActive={navFor(pathname, base) === item}
                       render={<Link href={base + item.href} />}
                     >
                       <Icon icon={item.icon} />

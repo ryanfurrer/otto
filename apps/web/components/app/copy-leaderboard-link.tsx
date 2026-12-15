@@ -21,11 +21,14 @@ export function CopyLeaderboardLink({
   visibility,
   canManage,
   label,
+  tracker,
 }: {
   guildId: string
   guildName: string
   visibility: LeaderboardVisibility
   canManage: boolean
+  /** Open on this tracker's board (its key). Default: the server's first one. */
+  tracker?: string
   /** Show a text label next to the icon; otherwise it's an icon button. */
   label?: string
 }) {
@@ -37,7 +40,8 @@ export function CopyLeaderboardLink({
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(`${window.location.origin}/leaderboard/${guildId}`)
+      const query = tracker ? `?tracker=${encodeURIComponent(tracker)}` : ""
+      await navigator.clipboard.writeText(`${window.location.origin}/leaderboard/${guildId}${query}`)
       toast.add({ title: "Copied the leaderboard link", description: guildName, type: "success" })
       setCopied(true)
       clearTimeout(reset.current)
