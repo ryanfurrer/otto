@@ -71,6 +71,12 @@ async function hasOtherVariant(reaction: MessageReaction | PartialMessageReactio
   return false;
 }
 
+/**
+ * Someone's reaction came off: take back the point they gave. Discord sends
+ * the same event when a mod removes one person's reaction, so that can't be
+ * told apart. Clearing all reactions (or all of one emoji) is always a mod or
+ * a bot, so there's no handler for those and the points stay.
+ */
 const removed = on(Events.MessageReactionRemove, async (reaction, user) => {
   if (user.bot || !reaction.message.guildId) return;
   if (!reaction.emoji.id && (await hasOtherVariant(reaction, user.id))) return;
@@ -83,23 +89,4 @@ const removed = on(Events.MessageReactionRemove, async (reaction, user) => {
   });
 });
 
-const clearedAll = on(Events.MessageReactionRemoveAll, async (message) => {
-  if (!message.guildId) return;
-  await convex().mutation(api.trackers.removeMessageReactions, {
-    secret: secret(),
-    guildId: message.guildId,
-    messageId: message.id,
-  });
-});
-
-const clearedEmoji = on(Events.MessageReactionRemoveEmoji, async (reaction) => {
-  if (!reaction.message.guildId) return;
-  await convex().mutation(api.trackers.removeMessageReactions, {
-    secret: secret(),
-    guildId: reaction.message.guildId,
-    messageId: reaction.message.id,
-    emoji: emojiKey(reaction.emoji),
-  });
-});
-
-export const reactionEvents = [added, removed, clearedAll, clearedEmoji];
+export const reactionEvents = [added, removed];

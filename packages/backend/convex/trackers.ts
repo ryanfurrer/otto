@@ -728,40 +728,6 @@ export const removeReaction = botMutation({
   },
 });
 
-/**
- * Every reaction on a message was cleared (or the message deleted by a mod),
- * or with `emoji`, every reaction with that emoji.
- */
-export const removeMessageReactions = botMutation({
-  args: { guildId: v.string(), messageId: v.string(), emoji: v.optional(v.string()) },
-  handler: async (ctx, args) => {
-    const key = args.emoji === undefined ? undefined : normalizeEmoji(args.emoji);
-    const trackers =
-      key === undefined
-        ? (await trackersFor(ctx, args.guildId)).filter((t) => trackerKind(t) === "reaction")
-        : await reactionTrackersFor(ctx, args.guildId, key);
-    let removed = 0;
-    for (const tracker of trackers) {
-      const events = await ctx.db
-        .query("trackerEvents")
-        .withIndex("by_tracker_message_reactor", (q) =>
-          q.eq("trackerId", tracker._id).eq("messageId", args.messageId),
-        )
-        .collect();
-      for (const event of events) {
-        if (key !== undefined) {
-          if (await dropEmoji(ctx, tracker, event, key)) removed++;
-          continue;
-        }
-        await adjustTotals(ctx, args.guildId, tracker._id, event.targetId, event.buckets, -1);
-        await ctx.db.delete(event._id);
-        removed++;
-      }
-    }
-    return { removed };
-  },
-});
-
 // ------------------------------------------------------------- phrases
 
 /**
