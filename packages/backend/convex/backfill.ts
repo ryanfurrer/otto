@@ -30,7 +30,7 @@ import { countsInChannel } from "./lib/channels";
 import { emojiKey } from "./lib/emoji";
 import { optionalEnv } from "./lib/env";
 import { fail, managerMutation, managerQuery } from "./lib/functions";
-import { bucketsFor } from "./lib/periods";
+import { bucketsFor, type Bucket } from "./lib/periods";
 import { phraseRegex } from "./lib/phrase";
 import { adjustTotals, trackerEmojis, trackerKind, trackerPhrases, upsertProfile, vProfile } from "./trackers";
 
@@ -38,8 +38,14 @@ const DAY = 24 * 60 * 60 * 1000;
 const RANGES = { "30d": 30 * DAY, "90d": 90 * DAY, "1y": 365 * DAY } as const;
 /** A running job that hasn't made progress in this long has died (deploy, crash). */
 const STALL_MS = 15 * 60 * 1000;
-/** Events per mutation, to stay well under Convex's write limits. */
-const CHUNK = 150;
+/**
+ * Events per mutation. Small enough to stay well under Convex's write limits
+ * and to finish quickly, since live counting writes the same leaderboard rows
+ * (see `record`).
+ */
+const CHUNK = 50;
+/** Wait this long before redoing a page whose counts couldn't be saved. */
+const CONFLICT_RETRY_MS = 5_000;
 /** Pages of archived threads to list per channel (100 each). */
 const MAX_THREAD_PAGES = 20;
 
@@ -261,6 +267,10 @@ export const record = internalMutation({
     if (!tracker || !guild) return null;
 
     let added = 0;
+    // Add up each leaderboard row's change first, then write each row once.
+    // Live counting touches the same rows (an active member's all-time total),
+    // so fewer, quicker writes mean fewer write conflicts with it.
+    const deltas = new Map<string, { userId: string; bucket: Bucket; count: number }>();
     for (const event of events) {
       const duplicate = await ctx.db
         .query("trackerEvents")
@@ -284,8 +294,16 @@ export const record = internalMutation({
         ...event,
         buckets,
       });
-      await adjustTotals(ctx, job.guildId, tracker._id, event.targetId, buckets, 1);
+      for (const bucket of buckets) {
+        const key = `${event.targetId}|${bucket.period}|${bucket.bucket}`;
+        const row = deltas.get(key) ?? { userId: event.targetId, bucket, count: 0 };
+        row.count++;
+        deltas.set(key, row);
+      }
       added++;
+    }
+    for (const { userId, bucket, count } of deltas.values()) {
+      await adjustTotals(ctx, job.guildId, tracker._id, userId, [bucket], count);
     }
     // Only fill in people we haven't seen: the bot's live profiles have server nicknames.
     for (const profile of profiles) await upsertProfile(ctx, profile, { overwrite: false });
@@ -557,11 +575,25 @@ export const step = internalAction({
       }
 
       for (let i = 0; i < Math.max(events.length, 1); i += CHUNK) {
-        const added = await ctx.runMutation(internal.backfill.record, {
-          backfillId,
-          events: events.slice(i, i + CHUNK),
-          profiles: i === 0 ? [...profiles.values()] : [],
-        });
+        let added: number | null;
+        try {
+          added = await ctx.runMutation(internal.backfill.record, {
+            backfillId,
+            events: events.slice(i, i + CHUNK),
+            profiles: i === 0 ? [...profiles.values()] : [],
+          });
+        } catch (error) {
+          if (!isWriteConflict(error)) throw error;
+          // Live counting kept writing the same rows. Redo this page shortly:
+          // what was already saved is skipped, so nothing counts twice.
+          await ctx.runMutation(internal.backfill.advance, {
+            backfillId,
+            scanned: 0,
+            before: job.before ?? null,
+            retryInMs: CONFLICT_RETRY_MS,
+          });
+          return;
+        }
         if (added === null) return; // cancelled
       }
       await ctx.runMutation(internal.backfill.advance, {
@@ -712,6 +744,11 @@ async function accessChecker(guildId: string, tracker: Doc<"trackers">, managerR
     const isManager = member.isAdmin || member.roleIds.some((r) => managerRoleIds.includes(r));
     return isManager || member.roleIds.some((r) => tracker.roleIds.includes(r));
   };
+}
+
+/** Convex gave up retrying a mutation because other writes kept changing what it read. */
+function isWriteConflict(error: unknown) {
+  return error instanceof Error && /changed while this mutation was being run/i.test(error.message);
 }
 
 function describe(error: unknown) {
