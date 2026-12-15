@@ -1,0 +1,472 @@
+/**
+ * Count past messages: reads a server's message history one page at a time and
+ * counts reactions or phrases that happened before the tracker existed (or
+ * while the bot was offline).
+ *
+ * Each step is a scheduled action that fetches one page of one channel, then a
+ * mutation records what it found and schedules the next step. Progress lives
+ * in the `backfills` row, so the dashboard shows it live. Events are deduped
+ * the same way live ones are, so running it again never counts anything twice.
+ */
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internalAction, internalMutation, internalQuery } from "./_generated/server";
+import { audit } from "./lib/audit";
+import {
+  type ApiGuild,
+  DiscordApiError,
+  discordRequest,
+  memberAccessIn,
+  type MemberAccess,
+} from "./lib/discord";
+import { emojiKey } from "./lib/emoji";
+import { fail, managerMutation, managerQuery } from "./lib/functions";
+import { bucketsFor } from "./lib/periods";
+import { phraseRegex } from "./lib/phrase";
+import { adjustTotals, trackerKind, upsertProfile, vProfile } from "./trackers";
+
+const DAY = 24 * 60 * 60 * 1000;
+const RANGES = { "30d": 30 * DAY, "90d": 90 * DAY, "1y": 365 * DAY } as const;
+/** A running job that hasn't made progress in this long has died (deploy, crash). */
+const STALL_MS = 15 * 60 * 1000;
+/** Events per mutation, to stay well under Convex's write limits. */
+const CHUNK = 150;
+
+export const vRange = v.union(v.literal("30d"), v.literal("90d"), v.literal("1y"), v.literal("all"));
+
+function publicBackfill(job: Doc<"backfills">) {
+  const stalled = job.status === "running" && Date.now() - job.updatedAt > STALL_MS;
+  return {
+    _id: job._id,
+    trackerId: job.trackerId,
+    status: stalled ? ("failed" as const) : job.status,
+    since: job.since,
+    channelCount: job.channels.length,
+    channelIndex: job.channelIndex,
+    currentChannel: job.channels[job.channelIndex]?.name,
+    scanned: job.scanned,
+    counted: job.counted,
+    skipped: job.skipped,
+    error: stalled ? "Stopped making progress." : job.error,
+    startedAt: job.startedAt,
+    finishedAt: job.finishedAt,
+  };
+}
+
+export type PublicBackfill = ReturnType<typeof publicBackfill>;
+
+/** Start counting past messages for a tracker. */
+export const start = managerMutation({
+  args: { trackerId: v.id("trackers"), range: vRange },
+  handler: async (ctx, { guildId, trackerId, range }) => {
+    const tracker = await ctx.db.get(trackerId);
+    if (!tracker || tracker.guildId !== guildId) fail("NOT_FOUND", "That tracker doesn't exist.");
+    if (!tracker.enabled) fail("INVALID", "Turn the tracker on first.");
+
+    const recent = await ctx.db
+      .query("backfills")
+      .withIndex("by_guild", (q) => q.eq("guildId", guildId))
+      .order("desc")
+      .take(20);
+    for (const job of recent) {
+      if (job.status !== "running") continue;
+      if (Date.now() - job.updatedAt > STALL_MS) {
+        await ctx.db.patch(job._id, {
+          status: "failed",
+          error: "Stopped making progress.",
+          finishedAt: Date.now(),
+        });
+        continue;
+      }
+      // One at a time per server keeps us well inside Discord's rate limits.
+      const other = job.trackerId === trackerId ? "this tracker" : "another tracker";
+      fail("BUSY", `Already counting past messages for ${other}. Wait for it to finish or cancel it.`);
+    }
+
+    const now = Date.now();
+    const id = await ctx.db.insert("backfills", {
+      guildId,
+      trackerId,
+      status: "running",
+      since: range === "all" ? undefined : now - RANGES[range],
+      channels: [],
+      channelIndex: 0,
+      scanned: 0,
+      counted: 0,
+      skipped: [],
+      startedAt: now,
+      updatedAt: now,
+    });
+    await ctx.scheduler.runAfter(0, internal.backfill.prepare, { backfillId: id });
+    const label = { "30d": "last 30 days", "90d": "last 90 days", "1y": "last year", all: "all time" }[range];
+    await audit(ctx, guildId, ctx.actor, "tracker.backfill", `${tracker.emojiDisplay} ${tracker.name} (${label})`);
+    return id;
+  },
+});
+
+export const cancel = managerMutation({
+  args: { backfillId: v.id("backfills") },
+  handler: async (ctx, { guildId, backfillId }) => {
+    const job = await ctx.db.get(backfillId);
+    if (!job || job.guildId !== guildId) fail("NOT_FOUND", "That job doesn't exist.");
+    if (job.status !== "running") return;
+    await ctx.db.patch(backfillId, { status: "cancelled", finishedAt: Date.now(), updatedAt: Date.now() });
+  },
+});
+
+/** The most recent job for each tracker in the server. */
+export const latest = managerQuery({
+  args: {},
+  handler: async (ctx, { guildId }) => {
+    const jobs = await ctx.db
+      .query("backfills")
+      .withIndex("by_guild", (q) => q.eq("guildId", guildId))
+      .order("desc")
+      .take(100);
+    const byTracker = new Map<Id<"trackers">, PublicBackfill>();
+    for (const job of jobs) {
+      if (!byTracker.has(job.trackerId)) byTracker.set(job.trackerId, publicBackfill(job));
+    }
+    return [...byTracker.values()];
+  },
+});
+
+// ------------------------------------------------------------- internals
+
+export const context = internalQuery({
+  args: { backfillId: v.id("backfills") },
+  handler: async (ctx, { backfillId }) => {
+    const job = await ctx.db.get(backfillId);
+    if (!job || job.status !== "running") return null;
+    const tracker = await ctx.db.get(job.trackerId);
+    if (!tracker) return null;
+    const guild = await ctx.db
+      .query("guilds")
+      .withIndex("by_guildId", (q) => q.eq("guildId", job.guildId))
+      .unique();
+    if (!guild) return null;
+    return { job, tracker, managerRoleIds: guild.managerRoleIds };
+  },
+});
+
+export const setChannels = internalMutation({
+  args: {
+    backfillId: v.id("backfills"),
+    channels: v.array(v.object({ id: v.string(), name: v.string() })),
+  },
+  handler: async (ctx, { backfillId, channels }) => {
+    const job = await ctx.db.get(backfillId);
+    if (!job || job.status !== "running") return;
+    await ctx.db.patch(backfillId, { channels, updatedAt: Date.now() });
+    await ctx.scheduler.runAfter(0, internal.backfill.step, { backfillId });
+  },
+});
+
+export const finish = internalMutation({
+  args: {
+    backfillId: v.id("backfills"),
+    status: v.union(v.literal("done"), v.literal("failed")),
+    error: v.optional(v.string()),
+  },
+  handler: async (ctx, { backfillId, status, error }) => {
+    const job = await ctx.db.get(backfillId);
+    if (!job || job.status !== "running") return;
+    await ctx.db.patch(backfillId, { status, error, finishedAt: Date.now(), updatedAt: Date.now() });
+  },
+});
+
+const vEvent = v.object({
+  messageId: v.string(),
+  channelId: v.string(),
+  reactorId: v.string(),
+  targetId: v.string(),
+  at: v.number(),
+});
+
+/** Record found events. Returns how many were new, or null if the job was cancelled. */
+export const record = internalMutation({
+  args: {
+    backfillId: v.id("backfills"),
+    events: v.array(vEvent),
+    profiles: v.array(vProfile),
+  },
+  handler: async (ctx, { backfillId, events, profiles }) => {
+    const job = await ctx.db.get(backfillId);
+    if (!job || job.status !== "running") return null;
+    const tracker = await ctx.db.get(job.trackerId);
+    const guild = await ctx.db
+      .query("guilds")
+      .withIndex("by_guildId", (q) => q.eq("guildId", job.guildId))
+      .unique();
+    if (!tracker || !guild) return null;
+
+    let added = 0;
+    for (const event of events) {
+      const duplicate = await ctx.db
+        .query("trackerEvents")
+        .withIndex("by_tracker_message_reactor", (q) =>
+          q.eq("trackerId", tracker._id).eq("messageId", event.messageId).eq("reactorId", event.reactorId),
+        )
+        .first();
+      if (duplicate) continue;
+      const buckets = bucketsFor(event.at, guild.timezone, guild.weekStart);
+      await ctx.db.insert("trackerEvents", {
+        guildId: job.guildId,
+        trackerId: tracker._id,
+        ...event,
+        buckets,
+      });
+      await adjustTotals(ctx, job.guildId, tracker._id, event.targetId, buckets, 1);
+      added++;
+    }
+    // Only fill in people we haven't seen: the bot's live profiles have server nicknames.
+    for (const profile of profiles) await upsertProfile(ctx, profile, { overwrite: false });
+    await ctx.db.patch(backfillId, { counted: job.counted + added, updatedAt: Date.now() });
+    return added;
+  },
+});
+
+/** Move the cursor after a page and schedule the next step. */
+export const advance = internalMutation({
+  args: {
+    backfillId: v.id("backfills"),
+    scanned: v.number(),
+    /** Next page of this channel, or null when the channel is done. */
+    before: v.union(v.string(), v.null()),
+    skipChannel: v.optional(v.string()),
+    /** Retry the same page after this long (rate limited). */
+    retryInMs: v.optional(v.number()),
+  },
+  handler: async (ctx, { backfillId, scanned, before, skipChannel, retryInMs }) => {
+    const job = await ctx.db.get(backfillId);
+    if (!job || job.status !== "running") return;
+    if (retryInMs !== undefined) {
+      await ctx.db.patch(backfillId, { updatedAt: Date.now() });
+      await ctx.scheduler.runAfter(retryInMs, internal.backfill.step, { backfillId });
+      return;
+    }
+    const channelDone = before === null;
+    await ctx.db.patch(backfillId, {
+      scanned: job.scanned + scanned,
+      channelIndex: channelDone ? job.channelIndex + 1 : job.channelIndex,
+      before: channelDone ? undefined : before,
+      skipped: skipChannel ? [...job.skipped, skipChannel] : job.skipped,
+      updatedAt: Date.now(),
+    });
+    await ctx.scheduler.runAfter(0, internal.backfill.step, { backfillId });
+  },
+});
+
+// ---------------------------------------------------------------- actions
+
+type ApiUser = { id: string; username: string; global_name?: string | null; avatar?: string | null; bot?: boolean };
+type ApiReaction = { emoji: { id: string | null; name: string | null }; count: number };
+type ApiMessage = {
+  id: string;
+  type: number;
+  content: string;
+  timestamp: string;
+  author: ApiUser;
+  webhook_id?: string;
+  reactions?: ApiReaction[];
+};
+
+/** Default messages and replies. Everything else is a system message. */
+const COUNTED_TYPES = new Set([0, 19]);
+
+function profileOf(user: ApiUser): typeof vProfile.type {
+  return {
+    userId: user.id,
+    username: user.username,
+    displayName: user.global_name ?? user.username,
+    avatarUrl: user.avatar
+      ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=128`
+      : undefined,
+  };
+}
+
+/** List the text and announcement channels to scan. */
+export const prepare = internalAction({
+  args: { backfillId: v.id("backfills") },
+  handler: async (ctx, { backfillId }) => {
+    const data = await ctx.runQuery(internal.backfill.context, { backfillId });
+    if (!data) return;
+    try {
+      const channels = await discordRequest<{ id: string; name: string; type: number; position: number }[]>(
+        `/guilds/${data.job.guildId}/channels`,
+      );
+      await ctx.runMutation(internal.backfill.setChannels, {
+        backfillId,
+        channels: channels
+          .filter((c) => c.type === 0 || c.type === 5)
+          .sort((a, b) => a.position - b.position)
+          .map((c) => ({ id: c.id, name: c.name })),
+      });
+    } catch (error) {
+      await ctx.runMutation(internal.backfill.finish, {
+        backfillId,
+        status: "failed",
+        error: describe(error),
+      });
+    }
+  },
+});
+
+/** Scan one page (up to 100 messages) of the current channel. */
+export const step = internalAction({
+  args: { backfillId: v.id("backfills") },
+  handler: async (ctx, { backfillId }) => {
+    const data = await ctx.runQuery(internal.backfill.context, { backfillId });
+    if (!data) return;
+    const { job, tracker } = data;
+    const channel = job.channels[job.channelIndex];
+    if (!channel) {
+      await ctx.runMutation(internal.backfill.finish, { backfillId, status: "done" });
+      return;
+    }
+
+    try {
+      let messages: ApiMessage[];
+      try {
+        messages = await discordRequest<ApiMessage[]>(
+          `/channels/${channel.id}/messages?limit=100${job.before ? `&before=${job.before}` : ""}`,
+        );
+      } catch (error) {
+        // No access to this channel: note it and move on.
+        if (error instanceof DiscordApiError && (error.status === 403 || error.status === 404)) {
+          await ctx.runMutation(internal.backfill.advance, {
+            backfillId,
+            scanned: 0,
+            before: null,
+            skipChannel: channel.name,
+          });
+          return;
+        }
+        throw error;
+      }
+
+      // Newest first. Stop at the start of the range.
+      const inRange = messages.filter((m) => job.since === undefined || Date.parse(m.timestamp) >= job.since);
+      const reachedEnd = messages.length < 100 || inRange.length < messages.length;
+      const counted = inRange.filter(
+        (m) => COUNTED_TYPES.has(m.type) && !m.author.bot && !m.webhook_id,
+      );
+
+      const events: (typeof vEvent.type)[] = [];
+      const profiles = new Map<string, typeof vProfile.type>();
+
+      if (trackerKind(tracker) === "phrase") {
+        const pattern = phraseRegex(tracker.phrase ?? "", tracker.matchCase ?? false);
+        for (const m of counted) {
+          if (!pattern.test(m.content)) continue;
+          events.push({
+            messageId: m.id,
+            channelId: channel.id,
+            reactorId: m.author.id,
+            targetId: m.author.id,
+            at: Date.parse(m.timestamp),
+          });
+          profiles.set(m.author.id, profileOf(m.author));
+        }
+      } else {
+        const access = await accessChecker(job.guildId, tracker, data.managerRoleIds);
+        for (const m of counted) {
+          // Skin tones are separate reactions on Discord; they all count as one emoji here.
+          const matching = (m.reactions ?? []).filter((r) => emojiKey(r.emoji) === tracker.emoji);
+          const reactors = new Map<string, ApiUser>();
+          for (const reaction of matching) {
+            for (const user of await reactionUsers(channel.id, m.id, reaction)) reactors.set(user.id, user);
+          }
+          for (const user of reactors.values()) {
+            if (user.bot) continue;
+            if (!tracker.allowSelf && user.id === m.author.id) continue;
+            if (!(await access(user.id))) continue;
+            events.push({
+              messageId: m.id,
+              channelId: channel.id,
+              reactorId: user.id,
+              targetId: m.author.id,
+              at: Date.parse(m.timestamp),
+            });
+            profiles.set(user.id, profileOf(user));
+            profiles.set(m.author.id, profileOf(m.author));
+          }
+        }
+      }
+
+      for (let i = 0; i < Math.max(events.length, 1); i += CHUNK) {
+        const added = await ctx.runMutation(internal.backfill.record, {
+          backfillId,
+          events: events.slice(i, i + CHUNK),
+          profiles: i === 0 ? [...profiles.values()] : [],
+        });
+        if (added === null) return; // cancelled
+      }
+      await ctx.runMutation(internal.backfill.advance, {
+        backfillId,
+        scanned: inRange.length,
+        before: reachedEnd ? null : messages[messages.length - 1].id,
+      });
+    } catch (error) {
+      if (error instanceof DiscordApiError && error.status === 429) {
+        // Still rate limited after retries: wait a bit and redo this page.
+        await ctx.runMutation(internal.backfill.advance, {
+          backfillId,
+          scanned: 0,
+          before: job.before ?? null,
+          retryInMs: 30_000,
+        });
+        return;
+      }
+      await ctx.runMutation(internal.backfill.finish, {
+        backfillId,
+        status: "failed",
+        error: describe(error),
+      });
+    }
+  },
+});
+
+/** Everyone who left this reaction, a page of 100 at a time. */
+async function reactionUsers(channelId: string, messageId: string, reaction: ApiReaction) {
+  const emoji = encodeURIComponent(
+    reaction.emoji.id ? `${reaction.emoji.name ?? "_"}:${reaction.emoji.id}` : (reaction.emoji.name ?? ""),
+  );
+  const users: ApiUser[] = [];
+  let after: string | undefined;
+  for (;;) {
+    const page = await discordRequest<ApiUser[]>(
+      `/channels/${channelId}/messages/${messageId}/reactions/${emoji}?limit=100${after ? `&after=${after}` : ""}`,
+    );
+    users.push(...page);
+    if (page.length < 100) return users;
+    after = page[page.length - 1].id;
+  }
+}
+
+/** Whether a reactor may use the tracker, following its "who can react" rule. */
+async function accessChecker(guildId: string, tracker: Doc<"trackers">, managerRoleIds: string[]) {
+  if (tracker.access !== "roles") return async () => true;
+  const guild = await discordRequest<ApiGuild>(`/guilds/${guildId}`);
+  const cache = new Map<string, MemberAccess>();
+  return async (userId: string) => {
+    let member = cache.get(userId);
+    if (!member) {
+      member = await memberAccessIn(guild, userId);
+      cache.set(userId, member);
+    }
+    // People who have left can't be checked, so they don't count.
+    if (!member.isMember) return false;
+    const isManager = member.isAdmin || member.roleIds.some((r) => managerRoleIds.includes(r));
+    return isManager || member.roleIds.some((r) => tracker.roleIds.includes(r));
+  };
+}
+
+function describe(error: unknown) {
+  if (error instanceof DiscordApiError) {
+    if (error.status === 403) return "Otto is missing permission to read message history.";
+    return `Discord returned an error (${error.status}).`;
+  }
+  return "Something went wrong while reading messages.";
+}

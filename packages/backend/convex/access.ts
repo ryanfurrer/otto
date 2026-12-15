@@ -8,6 +8,7 @@ import {
   action,
   internalMutation,
   internalQuery,
+  query,
   type ActionCtx,
 } from "./_generated/server";
 import { internal } from "./_generated/api";
@@ -19,6 +20,7 @@ import {
 import {
   fail,
   getDashboardDiscordId,
+  getGuild,
   managerAction,
   requireManager,
   vBotAuth,
@@ -169,5 +171,28 @@ export const guildResources = managerAction({
   args: {},
   handler: async (_ctx, { guildId }) => {
     return await fetchGuildResources(guildId);
+  },
+});
+
+/**
+ * Servers the signed-in user manages, from their last permission checks. Instant
+ * and live, for the dashboard's server switcher; `myGuilds` refreshes it.
+ */
+export const managedGuilds = query({
+  args: {},
+  handler: async (ctx) => {
+    const discordId = await getDashboardDiscordId(ctx);
+    if (!discordId) return [];
+    const rows = await ctx.db
+      .query("permissionCache")
+      .withIndex("by_user", (q) => q.eq("discordId", discordId))
+      .collect();
+    const guilds = await Promise.all(
+      rows.filter((r) => r.canManage).map((r) => getGuild(ctx, r.guildId)),
+    );
+    return guilds
+      .filter((g) => g !== null && g.active)
+      .map((g) => ({ guildId: g!.guildId, name: g!.name, iconUrl: g!.iconUrl }))
+      .sort((a, b) => a.name.localeCompare(b.name));
   },
 });

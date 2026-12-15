@@ -1,9 +1,10 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import type { MutationCtx } from "./_generated/server";
+import { query, type MutationCtx } from "./_generated/server";
 import { audit } from "./lib/audit";
-import { botMutation, fail, managerMutation, managerQuery } from "./lib/functions";
-import { isValidTimezone, vWeekStart } from "./lib/periods";
+import { botMutation, fail, getGuild, managerMutation, managerQuery } from "./lib/functions";
+import { bucketForDate, bucketLabel, isValidTimezone, localDate, vWeekStart } from "./lib/periods";
+import { publicTracker } from "./trackers";
 
 export const DEFAULT_TIMEZONE = "America/Chicago";
 
@@ -202,5 +203,105 @@ export const auditLog = managerQuery({
       actorName: byId.get(r.actorId)?.displayName,
       actorAvatarUrl: byId.get(r.actorId)?.avatarUrl,
     }));
+  },
+});
+
+/**
+ * The server's home page: this week's top members per tracker, who's live,
+ * and recent changes.
+ */
+export const overview = managerQuery({
+  args: {},
+  handler: async (ctx, { guildId }) => {
+    const { guild } = ctx;
+    const trackers = await ctx.db
+      .query("trackers")
+      .withIndex("by_guild", (q) => q.eq("guildId", guildId))
+      .collect();
+    const week = bucketForDate("week", localDate(Date.now(), guild.timezone), guild.weekStart);
+
+    const boards = await Promise.all(
+      trackers
+        .filter((t) => t.enabled)
+        .map(async (t) => {
+          const rows = await ctx.db
+            .query("trackerTotals")
+            .withIndex("by_board", (q) =>
+              q.eq("trackerId", t._id).eq("period", "week").eq("bucket", week),
+            )
+            .order("desc")
+            .take(3);
+          return { tracker: publicTracker(t), top: rows.map((r) => ({ userId: r.userId, count: r.count })) };
+        }),
+    );
+
+    const subs = await ctx.db
+      .query("streamSubscriptions")
+      .withIndex("by_guild", (q) => q.eq("guildId", guildId))
+      .collect();
+    const sources = await Promise.all(subs.map((s) => ctx.db.get(s.sourceId)));
+    const live = sources
+      .filter((s) => s !== null && s.isLive)
+      .map((s) => ({
+        login: s!.login,
+        displayName: s!.displayName,
+        avatarUrl: s!.avatarUrl,
+        url: `https://twitch.tv/${s!.login}`,
+      }));
+
+    const recent = await ctx.db
+      .query("auditLog")
+      .withIndex("by_guild", (q) => q.eq("guildId", guildId))
+      .order("desc")
+      .take(5);
+
+    const userIds = new Set([
+      ...boards.flatMap((b) => b.top.map((e) => e.userId)),
+      ...recent.map((r) => r.actorId),
+    ]);
+    const profiles = new Map(
+      (
+        await Promise.all(
+          [...userIds].map((userId) =>
+            ctx.db
+              .query("discordUsers")
+              .withIndex("by_userId", (q) => q.eq("userId", userId))
+              .unique(),
+          ),
+        )
+      )
+        .filter((p) => p !== null)
+        .map((p) => [p!.userId, p!]),
+    );
+    const person = (userId: string) => ({
+      userId,
+      displayName: profiles.get(userId)?.displayName ?? "Unknown user",
+      avatarUrl: profiles.get(userId)?.avatarUrl,
+    });
+
+    return {
+      weekLabel: bucketLabel("week", week),
+      trackerCount: trackers.length,
+      boards: boards.map((b) => ({ ...b, top: b.top.map((e) => ({ ...person(e.userId), count: e.count })) })),
+      alertCount: subs.length,
+      live,
+      publicLeaderboard: guild.publicLeaderboard,
+      recent: recent.map((r) => ({
+        _id: r._id,
+        at: r.at,
+        action: r.action,
+        details: r.details,
+        actor: person(r.actorId),
+      })),
+    };
+  },
+});
+
+/** Whether Otto is in a server. The "just added" page waits on this. */
+export const joined = query({
+  args: { guildId: v.string() },
+  handler: async (ctx, { guildId }) => {
+    const guild = await getGuild(ctx, guildId);
+    return guild?.active ?? false;
   },
 });

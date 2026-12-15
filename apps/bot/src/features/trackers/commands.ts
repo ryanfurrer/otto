@@ -4,7 +4,7 @@ import {
   MessageFlags,
   SlashCommandBuilder,
 } from "discord.js";
-import { api, botAuth, convex, secret } from "../../core/convex";
+import { api, botAuth, convex, convexLive, errorMessage, secret } from "../../core/convex";
 import { UserError } from "../../core/errors";
 import type { SlashCommand } from "../../core/types";
 import { autocompleteTracker } from "./shared";
@@ -43,7 +43,7 @@ const stats: SlashCommand = {
 const tracker: SlashCommand = {
   data: new SlashCommandBuilder()
     .setName("tracker")
-    .setDescription("Manage reaction trackers (bot managers).")
+    .setDescription("Manage trackers (bot managers).")
     .setContexts(InteractionContextType.Guild)
     .addSubcommand((s) => s.setName("list").setDescription("List this server's trackers."))
     .addSubcommand((s) =>
@@ -59,13 +59,26 @@ const tracker: SlashCommand = {
     )
     .addSubcommand((s) =>
       s
+        .setName("create-phrase")
+        .setDescription("Create a tracker that counts messages containing a phrase.")
+        .addStringOption((o) => o.setName("name").setDescription("e.g. Ayo WTF").setRequired(true).setMaxLength(32))
+        .addStringOption((o) =>
+          o.setName("phrase").setDescription("The words to look for, e.g. ayo wtf").setRequired(true).setMinLength(2).setMaxLength(100),
+        )
+        .addStringOption((o) => o.setName("emoji").setDescription("Shown with its name (default: 💬)"))
+        .addBooleanOption((o) => o.setName("match-case").setDescription("Only count exact capitalization (default: no)")),
+    )
+    .addSubcommand((s) =>
+      s
         .setName("edit")
         .setDescription("Change a tracker.")
         .addStringOption((o) => o.setName("tracker").setDescription("Which tracker").setRequired(true).setAutocomplete(true))
         .addStringOption((o) => o.setName("name").setDescription("New name").setMaxLength(32))
         .addStringOption((o) => o.setName("emoji").setDescription("New emoji"))
-        .addBooleanOption((o) => o.setName("restricted").setDescription("Only managers and chosen roles can use it"))
-        .addBooleanOption((o) => o.setName("allow-self").setDescription("Count reactions to your own messages"))
+        .addStringOption((o) => o.setName("phrase").setDescription("Phrase trackers: new phrase").setMinLength(2).setMaxLength(100))
+        .addBooleanOption((o) => o.setName("match-case").setDescription("Phrase trackers: only count exact capitalization"))
+        .addBooleanOption((o) => o.setName("restricted").setDescription("Reaction trackers: only managers and chosen roles can use it"))
+        .addBooleanOption((o) => o.setName("allow-self").setDescription("Reaction trackers: count reactions to your own messages"))
         .addBooleanOption((o) => o.setName("enabled").setDescription("Turn counting on or off")),
     )
     .addSubcommand((s) =>
@@ -80,6 +93,20 @@ const tracker: SlashCommand = {
           ),
         )
         .addRoleOption((o) => o.setName("role").setDescription("The role").setRequired(true)),
+    )
+    .addSubcommand((s) =>
+      s
+        .setName("backfill")
+        .setDescription("Count past messages for a tracker. Safe to run again: nothing counts twice.")
+        .addStringOption((o) => o.setName("tracker").setDescription("Which tracker").setRequired(true).setAutocomplete(true))
+        .addStringOption((o) =>
+          o.setName("range").setDescription("How far back (default: 90 days)").addChoices(
+            { name: "Last 30 days", value: "30d" },
+            { name: "Last 90 days", value: "90d" },
+            { name: "Last year", value: "1y" },
+            { name: "All time", value: "all" },
+          ),
+        ),
     )
     .addSubcommand((s) =>
       s
@@ -103,10 +130,12 @@ const tracker: SlashCommand = {
     };
     const describe = (t: (typeof trackers)[number]) =>
       `${t.emojiDisplay} **${t.name}** (\`/${t.key}\`): ${t.enabled ? "on" : "**off**"}, ` +
-      (t.access === "everyone"
-        ? "anyone can react"
-        : `managers${t.roleIds.length ? " + " + t.roleIds.map((r) => `<@&${r}>`).join(" ") : " only"}`) +
-      (t.allowSelf ? ", self-reactions count" : "");
+      (t.kind === "phrase"
+        ? `counts "${t.phrase}"${t.matchCase ? " (exact case)" : ""}`
+        : (t.access === "everyone"
+            ? "anyone can react"
+            : `managers${t.roleIds.length ? " + " + t.roleIds.map((r) => `<@&${r}>`).join(" ") : " only"}`) +
+          (t.allowSelf ? ", self-reactions count" : ""));
 
     switch (sub) {
       case "list":
@@ -121,6 +150,17 @@ const tracker: SlashCommand = {
         });
         return reply(`Created ${describe(created)}`);
       }
+      case "create-phrase": {
+        const created = await convex().mutation(api.trackers.create, {
+          ...base,
+          kind: "phrase",
+          name: interaction.options.getString("name", true),
+          phrase: interaction.options.getString("phrase", true),
+          emoji: interaction.options.getString("emoji") ?? "💬",
+          matchCase: interaction.options.getBoolean("match-case") ?? false,
+        });
+        return reply(`Created ${describe(created)}\nWant earlier messages counted too? Try \`/tracker backfill\`.`);
+      }
       case "edit": {
         const restricted = interaction.options.getBoolean("restricted");
         const updated = await convex().mutation(api.trackers.update, {
@@ -128,6 +168,8 @@ const tracker: SlashCommand = {
           trackerId: find()._id,
           name: interaction.options.getString("name") ?? undefined,
           emoji: interaction.options.getString("emoji") ?? undefined,
+          phrase: interaction.options.getString("phrase") ?? undefined,
+          matchCase: interaction.options.getBoolean("match-case") ?? undefined,
           access: restricted === null ? undefined : restricted ? "roles" : "everyone",
           allowSelf: interaction.options.getBoolean("allow-self") ?? undefined,
           enabled: interaction.options.getBoolean("enabled") ?? undefined,
@@ -154,6 +196,14 @@ const tracker: SlashCommand = {
           allowedMentions: { parse: [] },
         });
       }
+      case "backfill": {
+        const t = find();
+        const range = (interaction.options.getString("range") ?? "90d") as "30d" | "90d" | "1y" | "all";
+        const jobId = await convex().mutation(api.backfill.start, { ...base, trackerId: t._id, range });
+        await reply(`Counting past messages for ${t.emojiDisplay} **${t.name}**...`);
+        followBackfill(interaction, base, jobId, `${t.emojiDisplay} **${t.name}**`);
+        return;
+      }
       case "delete": {
         if (!interaction.options.getBoolean("confirm", true)) return reply("Not deleted.");
         const t = find();
@@ -163,5 +213,57 @@ const tracker: SlashCommand = {
     }
   },
 };
+
+/**
+ * Keep the reply updated with the job's progress. Interaction replies can only
+ * be edited for 15 minutes, so long jobs stop updating here (the dashboard
+ * still shows them).
+ */
+function followBackfill(
+  interaction: Parameters<SlashCommand["execute"]>[0],
+  base: { guildId: string; bot: ReturnType<typeof botAuth> },
+  jobId: string,
+  label: string,
+) {
+  let lastEdit = 0;
+  let done = false;
+  let unsubscribe: (() => void) | undefined;
+  const stop = () => {
+    done = true;
+    clearTimeout(timeout);
+    unsubscribe?.();
+  };
+  const timeout = setTimeout(stop, 14 * 60 * 1000);
+  unsubscribe = convexLive().onUpdate(
+    api.backfill.latest,
+    base,
+    (jobs) => {
+      const job = jobs.find((j) => j._id === jobId);
+      if (!job || done) return;
+      const finished = job.status !== "running";
+      // Edits are rate limited, so at most one every few seconds until it ends.
+      if (!finished && Date.now() - lastEdit < 4000) return;
+      lastEdit = Date.now();
+      const found = `**${job.counted}** new from **${job.scanned.toLocaleString("en-US")}** messages`;
+      const skipped = job.skipped.length
+        ? `\nSkipped (no access): ${job.skipped.map((c) => `#${c}`).join(", ")}`
+        : "";
+      const content =
+        job.status === "running"
+          ? `Counting past messages for ${label}: ${found} so far` +
+            (job.currentChannel ? ` (in #${job.currentChannel}, channel ${job.channelIndex + 1} of ${job.channelCount})` : "")
+          : job.status === "done"
+            ? `Done counting past messages for ${label}: ${found}.${skipped}`
+            : job.status === "cancelled"
+              ? `Stopped counting past messages for ${label}: ${found}.`
+              : `Counting past messages for ${label} failed: ${job.error ?? "unknown error"}`;
+      interaction.editReply({ content }).catch(() => {});
+      if (finished) stop();
+    },
+    (error) => console.error("Backfill progress failed", errorMessage(error)),
+  );
+  // In case it finished before onUpdate returned.
+  if (done) unsubscribe();
+}
 
 export const trackerCommands = [stats, tracker];

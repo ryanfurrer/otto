@@ -1,10 +1,14 @@
 "use client"
 
+import Link from "next/link"
 import { useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
+import { Icon } from "@/components/ui/icon"
+import { TallyFiveIcon } from "@hugeicons/core-free-icons"
 
 import { useGuild } from "@/components/app/guild-context"
 import { LeaderboardView } from "@/components/app/leaderboard-view"
+import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 
 export default function LeaderboardsPage() {
@@ -12,7 +16,17 @@ export default function LeaderboardsPage() {
   const trackers = useQuery(api.trackers.list, { guildId })
   if (!trackers) return <Skeleton className="h-96 max-w-3xl" />
   return (
-    <div className="max-w-3xl">
+    <div className="flex max-w-3xl flex-col gap-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <p className="max-w-prose text-sm text-muted-foreground">
+          Who&apos;s winning, for each tracker that&apos;s on. The same boards members see with{" "}
+          <code className="text-foreground">/{trackers.find((t) => t.enabled)?.key ?? "kudos"}</code> in Discord.
+        </p>
+        <Button variant="outline" render={<Link href={`/g/${guildId}/trackers`} />}>
+          <Icon icon={TallyFiveIcon} data-icon="inline-start" />
+          Manage trackers
+        </Button>
+      </div>
       <LeaderboardView guildId={guildId} trackers={trackers.filter((t) => t.enabled)} />
     </div>
   )

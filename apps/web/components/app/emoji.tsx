@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { HugeiconsIcon } from "@hugeicons/react"
+import { Icon } from "@/components/ui/icon"
 import { Search01Icon, SmileIcon } from "@hugeicons/core-free-icons"
 
 import { useGuild } from "@/components/app/guild-context"
@@ -77,7 +77,7 @@ export function EmojiField({
         {value ? (
           <EmojiGlyph display={value} imageUrl={selectedCustom?.imageUrl} className="size-5 text-lg" />
         ) : (
-          <HugeiconsIcon icon={SmileIcon} data-icon="inline-start" />
+          <Icon icon={SmileIcon} data-icon="inline-start" />
         )}
         {value ? (selectedCustom ? `:${selectedCustom.name}:` : "Change emoji") : "Pick an emoji"}
       </PopoverTrigger>
@@ -100,7 +100,7 @@ export function EmojiField({
           </TabsContent>
           <TabsContent value="server" className="flex h-80 w-[18.5rem] flex-col border-t">
             <div className="flex h-9 items-center gap-2 border-b px-3">
-              <HugeiconsIcon icon={Search01Icon} className="size-4 shrink-0 opacity-50" />
+              <Icon icon={Search01Icon} className="size-4 shrink-0 opacity-50" />
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}

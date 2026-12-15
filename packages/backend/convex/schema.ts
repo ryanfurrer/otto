@@ -4,6 +4,14 @@ import { vBucket, vPeriod, vWeekStart } from "./lib/periods";
 
 export const vTrackerAccess = v.union(v.literal("everyone"), v.literal("roles"));
 export const vActorSource = v.union(v.literal("discord"), v.literal("dashboard"));
+/** What a tracker counts: emoji reactions, or a phrase in messages. */
+export const vTrackerKind = v.union(v.literal("reaction"), v.literal("phrase"));
+export const vBackfillStatus = v.union(
+  v.literal("running"),
+  v.literal("done"),
+  v.literal("failed"),
+  v.literal("cancelled"),
+);
 
 export default defineSchema({
   // ---------------------------------------------------------------- core
@@ -41,13 +49,35 @@ export default defineSchema({
   }).index("by_userId", ["userId"]),
 
   /** Dashboard permission checks, refreshed from Discord by `access.ts`. */
+  /**
+   * "Show my servers": a pending Discord authorization for the guilds scope,
+   * bound to the dashboard user who started it.
+   */
+  serverListRequests: defineTable({
+    discordId: v.string(),
+    state: v.string(),
+    redirectUri: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_state", ["state"])
+    .index("by_user", ["discordId"]),
+
+  /** Servers a dashboard user can add Otto to (they own it or have Manage Server), from Discord. */
+  serverLists: defineTable({
+    discordId: v.string(),
+    guilds: v.array(v.object({ id: v.string(), name: v.string(), iconUrl: v.optional(v.string()) })),
+    fetchedAt: v.number(),
+  }).index("by_user", ["discordId"]),
+
   permissionCache: defineTable({
     guildId: v.string(),
     discordId: v.string(),
     canManage: v.boolean(),
     isAdmin: v.boolean(),
     checkedAt: v.number(),
-  }).index("by_guild_user", ["guildId", "discordId"]),
+  })
+    .index("by_guild_user", ["guildId", "discordId"])
+    .index("by_user", ["discordId"]),
 
   auditLog: defineTable({
     guildId: v.string(),
@@ -60,12 +90,25 @@ export default defineSchema({
 
   // ------------------------------------------------------------ trackers
 
-  /** A reaction counter, e.g. kudos or bans. */
+  /**
+   * A counter with a leaderboard: reactions with an emoji (kudos, bans) or
+   * messages containing a phrase ("ayo wtf").
+   */
   trackers: defineTable({
     guildId: v.string(),
     key: v.string(),
     name: v.string(),
-    /** Normalized match key: custom emoji id, or the unicode emoji without FE0F. */
+    /** Missing on trackers made before phrase trackers existed: those are "reaction". */
+    kind: v.optional(vTrackerKind),
+    /** Phrase trackers: the text to look for, matched as whole words. */
+    phrase: v.optional(v.string()),
+    /** Phrase trackers: match upper/lower case exactly. Default: ignore case. */
+    matchCase: v.optional(v.boolean()),
+    /**
+     * Reaction trackers: the normalized match key (custom emoji id, or the
+     * unicode emoji without variation selectors or skin tones). Phrase
+     * trackers: the emoji shown next to the name; it isn't matched.
+     */
     emoji: v.string(),
     /** How to render it in Discord: "🙌" or "<:kudos:123>". */
     emojiDisplay: v.string(),
@@ -82,7 +125,10 @@ export default defineSchema({
     .index("by_guild_key", ["guildId", "key"])
     .index("by_guild_emoji", ["guildId", "emoji"]),
 
-  /** One row per counted reaction. Source of truth for rebuilding totals. */
+  /**
+   * One row per counted reaction or phrase message. Source of truth for
+   * rebuilding totals. Phrase events use the author as both reactor and target.
+   */
   trackerEvents: defineTable({
     guildId: v.string(),
     trackerId: v.id("trackers"),
@@ -96,6 +142,34 @@ export default defineSchema({
   })
     .index("by_tracker_message_reactor", ["trackerId", "messageId", "reactorId"])
     .index("by_tracker", ["trackerId", "at"]),
+
+  /**
+   * "Count past messages" jobs: walk each channel's history, newest first, and
+   * count what the tracker would have counted. Safe to repeat: already counted
+   * messages are skipped.
+   */
+  backfills: defineTable({
+    guildId: v.string(),
+    trackerId: v.id("trackers"),
+    status: vBackfillStatus,
+    /** Only messages at or after this time; undefined = all history. */
+    since: v.optional(v.number()),
+    channels: v.array(v.object({ id: v.string(), name: v.string() })),
+    channelIndex: v.number(),
+    /** Message id to continue before, within the current channel. */
+    before: v.optional(v.string()),
+    scanned: v.number(),
+    counted: v.number(),
+    /** Channels the bot couldn't read. */
+    skipped: v.array(v.string()),
+    error: v.optional(v.string()),
+    startedAt: v.number(),
+    /** Last progress. A running job that stops updating is treated as stalled. */
+    updatedAt: v.number(),
+    finishedAt: v.optional(v.number()),
+  })
+    .index("by_tracker", ["trackerId", "startedAt"])
+    .index("by_guild", ["guildId", "startedAt"]),
 
   /** Precomputed leaderboard rows: one per (tracker, period, bucket, user). */
   trackerTotals: defineTable({

@@ -5,18 +5,19 @@ import Link from "next/link"
 import { useConvexAuth } from "convex/react"
 import { useSignInWithDiscord } from "@convex-dev/auth/methods/discord/react"
 import { api } from "@repo/backend/convex/_generated/api"
-import { HugeiconsIcon } from "@hugeicons/react"
+import { Icon } from "@/components/ui/icon"
 import {
   ArrowRight01Icon,
-  Award01Icon,
+  BubbleChatIcon,
   DashboardSquare01Icon,
   DiscordIcon,
   Globe02Icon,
   LiveStreaming01Icon,
-  Rocket01Icon,
+  RankingIcon,
   Shield01Icon,
 } from "@hugeicons/core-free-icons"
 
+import { AddOttoButton } from "@/components/app/add-otto"
 import { BrandLink } from "@/components/app/brand-link"
 import { UserMenu } from "@/components/app/user-menu"
 import { Badge } from "@/components/ui/badge"
@@ -30,14 +31,20 @@ import {
 } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
-import { inviteUrl, SITE } from "@/lib/site"
+import { SITE } from "@/lib/site"
 
 const FEATURES = [
   {
-    icon: Award01Icon,
+    icon: RankingIcon,
     title: "Leaderboards for any emoji",
     description:
       "Pick an emoji and Otto counts every reaction it gets. Thank-yous, great memes, helpful answers: whatever your server wants to recognize.",
+  },
+  {
+    icon: BubbleChatIcon,
+    title: "Catchphrase counters",
+    description:
+      "Count how often your server says its inside jokes. Otto can even go back through past messages, so the leaderboard starts full.",
   },
   {
     icon: Shield01Icon,
@@ -63,12 +70,6 @@ const FEATURES = [
     description:
       "Every setting works through slash commands and this dashboard. Mods sign in with Discord, and every change is logged.",
   },
-  {
-    icon: Rocket01Icon,
-    title: "Ready right away",
-    description:
-      "Otto sets itself up when it joins, with starter trackers and sensible defaults you can change any time.",
-  },
 ]
 
 const STEPS = [
@@ -90,7 +91,7 @@ const COMMANDS: { command: string; description: string; mods?: boolean }[] = [
   { command: "/kudos, /bans, …", description: "Every tracker gets its own leaderboard command" },
   { command: "/stats", description: "Someone's counts across every tracker" },
   { command: "/dashboard", description: "Links to the dashboard and public leaderboards" },
-  { command: "/tracker", description: "Create and edit trackers", mods: true },
+  { command: "/tracker", description: "Create, edit and backfill trackers", mods: true },
   { command: "/streams", description: "Follow Twitch channels for live alerts", mods: true },
   { command: "/settings", description: "Timezone, week start and who can manage Otto", mods: true },
 ]
@@ -107,26 +108,18 @@ const SAMPLE = [
 export default function Landing() {
   const { isAuthenticated } = useConvexAuth()
   const { signIn } = useSignInWithDiscord(api.auth)
-  const invite = inviteUrl()
   const signInToDashboard = () => void signIn({ redirectTo: `${window.location.origin}/servers` })
 
   const actions = (
     <div className="flex flex-wrap gap-3">
-      {invite ? (
-        <Button size="lg" render={<a href={invite} target="_blank" rel="noreferrer" />}>
-          <HugeiconsIcon icon={DiscordIcon} data-icon="inline-start" />
-          Add to Discord
-        </Button>
-      ) : (
-        <Button size="lg" disabled title="Set NEXT_PUBLIC_DISCORD_CLIENT_ID to enable">
-          <HugeiconsIcon icon={DiscordIcon} data-icon="inline-start" />
-          Add to Discord
-        </Button>
-      )}
+      <AddOttoButton size="lg" icon={false}>
+        <Icon icon={DiscordIcon} data-icon="inline-start" />
+        Add to Discord
+      </AddOttoButton>
       {isAuthenticated ? (
         <Button size="lg" variant="outline" render={<Link href="/servers" />}>
           Open dashboard
-          <HugeiconsIcon icon={ArrowRight01Icon} data-icon="inline-end" />
+          <Icon icon={ArrowRight01Icon} data-icon="inline-end" />
         </Button>
       ) : (
         <Button size="lg" variant="outline" onClick={signInToDashboard}>
@@ -230,7 +223,7 @@ export default function Landing() {
               <Card key={feature.title}>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
-                    <HugeiconsIcon icon={feature.icon} />
+                    <Icon icon={feature.icon} />
                     {feature.title}
                   </CardTitle>
                   <CardDescription>{feature.description}</CardDescription>

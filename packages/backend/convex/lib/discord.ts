@@ -57,7 +57,7 @@ const ADMINISTRATOR = 1n << 3n;
 const MANAGE_GUILD = 1n << 5n;
 
 type ApiRole = { id: string; name: string; color: number; position: number; permissions: string; managed: boolean };
-type ApiGuild = { id: string; name: string; icon: string | null; owner_id: string; roles: ApiRole[] };
+export type ApiGuild = { id: string; name: string; icon: string | null; owner_id: string; roles: ApiRole[] };
 type ApiMember = { roles: string[] };
 
 export type MemberAccess = {
@@ -73,11 +73,14 @@ export async function fetchMemberAccess(
   userId: string,
 ): Promise<MemberAccess> {
   const guild = await discordRequest<ApiGuild>(`/guilds/${guildId}`);
+  return await memberAccessIn(guild, userId);
+}
+
+/** Like fetchMemberAccess, for when the guild is already fetched (one request instead of two). */
+export async function memberAccessIn(guild: ApiGuild, userId: string): Promise<MemberAccess> {
   let member: ApiMember;
   try {
-    member = await discordRequest<ApiMember>(
-      `/guilds/${guildId}/members/${userId}`,
-    );
+    member = await discordRequest<ApiMember>(`/guilds/${guild.id}/members/${userId}`);
   } catch (error) {
     if (error instanceof DiscordApiError && error.status === 404) {
       return { isMember: false, isAdmin: false, roleIds: [] };
@@ -87,7 +90,7 @@ export async function fetchMemberAccess(
   if (guild.owner_id === userId) {
     return { isMember: true, isAdmin: true, roleIds: member.roles };
   }
-  const held = new Set([guildId, ...member.roles]); // guildId = @everyone
+  const held = new Set([guild.id, ...member.roles]); // guild id = @everyone
   let permissions = 0n;
   for (const role of guild.roles) {
     if (held.has(role.id)) permissions |= BigInt(role.permissions);

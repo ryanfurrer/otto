@@ -3,7 +3,7 @@
 import { useQuery } from "convex/react"
 import { useAuthActions } from "@convex-dev/auth/react"
 import { api } from "@repo/backend/convex/_generated/api"
-import { HugeiconsIcon } from "@hugeicons/react"
+import { Icon } from "@/components/ui/icon"
 import { Logout01Icon, ServerStack01Icon } from "@hugeicons/core-free-icons"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -35,7 +35,7 @@ export function UserMenu() {
         <DropdownMenuGroup>
           <DropdownMenuLabel>{me.name}</DropdownMenuLabel>
           <DropdownMenuItem render={<Link href="/servers" />}>
-            <HugeiconsIcon icon={ServerStack01Icon} />
+            <Icon icon={ServerStack01Icon} />
             Your servers
           </DropdownMenuItem>
         </DropdownMenuGroup>
@@ -47,7 +47,7 @@ export function UserMenu() {
               router.push("/")
             }}
           >
-            <HugeiconsIcon icon={Logout01Icon} />
+            <Icon icon={Logout01Icon} />
             Sign out
           </DropdownMenuItem>
         </DropdownMenuGroup>

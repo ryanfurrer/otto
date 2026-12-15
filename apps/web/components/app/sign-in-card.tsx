@@ -3,7 +3,7 @@
 import * as React from "react"
 import { useOauth, useSignInWithDiscord } from "@convex-dev/auth/methods/discord/react"
 import { api } from "@repo/backend/convex/_generated/api"
-import { HugeiconsIcon } from "@hugeicons/react"
+import { Icon } from "@/components/ui/icon"
 import { DiscordIcon } from "@hugeicons/core-free-icons"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -69,7 +69,7 @@ export function SignInCard({ title = "Sign in", description }: { title?: string;
             setPending(false)
           }}
         >
-          {pending ? <Spinner data-icon="inline-start" /> : <HugeiconsIcon icon={DiscordIcon} data-icon="inline-start" />}
+          {pending ? <Spinner data-icon="inline-start" /> : <Icon icon={DiscordIcon} data-icon="inline-start" />}
           Continue with Discord
         </Button>
       </CardFooter>

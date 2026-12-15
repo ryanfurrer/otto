@@ -1,149 +1,277 @@
 "use client"
 
-import * as React from "react"
 import Link from "next/link"
-import { useMutation, useQuery } from "convex/react"
+import { useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
-import { HugeiconsIcon } from "@hugeicons/react"
-import { LinkSquare02Icon } from "@hugeicons/core-free-icons"
+import type { FunctionReturnType } from "convex/server"
+import { Icon } from "@/components/ui/icon"
+import {
+  ArrowRight01Icon,
+  BubbleChatIcon,
+  Globe02Icon,
+  LiveStreaming01Icon,
+  TallyFiveIcon,
+} from "@hugeicons/core-free-icons"
 
+import { EmojiGlyph } from "@/components/app/emoji"
+import { UserAvatar } from "@/components/app/guild-avatar"
 import { useGuild } from "@/components/app/guild-context"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Card,
+  CardAction,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
 import {
-  Combobox,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxInput,
-  ComboboxItem,
-  ComboboxList,
-} from "@/components/ui/combobox"
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field"
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+} from "@/components/ui/item"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Switch } from "@/components/ui/switch"
-import { toast } from "@/components/ui/toast"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
-import { errorMessage } from "@/lib/errors"
+import { actionLabel } from "@/lib/audit"
 
-const TIMEZONES = Intl.supportedValuesOf("timeZone")
+type Overview = FunctionReturnType<typeof api.guilds.overview>
 
-export default function SettingsPage() {
+const MEDALS = ["🥇", "🥈", "🥉"]
+
+export default function OverviewPage() {
   const { guildId } = useGuild()
-  const settings = useQuery(api.guilds.getSettings, { guildId })
-  const update = useMutation(api.guilds.updateSettings)
+  const data = useQuery(api.guilds.overview, { guildId })
 
-  const save = async (changes: Omit<Parameters<typeof update>[0], "guildId">, message: string) => {
-    try {
-      await update({ guildId, ...changes })
-      toast.add({ title: message, type: "success" })
-    } catch (error) {
-      toast.add({ title: "Couldn't save", description: errorMessage(error), type: "error" })
-    }
+  if (data === undefined) {
+    return (
+      <div className="grid max-w-5xl gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <Skeleton className="h-48" />
+        <Skeleton className="h-48" />
+        <Skeleton className="h-48" />
+      </div>
+    )
   }
 
-  if (!settings) return <Skeleton className="h-80 max-w-2xl" />
-
+  const base = `/g/${guildId}`
   return (
-    <div className="flex max-w-2xl flex-col gap-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>Leaderboard periods</CardTitle>
-          <CardDescription>
-            Daily, weekly, monthly and yearly leaderboards follow these. Changing them recounts
-            existing reactions in the background.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="timezone">Timezone</FieldLabel>
-              <Combobox
-                items={TIMEZONES}
-                value={settings.timezone}
-                onValueChange={(tz) => {
-                  if (tz && tz !== settings.timezone) {
-                    void save({ timezone: tz as string }, `Timezone set to ${tz}`)
-                  }
-                }}
-              >
-                <ComboboxInput id="timezone" placeholder="Search timezones" />
-                <ComboboxContent>
-                  <ComboboxEmpty>No timezone found.</ComboboxEmpty>
-                  <ComboboxList>
-                    {(tz: string) => (
-                      <ComboboxItem key={tz} value={tz}>
-                        {tz}
-                      </ComboboxItem>
-                    )}
-                  </ComboboxList>
-                </ComboboxContent>
-              </Combobox>
-            </Field>
-            <Field>
-              <FieldLabel>Weeks start on</FieldLabel>
-              <ToggleGroup
-                variant="outline"
-                value={[settings.weekStart]}
-                onValueChange={(value) => {
-                  const day = value[0] as "monday" | "sunday" | undefined
-                  if (day && day !== settings.weekStart) {
-                    void save({ weekStart: day }, `Weeks now start on ${day === "monday" ? "Monday" : "Sunday"}`)
-                  }
-                }}
-              >
-                <ToggleGroupItem value="monday">Monday</ToggleGroupItem>
-                <ToggleGroupItem value="sunday">Sunday</ToggleGroupItem>
-              </ToggleGroup>
-            </Field>
-          </FieldGroup>
-        </CardContent>
-      </Card>
+    <div className="flex max-w-5xl flex-col gap-8">
+      <Suggestions data={data} base={base} />
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Public leaderboard</CardTitle>
-          <CardDescription>A read-only page anyone with the link can open.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <FieldGroup>
-            <Field orientation="horizontal">
-              <FieldContent>
-                <FieldLabel htmlFor="public-leaderboard">Show leaderboard publicly</FieldLabel>
-                <FieldDescription>Turn off to limit leaderboards to Discord and bot managers.</FieldDescription>
-              </FieldContent>
-              <Switch
-                id="public-leaderboard"
-                checked={settings.publicLeaderboard}
-                onCheckedChange={(checked) =>
-                  void save({ publicLeaderboard: checked }, checked ? "Leaderboard is public" : "Leaderboard is private")
-                }
-              />
-            </Field>
-            {settings.publicLeaderboard && (
-              <Button
-                variant="outline"
-                className="self-start"
-                render={<Link href={`/leaderboard/${guildId}`} target="_blank" />}
-              >
-                Open public page
-                <HugeiconsIcon icon={LinkSquare02Icon} data-icon="inline-end" />
+      <section className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-medium">
+            This week <span className="text-sm font-normal text-muted-foreground">({data.weekLabel})</span>
+          </h2>
+          <Button variant="ghost" size="sm" render={<Link href={`${base}/leaderboards`} />}>
+            All leaderboards
+            <Icon icon={ArrowRight01Icon} data-icon="inline-end" />
+          </Button>
+        </div>
+        {data.boards.length === 0 ? (
+          <Card>
+            <CardContent className="text-sm text-muted-foreground">
+              No trackers are on.{" "}
+              <Link href={`${base}/trackers`} className="text-foreground underline underline-offset-4">
+                Set one up
+              </Link>{" "}
+              to start a leaderboard.
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {data.boards.map(({ tracker, top }) => (
+              <Card key={tracker._id} size="sm">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <EmojiGlyph display={tracker.emojiDisplay} imageUrl={tracker.emojiImageUrl} className="text-lg" />
+                    <span className="truncate">{tracker.name}</span>
+                  </CardTitle>
+                  <CardAction>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`${tracker.name} leaderboard`}
+                      render={
+                        <Link href={`${base}/leaderboards?tracker=${encodeURIComponent(tracker.key)}&period=week`} />
+                      }
+                    >
+                      <Icon icon={ArrowRight01Icon} />
+                    </Button>
+                  </CardAction>
+                </CardHeader>
+                <CardContent>
+                  {top.length === 0 ? (
+                    <p className="py-2 text-sm text-muted-foreground">
+                      {tracker.kind === "phrase"
+                        ? `Nobody has said "${tracker.phrase}" yet this week.`
+                        : "Nobody yet this week."}
+                    </p>
+                  ) : (
+                    <ol className="flex flex-col gap-2">
+                      {top.map((entry, i) => (
+                        <li key={entry.userId} className="flex items-center gap-2 text-sm">
+                          <span className="w-5 text-center" aria-label={`Rank ${i + 1}`}>
+                            {MEDALS[i]}
+                          </span>
+                          <UserAvatar name={entry.displayName} avatarUrl={entry.avatarUrl} className="size-6" />
+                          <span className="min-w-0 flex-1 truncate">{entry.displayName}</span>
+                          <span className="font-medium tabular-nums">{entry.count}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Live now</CardTitle>
+            <CardDescription>
+              {data.alertCount === 0
+                ? "No live alerts set up."
+                : `Watching ${data.alertCount} ${data.alertCount === 1 ? "streamer" : "streamers"}.`}
+            </CardDescription>
+            <CardAction>
+              <Button variant="ghost" size="sm" render={<Link href={`${base}/streams`} />}>
+                Live alerts
+                <Icon icon={ArrowRight01Icon} data-icon="inline-end" />
               </Button>
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            {data.live.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Nobody is live right now.</p>
+            ) : (
+              <ItemGroup>
+                {data.live.map((s) => (
+                  <Item key={s.login} size="sm" render={<a href={s.url} target="_blank" rel="noreferrer" />}>
+                    <ItemMedia>
+                      <UserAvatar name={s.displayName} avatarUrl={s.avatarUrl} className="size-8" />
+                    </ItemMedia>
+                    <ItemContent>
+                      <ItemTitle>{s.displayName}</ItemTitle>
+                      <ItemDescription>twitch.tv/{s.login}</ItemDescription>
+                    </ItemContent>
+                    <ItemActions>
+                      <Badge variant="destructive">Live</Badge>
+                    </ItemActions>
+                  </Item>
+                ))}
+              </ItemGroup>
             )}
-          </FieldGroup>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Recent changes</CardTitle>
+            <CardDescription>From Discord and this dashboard.</CardDescription>
+            <CardAction>
+              <Button variant="ghost" size="sm" render={<Link href={`${base}/audit`} />}>
+                Audit log
+                <Icon icon={ArrowRight01Icon} data-icon="inline-end" />
+              </Button>
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            {data.recent.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No changes yet.</p>
+            ) : (
+              <ul className="flex flex-col gap-3">
+                {data.recent.map((row) => (
+                  <li key={row._id} className="flex items-start gap-2 text-sm">
+                    <UserAvatar name={row.actor.displayName} avatarUrl={row.actor.avatarUrl} className="size-6" />
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate">
+                        {row.actor.displayName}{" "}
+                        <span className="text-muted-foreground">{actionLabel(row.action).toLowerCase()}</span>
+                      </span>
+                      {row.details && <span className="truncate text-muted-foreground">{row.details}</span>}
+                    </div>
+                    <time className="shrink-0 text-xs text-muted-foreground" dateTime={new Date(row.at).toISOString()}>
+                      {timeAgo(row.at)}
+                    </time>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      </div>
     </div>
   )
+}
+
+/** Next steps for features the server hasn't tried yet. Hidden once everything's set up. */
+function Suggestions({ data, base }: { data: Overview; base: string }) {
+  const hasPhrase = data.boards.some((b) => b.tracker.kind === "phrase")
+  const tips = [
+    data.trackerCount === 0 && {
+      icon: TallyFiveIcon,
+      title: "Create a tracker",
+      description: "Count an emoji reaction, like 🙌 for kudos, and get a leaderboard for it.",
+      href: `${base}/trackers`,
+    },
+    data.trackerCount > 0 &&
+      !hasPhrase && {
+        icon: BubbleChatIcon,
+        title: "Track a catchphrase",
+        description: "Count every time someone says a phrase, like \"ayo wtf\".",
+        href: `${base}/trackers`,
+      },
+    data.alertCount === 0 && {
+      icon: LiveStreaming01Icon,
+      title: "Announce streams",
+      description: "Post in a channel when someone goes live on Twitch.",
+      href: `${base}/streams`,
+    },
+    !data.publicLeaderboard && {
+      icon: Globe02Icon,
+      title: "Share the leaderboard",
+      description: "Let members see it on the web, and link it from /kudos and friends.",
+      href: `${base}/settings`,
+    },
+  ].filter((t) => t !== false)
+
+  if (tips.length === 0) return null
+  return (
+    <section className="flex flex-col gap-4">
+      <h2 className="font-medium">Try next</h2>
+      <ItemGroup className="grid gap-3 md:grid-cols-2">
+        {tips.map((tip) => (
+          <Item key={tip.title} variant="outline" render={<Link href={tip.href} />}>
+            <ItemMedia variant="icon">
+              <Icon icon={tip.icon} />
+            </ItemMedia>
+            <ItemContent>
+              <ItemTitle>{tip.title}</ItemTitle>
+              <ItemDescription>{tip.description}</ItemDescription>
+            </ItemContent>
+            <ItemActions>
+              <Icon icon={ArrowRight01Icon} className="size-4 text-muted-foreground" />
+            </ItemActions>
+          </Item>
+        ))}
+      </ItemGroup>
+    </section>
+  )
+}
+
+const relative = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" })
+
+function timeAgo(at: number) {
+  const minutes = Math.round((at - Date.now()) / 60_000)
+  if (Math.abs(minutes) < 60) return relative.format(minutes, "minute")
+  const hours = Math.round(minutes / 60)
+  if (Math.abs(hours) < 24) return relative.format(hours, "hour")
+  return relative.format(Math.round(hours / 24), "day")
 }

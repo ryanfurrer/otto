@@ -1,11 +1,12 @@
 /**
- * Reaction trackers: kudos, bans, and anything else counted by emoji.
+ * Trackers: counters with leaderboards. Reaction trackers count an emoji
+ * (kudos, bans); phrase trackers count messages containing some text.
  */
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { vTrackerAccess } from "./schema";
+import { vTrackerAccess, vTrackerKind } from "./schema";
 import { audit } from "./lib/audit";
 import { normalizeEmoji, parseEmoji } from "./lib/emoji";
 import {
@@ -17,14 +18,24 @@ import {
   requireGuild,
 } from "./lib/functions";
 import { bucketsFor, type Bucket } from "./lib/periods";
+import { PHRASE_MAX, PHRASE_MIN } from "./lib/phrase";
 
 const MAX_TRACKERS = 25;
+
+export type TrackerKind = "reaction" | "phrase";
+
+export function trackerKind(t: Doc<"trackers">): TrackerKind {
+  return t.kind ?? "reaction";
+}
 
 export function publicTracker(t: Doc<"trackers">) {
   return {
     _id: t._id,
     key: t.key,
     name: t.name,
+    kind: trackerKind(t),
+    phrase: t.phrase,
+    matchCase: t.matchCase ?? false,
     emoji: t.emoji,
     emojiDisplay: t.emojiDisplay,
     emojiImageUrl: t.emojiImageUrl,
@@ -72,7 +83,7 @@ function slugify(name: string) {
   );
 }
 
-async function trackersFor(ctx: { db: QueryCtx["db"] }, guildId: string) {
+export async function trackersFor(ctx: { db: QueryCtx["db"] }, guildId: string) {
   return await ctx.db
     .query("trackers")
     .withIndex("by_guild", (q) => q.eq("guildId", guildId))
@@ -89,11 +100,11 @@ export const list = managerQuery({
 });
 
 /**
- * For the bot: every active server's enabled trackers, which become per-server
- * slash commands. The bot subscribes to this, so dashboard edits show up in
- * Discord right away.
+ * For the bot: every active server's enabled trackers. They become per-server
+ * slash commands, and phrase trackers tell the bot what to look for in
+ * messages. The bot subscribes to this, so dashboard edits apply right away.
  */
-export const commandsForBot = botQuery({
+export const liveForBot = botQuery({
   args: {},
   handler: async (ctx) => {
     const guilds = (await ctx.db.query("guilds").collect()).filter((g) => g.active);
@@ -102,7 +113,15 @@ export const commandsForBot = botQuery({
         guildId: g.guildId,
         trackers: (await trackersFor(ctx, g.guildId))
           .filter((t) => t.enabled)
-          .map((t) => ({ key: t.key, name: t.name, emojiDisplay: t.emojiDisplay })),
+          .map((t) => ({
+            id: t._id,
+            key: t.key,
+            name: t.name,
+            emojiDisplay: t.emojiDisplay,
+            kind: trackerKind(t),
+            phrase: t.phrase,
+            matchCase: t.matchCase ?? false,
+          })),
       })),
     );
   },
@@ -128,10 +147,38 @@ function checkEmoji(input: string) {
   return parsed;
 }
 
+/** Reaction trackers can't share an emoji: a reaction has to mean one thing. */
+function checkEmojiFree(
+  existing: Doc<"trackers">[],
+  emoji: { emoji: string; emojiDisplay: string },
+  selfId?: Id<"trackers">,
+) {
+  const clash = existing.find(
+    (t) => trackerKind(t) === "reaction" && t.emoji === emoji.emoji && t._id !== selfId,
+  );
+  if (clash) fail("CONFLICT", `${emoji.emojiDisplay} is already used by "${clash.name}".`);
+}
+
+function checkPhrase(existing: Doc<"trackers">[], input: string, selfId?: Id<"trackers">) {
+  const phrase = input.trim().replace(/\s+/g, " ");
+  if (phrase.length < PHRASE_MIN || phrase.length > PHRASE_MAX) {
+    fail("INVALID", `Phrases must be ${PHRASE_MIN}-${PHRASE_MAX} characters.`);
+  }
+  const clash = existing.find(
+    (t) => t.phrase?.toLowerCase() === phrase.toLowerCase() && t._id !== selfId,
+  );
+  if (clash) fail("CONFLICT", `"${phrase}" is already tracked by "${clash.name}".`);
+  return phrase;
+}
+
 export const create = managerMutation({
   args: {
     name: v.string(),
+    /** Reaction trackers: the emoji to count. Phrase trackers: the emoji shown with the name. */
     emoji: v.string(),
+    kind: v.optional(vTrackerKind),
+    phrase: v.optional(v.string()),
+    matchCase: v.optional(v.boolean()),
     access: v.optional(vTrackerAccess),
     roleIds: v.optional(v.array(v.string())),
     allowSelf: v.optional(v.boolean()),
@@ -141,24 +188,37 @@ export const create = managerMutation({
     if (name.length < 1 || name.length > 32) fail("INVALID", "Names must be 1-32 characters.");
     const existing = await trackersFor(ctx, guildId);
     if (existing.length >= MAX_TRACKERS) fail("LIMIT", `A server can have up to ${MAX_TRACKERS} trackers.`);
+    const kind = args.kind ?? "reaction";
     const emoji = checkEmoji(args.emoji);
-    const clash = existing.find((t) => t.emoji === emoji.emoji);
-    if (clash) fail("CONFLICT", `${emoji.emojiDisplay} is already used by "${clash.name}".`);
-
-    const key = keyFor(name, existing);
+    let phrase: string | undefined;
+    if (kind === "reaction") {
+      checkEmojiFree(existing, emoji);
+    } else {
+      if (args.phrase === undefined) fail("INVALID", "Phrase trackers need a phrase to look for.");
+      phrase = checkPhrase(existing, args.phrase);
+    }
 
     const id = await ctx.db.insert("trackers", {
       guildId,
-      key,
+      key: keyFor(name, existing),
       name,
+      kind,
+      ...(kind === "phrase" ? { phrase, matchCase: args.matchCase ?? false } : {}),
       ...emoji,
-      access: args.access ?? "everyone",
-      roleIds: args.roleIds ?? [],
-      allowSelf: args.allowSelf ?? false,
+      // Phrase trackers count whoever says it.
+      access: kind === "reaction" ? (args.access ?? "everyone") : "everyone",
+      roleIds: kind === "reaction" ? (args.roleIds ?? []) : [],
+      allowSelf: kind === "reaction" ? (args.allowSelf ?? false) : true,
       enabled: true,
       createdAt: Date.now(),
     });
-    await audit(ctx, guildId, ctx.actor, "tracker.create", `${emoji.emojiDisplay} ${name}`);
+    await audit(
+      ctx,
+      guildId,
+      ctx.actor,
+      "tracker.create",
+      kind === "phrase" ? `${emoji.emojiDisplay} ${name} ("${phrase}")` : `${emoji.emojiDisplay} ${name}`,
+    );
     return publicTracker((await ctx.db.get(id))!);
   },
 });
@@ -174,6 +234,8 @@ export const update = managerMutation({
     trackerId: v.id("trackers"),
     name: v.optional(v.string()),
     emoji: v.optional(v.string()),
+    phrase: v.optional(v.string()),
+    matchCase: v.optional(v.boolean()),
     access: v.optional(vTrackerAccess),
     roleIds: v.optional(v.array(v.string())),
     allowSelf: v.optional(v.boolean()),
@@ -196,13 +258,29 @@ export const update = managerMutation({
     if (changes.emoji !== undefined) {
       const emoji = checkEmoji(changes.emoji);
       if (emoji.emoji !== tracker.emoji) {
-        const clash = (await trackersFor(ctx, guildId)).find(
-          (t) => t.emoji === emoji.emoji && t._id !== trackerId,
-        );
-        if (clash) fail("CONFLICT", `${emoji.emojiDisplay} is already used by "${clash.name}".`);
+        if (trackerKind(tracker) === "reaction") {
+          checkEmojiFree(await trackersFor(ctx, guildId), emoji, trackerId);
+        }
         Object.assign(patch, { emojiImageUrl: undefined, ...emoji });
         notes.push(`emoji → ${emoji.emojiDisplay}`);
       }
+    }
+    if (trackerKind(tracker) === "phrase") {
+      if (changes.phrase !== undefined) {
+        const phrase = checkPhrase(await trackersFor(ctx, guildId), changes.phrase, trackerId);
+        if (phrase !== tracker.phrase) {
+          patch.phrase = phrase;
+          notes.push(`phrase → "${phrase}"`);
+        }
+      }
+      if (changes.matchCase !== undefined && changes.matchCase !== (tracker.matchCase ?? false)) {
+        patch.matchCase = changes.matchCase;
+        notes.push(changes.matchCase ? "match case" : "ignore case");
+      }
+      // Access rules are about who reacts, so they don't apply to phrases.
+      delete changes.access;
+      delete changes.roleIds;
+      delete changes.allowSelf;
     }
     if (changes.access !== undefined && changes.access !== tracker.access) {
       patch.access = changes.access;
@@ -240,14 +318,18 @@ export const remove = managerMutation({
 
 // ----------------------------------------------------------- reactions
 
-const vProfile = v.object({
+export const vProfile = v.object({
   userId: v.string(),
   username: v.string(),
   displayName: v.string(),
   avatarUrl: v.optional(v.string()),
 });
 
-async function upsertProfile(ctx: MutationCtx, profile: typeof vProfile.type) {
+export async function upsertProfile(
+  ctx: MutationCtx,
+  profile: typeof vProfile.type,
+  { overwrite = true } = {},
+) {
   const existing = await ctx.db
     .query("discordUsers")
     .withIndex("by_userId", (q) => q.eq("userId", profile.userId))
@@ -255,15 +337,16 @@ async function upsertProfile(ctx: MutationCtx, profile: typeof vProfile.type) {
   const row = { ...profile, updatedAt: Date.now() };
   if (!existing) await ctx.db.insert("discordUsers", row);
   else if (
-    existing.displayName !== profile.displayName ||
-    existing.username !== profile.username ||
-    existing.avatarUrl !== profile.avatarUrl
+    overwrite &&
+    (existing.displayName !== profile.displayName ||
+      existing.username !== profile.username ||
+      existing.avatarUrl !== profile.avatarUrl)
   ) {
     await ctx.db.patch(existing._id, row);
   }
 }
 
-async function adjustTotals(
+export async function adjustTotals(
   ctx: MutationCtx,
   guildId: string,
   trackerId: Id<"trackers">,
@@ -320,7 +403,7 @@ export const recordReaction = botMutation({
 
     const counted: string[] = [];
     for (const tracker of trackers) {
-      if (!tracker.enabled) continue;
+      if (!tracker.enabled || trackerKind(tracker) !== "reaction") continue;
       if (!tracker.allowSelf && args.reactor.userId === args.targetId) continue;
       if (
         tracker.access === "roles" &&
@@ -376,6 +459,7 @@ export const removeReaction = botMutation({
       .collect();
     let removed = 0;
     for (const tracker of trackers) {
+      if (trackerKind(tracker) !== "reaction") continue;
       const event = await ctx.db
         .query("trackerEvents")
         .withIndex("by_tracker_message_reactor", (q) =>
@@ -400,7 +484,11 @@ export const removeMessageReactions = botMutation({
         .query("trackers")
         .withIndex("by_guild", (q) => q.eq("guildId", args.guildId))
         .collect()
-    ).filter((t) => args.emoji === undefined || t.emoji === normalizeEmoji(args.emoji));
+    ).filter(
+      (t) =>
+        trackerKind(t) === "reaction" &&
+        (args.emoji === undefined || t.emoji === normalizeEmoji(args.emoji)),
+    );
     let removed = 0;
     for (const tracker of trackers) {
       const events = await ctx.db
@@ -416,6 +504,67 @@ export const removeMessageReactions = botMutation({
       }
     }
     return { removed };
+  },
+});
+
+// ------------------------------------------------------------- phrases
+
+/**
+ * The bot saw a message that was posted, edited or deleted in a server with
+ * phrase trackers. `trackerIds` are the phrase trackers it matches now (the
+ * bot does the matching, so message text never leaves the bot). Counts new
+ * matches and uncounts trackers the message no longer matches.
+ */
+export const setPhraseMatches = botMutation({
+  args: {
+    guildId: v.string(),
+    messageId: v.string(),
+    channelId: v.string(),
+    /** When the message was posted. */
+    at: v.number(),
+    trackerIds: v.array(v.id("trackers")),
+    /** Who wrote it. Only needed when something matches. */
+    author: v.optional(vProfile),
+  },
+  handler: async (ctx, args) => {
+    const guild = await requireGuild(ctx, args.guildId);
+    if (!guild.active) return { counted: [], removed: 0 };
+    const phraseTrackers = (await trackersFor(ctx, args.guildId)).filter(
+      (t) => trackerKind(t) === "phrase",
+    );
+    const counted: string[] = [];
+    let removed = 0;
+    for (const tracker of phraseTrackers) {
+      const existing = await ctx.db
+        .query("trackerEvents")
+        .withIndex("by_tracker_message_reactor", (q) =>
+          q.eq("trackerId", tracker._id).eq("messageId", args.messageId),
+        )
+        .first();
+      const matches = tracker.enabled && args.trackerIds.includes(tracker._id);
+      if (matches && !existing && args.author) {
+        const buckets = bucketsFor(args.at, guild.timezone, guild.weekStart);
+        await ctx.db.insert("trackerEvents", {
+          guildId: args.guildId,
+          trackerId: tracker._id,
+          messageId: args.messageId,
+          channelId: args.channelId,
+          reactorId: args.author.userId,
+          targetId: args.author.userId,
+          at: args.at,
+          buckets,
+        });
+        await adjustTotals(ctx, args.guildId, tracker._id, args.author.userId, buckets, 1);
+        counted.push(tracker.name);
+      } else if (!matches && existing && tracker.enabled) {
+        // Edited so it no longer matches, or deleted. (Disabled trackers keep their counts.)
+        await adjustTotals(ctx, args.guildId, tracker._id, existing.targetId, existing.buckets, -1);
+        await ctx.db.delete(existing._id);
+        removed++;
+      }
+    }
+    if (counted.length > 0 && args.author) await upsertProfile(ctx, args.author);
+    return { counted, removed };
   },
 });
 
@@ -435,8 +584,12 @@ export const purge = internalMutation({
       .query("trackerEvents")
       .withIndex("by_tracker", (q) => q.eq("trackerId", trackerId))
       .take(PAGE);
-    for (const row of [...totals, ...events]) await ctx.db.delete(row._id);
-    if (totals.length === PAGE || events.length === PAGE) {
+    const backfills = await ctx.db
+      .query("backfills")
+      .withIndex("by_tracker", (q) => q.eq("trackerId", trackerId))
+      .take(PAGE);
+    for (const row of [...totals, ...events, ...backfills]) await ctx.db.delete(row._id);
+    if (totals.length === PAGE || events.length === PAGE || backfills.length === PAGE) {
       await ctx.scheduler.runAfter(0, internal.trackers.purge, { trackerId });
     }
   },

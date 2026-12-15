@@ -5,19 +5,19 @@ import Link from "next/link"
 import { useParams, usePathname } from "next/navigation"
 import { useAction, useConvexAuth, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
-import { HugeiconsIcon } from "@hugeicons/react"
+import { Icon } from "@/components/ui/icon"
 import {
-  ArrowLeft01Icon,
-  Award01Icon,
-  ChampionIcon,
   Clock01Icon,
+  DashboardSquare01Icon,
   LiveStreaming01Icon,
+  RankingIcon,
   Settings01Icon,
   Shield01Icon,
+  TallyFiveIcon,
 } from "@hugeicons/core-free-icons"
 
-import { GuildAvatar } from "@/components/app/guild-avatar"
 import { GuildProvider } from "@/components/app/guild-context"
+import { ServerSwitcher } from "@/components/app/server-switcher"
 import { SignInCard } from "@/components/app/sign-in-card"
 import { UserMenu } from "@/components/app/user-menu"
 import { Button } from "@/components/ui/button"
@@ -28,13 +28,12 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty"
-import { Separator } from "@/components/ui/separator"
 import {
   Sidebar,
   SidebarContent,
-  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
@@ -46,14 +45,34 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import { errorMessage } from "@/lib/errors"
 
-const NAV = [
-  { href: "", label: "Settings", icon: Settings01Icon },
-  { href: "/trackers", label: "Trackers", icon: Award01Icon },
-  { href: "/leaderboards", label: "Leaderboards", icon: ChampionIcon },
-  { href: "/streams", label: "Live alerts", icon: LiveStreaming01Icon },
-  { href: "/access", label: "Access", icon: Shield01Icon },
-  { href: "/audit", label: "Audit log", icon: Clock01Icon },
+/**
+ * Trackers (what gets counted, a tally) and Leaderboards (who's winning, a
+ * ranking) are related but separate jobs, so they get distinct icons and each
+ * page links to the other.
+ */
+const NAV_GROUPS = [
+  {
+    label: null,
+    items: [{ href: "", label: "Overview", icon: DashboardSquare01Icon }],
+  },
+  {
+    label: "Community",
+    items: [
+      { href: "/leaderboards", label: "Leaderboards", icon: RankingIcon },
+      { href: "/trackers", label: "Trackers", icon: TallyFiveIcon },
+      { href: "/streams", label: "Live alerts", icon: LiveStreaming01Icon },
+    ],
+  },
+  {
+    label: "Server",
+    items: [
+      { href: "/settings", label: "Settings", icon: Settings01Icon },
+      { href: "/access", label: "Access", icon: Shield01Icon },
+      { href: "/audit", label: "Audit log", icon: Clock01Icon },
+    ],
+  },
 ]
+const NAV = NAV_GROUPS.flatMap((g) => g.items)
 
 /** Re-check access with Discord this often while the page stays open. */
 const RECHECK_MS = 60 * 60 * 1000
@@ -127,7 +146,6 @@ export default function GuildLayout({ children }: { children: React.ReactNode })
         <SidebarInset>
           <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
             <SidebarTrigger />
-            <Separator orientation="vertical" className="h-4" />
             <PageTitle guildId={guildId} />
             <div className="ms-auto">
               <UserMenu />
@@ -155,7 +173,6 @@ function PageTitle({ guildId }: { guildId: string }) {
 
 function GuildSidebar({ guildId }: { guildId: string }) {
   const pathname = usePathname()
-  const settings = useQuery(api.guilds.getSettings, { guildId })
   const base = `/g/${guildId}`
 
   return (
@@ -163,42 +180,32 @@ function GuildSidebar({ guildId }: { guildId: string }) {
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" render={<Link href={base} />}>
-              <GuildAvatar name={settings?.name ?? "…"} iconUrl={settings?.iconUrl} className="size-8" />
-              <span className="truncate font-medium">{settings?.name ?? "Loading…"}</span>
-            </SidebarMenuButton>
+            <ServerSwitcher guildId={guildId} />
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {NAV.map((item) => (
-                <SidebarMenuItem key={item.label}>
-                  <SidebarMenuButton
-                    isActive={pathname === base + item.href}
-                    render={<Link href={base + item.href} />}
-                  >
-                    <HugeiconsIcon icon={item.icon} />
-                    <span>{item.label}</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        {NAV_GROUPS.map((group, i) => (
+          <SidebarGroup key={group.label ?? i}>
+            {group.label && <SidebarGroupLabel>{group.label}</SidebarGroupLabel>}
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {group.items.map((item) => (
+                  <SidebarMenuItem key={item.label}>
+                    <SidebarMenuButton
+                      isActive={pathname === base + item.href}
+                      render={<Link href={base + item.href} />}
+                    >
+                      <Icon icon={item.icon} />
+                      <span>{item.label}</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ))}
       </SidebarContent>
-      <SidebarFooter>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton render={<Link href="/servers" />}>
-              <HugeiconsIcon icon={ArrowLeft01Icon} />
-              <span>All servers</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarFooter>
     </Sidebar>
   )
 }

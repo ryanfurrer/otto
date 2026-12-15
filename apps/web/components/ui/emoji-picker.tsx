@@ -9,7 +9,7 @@ import {
   type EmojiPickerListRowProps,
   EmojiPicker as EmojiPickerPrimitive,
 } from "frimousse"
-import { HugeiconsIcon } from "@hugeicons/react"
+import { Icon } from "@/components/ui/icon"
 import { Loading03Icon, Search01Icon } from "@hugeicons/core-free-icons"
 import { cn } from "@/lib/utils"
 
@@ -38,7 +38,7 @@ function EmojiPickerSearch({
       className={cn("flex h-9 items-center gap-2 border-b px-3", className)}
       data-slot="emoji-picker-search-wrapper"
     >
-      <HugeiconsIcon icon={Search01Icon} className="size-4 shrink-0 opacity-50" />
+      <Icon icon={Search01Icon} className="size-4 shrink-0 opacity-50" />
       <EmojiPickerPrimitive.Search
         className="flex h-10 w-full bg-transparent py-3 text-sm outline-hidden placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
         data-slot="emoji-picker-search"
@@ -97,7 +97,7 @@ function EmojiPickerContent({
         className="absolute inset-0 flex items-center justify-center text-muted-foreground"
         data-slot="emoji-picker-loading"
       >
-        <HugeiconsIcon icon={Loading03Icon} className="size-4 animate-spin" />
+        <Icon icon={Loading03Icon} className="size-4 animate-spin" />
       </EmojiPickerPrimitive.Loading>
       <EmojiPickerPrimitive.Empty
         className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground"

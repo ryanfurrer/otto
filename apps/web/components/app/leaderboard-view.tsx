@@ -4,8 +4,8 @@ import * as React from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
-import { HugeiconsIcon } from "@hugeicons/react"
-import { ArrowLeft01Icon, ArrowRight01Icon, ChampionIcon } from "@hugeicons/core-free-icons"
+import { Icon } from "@/components/ui/icon"
+import { ArrowLeft01Icon, ArrowRight01Icon, RankingIcon } from "@hugeicons/core-free-icons"
 
 import { EmojiGlyph } from "@/components/app/emoji"
 import { UserAvatar } from "@/components/app/guild-avatar"
@@ -95,7 +95,7 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
       <Empty className="border">
         <EmptyHeader>
           <EmptyMedia variant="icon">
-            <HugeiconsIcon icon={ChampionIcon} />
+            <Icon icon={RankingIcon} />
           </EmptyMedia>
           <EmptyTitle>No trackers yet</EmptyTitle>
           <EmptyDescription>Once a tracker exists, its leaderboard shows up here.</EmptyDescription>
@@ -159,7 +159,7 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
                 aria-label="Previous period"
                 onClick={() => setDate(shiftBucket(period, board.bucket, -1))}
               >
-                <HugeiconsIcon icon={ArrowLeft01Icon} />
+                <Icon icon={ArrowLeft01Icon} />
               </Button>
               <Button
                 variant="outline"
@@ -174,7 +174,7 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
                   setDate(afterNext && afterNext > today ? undefined : next)
                 }}
               >
-                <HugeiconsIcon icon={ArrowRight01Icon} />
+                <Icon icon={ArrowRight01Icon} />
               </Button>
             </CardAction>
           )}

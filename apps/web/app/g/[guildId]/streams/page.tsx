@@ -4,7 +4,7 @@ import * as React from "react"
 import { useAction, useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import type { FunctionReturnType } from "convex/server"
-import { HugeiconsIcon } from "@hugeicons/react"
+import { Icon } from "@/components/ui/icon"
 import { Add01Icon, Delete02Icon, LiveStreaming01Icon, PencilEdit01Icon } from "@hugeicons/core-free-icons"
 
 import { UserAvatar } from "@/components/app/guild-avatar"
@@ -75,7 +75,7 @@ export default function StreamsPage() {
         <StreamDialog
           trigger={
             <Button>
-              <HugeiconsIcon icon={Add01Icon} data-icon="inline-start" />
+              <Icon icon={Add01Icon} data-icon="inline-start" />
               Add channel
             </Button>
           }
@@ -88,7 +88,7 @@ export default function StreamsPage() {
         <Empty className="border">
           <EmptyHeader>
             <EmptyMedia variant="icon">
-              <HugeiconsIcon icon={LiveStreaming01Icon} />
+              <Icon icon={LiveStreaming01Icon} />
             </EmptyMedia>
             <EmptyTitle>No live alerts</EmptyTitle>
             <EmptyDescription>Add a Twitch channel to get notified when it goes live.</EmptyDescription>
@@ -126,7 +126,7 @@ export default function StreamsPage() {
                   subscription={sub}
                   trigger={
                     <Button variant="ghost" size="icon" aria-label={`Edit ${sub.source?.displayName}`}>
-                      <HugeiconsIcon icon={PencilEdit01Icon} />
+                      <Icon icon={PencilEdit01Icon} />
                     </Button>
                   }
                 />
@@ -264,7 +264,7 @@ function RemoveStream({ subscription }: { subscription: Subscription }) {
       <AlertDialogTrigger
         render={
           <Button variant="ghost" size="icon" aria-label={`Remove ${name}`}>
-            <HugeiconsIcon icon={Delete02Icon} />
+            <Icon icon={Delete02Icon} />
           </Button>
         }
       />

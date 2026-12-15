@@ -4,13 +4,14 @@ import {
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from "discord.js";
-import { api, convex, convexLive, secret } from "../../core/convex";
+import { api, convex, secret } from "../../core/convex";
 import { env } from "../../core/env";
 import type { GuildCommandSource, SlashCommand } from "../../core/types";
+import { watchTrackers, type LiveTracker } from "./live";
 import { PERIOD_CHOICES, medal, trackerLabel, type PeriodValue } from "./shared";
 
 /** One leaderboard command per enabled tracker: /kudos, /bans, ... */
-function leaderboardCommand(tracker: { key: string; name: string; emojiDisplay: string }): SlashCommand {
+function leaderboardCommand(tracker: LiveTracker): SlashCommand {
   return {
     data: new SlashCommandBuilder()
       .setName(tracker.key)
@@ -22,17 +23,17 @@ function leaderboardCommand(tracker: { key: string; name: string; emojiDisplay: 
           .setDescription("Time period (default: all-time)")
           .addChoices(...PERIOD_CHOICES),
       ),
-    execute: (interaction) => showLeaderboard(interaction, tracker.key),
+    execute: (interaction) => showLeaderboard(interaction, tracker),
   };
 }
 
-async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached">, tracker: string) {
+async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached">, tracker: LiveTracker) {
   await interaction.deferReply();
   const period = (interaction.options.getString("period") ?? "all") as PeriodValue;
   const board = await convex().query(api.leaderboards.get, {
     botSecret: secret(),
     guildId: interaction.guildId,
-    tracker,
+    tracker: tracker.key,
     period,
     limit: 10,
   });
@@ -43,7 +44,11 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
 
   const lines = board.entries.map((e) => `${medal(e.rank)} <@${e.userId}> (**${e.count}**)`);
   if (lines.length === 0) {
-    lines.push(`Nobody yet. React to a message with ${board.tracker.emojiDisplay} to get started!`);
+    lines.push(
+      tracker.kind === "phrase"
+        ? `Nobody has said "${tracker.phrase}" yet.`
+        : `Nobody yet. React to a message with ${board.tracker.emojiDisplay} to get started!`,
+    );
   }
   // Only link to the web leaderboard when it's public, so the link always works.
   if (board.publicLeaderboard) lines.push("", `[Full leaderboard ↗](${url})`);
@@ -62,20 +67,15 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
 export const leaderboardCommands: GuildCommandSource = {
   start(_client, set) {
     let previous = new Set<string>();
-    convexLive().onUpdate(
-      api.trackers.commandsForBot,
-      { secret: secret() },
-      (guilds) => {
-        const current = new Set<string>();
-        for (const { guildId, trackers } of guilds) {
-          current.add(guildId);
-          set(guildId, trackers.map(leaderboardCommand));
-        }
-        // Servers that went inactive lose their tracker commands.
-        for (const guildId of previous) if (!current.has(guildId)) set(guildId, []);
-        previous = current;
-      },
-      (error) => console.error("Tracker command subscription failed", error),
-    );
+    watchTrackers((guilds) => {
+      const current = new Set<string>();
+      for (const { guildId, trackers } of guilds) {
+        current.add(guildId);
+        set(guildId, trackers.map(leaderboardCommand));
+      }
+      // Servers that went inactive lose their tracker commands.
+      for (const guildId of previous) if (!current.has(guildId)) set(guildId, []);
+      previous = current;
+    });
   },
 };

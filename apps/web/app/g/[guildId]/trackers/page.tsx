@@ -1,12 +1,20 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import type { Id } from "@repo/backend/convex/_generated/dataModel"
 import type { FunctionReturnType } from "convex/server"
-import { HugeiconsIcon } from "@hugeicons/react"
-import { Add01Icon, Award01Icon, Delete02Icon, PencilEdit01Icon } from "@hugeicons/core-free-icons"
+import { Icon } from "@/components/ui/icon"
+import {
+  Add01Icon,
+  Delete02Icon,
+  PencilEdit01Icon,
+  RankingIcon,
+  TallyFiveIcon,
+  TimeQuarterPassIcon,
+} from "@hugeicons/core-free-icons"
 
 import { EmojiField, EmojiGlyph } from "@/components/app/emoji"
 import { trackerLabel } from "@/components/app/leaderboard-view"
@@ -63,14 +71,25 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "@/components/ui/toast"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { errorMessage } from "@/lib/errors"
 
 type Tracker = FunctionReturnType<typeof api.trackers.list>[number]
+type Job = FunctionReturnType<typeof api.backfill.latest>[number]
+type Range = "30d" | "90d" | "1y" | "all"
+
+const RANGES: { value: Range; label: string }[] = [
+  { value: "30d", label: "30 days" },
+  { value: "90d", label: "90 days" },
+  { value: "1y", label: "1 year" },
+  { value: "all", label: "All time" },
+]
 
 export default function TrackersPage() {
   const { guildId, roleName } = useGuild()
   const trackers = useQuery(api.trackers.list, { guildId })
+  const jobs = useQuery(api.backfill.latest, { guildId })
   const update = useMutation(api.trackers.update)
 
   const toggle = async (tracker: Tracker, enabled: boolean) => {
@@ -84,14 +103,25 @@ export default function TrackersPage() {
   return (
     <div className="flex max-w-3xl flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <p className="max-w-prose text-sm text-muted-foreground">
-          A tracker counts one emoji reaction per person per message, credited to the message&apos;s author.
-          Removing the reaction removes the point.
-        </p>
+        <div className="flex max-w-prose flex-col gap-1 text-sm text-muted-foreground">
+          <p>
+            Trackers decide what gets counted. <span className="text-foreground">Reaction trackers</span> give a
+            message&apos;s author a point for each person who reacts with their emoji.{" "}
+            <span className="text-foreground">Phrase trackers</span> give a point for each message that says
+            their phrase.
+          </p>
+          <p>
+            See who&apos;s winning on{" "}
+            <Link href={`/g/${guildId}/leaderboards`} className="text-foreground underline underline-offset-4">
+              Leaderboards
+            </Link>
+            .
+          </p>
+        </div>
         <TrackerDialog
           trigger={
             <Button>
-              <HugeiconsIcon icon={Add01Icon} data-icon="inline-start" />
+              <Icon icon={Add01Icon} data-icon="inline-start" />
               New tracker
             </Button>
           }
@@ -107,10 +137,10 @@ export default function TrackersPage() {
         <Empty className="border">
           <EmptyHeader>
             <EmptyMedia variant="icon">
-              <HugeiconsIcon icon={Award01Icon} />
+              <Icon icon={TallyFiveIcon} />
             </EmptyMedia>
             <EmptyTitle>No trackers</EmptyTitle>
-            <EmptyDescription>Create one to start counting reactions.</EmptyDescription>
+            <EmptyDescription>Create one to start counting reactions or phrases.</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             <TrackerDialog trigger={<Button>New tracker</Button>} />
@@ -127,18 +157,47 @@ export default function TrackersPage() {
                 <ItemTitle>
                   {tracker.name}
                   <Badge variant="secondary" className="font-mono">/{tracker.key}</Badge>
-                  {tracker.allowSelf && <Badge variant="outline">Self-reactions count</Badge>}
+                  {tracker.kind === "reaction" && tracker.allowSelf && (
+                    <Badge variant="outline">Self-reactions count</Badge>
+                  )}
+                  {tracker.kind === "phrase" && tracker.matchCase && <Badge variant="outline">Exact case</Badge>}
                   {!tracker.enabled && <Badge variant="outline">Off</Badge>}
                 </ItemTitle>
                 <ItemDescription>
-                  {tracker.access === "everyone"
-                    ? "Anyone can react"
-                    : tracker.roleIds.length
-                      ? `Managers and ${tracker.roleIds.map(roleName).join(", ")}`
-                      : "Bot managers only"}
+                  {tracker.kind === "phrase"
+                    ? `Counts messages that say "${tracker.phrase}"`
+                    : tracker.access === "everyone"
+                      ? "Anyone can react"
+                      : tracker.roleIds.length
+                        ? `Managers and ${tracker.roleIds.map(roleName).join(", ")}`
+                        : "Bot managers only"}
                 </ItemDescription>
+                <JobStatus job={jobs?.find((j) => j.trackerId === tracker._id)} />
               </ItemContent>
               <ItemActions>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`${tracker.name} leaderboard`}
+                        render={
+                          <Link
+                            href={`/g/${guildId}/leaderboards?tracker=${encodeURIComponent(tracker.key)}`}
+                          />
+                        }
+                      />
+                    }
+                  >
+                    <Icon icon={RankingIcon} />
+                  </TooltipTrigger>
+                  <TooltipContent>View leaderboard</TooltipContent>
+                </Tooltip>
+                <BackfillDialog
+                  tracker={tracker}
+                  running={jobs?.some((j) => j.status === "running") ?? false}
+                />
                 <Switch
                   checked={tracker.enabled}
                   onCheckedChange={(checked) => void toggle(tracker, checked)}
@@ -148,7 +207,7 @@ export default function TrackersPage() {
                   tracker={tracker}
                   trigger={
                     <Button variant="ghost" size="icon" aria-label={`Edit ${tracker.name}`}>
-                      <HugeiconsIcon icon={PencilEdit01Icon} />
+                      <Icon icon={PencilEdit01Icon} />
                     </Button>
                   }
                 />
@@ -168,18 +227,28 @@ function TrackerDialog({ tracker, trigger }: { tracker?: Tracker; trigger: React
   const update = useMutation(api.trackers.update)
   const [open, setOpen] = React.useState(false)
   const [pending, setPending] = React.useState(false)
+  const startBackfill = useMutation(api.backfill.start)
   const [form, setForm] = React.useState(() => initialForm(tracker))
+  const isPhrase = form.kind === "phrase"
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     setPending(true)
+    const { kind, backfill, phrase, matchCase, access, roleIds, allowSelf, ...common } = form
+    const fields = kind === "phrase" ? { ...common, phrase, matchCase } : { ...common, access, roleIds, allowSelf }
+    const label = trackerLabel({ name: form.name, emojiDisplay: form.emoji })
     try {
       if (tracker) {
-        await update({ guildId, trackerId: tracker._id, ...form })
-        toast.add({ title: `Saved ${trackerLabel({ name: form.name, emojiDisplay: form.emoji })}`, type: "success" })
+        await update({ guildId, trackerId: tracker._id, ...fields })
+        toast.add({ title: `Saved ${label}`, type: "success" })
       } else {
-        await create({ guildId, ...form })
-        toast.add({ title: `Created ${trackerLabel({ name: form.name, emojiDisplay: form.emoji })}`, type: "success" })
+        const created = await create({ guildId, kind, ...fields })
+        toast.add({ title: `Created ${label}`, type: "success" })
+        if (backfill !== "none") {
+          await startBackfill({ guildId, trackerId: created._id, range: backfill }).catch((error) =>
+            toast.add({ title: "Couldn't count past messages", description: errorMessage(error), type: "error" }),
+          )
+        }
       }
       setOpen(false)
     } catch (error) {
@@ -203,10 +272,28 @@ function TrackerDialog({ tracker, trigger }: { tracker?: Tracker; trigger: React
           <DialogHeader>
             <DialogTitle>{tracker ? `Edit ${trackerLabel(tracker)}` : "New tracker"}</DialogTitle>
             <DialogDescription>
-              Members earn a point when someone reacts to their message with this emoji.
+              {isPhrase
+                ? "Members earn a point for each message that says this phrase."
+                : "Members earn a point when someone reacts to their message with this emoji."}
             </DialogDescription>
           </DialogHeader>
           <FieldGroup>
+            {!tracker && (
+              <Field>
+                <FieldLabel>Count</FieldLabel>
+                <ToggleGroup
+                  variant="outline"
+                  value={[form.kind]}
+                  onValueChange={(value) => {
+                    const kind = value[0] as "reaction" | "phrase" | undefined
+                    if (kind) setForm({ ...form, kind, emoji: form.emoji || (kind === "phrase" ? "💬" : "") })
+                  }}
+                >
+                  <ToggleGroupItem value="reaction">Emoji reactions</ToggleGroupItem>
+                  <ToggleGroupItem value="phrase">A phrase</ToggleGroupItem>
+                </ToggleGroup>
+              </Field>
+            )}
             <Field>
               <FieldLabel htmlFor="tracker-name">Name</FieldLabel>
               <Input
@@ -215,13 +302,91 @@ function TrackerDialog({ tracker, trigger }: { tracker?: Tracker; trigger: React
                 maxLength={32}
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="Kudos"
+                placeholder={isPhrase ? "Ayo WTF" : "Kudos"}
               />
             </Field>
+            {isPhrase && (
+              <Field>
+                <FieldLabel htmlFor="tracker-phrase">Phrase</FieldLabel>
+                <Input
+                  id="tracker-phrase"
+                  required
+                  minLength={2}
+                  maxLength={100}
+                  value={form.phrase}
+                  onChange={(e) => setForm({ ...form, phrase: e.target.value })}
+                  placeholder="ayo wtf"
+                />
+                <FieldDescription>
+                  Matches whole words anywhere in a message, once per message. &quot;ayo wtf&quot; matches
+                  &quot;bro ayo wtf?!&quot; but not &quot;kayo wtf&quot;.
+                </FieldDescription>
+              </Field>
+            )}
             <Field>
               <FieldLabel htmlFor="tracker-emoji">Emoji</FieldLabel>
               <EmojiField id="tracker-emoji" value={form.emoji} onChange={(emoji) => setForm({ ...form, emoji })} />
+              {isPhrase && <FieldDescription>Shown next to its name.</FieldDescription>}
             </Field>
+            {isPhrase ? (
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldLabel htmlFor="tracker-case">Match case</FieldLabel>
+                  <FieldDescription>Only count it with this exact capitalization.</FieldDescription>
+                </FieldContent>
+                <Switch
+                  id="tracker-case"
+                  checked={form.matchCase}
+                  onCheckedChange={(matchCase) => setForm({ ...form, matchCase })}
+                />
+              </Field>
+            ) : (
+              <ReactionFields form={form} setForm={setForm} />
+            )}
+            {!tracker && (
+              <Field>
+                <FieldLabel>Count past messages</FieldLabel>
+                <ToggleGroup
+                  variant="outline"
+                  value={[form.backfill]}
+                  onValueChange={(value) => {
+                    const backfill = value[0] as Range | "none" | undefined
+                    if (backfill) setForm({ ...form, backfill })
+                  }}
+                  className="flex-wrap"
+                >
+                  <ToggleGroupItem value="none">No</ToggleGroupItem>
+                  {RANGES.map((r) => (
+                    <ToggleGroupItem key={r.value} value={r.value}>
+                      {r.label}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
+                <FieldDescription>Start the leaderboard with what members already said or reacted.</FieldDescription>
+              </Field>
+            )}
+          </FieldGroup>
+          <DialogFooter>
+            <Button
+              type="submit"
+              disabled={pending || !form.name.trim() || !form.emoji.trim() || (isPhrase && form.phrase.trim().length < 2)}
+            >
+              {pending && <Spinner data-icon="inline-start" />}
+              {tracker ? "Save" : "Create"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+type Form = ReturnType<typeof initialForm>
+
+/** Who can react and self-reactions: reaction trackers only. */
+function ReactionFields({ form, setForm }: { form: Form; setForm: (form: Form) => void }) {
+  return (
+    <>
             <Field>
               <FieldLabel>Who can react</FieldLabel>
               <ToggleGroup
@@ -254,21 +419,16 @@ function TrackerDialog({ tracker, trigger }: { tracker?: Tracker; trigger: React
                 onCheckedChange={(allowSelf) => setForm({ ...form, allowSelf })}
               />
             </Field>
-          </FieldGroup>
-          <DialogFooter>
-            <Button type="submit" disabled={pending || !form.name.trim() || !form.emoji.trim()}>
-              {pending && <Spinner data-icon="inline-start" />}
-              {tracker ? "Save" : "Create"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    </>
   )
 }
 
 function initialForm(tracker?: Tracker) {
   return {
+    kind: (tracker?.kind ?? "reaction") as "reaction" | "phrase",
+    phrase: tracker?.phrase ?? "",
+    matchCase: tracker?.matchCase ?? false,
+    backfill: "none" as Range | "none",
     name: tracker?.name ?? "",
     emoji: tracker?.emojiDisplay ?? "",
     access: (tracker?.access ?? "everyone") as "everyone" | "roles",
@@ -285,7 +445,7 @@ function DeleteTracker({ tracker }: { tracker: Tracker }) {
       <AlertDialogTrigger
         render={
           <Button variant="ghost" size="icon" aria-label={`Delete ${tracker.name}`}>
-            <HugeiconsIcon icon={Delete02Icon} />
+            <Icon icon={Delete02Icon} />
           </Button>
         }
       />
@@ -315,5 +475,131 @@ function DeleteTracker({ tracker }: { tracker: Tracker }) {
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  )
+}
+
+const countFormat = new Intl.NumberFormat()
+
+/** Progress of the tracker's latest "count past messages" job, if it's worth showing. */
+function JobStatus({ job }: { job: Job | undefined }) {
+  const { guildId } = useGuild()
+  const cancel = useMutation(api.backfill.cancel)
+  const [openedAt] = React.useState(() => Date.now())
+  if (!job) return null
+  const found = `${countFormat.format(job.counted)} found in ${countFormat.format(job.scanned)} messages`
+
+  if (job.status === "running") {
+    return (
+      <div className="flex flex-wrap items-center gap-2 pt-1 text-sm">
+        <Spinner className="size-3.5" />
+        <span>
+          Counting past messages: {found}
+          {job.currentChannel && (
+            <span className="text-muted-foreground">
+              {" "}
+              (#{job.currentChannel}, channel {job.channelIndex + 1} of {job.channelCount})
+            </span>
+          )}
+        </span>
+        <Button
+          variant="link"
+          size="sm"
+          className="h-auto p-0"
+          onClick={() => cancel({ guildId, backfillId: job._id }).catch(() => {})}
+        >
+          Cancel
+        </Button>
+      </div>
+    )
+  }
+  // Results stay up for a day, then the row goes back to normal.
+  if (!job.finishedAt || openedAt - job.finishedAt > 24 * 60 * 60 * 1000) return null
+  if (job.status === "failed") {
+    return <p className="pt-1 text-sm text-destructive">Counting past messages failed: {job.error}</p>
+  }
+  return (
+    <p className="pt-1 text-sm text-muted-foreground">
+      {job.status === "cancelled" ? "Stopped counting past messages" : "Counted past messages"} ({found})
+      {job.skipped.length > 0 && <>. Skipped {job.skipped.map((c) => `#${c}`).join(", ")} (no access)</>}
+    </p>
+  )
+}
+
+function BackfillDialog({ tracker, running }: { tracker: Tracker; running: boolean }) {
+  const { guildId } = useGuild()
+  const start = useMutation(api.backfill.start)
+  const [open, setOpen] = React.useState(false)
+  const [range, setRange] = React.useState<Range>("90d")
+  const [pending, setPending] = React.useState(false)
+
+  const submit = async () => {
+    setPending(true)
+    try {
+      await start({ guildId, trackerId: tracker._id, range })
+      setOpen(false)
+    } catch (error) {
+      toast.add({ title: "Couldn't start", description: errorMessage(error), type: "error" })
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <DialogTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Count past messages for ${tracker.name}`}
+                  disabled={running || !tracker.enabled}
+                />
+              }
+            />
+          }
+        >
+          <Icon icon={TimeQuarterPassIcon} />
+        </TooltipTrigger>
+        <TooltipContent>Count past messages</TooltipContent>
+      </Tooltip>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Count past messages for {trackerLabel(tracker)}</DialogTitle>
+          <DialogDescription>
+            Otto reads the server&apos;s message history and counts{" "}
+            {tracker.kind === "phrase" ? `every "${tracker.phrase}"` : `${tracker.emojiDisplay} reactions`} it
+            finds. Nothing is counted twice, so it&apos;s safe to run again.
+          </DialogDescription>
+        </DialogHeader>
+        <Field>
+          <FieldLabel>How far back</FieldLabel>
+          <ToggleGroup
+            variant="outline"
+            value={[range]}
+            onValueChange={(value) => value[0] && setRange(value[0] as Range)}
+            className="flex-wrap"
+          >
+            {RANGES.map((r) => (
+              <ToggleGroupItem key={r.value} value={r.value}>
+                {r.label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          <FieldDescription>
+            Text and announcement channels Otto can read. Threads aren&apos;t included. Big servers can take a
+            while; you can leave this page.
+          </FieldDescription>
+        </Field>
+        <DialogFooter>
+          <Button onClick={submit} disabled={pending}>
+            {pending && <Spinner data-icon="inline-start" />}
+            Start counting
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

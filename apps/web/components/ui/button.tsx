@@ -1,4 +1,7 @@
+import * as React from "react"
 import { Button as ButtonPrimitive } from "@base-ui/react/button"
+import { mergeProps } from "@base-ui/react/merge-props"
+import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
@@ -37,19 +40,43 @@ const buttonVariants = cva(
   }
 )
 
-function Button({
-  className,
-  variant = "default",
-  size = "default",
-  ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+type ButtonProps = ButtonPrimitive.Props & VariantProps<typeof buttonVariants>
+
+function Button({ className, variant = "default", size = "default", render, nativeButton, ...props }: ButtonProps) {
+  const classes = cn(buttonVariants({ variant, size, className }))
+  // Drawn as a link (`render={<Link />}` or `<a>`): keep it a real link, with
+  // button looks. Base UI's Button would add button semantics to it instead.
+  if (nativeButton === undefined && isLinkElement(render)) {
+    return <ButtonLink render={render} className={classes} {...props} />
+  }
   return (
     <ButtonPrimitive
       data-slot="button"
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={classes}
+      render={render}
+      nativeButton={nativeButton}
       {...props}
     />
   )
+}
+
+function ButtonLink({
+  render,
+  className,
+  ...props
+}: Omit<ButtonPrimitive.Props, "className" | "focusableWhenDisabled"> & {
+  render: React.ReactElement
+  className: string
+}) {
+  return useRender({
+    render,
+    props: mergeProps<"a">({ className, "data-slot": "button" } as React.ComponentProps<"a">, props as React.ComponentProps<"a">),
+  })
+}
+
+/** An element (not a function) rendering anything other than a native <button>. */
+function isLinkElement(render: ButtonPrimitive.Props["render"]): render is React.ReactElement {
+  return React.isValidElement(render) && render.type !== "button"
 }
 
 export { Button, buttonVariants }

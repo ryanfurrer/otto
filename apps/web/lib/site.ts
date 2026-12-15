@@ -19,13 +19,49 @@ export const SITE = {
  */
 const INVITE_PERMISSIONS = 1024 + 2048 + 16384 + 65536 + 131072
 
-export function inviteUrl() {
+/** Where Discord sends people back to after adding Otto or sharing their server list. */
+export const DISCORD_CALLBACK_PATH = "/discord/callback"
+
+/**
+ * Discord's "add to server" link. `guildId` preselects a server and hides
+ * Discord's server dropdown. `redirectUri` brings the person back to the
+ * dashboard afterwards (it must be listed under OAuth2 > Redirects in the
+ * Developer Portal) and also shares their server list with the dashboard.
+ */
+export function inviteUrl(options: { guildId?: string; redirectUri?: string } = {}) {
   const clientId = process.env.NEXT_PUBLIC_DISCORD_CLIENT_ID
   if (!clientId) return null
   const params = new URLSearchParams({
     client_id: clientId,
     scope: "bot applications.commands",
     permissions: String(INVITE_PERMISSIONS),
+  })
+  if (options.guildId) {
+    params.set("guild_id", options.guildId)
+    params.set("disable_guild_select", "true")
+  }
+  if (options.redirectUri) {
+    // Also see their servers, so the dashboard's list of servers to add Otto to stays current.
+    params.set("scope", "bot applications.commands identify guilds")
+    params.set("redirect_uri", options.redirectUri)
+    params.set("response_type", "code")
+    params.set("state", "add")
+  }
+  return `https://discord.com/oauth2/authorize?${params}`
+}
+
+/** Discord's screen for sharing your server list with the dashboard. */
+export function serverListUrl(state: string, redirectUri: string) {
+  const clientId = process.env.NEXT_PUBLIC_DISCORD_CLIENT_ID
+  if (!clientId) return null
+  const params = new URLSearchParams({
+    client_id: clientId,
+    response_type: "code",
+    scope: "identify guilds",
+    redirect_uri: redirectUri,
+    state: `servers:${state}`,
+    // Skip the consent screen when they've already said yes once.
+    prompt: "none",
   })
   return `https://discord.com/oauth2/authorize?${params}`
 }

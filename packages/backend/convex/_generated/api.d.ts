@@ -10,6 +10,7 @@
 
 import type * as access from "../access.js";
 import type * as auth from "../auth.js";
+import type * as backfill from "../backfill.js";
 import type * as crons from "../crons.js";
 import type * as guilds from "../guilds.js";
 import type * as http from "../http.js";
@@ -20,7 +21,9 @@ import type * as lib_emoji from "../lib/emoji.js";
 import type * as lib_env from "../lib/env.js";
 import type * as lib_functions from "../lib/functions.js";
 import type * as lib_periods from "../lib/periods.js";
+import type * as lib_phrase from "../lib/phrase.js";
 import type * as lib_twitch from "../lib/twitch.js";
+import type * as serverList from "../serverList.js";
 import type * as streams from "../streams.js";
 import type * as trackers from "../trackers.js";
 import type * as users from "../users.js";
@@ -34,6 +37,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   access: typeof access;
   auth: typeof auth;
+  backfill: typeof backfill;
   crons: typeof crons;
   guilds: typeof guilds;
   http: typeof http;
@@ -44,7 +48,9 @@ declare const fullApi: ApiFromModules<{
   "lib/env": typeof lib_env;
   "lib/functions": typeof lib_functions;
   "lib/periods": typeof lib_periods;
+  "lib/phrase": typeof lib_phrase;
   "lib/twitch": typeof lib_twitch;
+  serverList: typeof serverList;
   streams: typeof streams;
   trackers: typeof trackers;
   users: typeof users;
