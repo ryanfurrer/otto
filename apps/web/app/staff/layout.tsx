@@ -88,7 +88,7 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
       groups={GROUPS}
       active={pathname}
       title={title}
-      actions={<StaffTintPicker tint={tint} onChange={setTint} />}
+      actions={<StaffTintPicker value={tint} onChange={setTint} />}
     >
       <title>{`${title} (Otto staff)`}</title>
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">{children}</div>
