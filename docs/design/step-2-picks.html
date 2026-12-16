@@ -45,7 +45,7 @@
   /* ---------- App frame ---------- */
   .app { width: 420px; height: 270px; display: flex; overflow: hidden; border: 1px solid var(--bd); background: var(--page); color: var(--fg); font-size: 12px; }
   .side { width: 140px; flex-shrink: 0; background: var(--side); border-right: 1px solid var(--bd); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
-  .logo { display: flex; align-items: center; gap: 6px; padding: 2px 4px; font-weight: 700; font-size: 13px; letter-spacing: -0.02em; }
+  .logo { display: flex; align-items: center; gap: 6px; padding: 8px 4px 2px; border-top: 1px solid var(--bd); font-weight: 700; font-size: 13px; letter-spacing: -0.02em; }
   .logo img { width: 26px; height: 26px; display: block; }
   .switch { display: flex; align-items: center; gap: 6px; padding: 4px; border: 1px solid var(--bd); }
   .sv { width: 18px; height: 18px; display: grid; place-items: center; font-size: 9px; font-weight: 600; flex-shrink: 0; color: oklch(0.985 0 0); }
@@ -98,7 +98,7 @@
   <!-- ===================== Logo ===================== -->
   <section>
     <h2>1. The logo</h2>
-    <p>Bottom-left, just the picture, linked to the landing page. Nothing goes above the switcher.</p>
+    <p>Bottom-left, just the picture, linked to the landing page. Nothing goes above the switcher. Your account stays where it is today: the avatar at the top right, which is also where it sits on pages without a sidebar.</p>
     <div class="row">
       <div>
         <div class="app admin dk">
@@ -106,13 +106,13 @@
             <div class="switch"><i class="sv" style="background:oklch(0.5 0.12 250)">FD</i><b>Furrer Dev</b><span class="chev">▾</span></div>
             <div class="nav"><div class="on">Overview</div><div>Trackers</div><div>Live alerts</div><div>Summaries</div><div class="hub"><span>Server Hub</span><span>↗</span></div></div>
             <div class="grow"></div>
-            <div class="logo" title="Otto home"><img src="../../apps/web/public/otto-logo.png" alt="Otto" /></div><div class="me"><i></i>ryanfurrer</div>
+            <div class="logo" title="Otto home"><img src="../../apps/web/public/otto-logo.png" alt="Otto" /></div>
           </div>
           <div class="body"><div class="top">Overview <span class="tag">Admin</span><span class="av"></span></div>
             <div class="main"><div class="t">Furrer Dev</div><div class="card"><div><div class="n">1,204</div><div class="l">reactions this week</div></div><div class="bars"><i style="height:40%"></i><i style="height:70%"></i><i style="height:55%"></i><i style="height:90%"></i><i style="height:65%"></i></div></div></div>
           </div>
         </div>
-        <p class="caption"><b>Decided: bottom-left, picture only.</b> The switcher keeps the top spot to itself, and the logo sits just above your account. It links to the landing page.</p>
+        <p class="caption"><b>Decided: bottom-left, picture only.</b> The switcher keeps the top spot to itself, and the logo sits alone at the bottom. Your account is the avatar at the top right.</p>
       </div>
     </div>
   </section>
@@ -152,25 +152,25 @@
 
     <div class="label">Server Hub, member mode (Tailwind neutral)</div>
     <div class="row" style="margin-bottom:24px">
-      <div class="app member dk"><div class="side"><div class="switch"><i class="sv" style="background:oklch(0.5 0.1 200)">BC</i><b>Book Club</b><span class="chev">▾</span></div><div class="nav"><div class="on">Server Hub</div><div>My stats</div></div><div class="grow"></div><div class="logo" title="Otto home"><img src="../../apps/web/public/otto-logo.png" alt="Otto" /></div><div class="me"><i></i>ryanfurrer</div></div>
+      <div class="app member dk"><div class="side"><div class="switch"><i class="sv" style="background:oklch(0.5 0.1 200)">BC</i><b>Book Club</b><span class="chev">▾</span></div><div class="nav"><div class="on">Server Hub</div><div>My stats</div></div><div class="grow"></div><div class="logo" title="Otto home"><img src="../../apps/web/public/otto-logo.png" alt="Otto" /></div></div>
         <div class="body"><div class="top">Server Hub <span class="tag">Member</span><span class="av"></span></div><div class="main"><div class="t">Leaderboards <span class="ok">Live</span></div><div class="card"><div><div class="n">#3</div><div class="l">your Kudos rank</div></div><div class="bars"><i style="height:40%"></i><i style="height:70%"></i><i style="height:55%"></i><i style="height:90%"></i><i style="height:65%"></i></div></div><div class="btn">View all</div></div></div></div>
-      <div class="app member lt"><div class="side"><div class="switch"><i class="sv" style="background:oklch(0.5 0.1 200)">BC</i><b>Book Club</b><span class="chev">▾</span></div><div class="nav"><div class="on">Server Hub</div><div>My stats</div></div><div class="grow"></div><div class="logo" title="Otto home"><img src="../../apps/web/public/otto-logo.png" alt="Otto" /></div><div class="me"><i></i>ryanfurrer</div></div>
+      <div class="app member lt"><div class="side"><div class="switch"><i class="sv" style="background:oklch(0.5 0.1 200)">BC</i><b>Book Club</b><span class="chev">▾</span></div><div class="nav"><div class="on">Server Hub</div><div>My stats</div></div><div class="grow"></div><div class="logo" title="Otto home"><img src="../../apps/web/public/otto-logo.png" alt="Otto" /></div></div>
         <div class="body"><div class="top">Server Hub <span class="tag">Member</span><span class="av"></span></div><div class="main"><div class="t">Leaderboards <span class="ok">Live</span></div><div class="card"><div><div class="n">#3</div><div class="l">your Kudos rank</div></div><div class="bars"><i style="height:40%"></i><i style="height:70%"></i><i style="height:55%"></i><i style="height:90%"></i><i style="height:65%"></i></div></div><div class="btn">View all</div></div></div></div>
     </div>
 
     <div class="label">Server manager pages, admin mode (today's colors)</div>
     <div class="row" style="margin-bottom:24px">
-      <div class="app admin dk"><div class="side"><div class="switch"><i class="sv" style="background:oklch(0.5 0.12 250)">FD</i><b>Furrer Dev</b><span class="chev">▾</span></div><div class="nav"><div class="on">Overview</div><div>Trackers</div><div>Live alerts</div><div class="hub"><span>Server Hub</span><span>↗</span></div></div><div class="grow"></div><div class="logo" title="Otto home"><img src="../../apps/web/public/otto-logo.png" alt="Otto" /></div><div class="me"><i></i>ryanfurrer</div></div>
+      <div class="app admin dk"><div class="side"><div class="switch"><i class="sv" style="background:oklch(0.5 0.12 250)">FD</i><b>Furrer Dev</b><span class="chev">▾</span></div><div class="nav"><div class="on">Overview</div><div>Trackers</div><div>Live alerts</div><div class="hub"><span>Server Hub</span><span>↗</span></div></div><div class="grow"></div><div class="logo" title="Otto home"><img src="../../apps/web/public/otto-logo.png" alt="Otto" /></div></div>
         <div class="body"><div class="top">Overview <span class="tag">Admin</span><span class="av"></span></div><div class="main"><div class="t">Furrer Dev <span class="ok">Live</span></div><div class="card"><div><div class="n">1,204</div><div class="l">reactions this week</div></div><div class="bars"><i style="height:40%"></i><i style="height:70%"></i><i style="height:55%"></i><i style="height:90%"></i><i style="height:65%"></i></div></div><div class="btn">New tracker</div></div></div></div>
-      <div class="app admin lt"><div class="side"><div class="switch"><i class="sv" style="background:oklch(0.5 0.12 250)">FD</i><b>Furrer Dev</b><span class="chev">▾</span></div><div class="nav"><div class="on">Overview</div><div>Trackers</div><div>Live alerts</div><div class="hub"><span>Server Hub</span><span>↗</span></div></div><div class="grow"></div><div class="logo" title="Otto home"><img src="../../apps/web/public/otto-logo.png" alt="Otto" /></div><div class="me"><i></i>ryanfurrer</div></div>
+      <div class="app admin lt"><div class="side"><div class="switch"><i class="sv" style="background:oklch(0.5 0.12 250)">FD</i><b>Furrer Dev</b><span class="chev">▾</span></div><div class="nav"><div class="on">Overview</div><div>Trackers</div><div>Live alerts</div><div class="hub"><span>Server Hub</span><span>↗</span></div></div><div class="grow"></div><div class="logo" title="Otto home"><img src="../../apps/web/public/otto-logo.png" alt="Otto" /></div></div>
         <div class="body"><div class="top">Overview <span class="tag">Admin</span><span class="av"></span></div><div class="main"><div class="t">Furrer Dev <span class="ok">Live</span></div><div class="card"><div><div class="n">1,204</div><div class="l">reactions this week</div></div><div class="bars"><i style="height:40%"></i><i style="height:70%"></i><i style="height:55%"></i><i style="height:90%"></i><i style="height:65%"></i></div></div><div class="btn">New tracker</div></div></div></div>
     </div>
 
-    <div class="label">Staff (teal)</div>
+    <div class="label">Staff (teal as a placeholder: the color gets picked live, with a temporary picker, once the staff area is built)</div>
     <div class="row">
-      <div class="app staff dk"><div class="side"><div class="nav"><div class="on">Limits</div><div>Staff</div></div><div class="grow"></div><div class="logo" title="Otto home"><img src="../../apps/web/public/otto-logo.png" alt="Otto" /></div><div class="me"><i></i>ryanfurrer</div></div>
+      <div class="app staff dk"><div class="side"><div class="nav"><div class="on">Limits</div><div>Staff</div></div><div class="grow"></div><div class="logo" title="Otto home"><img src="../../apps/web/public/otto-logo.png" alt="Otto" /></div></div>
         <div class="body"><div class="top">Limits <span class="tag">Staff</span><span class="av"></span></div><div class="main"><div class="t">Limits</div><div class="card"><div><div class="n">50</div><div class="l">AI summaries a day, per server</div></div><div class="bars"><i style="height:40%"></i><i style="height:70%"></i><i style="height:55%"></i><i style="height:90%"></i><i style="height:65%"></i></div></div><div class="btn">Save</div></div></div></div>
-      <div class="app staff lt"><div class="side"><div class="nav"><div class="on">Limits</div><div>Staff</div></div><div class="grow"></div><div class="logo" title="Otto home"><img src="../../apps/web/public/otto-logo.png" alt="Otto" /></div><div class="me"><i></i>ryanfurrer</div></div>
+      <div class="app staff lt"><div class="side"><div class="nav"><div class="on">Limits</div><div>Staff</div></div><div class="grow"></div><div class="logo" title="Otto home"><img src="../../apps/web/public/otto-logo.png" alt="Otto" /></div></div>
         <div class="body"><div class="top">Limits <span class="tag">Staff</span><span class="av"></span></div><div class="main"><div class="t">Limits</div><div class="card"><div><div class="n">50</div><div class="l">AI summaries a day, per server</div></div><div class="bars"><i style="height:40%"></i><i style="height:70%"></i><i style="height:55%"></i><i style="height:90%"></i><i style="height:65%"></i></div></div><div class="btn">Save</div></div></div></div>
     </div>
 
