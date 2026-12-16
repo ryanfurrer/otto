@@ -5,7 +5,7 @@
 import { requireEnv } from "./env";
 
 const API = "https://discord.com/api/v10";
-const CDN = "https://cdn.discordapp.com";
+export const CDN = "https://cdn.discordapp.com";
 
 export class DiscordApiError extends Error {
   constructor(
