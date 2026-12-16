@@ -7,6 +7,7 @@ import {
   EmbedBuilder,
   InteractionContextType,
   MessageFlags,
+  PermissionFlagsBits,
   SlashCommandBuilder,
 } from "discord.js";
 import type { FunctionReturnType } from "convex/server";
@@ -58,6 +59,7 @@ const tracker: SlashCommand = {
     .setName("tracker")
     .setDescription("Manage trackers (bot managers).")
     .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addSubcommand((s) => s.setName("list").setDescription("List this server's trackers."))
     .addSubcommand((s) =>
       s

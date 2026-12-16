@@ -20,6 +20,7 @@ const streams: SlashCommand = {
     .setName("streams")
     .setDescription("Twitch and YouTube live alerts (bot managers).")
     .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addSubcommand((s) =>
       s
         .setName("add")

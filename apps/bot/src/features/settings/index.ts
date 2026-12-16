@@ -1,4 +1,4 @@
-import { InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
+import { InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { api, botAuth, convex } from "../../core/convex";
 import { env } from "../../core/env";
 import type { Feature, SlashCommand } from "../../core/types";
@@ -12,11 +12,23 @@ const VISIBILITY_LABELS: Record<Visibility, string> = {
   managers: "bot managers only",
 };
 
+/**
+ * The manager commands are hidden from members without Manage Server. Discord doesn't know about
+ * Otto's manager roles, so a server admin has to allow those roles on the commands themselves.
+ */
+function managerCommandsTip(role: string, botName: string) {
+  return (
+    `-# Discord only shows /tracker, /streams, /settings and /auto-summary to members with Manage Server. ` +
+    `To show them to ${role} too, open Server Settings, then Integrations, then ${botName}, and add the role to each of those commands.`
+  );
+}
+
 const settings: SlashCommand = {
   data: new SlashCommandBuilder()
     .setName("settings")
     .setDescription("Server settings for the bot (bot managers).")
     .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addSubcommand((s) => s.setName("view").setDescription("Show the current settings."))
     .addSubcommand((s) =>
       s
@@ -83,6 +95,7 @@ const settings: SlashCommand = {
     const reply = (content: string) =>
       interaction.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
 
+    let addedRoleId: string | undefined;
     if (sub !== "view") {
       let changes: {
         timezone?: string;
@@ -100,9 +113,11 @@ const settings: SlashCommand = {
       if (sub === "manager-role") {
         const current = await convex().query(api.guilds.getSettings, base);
         const role = interaction.options.getRole("role", true);
+        const adding = interaction.options.getString("action", true) === "add";
+        if (adding) addedRoleId = role.id;
         changes = {
           managerRoleIds:
-            interaction.options.getString("action", true) === "add"
+            adding
               ? [...current.managerRoleIds, role.id]
               : current.managerRoleIds.filter((r) => r !== role.id),
         };
@@ -120,6 +135,7 @@ const settings: SlashCommand = {
         `AI summaries: ${s.summaries ? "on (message text is sent to Anthropic's Claude to summarize, never stored)" : "off"}`,
         `Manager roles: ${s.managerRoleIds.length ? s.managerRoleIds.map((r) => `<@&${r}>`).join(" ") : "none (owner, Administrator and Manage Server always can)"}`,
         `Dashboard: ${env.dashboardUrl}/g/${s.guildId}`,
+        ...(addedRoleId ? ["", managerCommandsTip(`<@&${addedRoleId}>`, interaction.client.user.username)] : []),
       ].join("\n"),
     );
   },

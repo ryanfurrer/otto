@@ -42,7 +42,7 @@ export default function AccessPage() {
           <CardTitle>Bot managers</CardTitle>
           <CardDescription>
             Bot managers can use this dashboard and the configuration commands (/tracker, /streams,
-            /settings). They can also use restricted trackers like bans.
+            /settings, /auto-summary). They can also use restricted trackers like bans.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -62,6 +62,16 @@ export default function AccessPage() {
                   : "Only the owner and members with Manage Server can change this."}
               </FieldDescription>
             </Field>
+            {roleIds.length > 0 && (
+              <Alert variant="info">
+                <AlertTitle>Show them the commands in Discord</AlertTitle>
+                <AlertDescription>
+                  Discord only shows the configuration commands to members with Manage Server. To
+                  show them to these roles too, open Server Settings in Discord, then Integrations,
+                  then Otto, and add the roles to /tracker, /streams, /settings and /auto-summary.
+                </AlertDescription>
+              </Alert>
+            )}
           </FieldGroup>
         </CardContent>
         {isAdmin && (

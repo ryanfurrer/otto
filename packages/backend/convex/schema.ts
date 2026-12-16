@@ -395,6 +395,51 @@ export default defineSchema({
     .index("by_guild_user_at", ["guildId", "userId", "at"])
     .index("by_at", ["at"]),
 
+  /**
+   * Feedback for Otto's developer (/feedback, Apps → Send as feedback, the
+   * dashboard). Each one becomes a Linear issue. Once it's filed, the text is
+   * cleared here; the row stays for the daily limit and to skip duplicates.
+   */
+  feedback: defineTable({
+    userId: v.string(),
+    userName: v.string(),
+    guildId: v.optional(v.string()),
+    source: v.union(v.literal("discord"), v.literal("dashboard")),
+    kind: v.union(v.literal("idea"), v.literal("bug"), v.literal("other")),
+    note: v.string(),
+    /** A Discord message sent as feedback (Apps menu). */
+    messageId: v.optional(v.string()),
+    quote: v.optional(v.object({ authorName: v.string(), content: v.string(), url: v.string() })),
+    /** waiting: Linear isn't set up yet, or it failed and will be retried. */
+    state: v.union(v.literal("waiting"), v.literal("sent")),
+    linearUrl: v.optional(v.string()),
+    error: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_user", ["userId", "createdAt"])
+    .index("by_message", ["messageId"])
+    .index("by_state", ["state"]),
+
+  /**
+   * A reminder waiting to be sent (/remind, "@Otto remind me"). Deleted once
+   * it's sent or cancelled.
+   */
+  reminders: defineTable({
+    guildId: v.string(),
+    /** Where it was set. Channel reminders post here. */
+    channelId: v.string(),
+    userId: v.string(),
+    what: v.string(),
+    /** A message to link back to, e.g. the one they replied to. */
+    linkUrl: v.optional(v.string()),
+    deliver: v.union(v.literal("dm"), v.literal("channel")),
+    dueAt: v.number(),
+    createdAt: v.number(),
+    scheduledId: v.optional(v.id("_scheduled_functions")),
+    /** Already tried again once after Discord failed. */
+    retried: v.optional(v.boolean()),
+  }).index("by_user", ["userId", "dueAt"]),
+
   /** Cached Twitch app access token (single row). */
   twitchAuth: defineTable({
     accessToken: v.string(),
