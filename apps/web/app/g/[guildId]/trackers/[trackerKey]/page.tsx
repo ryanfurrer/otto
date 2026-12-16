@@ -3,12 +3,12 @@
 import * as React from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
-import { useMutation, useQuery } from "convex/react"
+import { useAction, useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import { DEFAULT_ANNOUNCE_TEMPLATE, DEFAULT_RESCIND_TEMPLATE } from "@repo/backend/convex/lib/announce"
 import { DESCRIPTION_MAX, MAX_EMOJIS, MAX_PHRASES } from "@repo/backend/convex/lib/trackerLists"
 import { Icon } from "@/components/ui/icon"
-import { Add01Icon, Alert02Icon, ArrowLeft01Icon, Cancel01Icon, Delete02Icon } from "@hugeicons/core-free-icons"
+import { Add01Icon, AiMagicIcon, Alert02Icon, ArrowLeft01Icon, Cancel01Icon, Delete02Icon } from "@hugeicons/core-free-icons"
 
 import { CopyLeaderboardLink } from "@/components/app/copy-leaderboard-link"
 import { ScrollRow } from "@/components/app/scroll-row"
@@ -66,6 +66,57 @@ import { useDraft } from "@/lib/use-draft"
 import { cn } from "@/lib/utils"
 
 type Update = Omit<Parameters<ReturnType<typeof useMutation<typeof api.trackers.update>>>[0], "guildId" | "trackerId">
+
+/**
+ * Fills the description with a suggestion from Claude, from the form as it is
+ * now. Clicking again gives a different one. Nothing saves until they press Save.
+ * Same as /tracker describe in Discord.
+ */
+function WriteWithAI({
+  tracker,
+  draft,
+  onWritten,
+}: {
+  tracker: Tracker
+  draft: { name: string; description: string; emoji: string; emojis: string[]; phrases: string[] }
+  onWritten: (description: string) => void
+}) {
+  const { guildId } = useGuild()
+  const write = useAction(api.aiHelpers.trackerDescription)
+  const [pending, setPending] = React.useState(false)
+  const isPhrase = tracker.kind === "phrase"
+  const ready = draft.name.trim() && (isPhrase ? draft.phrases.length > 0 : draft.emojis.length > 0)
+
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="xs"
+      disabled={pending || !ready}
+      onClick={async () => {
+        setPending(true)
+        try {
+          const { description } = await write({
+            guildId,
+            name: draft.name,
+            kind: tracker.kind,
+            emojis: isPhrase ? [draft.emoji] : draft.emojis,
+            phrases: isPhrase ? draft.phrases : [],
+            current: draft.description || undefined,
+          })
+          onWritten(description)
+        } catch (error) {
+          toast.add({ title: "Couldn't write one", description: errorMessage(error), type: "error" })
+        } finally {
+          setPending(false)
+        }
+      }}
+    >
+      {pending ? <Spinner data-icon="inline-start" /> : <Icon icon={AiMagicIcon} data-icon="inline-start" />}
+      {draft.description ? "Try another" : "Write with AI"}
+    </Button>
+  )
+}
 
 /** One tracker's settings, a card per topic. Each card saves on its own. */
 export default function TrackerPage() {
@@ -415,9 +466,16 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
               )}
             </div>
             <Field>
-              <FieldLabel htmlFor="tracker-description">
-                Description <span className="font-normal text-muted-foreground">(optional)</span>
-              </FieldLabel>
+              <div className="flex items-center justify-between gap-2">
+                <FieldLabel htmlFor="tracker-description">
+                  Description <span className="font-normal text-muted-foreground">(optional)</span>
+                </FieldLabel>
+                <WriteWithAI
+                  tracker={tracker}
+                  draft={{ ...draft, phrases }}
+                  onWritten={(description) => setDraft({ ...draft, description })}
+                />
+              </div>
               <Textarea
                 id="tracker-description"
                 maxLength={DESCRIPTION_MAX}

@@ -1,0 +1,78 @@
+/**
+ * Small AI helpers for managers, starting with "Write with AI" for tracker
+ * descriptions (dashboard and /tracker describe). Only the tracker's name,
+ * emoji and phrases go to Claude; no members' messages. Limited per server
+ * and per person, separately from summaries.
+ */
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
+import { internalMutation } from "./_generated/server";
+import { claudeConfigured, writeTrackerDescription } from "./lib/claude";
+import { fail, managerAction } from "./lib/functions";
+
+export const AI_HELPER_LIMITS = {
+  /** Per person, between uses. */
+  cooldownSeconds: 5,
+  /** Per server, in any 24 hours. */
+  perDay: 50,
+};
+
+const DAY = 24 * 60 * 60 * 1000;
+
+export const reserve = internalMutation({
+  args: { guildId: v.string(), userId: v.string() },
+  handler: async (ctx, { guildId, userId }) => {
+    const now = Date.now();
+    const recent = await ctx.db
+      .query("aiHelperUsage")
+      .withIndex("by_guild_user_at", (q) =>
+        q.eq("guildId", guildId).eq("userId", userId).gte("at", now - AI_HELPER_LIMITS.cooldownSeconds * 1000),
+      )
+      .first();
+    if (recent) fail("COOLDOWN", "One moment. Try again in a few seconds.");
+    const today = await ctx.db
+      .query("aiHelperUsage")
+      .withIndex("by_guild_at", (q) => q.eq("guildId", guildId).gte("at", now - DAY))
+      .take(AI_HELPER_LIMITS.perDay);
+    if (today.length >= AI_HELPER_LIMITS.perDay) {
+      fail("LIMIT", `This server has used its ${AI_HELPER_LIMITS.perDay} AI suggestions for today. Try again tomorrow.`);
+    }
+    await ctx.db.insert("aiHelperUsage", { guildId, userId, at: now });
+  },
+});
+
+export const pruneUsage = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const old = await ctx.db
+      .query("aiHelperUsage")
+      .withIndex("by_at", (q) => q.lt("at", Date.now() - 2 * DAY))
+      .take(1000);
+    for (const row of old) await ctx.db.delete(row._id);
+  },
+});
+
+/** A suggested description from the tracker form's current values. Nothing is saved. */
+export const trackerDescription = managerAction({
+  args: {
+    name: v.string(),
+    kind: v.union(v.literal("reaction"), v.literal("phrase")),
+    emojis: v.array(v.string()),
+    phrases: v.array(v.string()),
+    current: v.optional(v.string()),
+  },
+  handler: async (ctx, args): Promise<{ description: string }> => {
+    if (!claudeConfigured()) fail("NOT_CONFIGURED", "AI helpers aren't set up on this bot.");
+    const name = args.name.trim().slice(0, 32);
+    if (!name) fail("INVALID", "Give the tracker a name first.");
+    await ctx.runMutation(internal.aiHelpers.reserve, { guildId: args.guildId, userId: ctx.actor.discordId });
+    const description = await writeTrackerDescription({
+      name,
+      kind: args.kind,
+      emojis: args.emojis.slice(0, 10).map((e) => e.slice(0, 64)),
+      phrases: args.phrases.slice(0, 10).map((p) => p.slice(0, 100)),
+      current: args.current?.slice(0, 200) || undefined,
+    });
+    return { description };
+  },
+});

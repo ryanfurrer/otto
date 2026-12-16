@@ -3,7 +3,7 @@
  * page does the same, plus posting in several channels. Convex runs and posts
  * them; the bot only sets them up.
  */
-import { ChannelType, InteractionContextType, MessageFlags, SlashCommandBuilder, type Guild } from "discord.js";
+import { ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder, type Guild } from "discord.js";
 import type { FunctionReturnType } from "convex/server";
 import { describeSchedule, hourLabel, WEEKDAYS } from "@repo/backend/convex/lib/schedule";
 import { api, botAuth, convex } from "../../core/convex";
@@ -42,6 +42,7 @@ export const autoSummary: SlashCommand = {
     .setName("auto-summary")
     .setDescription("Summarize a channel every day or week (bot managers).")
     .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addSubcommand((s) =>
       s
         .setName("add")
