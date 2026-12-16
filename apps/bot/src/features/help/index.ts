@@ -70,6 +70,13 @@ export function helpEmbed(guild: Guild, info: HelpInfo, { managers }: { managers
   }
 
   embed.addFields({
+    name: "Reminders",
+    value:
+      `${command(guild, "remind me")} sets one, or say \`@Otto remind me in 2 hours to stretch\`. ` +
+      "To be reminded about a message, right-click it and pick **Apps → Remind me about this**.",
+  });
+
+  embed.addFields({
     name: "Feedback",
     value: `Found a bug or have an idea? Say \`@Otto bug: …\` or \`@Otto idea: …\`, or use ${command(guild, "feedback")}.`,
   });

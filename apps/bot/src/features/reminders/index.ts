@@ -1,0 +1,242 @@
+import {
+  ApplicationCommandType,
+  ContextMenuCommandBuilder,
+  InteractionContextType,
+  LabelBuilder,
+  MessageFlags,
+  ModalBuilder,
+  SlashCommandBuilder,
+  StringSelectMenuBuilder,
+  TextInputBuilder,
+  TextInputStyle,
+} from "discord.js";
+import type { FunctionReturnType } from "convex/server";
+import { api, convex, errorMessage, secret } from "../../core/convex";
+import type { Feature, MentionCommand, MessageMenuCommand, SlashCommand } from "../../core/types";
+
+type Created = FunctionReturnType<typeof api.reminders.create>;
+type Deliver = "dm" | "channel";
+
+const WHEN_EXAMPLES = `"in 2 hours", "tomorrow at 9am" or "friday 5pm"`;
+
+const stamp = (ms: number, style: "F" | "R" | "f") => `<t:${Math.floor(ms / 1000)}:${style}>`;
+
+/** "⏰ Okay! I'll DM you Wed, Dec 16 at 9:00 AM (in 10 hours): call mom" */
+function confirmation(r: Created) {
+  const how = r.deliver === "dm" ? "DM you" : "remind you here";
+  const lines = [`⏰ Okay! I'll ${how} ${stamp(r.dueAt, "F")} (${stamp(r.dueAt, "R")})${r.what ? `: ${r.what}` : "."}`];
+  if (r.timeZone) lines.push(`-# Times are read in this server's timezone (${r.timeZone}).`);
+  return lines.join("\n");
+}
+
+function shorten(text: string, max: number) {
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+// ------------------------------------------------------------ /remind
+
+const remind: SlashCommand = {
+  data: new SlashCommandBuilder()
+    .setName("remind")
+    .setDescription("Get a reminder later.")
+    .setContexts(InteractionContextType.Guild)
+    .addSubcommand((s) =>
+      s
+        .setName("me")
+        .setDescription("Set a reminder.")
+        .addStringOption((o) =>
+          o.setName("when").setDescription(`e.g. ${WHEN_EXAMPLES}`).setRequired(true).setMaxLength(100),
+        )
+        .addStringOption((o) => o.setName("what").setDescription("What to remind you of").setMaxLength(500))
+        .addStringOption((o) =>
+          o
+            .setName("where")
+            .setDescription("Where to remind you (default: by DM)")
+            .addChoices({ name: "By DM", value: "dm" }, { name: "In this channel", value: "channel" }),
+        ),
+    )
+    .addSubcommand((s) => s.setName("list").setDescription("See your reminders that haven't gone off yet."))
+    .addSubcommand((s) =>
+      s
+        .setName("cancel")
+        .setDescription("Cancel a reminder.")
+        .addStringOption((o) =>
+          o.setName("reminder").setDescription("Which one").setRequired(true).setAutocomplete(true),
+        ),
+    ),
+
+  async autocomplete(interaction) {
+    const typed = interaction.options.getFocused().toLowerCase();
+    const mine = await convex().query(api.reminders.listMine, { secret: secret(), userId: interaction.user.id });
+    // Autocomplete can't show Discord timestamps, so say how far off each one is.
+    const when = (ms: number) => {
+      const minutes = Math.max(1, Math.round((ms - Date.now()) / 60000));
+      if (minutes < 60) return `in ${minutes} min`;
+      const hours = Math.round(minutes / 60);
+      if (hours < 48) return `in ${hours} hour${hours === 1 ? "" : "s"}`;
+      return `in ${Math.round(hours / 24)} days`;
+    };
+    await interaction.respond(
+      mine
+        .filter((r) => r.what.toLowerCase().includes(typed))
+        .slice(0, 25)
+        .map((r) => ({ name: shorten(`${r.what || "Reminder"} (${when(r.dueAt)})`, 100), value: r.id })),
+    );
+  },
+
+  async execute(interaction) {
+    const sub = interaction.options.getSubcommand();
+    if (sub === "me") {
+      const created = await convex().mutation(api.reminders.create, {
+        secret: secret(),
+        guildId: interaction.guildId,
+        channelId: interaction.channelId,
+        userId: interaction.user.id,
+        when: interaction.options.getString("when", true),
+        what: interaction.options.getString("what") ?? undefined,
+        deliver: (interaction.options.getString("where") ?? "dm") as Deliver,
+      });
+      return interaction.reply({ content: confirmation(created), flags: MessageFlags.Ephemeral });
+    }
+
+    if (sub === "list") {
+      const mine = await convex().query(api.reminders.listMine, { secret: secret(), userId: interaction.user.id });
+      const content =
+        mine.length === 0
+          ? "You don't have any reminders waiting. Set one with `/remind me`."
+          : [
+              "**Your reminders**",
+              ...mine.map(
+                (r) =>
+                  `${stamp(r.dueAt, "f")} (${stamp(r.dueAt, "R")}): ${r.what || "no note"}` +
+                  `${r.deliver === "dm" ? "" : ` in <#${r.channelId}>`}`,
+              ),
+              "-# Cancel one with `/remind cancel`.",
+            ].join("\n");
+      return interaction.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+    }
+
+    const cancelled = await convex().mutation(api.reminders.cancel, {
+      secret: secret(),
+      userId: interaction.user.id,
+      id: interaction.options.getString("reminder", true),
+    });
+    return interaction.reply({
+      content: `Cancelled your reminder for ${stamp(cancelled.dueAt, "f")}${cancelled.what ? `: ${cancelled.what}` : "."}`,
+      flags: MessageFlags.Ephemeral,
+    });
+  },
+};
+
+// ------------------------------------------------------------ Apps → Remind me about this
+
+const remindAboutThis: MessageMenuCommand = {
+  data: new ContextMenuCommandBuilder()
+    .setName("Remind me about this")
+    .setType(ApplicationCommandType.Message)
+    .setContexts(InteractionContextType.Guild),
+
+  async execute(interaction) {
+    const modalId = `remind:${interaction.id}`;
+    await interaction.showModal(
+      new ModalBuilder()
+        .setCustomId(modalId)
+        .setTitle("Remind me about this")
+        .addLabelComponents(
+          new LabelBuilder()
+            .setLabel("When?")
+            .setTextInputComponent(
+              new TextInputBuilder()
+                .setCustomId("when")
+                .setStyle(TextInputStyle.Short)
+                .setPlaceholder(`e.g. ${WHEN_EXAMPLES}`)
+                .setMaxLength(100)
+                .setRequired(true),
+            ),
+          new LabelBuilder()
+            .setLabel("Note")
+            .setDescription("Optional. The reminder links back to the message either way.")
+            .setTextInputComponent(
+              new TextInputBuilder().setCustomId("what").setStyle(TextInputStyle.Short).setMaxLength(500).setRequired(false),
+            ),
+          new LabelBuilder()
+            .setLabel("Where")
+            .setStringSelectMenuComponent(
+              new StringSelectMenuBuilder()
+                .setCustomId("where")
+                .addOptions(
+                  { label: "By DM", value: "dm", default: true },
+                  { label: "In this channel", value: "channel" },
+                ),
+            ),
+        ),
+    );
+
+    const submitted = await interaction
+      .awaitModalSubmit({ time: 10 * 60 * 1000, filter: (i) => i.customId === modalId })
+      .catch(() => null);
+    if (!submitted) return;
+    try {
+      const created = await convex().mutation(api.reminders.create, {
+        secret: secret(),
+        guildId: interaction.guildId,
+        channelId: interaction.channelId,
+        userId: interaction.user.id,
+        when: submitted.fields.getTextInputValue("when"),
+        what: submitted.fields.getTextInputValue("what") || undefined,
+        linkUrl: interaction.targetMessage.url,
+        deliver: (submitted.fields.getStringSelectValues("where")[0] ?? "dm") as Deliver,
+      });
+      await submitted.reply({ content: confirmation(created), flags: MessageFlags.Ephemeral });
+    } catch (error) {
+      await submitted.reply({ content: errorMessage(error), flags: MessageFlags.Ephemeral });
+    }
+  },
+};
+
+// ------------------------------------------------------------ @Otto remind me …
+
+/**
+ * "@Otto remind me in 2 hours to stretch". As a reply to a message, the
+ * reminder links to that message ("@Otto remind me about this tomorrow").
+ * Reminds by DM unless they say "here" ("@Otto remind me here in 10 minutes").
+ */
+const remindMention: MentionCommand = {
+  name: "remind",
+  pattern: /^remind\s+me\b\s*(.*)$/is,
+  async handle(message, match) {
+    let text = match[1].trim();
+    let deliver: Deliver = "dm";
+    if (/^here\b/i.test(text)) {
+      deliver = "channel";
+      text = text.replace(/^here\b\s*/i, "");
+    }
+    const replyTo = message.reference?.messageId
+      ? `https://discord.com/channels/${message.guildId}/${message.reference.channelId ?? message.channelId}/${message.reference.messageId}`
+      : message.url;
+    try {
+      const created = await convex().mutation(api.reminders.create, {
+        secret: secret(),
+        guildId: message.guildId,
+        channelId: message.channelId,
+        userId: message.author.id,
+        text,
+        linkUrl: replyTo,
+        deliver,
+      });
+      await message.reply({ content: confirmation(created), allowedMentions: { parse: [], repliedUser: false } });
+    } catch (error) {
+      await message
+        .reply({ content: errorMessage(error), allowedMentions: { parse: [], repliedUser: false } })
+        .catch(() => {});
+    }
+  },
+};
+
+/** Reminders: /remind, Apps → Remind me about this, and "@Otto remind me …". */
+export const reminders: Feature = {
+  name: "reminders",
+  commands: [remind],
+  messageMenus: [remindAboutThis],
+  mentions: [remindMention],
+};
