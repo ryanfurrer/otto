@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Otto: step 2 picks (logo, switcher, mode colors)</title>
 <style>
-  /* Static mockup. Member colors are today's theme (apps/web/app/globals.css).
-     Admin (lavender) and staff (orange) come from otto-logo.png and are proposals. */
+  /* Static mockup. Today's theme comes from apps/web/app/globals.css.
+     Member hubs use Tailwind neutral, admin is today's theme, staff teal is a proposal. */
   * { box-sizing: border-box; margin: 0; }
   body { background: oklch(0.145 0.008 326); color: oklch(0.985 0 0); font: 14px/1.45 Geist, ui-sans-serif, system-ui, sans-serif; padding: 40px; }
   h1 { font-size: 24px; font-weight: 600; }
@@ -18,32 +18,35 @@
   .caption b { color: oklch(0.985 0 0); font-weight: 600; }
 
   /* ---------- Mode palettes ---------- */
-  .member.dk { --side: oklch(0.212 0.019 322.12); --top: oklch(0.212 0.019 322.12); --page: oklch(0.145 0.008 326); --card: oklch(0.212 0.019 322.12);
+  /* Member (Server Hub): Tailwind's neutral scale, no hue at all. */
+  .member.dk { --side: oklch(0.205 0 0); --top: oklch(0.205 0 0); --page: oklch(0.145 0 0); --card: oklch(0.205 0 0);
+    --fg: oklch(0.985 0 0); --mfg: oklch(0.708 0 0); --bd: oklch(1 0 0 / 10%); --active: oklch(0.269 0 0);
+    --acc: oklch(0.922 0 0); --accfg: oklch(0.205 0 0); --tagbg: oklch(1 0 0 / 10%); --tagfg: oklch(0.985 0 0); --bar: oklch(0.556 0 0); }
+  .member.lt { --side: oklch(0.985 0 0); --top: oklch(0.985 0 0); --page: oklch(1 0 0); --card: oklch(1 0 0);
+    --fg: oklch(0.145 0 0); --mfg: oklch(0.556 0 0); --bd: oklch(0.922 0 0); --active: oklch(0.97 0 0);
+    --acc: oklch(0.205 0 0); --accfg: oklch(0.985 0 0); --tagbg: oklch(0.97 0 0); --tagfg: oklch(0.145 0 0); --bar: oklch(0.708 0 0); }
+
+  /* Admin (server manager pages): today's dashboard theme, unchanged. */
+  .admin.dk { --side: oklch(0.212 0.019 322.12); --top: oklch(0.212 0.019 322.12); --page: oklch(0.145 0.008 326); --card: oklch(0.212 0.019 322.12);
     --fg: oklch(0.985 0 0); --mfg: oklch(0.711 0.019 323.02); --bd: oklch(1 0 0 / 10%); --active: oklch(0.263 0.024 320.12);
     --acc: oklch(0.922 0.005 325.62); --accfg: oklch(0.212 0.019 322.12); --tagbg: oklch(1 0 0 / 10%); --tagfg: oklch(0.985 0 0); --bar: oklch(0.542 0.034 322.5); }
-  .member.lt { --side: oklch(0.985 0 0); --top: oklch(0.985 0 0); --page: oklch(1 0 0); --card: oklch(1 0 0);
+  .admin.lt { --side: oklch(0.985 0 0); --top: oklch(0.985 0 0); --page: oklch(1 0 0); --card: oklch(1 0 0);
     --fg: oklch(0.145 0.008 326); --mfg: oklch(0.542 0.034 322.5); --bd: oklch(0.922 0.005 325.62); --active: oklch(0.96 0.003 325.6);
     --acc: oklch(0.212 0.019 322.12); --accfg: oklch(0.985 0 0); --tagbg: oklch(0.96 0.003 325.6); --tagfg: oklch(0.145 0.008 326); --bar: oklch(0.711 0.019 323.02); }
 
-  .admin.dk { --side: oklch(0.255 0.05 308); --top: oklch(0.255 0.05 308); --page: oklch(0.165 0.02 308); --card: oklch(0.215 0.032 308);
-    --fg: oklch(0.985 0 0); --mfg: oklch(0.76 0.035 308); --bd: oklch(1 0 0 / 11%); --active: oklch(0.34 0.07 308);
-    --acc: oklch(0.8 0.08 308); --accfg: oklch(0.2 0.04 308); --tagbg: oklch(0.8 0.08 308 / 20%); --tagfg: oklch(0.84 0.08 308); --bar: oklch(0.62 0.09 308); }
-  .admin.lt { --side: oklch(0.935 0.032 308); --top: oklch(0.935 0.032 308); --page: oklch(0.985 0.008 308); --card: oklch(1 0 0);
-    --fg: oklch(0.18 0.02 308); --mfg: oklch(0.5 0.05 308); --bd: oklch(0.89 0.025 308); --active: oklch(0.88 0.055 308);
-    --acc: oklch(0.48 0.13 305); --accfg: oklch(0.99 0 0); --tagbg: oklch(0.88 0.055 308); --tagfg: oklch(0.38 0.12 305); --bar: oklch(0.7 0.09 308); }
-
-  .staff.dk { --side: oklch(0.255 0.045 55); --top: oklch(0.255 0.045 55); --page: oklch(0.16 0.016 55); --card: oklch(0.21 0.026 55);
-    --fg: oklch(0.985 0 0); --mfg: oklch(0.76 0.04 60); --bd: oklch(1 0 0 / 11%); --active: oklch(0.34 0.065 55);
-    --acc: oklch(0.79 0.14 62); --accfg: oklch(0.22 0.05 55); --tagbg: oklch(0.79 0.14 62 / 20%); --tagfg: oklch(0.83 0.13 65); --bar: oklch(0.66 0.12 58); }
-  .staff.lt { --side: oklch(0.95 0.035 70); --top: oklch(0.95 0.035 70); --page: oklch(0.988 0.009 70); --card: oklch(1 0 0);
-    --fg: oklch(0.2 0.02 55); --mfg: oklch(0.5 0.05 55); --bd: oklch(0.9 0.03 70); --active: oklch(0.9 0.06 70);
-    --acc: oklch(0.79 0.15 62); --accfg: oklch(0.22 0.05 55); --tagbg: oklch(0.9 0.07 68); --tagfg: oklch(0.45 0.12 50); --bar: oklch(0.75 0.12 62); }
+  /* Staff: teal, tinted frame plus a faint page tint. */
+  .staff.dk { --side: oklch(0.255 0.045 190); --top: oklch(0.255 0.045 190); --page: oklch(0.16 0.016 190); --card: oklch(0.21 0.026 190);
+    --fg: oklch(0.985 0 0); --mfg: oklch(0.76 0.04 190); --bd: oklch(1 0 0 / 11%); --active: oklch(0.34 0.06 190);
+    --acc: oklch(0.78 0.12 185); --accfg: oklch(0.2 0.04 190); --tagbg: oklch(0.78 0.12 185 / 20%); --tagfg: oklch(0.82 0.11 185); --bar: oklch(0.64 0.1 188); }
+  .staff.lt { --side: oklch(0.945 0.03 188); --top: oklch(0.945 0.03 188); --page: oklch(0.988 0.008 188); --card: oklch(1 0 0);
+    --fg: oklch(0.2 0.02 195); --mfg: oklch(0.5 0.05 195); --bd: oklch(0.9 0.025 188); --active: oklch(0.89 0.05 188);
+    --acc: oklch(0.48 0.09 195); --accfg: oklch(0.99 0 0); --tagbg: oklch(0.89 0.05 188); --tagfg: oklch(0.4 0.08 195); --bar: oklch(0.72 0.1 188); }
 
   /* ---------- App frame ---------- */
   .app { width: 420px; height: 270px; display: flex; overflow: hidden; border: 1px solid var(--bd); background: var(--page); color: var(--fg); font-size: 12px; }
   .side { width: 140px; flex-shrink: 0; background: var(--side); border-right: 1px solid var(--bd); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
   .logo { display: flex; align-items: center; gap: 6px; padding: 2px 4px; font-weight: 700; font-size: 13px; letter-spacing: -0.02em; }
-  .logo img { width: 22px; height: 22px; }
+  .logo img { width: 26px; height: 26px; display: block; }
   .switch { display: flex; align-items: center; gap: 6px; padding: 4px; border: 1px solid var(--bd); }
   .sv { width: 18px; height: 18px; display: grid; place-items: center; font-size: 9px; font-weight: 600; flex-shrink: 0; color: oklch(0.985 0 0); }
   .switch b { font-weight: 500; font-size: 11px; flex: 1; }
@@ -70,11 +73,11 @@
   .btn { align-self: flex-start; padding: 5px 10px; font-weight: 500; background: var(--acc); color: var(--accfg); }
 
   /* ---------- Switcher menu ---------- */
-  .menu { width: 290px; background: oklch(0.215 0.032 308); border: 1px solid oklch(1 0 0 / 12%); padding: 4px; font-size: 12px; box-shadow: 0 12px 32px oklch(0 0 0 / 45%); }
+  .menu { width: 290px; background: oklch(0.212 0.019 322.12); border: 1px solid oklch(1 0 0 / 12%); padding: 4px; font-size: 12px; box-shadow: 0 12px 32px oklch(0 0 0 / 45%); }
   .menu .search { margin: 4px; padding: 5px 8px; border: 1px solid oklch(1 0 0 / 12%); color: oklch(0.711 0.019 323.02); }
   .menu .grp { font-size: 11px; color: oklch(0.711 0.019 323.02); padding: 8px 8px 2px; font-weight: 500; }
   .menu .it { display: flex; align-items: center; gap: 8px; padding: 6px 8px; }
-  .menu .it.on { background: oklch(0.34 0.07 308); }
+  .menu .it.on { background: oklch(0.263 0.024 320.12); }
   .menu .it span { flex: 1; }
   .menu .it span.hublink { flex: none; }
   .menu .hublink { font-size: 11px; color: oklch(0.711 0.019 323.02); padding: 1px 5px; border: 1px solid oklch(1 0 0 / 12%); }
@@ -94,38 +97,22 @@
 
   <!-- ===================== Logo ===================== -->
   <section>
-    <h2>1. Where the logo goes</h2>
-    <p>The logo links to the landing page. The server switcher stays at the top either way, since that's option A's whole point: one switcher, same spot, every page.</p>
+    <h2>1. The logo</h2>
+    <p>Bottom-left, just the picture, linked to the landing page. Nothing goes above the switcher.</p>
     <div class="row">
       <div>
         <div class="app admin dk">
           <div class="side">
-            <div class="logo"><img src="../../apps/web/public/otto-logo.png" alt="" />Otto</div>
             <div class="switch"><i class="sv" style="background:oklch(0.5 0.12 250)">FD</i><b>Furrer Dev</b><span class="chev">▾</span></div>
             <div class="nav"><div class="on">Overview</div><div>Trackers</div><div>Live alerts</div><div>Summaries</div><div class="hub"><span>Server Hub</span><span>↗</span></div></div>
             <div class="grow"></div>
-            <div class="me"><i></i>ryanfurrer</div>
+            <div class="logo" title="Otto home"><img src="../../apps/web/public/otto-logo.png" alt="Otto" /></div><div class="me"><i></i>ryanfurrer</div>
           </div>
           <div class="body"><div class="top">Overview <span class="tag">Admin</span><span class="av"></span></div>
             <div class="main"><div class="t">Furrer Dev</div><div class="card"><div><div class="n">1,204</div><div class="l">reactions this week</div></div><div class="bars"><i style="height:40%"></i><i style="height:70%"></i><i style="height:55%"></i><i style="height:90%"></i><i style="height:65%"></i></div></div></div>
           </div>
         </div>
-        <p class="caption"><b>Top-left, above the switcher.</b> Where people look for a logo and a way home. Pushes the switcher down one row.</p>
-      </div>
-      <div>
-        <div class="app admin dk">
-          <div class="side">
-            <div class="switch"><i class="sv" style="background:oklch(0.5 0.12 250)">FD</i><b>Furrer Dev</b><span class="chev">▾</span></div>
-            <div class="nav"><div class="on">Overview</div><div>Trackers</div><div>Live alerts</div><div>Summaries</div><div class="hub"><span>Server Hub</span><span>↗</span></div></div>
-            <div class="grow"></div>
-            <div class="logo" style="opacity:.9"><img src="../../apps/web/public/otto-logo.png" alt="" />Otto</div>
-            <div class="me"><i></i>ryanfurrer</div>
-          </div>
-          <div class="body"><div class="top">Overview <span class="tag">Admin</span><span class="av"></span></div>
-            <div class="main"><div class="t">Furrer Dev</div><div class="card"><div><div class="n">1,204</div><div class="l">reactions this week</div></div><div class="bars"><i style="height:40%"></i><i style="height:70%"></i><i style="height:55%"></i><i style="height:90%"></i><i style="height:65%"></i></div></div></div>
-          </div>
-        </div>
-        <p class="caption"><b>Bottom-left, above your account.</b> The switcher gets the top spot to itself. The logo reads more like a footer, so it's easier to miss.</p>
+        <p class="caption"><b>Decided: bottom-left, picture only.</b> The switcher keeps the top spot to itself, and the logo sits just above your account. It links to the landing page.</p>
       </div>
     </div>
   </section>
@@ -160,42 +147,42 @@
 
   <!-- ===================== Modes ===================== -->
   <section>
-    <h2>3. Mode colors: tinted frame, faint page tint</h2>
-    <p>The sidebar and top bar carry the color. The page behind your content gets a faint tint of the same hue, so the whole screen feels like that mode, while charts, the green "Live" badge and text keep their contrast. Member stays today's neutral grays. Admin is the logo's lavender, staff is its orange sparkle.</p>
+    <h2>3. Mode colors</h2>
+    <p>Server Hubs (member mode) use Tailwind's <code>neutral</code> grays, with no hue at all. Server manager pages keep today's dashboard colors. Staff gets a teal tint on the sidebar and top bar, plus a faint tint on the page, so it never looks like a server's settings.</p>
 
-    <div class="label">Member (today's grays)</div>
+    <div class="label">Server Hub, member mode (Tailwind neutral)</div>
     <div class="row" style="margin-bottom:24px">
-      <div class="app member dk"><div class="side"><div class="logo"><img src="../../apps/web/public/otto-logo.png" alt="" />Otto</div><div class="switch"><i class="sv" style="background:oklch(0.5 0.1 200)">BC</i><b>Book Club</b><span class="chev">▾</span></div><div class="nav"><div class="on">Server Hub</div><div>My stats</div></div><div class="grow"></div><div class="me"><i></i>ryanfurrer</div></div>
+      <div class="app member dk"><div class="side"><div class="switch"><i class="sv" style="background:oklch(0.5 0.1 200)">BC</i><b>Book Club</b><span class="chev">▾</span></div><div class="nav"><div class="on">Server Hub</div><div>My stats</div></div><div class="grow"></div><div class="logo" title="Otto home"><img src="../../apps/web/public/otto-logo.png" alt="Otto" /></div><div class="me"><i></i>ryanfurrer</div></div>
         <div class="body"><div class="top">Server Hub <span class="tag">Member</span><span class="av"></span></div><div class="main"><div class="t">Leaderboards <span class="ok">Live</span></div><div class="card"><div><div class="n">#3</div><div class="l">your Kudos rank</div></div><div class="bars"><i style="height:40%"></i><i style="height:70%"></i><i style="height:55%"></i><i style="height:90%"></i><i style="height:65%"></i></div></div><div class="btn">View all</div></div></div></div>
-      <div class="app member lt"><div class="side"><div class="logo"><img src="../../apps/web/public/otto-logo.png" alt="" />Otto</div><div class="switch"><i class="sv" style="background:oklch(0.5 0.1 200)">BC</i><b>Book Club</b><span class="chev">▾</span></div><div class="nav"><div class="on">Server Hub</div><div>My stats</div></div><div class="grow"></div><div class="me"><i></i>ryanfurrer</div></div>
+      <div class="app member lt"><div class="side"><div class="switch"><i class="sv" style="background:oklch(0.5 0.1 200)">BC</i><b>Book Club</b><span class="chev">▾</span></div><div class="nav"><div class="on">Server Hub</div><div>My stats</div></div><div class="grow"></div><div class="logo" title="Otto home"><img src="../../apps/web/public/otto-logo.png" alt="Otto" /></div><div class="me"><i></i>ryanfurrer</div></div>
         <div class="body"><div class="top">Server Hub <span class="tag">Member</span><span class="av"></span></div><div class="main"><div class="t">Leaderboards <span class="ok">Live</span></div><div class="card"><div><div class="n">#3</div><div class="l">your Kudos rank</div></div><div class="bars"><i style="height:40%"></i><i style="height:70%"></i><i style="height:55%"></i><i style="height:90%"></i><i style="height:65%"></i></div></div><div class="btn">View all</div></div></div></div>
     </div>
 
-    <div class="label">Admin (logo lavender)</div>
+    <div class="label">Server manager pages, admin mode (today's colors)</div>
     <div class="row" style="margin-bottom:24px">
-      <div class="app admin dk"><div class="side"><div class="logo"><img src="../../apps/web/public/otto-logo.png" alt="" />Otto</div><div class="switch"><i class="sv" style="background:oklch(0.5 0.12 250)">FD</i><b>Furrer Dev</b><span class="chev">▾</span></div><div class="nav"><div class="on">Overview</div><div>Trackers</div><div>Live alerts</div><div class="hub"><span>Server Hub</span><span>↗</span></div></div><div class="grow"></div><div class="me"><i></i>ryanfurrer</div></div>
+      <div class="app admin dk"><div class="side"><div class="switch"><i class="sv" style="background:oklch(0.5 0.12 250)">FD</i><b>Furrer Dev</b><span class="chev">▾</span></div><div class="nav"><div class="on">Overview</div><div>Trackers</div><div>Live alerts</div><div class="hub"><span>Server Hub</span><span>↗</span></div></div><div class="grow"></div><div class="logo" title="Otto home"><img src="../../apps/web/public/otto-logo.png" alt="Otto" /></div><div class="me"><i></i>ryanfurrer</div></div>
         <div class="body"><div class="top">Overview <span class="tag">Admin</span><span class="av"></span></div><div class="main"><div class="t">Furrer Dev <span class="ok">Live</span></div><div class="card"><div><div class="n">1,204</div><div class="l">reactions this week</div></div><div class="bars"><i style="height:40%"></i><i style="height:70%"></i><i style="height:55%"></i><i style="height:90%"></i><i style="height:65%"></i></div></div><div class="btn">New tracker</div></div></div></div>
-      <div class="app admin lt"><div class="side"><div class="logo"><img src="../../apps/web/public/otto-logo.png" alt="" />Otto</div><div class="switch"><i class="sv" style="background:oklch(0.5 0.12 250)">FD</i><b>Furrer Dev</b><span class="chev">▾</span></div><div class="nav"><div class="on">Overview</div><div>Trackers</div><div>Live alerts</div><div class="hub"><span>Server Hub</span><span>↗</span></div></div><div class="grow"></div><div class="me"><i></i>ryanfurrer</div></div>
+      <div class="app admin lt"><div class="side"><div class="switch"><i class="sv" style="background:oklch(0.5 0.12 250)">FD</i><b>Furrer Dev</b><span class="chev">▾</span></div><div class="nav"><div class="on">Overview</div><div>Trackers</div><div>Live alerts</div><div class="hub"><span>Server Hub</span><span>↗</span></div></div><div class="grow"></div><div class="logo" title="Otto home"><img src="../../apps/web/public/otto-logo.png" alt="Otto" /></div><div class="me"><i></i>ryanfurrer</div></div>
         <div class="body"><div class="top">Overview <span class="tag">Admin</span><span class="av"></span></div><div class="main"><div class="t">Furrer Dev <span class="ok">Live</span></div><div class="card"><div><div class="n">1,204</div><div class="l">reactions this week</div></div><div class="bars"><i style="height:40%"></i><i style="height:70%"></i><i style="height:55%"></i><i style="height:90%"></i><i style="height:65%"></i></div></div><div class="btn">New tracker</div></div></div></div>
     </div>
 
-    <div class="label">Staff (logo orange)</div>
+    <div class="label">Staff (teal)</div>
     <div class="row">
-      <div class="app staff dk"><div class="side"><div class="logo"><img src="../../apps/web/public/otto-logo.png" alt="" />Otto</div><div class="nav"><div class="on">Limits</div><div>Staff</div></div><div class="grow"></div><div class="me"><i></i>ryanfurrer</div></div>
+      <div class="app staff dk"><div class="side"><div class="nav"><div class="on">Limits</div><div>Staff</div></div><div class="grow"></div><div class="logo" title="Otto home"><img src="../../apps/web/public/otto-logo.png" alt="Otto" /></div><div class="me"><i></i>ryanfurrer</div></div>
         <div class="body"><div class="top">Limits <span class="tag">Staff</span><span class="av"></span></div><div class="main"><div class="t">Limits</div><div class="card"><div><div class="n">50</div><div class="l">AI summaries a day, per server</div></div><div class="bars"><i style="height:40%"></i><i style="height:70%"></i><i style="height:55%"></i><i style="height:90%"></i><i style="height:65%"></i></div></div><div class="btn">Save</div></div></div></div>
-      <div class="app staff lt"><div class="side"><div class="logo"><img src="../../apps/web/public/otto-logo.png" alt="" />Otto</div><div class="nav"><div class="on">Limits</div><div>Staff</div></div><div class="grow"></div><div class="me"><i></i>ryanfurrer</div></div>
+      <div class="app staff lt"><div class="side"><div class="nav"><div class="on">Limits</div><div>Staff</div></div><div class="grow"></div><div class="logo" title="Otto home"><img src="../../apps/web/public/otto-logo.png" alt="Otto" /></div><div class="me"><i></i>ryanfurrer</div></div>
         <div class="body"><div class="top">Limits <span class="tag">Staff</span><span class="av"></span></div><div class="main"><div class="t">Limits</div><div class="card"><div><div class="n">50</div><div class="l">AI summaries a day, per server</div></div><div class="bars"><i style="height:40%"></i><i style="height:70%"></i><i style="height:55%"></i><i style="height:90%"></i><i style="height:65%"></i></div></div><div class="btn">Save</div></div></div></div>
     </div>
 
     <div class="notes">
       <div><h3>What changes per mode</h3><ul>
-        <li>Sidebar and top bar: the strongest tint.</li>
-        <li>Page background and cards: a faint tint of the same hue.</li>
-        <li>Primary buttons, the active nav item and the mode tag use the mode color.</li>
+        <li>Member: Tailwind neutral replaces today's slightly purple grays.</li>
+        <li>Admin: nothing, it's today's dashboard.</li>
+        <li>Staff: teal sidebar and top bar, a faint teal page, and teal buttons, active item and tag.</li>
       </ul></div>
       <div><h3>What stays the same</h3><ul>
         <li>Text, the green "Live" and success colors, and red errors.</li>
-        <li>Chart colors follow the mode a little so they don't clash, but keep the same light-to-dark steps.</li>
+        <li>Chart colors follow each mode's grays (or teal for staff) with the same light-to-dark steps.</li>
       </ul></div>
     </div>
   </section>
