@@ -9,6 +9,7 @@
  */
 
 import type * as access from "../access.js";
+import type * as aiHelpers from "../aiHelpers.js";
 import type * as announcements from "../announcements.js";
 import type * as auth from "../auth.js";
 import type * as autoSummaries from "../autoSummaries.js";
@@ -51,6 +52,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   access: typeof access;
+  aiHelpers: typeof aiHelpers;
   announcements: typeof announcements;
   auth: typeof auth;
   autoSummaries: typeof autoSummaries;

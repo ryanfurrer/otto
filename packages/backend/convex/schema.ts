@@ -385,6 +385,16 @@ export default defineSchema({
     .index("by_guild", ["guildId"])
     .index("by_next", ["nextRunAt"]),
 
+  /** One row per AI helper use (e.g. "Write with AI"), for its limits. Only who and when. */
+  aiHelperUsage: defineTable({
+    guildId: v.string(),
+    userId: v.string(),
+    at: v.number(),
+  })
+    .index("by_guild_at", ["guildId", "at"])
+    .index("by_guild_user_at", ["guildId", "userId", "at"])
+    .index("by_at", ["at"]),
+
   /** Cached Twitch app access token (single row). */
   twitchAuth: defineTable({
     accessToken: v.string(),

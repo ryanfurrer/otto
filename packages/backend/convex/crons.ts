@@ -45,4 +45,10 @@ crons.daily(
   internal.summaries.pruneUsage,
 );
 
+crons.daily(
+  "prune old ai helper usage",
+  { hourUTC: 10, minuteUTC: 45 },
+  internal.aiHelpers.pruneUsage,
+);
+
 export default crons;

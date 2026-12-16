@@ -1,10 +1,15 @@
 import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
   ChannelType,
+  ComponentType,
   EmbedBuilder,
   InteractionContextType,
   MessageFlags,
   SlashCommandBuilder,
 } from "discord.js";
+import type { FunctionReturnType } from "convex/server";
 import { api, botAuth, convex, convexLive, errorMessage, secret } from "../../core/convex";
 import { UserError } from "../../core/errors";
 import type { SlashCommand } from "../../core/types";
@@ -115,6 +120,12 @@ const tracker: SlashCommand = {
         .addBooleanOption((o) => o.setName("restricted").setDescription("Reaction trackers: only managers and chosen roles can use it"))
         .addBooleanOption((o) => o.setName("allow-self").setDescription("Reaction trackers: count reactions to your own messages"))
         .addBooleanOption((o) => o.setName("enabled").setDescription("Turn counting on or off")),
+    )
+    .addSubcommand((s) =>
+      s
+        .setName("describe")
+        .setDescription("Have AI suggest a description for a tracker. Nothing changes until you pick Use it.")
+        .addStringOption((o) => o.setName("tracker").setDescription("Which tracker").setRequired(true).setAutocomplete(true)),
     )
     .addSubcommand((s) =>
       s
@@ -297,6 +308,8 @@ const tracker: SlashCommand = {
         });
         return reply(`Updated ${describe(updated)}`);
       }
+      case "describe":
+        return suggestDescription(interaction, base, find());
       case "role": {
         const t = find();
         const role = interaction.options.getRole("role", true);
@@ -405,6 +418,72 @@ const tracker: SlashCommand = {
     }
   },
 };
+
+/**
+ * Ask Claude for a description and let the manager keep it, try again or
+ * leave it. Only the tracker's name, emoji and phrases are sent.
+ */
+async function suggestDescription(
+  interaction: Parameters<SlashCommand["execute"]>[0],
+  base: { guildId: string; bot: ReturnType<typeof botAuth> },
+  tracker: FunctionReturnType<typeof api.trackers.list>[number],
+) {
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  const label = `${tracker.emojiDisplay} **${tracker.name}**`;
+  const ask = async (current?: string) =>
+    (
+      await convex().action(api.aiHelpers.trackerDescription, {
+        ...base,
+        name: tracker.name,
+        kind: tracker.kind,
+        emojis: tracker.emojis.map((e) => e.emojiDisplay),
+        phrases: tracker.phrases,
+        current,
+      })
+    ).description;
+  const buttons = (disabled = false) =>
+    new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder().setCustomId("use").setLabel("Use it").setStyle(ButtonStyle.Primary).setDisabled(disabled),
+      new ButtonBuilder().setCustomId("again").setLabel("Try another").setStyle(ButtonStyle.Secondary).setDisabled(disabled),
+    );
+  const show = (suggestion: string) =>
+    interaction.editReply({
+      content:
+        `Suggested description for ${label}:\n> ${suggestion}` +
+        (tracker.description ? `\n-# Now: ${tracker.description}` : ""),
+      components: [buttons()],
+    });
+
+  let suggestion = await ask(tracker.description);
+  let message = await show(suggestion);
+  for (;;) {
+    const click = await message
+      .awaitMessageComponent({
+        componentType: ComponentType.Button,
+        filter: (i) => i.user.id === interaction.user.id,
+        time: 5 * 60 * 1000,
+      })
+      .catch(() => null);
+    if (!click) {
+      await interaction.editReply({ components: [buttons(true)] }).catch(() => {});
+      return;
+    }
+    if (click.customId === "use") {
+      await click.deferUpdate();
+      await convex().mutation(api.trackers.update, { ...base, trackerId: tracker._id, description: suggestion });
+      await interaction.editReply({ content: `Saved. ${label} is now described as:\n> ${suggestion}`, components: [] });
+      return;
+    }
+    await click.update({ components: [buttons(true)] });
+    try {
+      suggestion = await ask(suggestion);
+    } catch (error) {
+      await interaction.editReply({ content: errorMessage(error), components: [] });
+      return;
+    }
+    message = await show(suggestion);
+  }
+}
 
 /**
  * Keep the reply updated with the job's progress. Interaction replies can only
