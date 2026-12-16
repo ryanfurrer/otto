@@ -11,6 +11,7 @@ import { checkAnnounceTemplate } from "./lib/announce";
 import { countsInChannel, MAX_FILTER_CHANNELS, type ChannelMode } from "./lib/channels";
 import { audit } from "./lib/audit";
 import { normalizeEmoji, parseEmoji, type ParsedEmoji } from "./lib/emoji";
+import { countReaction, vEmojiInfo } from "./lib/emojiStats";
 import {
   botMutation,
   botQuery,
@@ -621,11 +622,14 @@ export const recordReaction = botMutation({
     }),
     targetId: v.string(),
     profiles: v.array(vProfile),
+    /** For emoji stats: a custom emoji's name, to show it. Older bots leave it out. */
+    emojiInfo: v.optional(vEmojiInfo),
   },
   handler: async (ctx, args) => {
     const guild = await requireGuild(ctx, args.guildId);
     if (!guild.active) return { counted: [] };
     const key = normalizeEmoji(args.emoji);
+    await countReaction(ctx, guild, key, args.emojiInfo);
     const trackers = await reactionTrackersFor(ctx, args.guildId, key);
     const isManager =
       args.reactor.isAdmin || args.reactor.roleIds.some((r) => guild.managerRoleIds.includes(r));

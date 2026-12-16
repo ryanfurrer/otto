@@ -68,6 +68,8 @@ export const me = query({
       username: user.username,
       name: user.name,
       avatarUrl: user.avatarUrl,
+      /** The mode they last used. Null = never chosen. */
+      mode: user.mode ?? null,
     };
   },
 });

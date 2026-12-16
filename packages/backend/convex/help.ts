@@ -57,6 +57,7 @@ export const forGuild = botQuery({
       trackers,
       alertCount: alerts.length,
       summaries: guild.summaries ?? false,
+      personalActions: guild.personalActions ?? true,
       scheduledSummaries: schedules.length,
       leaderboardVisibility: leaderboardVisibility(guild),
       canManage,

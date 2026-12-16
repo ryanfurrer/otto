@@ -8,9 +8,9 @@ import {
 } from "@/lib/leaderboard-preview"
 import { OG_SIZE } from "@/lib/og"
 import { SITE } from "@/lib/site"
-import { LeaderboardClient } from "./leaderboard-client"
+import { HubClient } from "./hub-client"
 
-type Props = PageProps<"/leaderboard/[guildId]">
+type Props = PageProps<"/hub/[guildId]">
 
 const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value)
 
@@ -29,7 +29,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   if (!preview || preview.visibility === "managers") return {}
 
   const shared = { type: "website" as const, siteName: SITE.name }
-  const title = `${preview.name} leaderboards`
+  const title = `${preview.name} Server Hub`
 
   if (preview.visibility === "members") {
     const description = "For members of this server. Sign in with Discord to see who's on top."
@@ -52,7 +52,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     imageQuery.set("period", preview.board.period)
   }
   const image = {
-    url: `/leaderboard/${guildId}/og?${imageQuery}`,
+    url: `/hub/${guildId}/og?${imageQuery}`,
     ...OG_SIZE,
     alt: preview.board
       ? `${preview.name}: ${trackerText(preview.board.tracker)} leaderboard, ${preview.board.label}`
@@ -65,5 +65,5 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 }
 
 export default function LeaderboardPage() {
-  return <LeaderboardClient />
+  return <HubClient />
 }

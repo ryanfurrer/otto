@@ -39,7 +39,7 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
   });
   // Opens the web leaderboard on this same tracker and period.
   const url =
-    `${env.dashboardUrl}/leaderboard/${interaction.guildId}` +
+    `${env.dashboardUrl}/hub/${interaction.guildId}` +
     `?tracker=${encodeURIComponent(board.tracker.key)}&period=${period}`;
 
   const lines = board.entries.map((e) => `${medal(e.rank)} <@${e.userId}> (**${e.count}**)`);

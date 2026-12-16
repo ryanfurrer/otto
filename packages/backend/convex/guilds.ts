@@ -1,5 +1,6 @@
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
+import { topRows } from "./lib/boards";
 import { internal } from "./_generated/api";
 import { query, type MutationCtx } from "./_generated/server";
 import { audit } from "./lib/audit";
@@ -130,6 +131,7 @@ export const getSettings = managerQuery({
       managerRoleIds: guild.managerRoleIds,
       leaderboardVisibility: leaderboardVisibility(guild),
       summaries: guild.summaries ?? false,
+      personalActions: guild.personalActions ?? true,
       viewer: { discordId: actor.discordId, isAdmin: actor.isAdmin },
     };
   },
@@ -145,6 +147,8 @@ export const updateSettings = managerMutation({
     managerRoleIds: v.optional(v.array(v.string())),
     /** AI summaries on or off. */
     summaries: v.optional(v.boolean()),
+    /** Personal reaction actions (🔖 saves a message) on or off. */
+    personalActions: v.optional(v.boolean()),
   },
   handler: async (ctx, { guildId, ...changes }) => {
     const { guild, actor } = ctx;
@@ -181,6 +185,10 @@ export const updateSettings = managerMutation({
     if (changes.summaries !== undefined && changes.summaries !== (guild.summaries ?? false)) {
       patch.summaries = changes.summaries;
       notes.push(`AI summaries → ${changes.summaries ? "on" : "off"}`);
+    }
+    if (changes.personalActions !== undefined && changes.personalActions !== (guild.personalActions ?? true)) {
+      patch.personalActions = changes.personalActions;
+      notes.push(`personal actions → ${changes.personalActions ? "on" : "off"}`);
     }
     if (notes.length === 0) return { changed: false };
 
@@ -248,13 +256,7 @@ export const overview = managerQuery({
       trackers
         .filter((t) => t.enabled)
         .map(async (t) => {
-          const rows = await ctx.db
-            .query("trackerTotals")
-            .withIndex("by_board", (q) =>
-              q.eq("trackerId", t._id).eq("period", "week").eq("bucket", week),
-            )
-            .order("desc")
-            .take(3);
+          const rows = await topRows(ctx, t._id, "week", week, 3);
           return { tracker: publicTracker(t), top: rows.map((r) => ({ userId: r.userId, count: r.count })) };
         }),
     );

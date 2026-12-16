@@ -13,6 +13,7 @@ import { CopyLeaderboardLink } from "@/components/app/copy-leaderboard-link"
 import { GuildAvatar } from "@/components/app/guild-avatar"
 import { SignInCard } from "@/components/app/sign-in-card"
 import { BrandLink } from "@/components/app/brand-link"
+import { useMode } from "@/components/app/mode"
 import { UserMenu } from "@/components/app/user-menu"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -41,13 +42,15 @@ import { DISCORD_CALLBACK_PATH, serverListUrl } from "@/lib/site"
 
 export default function ServersPage() {
   const { isLoading, isAuthenticated } = useConvexAuth()
+  // "For server admins": this is where admin mode starts.
+  useMode("manage")
 
   return (
     <div className="flex min-h-svh flex-col">
       <title>Your servers</title>
       <header className="flex h-14 items-center justify-between border-b px-4">
         <BrandLink />
-        {isAuthenticated && <UserMenu />}
+        {isAuthenticated && <UserMenu mode="manage" />}
       </header>
       <main className="flex flex-1 flex-col items-center px-4 py-10">
         {isLoading ? (
@@ -126,7 +129,7 @@ function ServerList() {
                   {guild.canManage
                     ? "Configure trackers, alerts and settings."
                     : guild.leaderboardVisibility !== "managers"
-                      ? "View the leaderboard and your stats."
+                      ? "Open its Server Hub for the leaderboards and your stats."
                       : "You don't have bot manager access here."}
                 </ItemDescription>
               </ItemContent>
@@ -144,8 +147,8 @@ function ServerList() {
                   </Button>
                 ) : (
                   guild.leaderboardVisibility !== "managers" && (
-                    <Button variant="outline" render={<Link href={`/leaderboard/${guild.guildId}`} />}>
-                      Leaderboard
+                    <Button variant="outline" render={<Link href={`/hub/${guild.guildId}`} />}>
+                      Server Hub
                       <Icon icon={ArrowRight01Icon} data-icon="inline-end" />
                     </Button>
                   )

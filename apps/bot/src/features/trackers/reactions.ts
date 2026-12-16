@@ -1,10 +1,12 @@
 /**
- * Reaction events -> tracker counts. Convex decides which tracker (if any)
- * the emoji belongs to and whether the reactor may use it.
+ * Reaction events -> tracker counts and emoji stats. Convex decides which
+ * tracker (if any) the emoji belongs to and whether the reactor may use it.
+ * 🔖 is a personal action: it saves the message to the reactor's saved board.
  */
 import {
   Events,
   type GuildMember,
+  type Message,
   type MessageReaction,
   type PartialMessageReaction,
   type PartialUser,
@@ -28,6 +30,38 @@ function profile(user: User, member: GuildMember | null) {
   };
 }
 
+/** The emoji that saves a message to your saved board (saved.ts). */
+const SAVE_EMOJI = "🔖";
+
+/** What a message says, for the saved board: its text, or an embed's if it has none (bot posts). */
+function messageText(message: Message) {
+  if (message.content) return message.content;
+  const embed = message.embeds[0];
+  return [embed?.title, embed?.description].filter(Boolean).join("\n");
+}
+
+async function save(message: Message<true>, user: User) {
+  const author = message.member ?? (await message.guild.members.fetch(message.author.id).catch(() => null));
+  const channel = message.channel;
+  const result = await convex().mutation(api.saved.saveFromBot, {
+    secret: secret(),
+    guildId: message.guildId,
+    channelId: message.channelId,
+    channelName: "name" in channel ? channel.name : undefined,
+    messageId: message.id,
+    userId: user.id,
+    author: {
+      id: message.author.id,
+      name: author?.displayName ?? message.author.displayName,
+      avatarUrl: (author ?? message.author).displayAvatarURL({ size: 64 }),
+    },
+    content: messageText(message),
+    attachments: message.attachments.size,
+    postedAt: message.createdTimestamp,
+  });
+  if (result.status === "saved") console.log(`${user.username} saved a message`);
+}
+
 async function resolve(reaction: MessageReaction | PartialMessageReaction) {
   if (reaction.partial) reaction = await reaction.fetch();
   const message = reaction.message.partial ? await reaction.message.fetch() : reaction.message;
@@ -37,9 +71,15 @@ async function resolve(reaction: MessageReaction | PartialMessageReaction) {
 const added = on(Events.MessageReactionAdd, async (rawReaction, rawUser) => {
   if (rawUser.bot || !rawReaction.message.guildId) return;
   const { reaction, message } = await resolve(rawReaction);
-  if (!message.inGuild() || message.author.bot || message.system) return;
-
+  if (!message.inGuild() || message.system) return;
   const user = rawUser.partial ? await (rawUser as PartialUser).fetch() : (rawUser as User);
+
+  // Saving works on any message, Otto's and other bots' included.
+  if (!reaction.emoji.id && reaction.emoji.name === SAVE_EMOJI) {
+    await save(message, user).catch((error) => console.error("Couldn't save a message", error));
+  }
+  if (message.author.bot) return;
+
   const reactor = await message.guild.members.fetch(user.id);
   const target = message.member ?? (await message.guild.members.fetch(message.author.id).catch(() => null));
 
@@ -53,6 +93,9 @@ const added = on(Events.MessageReactionAdd, async (rawReaction, rawUser) => {
     reactor: (({ userId, isAdmin, roleIds }) => ({ userId, isAdmin, roleIds }))(memberAuth(reactor)),
     targetId: message.author.id,
     profiles: [profile(user, reactor), profile(message.author, target)],
+    emojiInfo: reaction.emoji.id
+      ? { name: reaction.emoji.name ?? undefined, animated: reaction.emoji.animated ?? false }
+      : undefined,
   });
   if (result.counted.length > 0) {
     console.log(`${user.username} → ${message.author.username}: ${result.counted.join(", ")}`);
@@ -79,6 +122,11 @@ async function hasOtherVariant(reaction: MessageReaction | PartialMessageReactio
  */
 const removed = on(Events.MessageReactionRemove, async (reaction, user) => {
   if (user.bot || !reaction.message.guildId) return;
+  if (!reaction.emoji.id && reaction.emoji.name === SAVE_EMOJI) {
+    await convex()
+      .mutation(api.saved.unsaveFromBot, { secret: secret(), userId: user.id, messageId: reaction.message.id })
+      .catch((error) => console.error("Couldn't un-save a message", error));
+  }
   if (!reaction.emoji.id && (await hasOtherVariant(reaction, user.id))) return;
   await convex().mutation(api.trackers.removeReaction, {
     secret: secret(),

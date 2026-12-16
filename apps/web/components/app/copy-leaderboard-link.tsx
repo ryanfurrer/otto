@@ -11,7 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 export type LeaderboardVisibility = "public" | "members" | "managers"
 
 /**
- * Copies a server's web leaderboard link, swapping to a checkmark for a
+ * Copies a link to a server's Server Hub (its page with the leaderboards), swapping to a checkmark for a
  * moment after it works. Disabled while only managers can see the
  * leaderboard, with a tooltip that says how to share it.
  */
@@ -41,8 +41,8 @@ export function CopyLeaderboardLink({
   const copy = async () => {
     try {
       const query = tracker ? `?tracker=${encodeURIComponent(tracker)}` : ""
-      await navigator.clipboard.writeText(`${window.location.origin}/leaderboard/${guildId}${query}`)
-      toast.add({ title: "Copied the leaderboard link", description: guildName, type: "success" })
+      await navigator.clipboard.writeText(`${window.location.origin}/hub/${guildId}${query}`)
+      toast.add({ title: "Copied the Server Hub link", description: guildName, type: "success" })
       setCopied(true)
       clearTimeout(reset.current)
       reset.current = setTimeout(() => setCopied(false), 2000)
@@ -54,12 +54,12 @@ export function CopyLeaderboardLink({
   const hint = copied
     ? "Copied"
     : visibility === "public"
-      ? "Copy the leaderboard link (anyone can open it)"
+      ? "Copy the Server Hub link (anyone can open it)"
       : visibility === "members"
-        ? "Copy the leaderboard link (members sign in with Discord to see it)"
+        ? "Copy the Server Hub link (members sign in with Discord to see it)"
         : canManage
-          ? "Only managers can see the leaderboard. Change who can see it in Settings to share it."
-          : "Only managers can see the leaderboard. A bot manager can share it with members."
+          ? "Only managers can see the Server Hub. Change who can see it in Settings to share it."
+          : "Only managers can see the Server Hub. A bot manager can share it with members."
   const icon = <Icon icon={copied ? Tick02Icon : Link04Icon} data-icon={label ? "inline-start" : undefined} />
 
   return (
