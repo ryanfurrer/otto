@@ -14,6 +14,7 @@ import type * as auth from "../auth.js";
 import type * as autoSummaries from "../autoSummaries.js";
 import type * as backfill from "../backfill.js";
 import type * as crons from "../crons.js";
+import type * as feedback from "../feedback.js";
 import type * as guildData from "../guildData.js";
 import type * as guilds from "../guilds.js";
 import type * as http from "../http.js";
@@ -56,6 +57,7 @@ declare const fullApi: ApiFromModules<{
   autoSummaries: typeof autoSummaries;
   backfill: typeof backfill;
   crons: typeof crons;
+  feedback: typeof feedback;
   guildData: typeof guildData;
   guilds: typeof guilds;
   http: typeof http;

@@ -385,6 +385,31 @@ export default defineSchema({
     .index("by_guild", ["guildId"])
     .index("by_next", ["nextRunAt"]),
 
+  /**
+   * Feedback for Otto's developer (/feedback, Apps → Send as feedback, the
+   * dashboard). Each one becomes a Linear issue. Once it's filed, the text is
+   * cleared here; the row stays for the daily limit and to skip duplicates.
+   */
+  feedback: defineTable({
+    userId: v.string(),
+    userName: v.string(),
+    guildId: v.optional(v.string()),
+    source: v.union(v.literal("discord"), v.literal("dashboard")),
+    kind: v.union(v.literal("idea"), v.literal("bug"), v.literal("other")),
+    note: v.string(),
+    /** A Discord message sent as feedback (Apps menu). */
+    messageId: v.optional(v.string()),
+    quote: v.optional(v.object({ authorName: v.string(), content: v.string(), url: v.string() })),
+    /** waiting: Linear isn't set up yet, or it failed and will be retried. */
+    state: v.union(v.literal("waiting"), v.literal("sent")),
+    linearUrl: v.optional(v.string()),
+    error: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_user", ["userId", "createdAt"])
+    .index("by_message", ["messageId"])
+    .index("by_state", ["state"]),
+
   /** Cached Twitch app access token (single row). */
   twitchAuth: defineTable({
     accessToken: v.string(),

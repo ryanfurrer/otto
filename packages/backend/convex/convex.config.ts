@@ -24,6 +24,12 @@ const app = defineApp({
     YOUTUBE_WEBSUB_SECRET: v.optional(v.string()),
     /** Optional: only needed once you turn on AI summaries. */
     ANTHROPIC_API_KEY: v.optional(v.string()),
+    /**
+     * Optional: where members' feedback goes. A Linear personal API key and the
+     * id of the team to file issues in. Until both are set, feedback waits in Convex.
+     */
+    LINEAR_API_KEY: v.optional(v.string()),
+    LINEAR_TEAM_ID: v.optional(v.string()),
   },
 });
 

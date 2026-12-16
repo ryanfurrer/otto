@@ -35,6 +35,8 @@ type Env = {
   readonly AUTH_DISCORD_CLIENT_SECRET: string;
   readonly BOT_SECRET: string | undefined;
   readonly DISCORD_BOT_TOKEN: string | undefined;
+  readonly LINEAR_API_KEY: string | undefined;
+  readonly LINEAR_TEAM_ID: string | undefined;
   readonly SITE_URL: string | undefined;
   readonly TWITCH_CLIENT_ID: string | undefined;
   readonly TWITCH_CLIENT_SECRET: string | undefined;
