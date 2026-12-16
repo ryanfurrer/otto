@@ -56,6 +56,17 @@ export const setMode = mutation({
   },
 });
 
+/** Remember the server they're managing, so admin mode opens on it next time. */
+export const setLastGuild = mutation({
+  args: { guildId: v.string() },
+  handler: async (ctx, { guildId }) => {
+    const userId = await getAuthUserId(ctx);
+    if (userId === null) return;
+    const user = await ctx.db.get(userId);
+    if (user && user.lastGuildId !== guildId) await ctx.db.patch(userId, { lastGuildId: guildId });
+  },
+});
+
 /**
  * The member home page: every server they're in (from their last Discord
  * checks) and their rank on each of its leaderboards for one period. Servers

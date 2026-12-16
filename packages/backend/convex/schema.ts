@@ -57,6 +57,8 @@ export default defineSchema({
     avatarUrl: v.string(),
     /** The mode they last used, so they land there next time. Missing = never chosen. */
     mode: v.optional(vMode),
+    /** The server they last managed, so admin mode opens on it. */
+    lastGuildId: v.optional(v.string()),
     /** Their own timezone, for reminders. Missing = the server's. */
     timezone: v.optional(v.string()),
     /** Left off every leaderboard, in every server. */

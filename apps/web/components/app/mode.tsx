@@ -15,8 +15,11 @@ export type Mode = "manage" | "member"
 /** The small tag next to the page title. */
 export const MODE_LABEL: Record<Mode, string> = { manage: "Admin", member: "Member" }
 
-/** Where each mode starts. */
-export const MODE_HOME: Record<Mode, string> = { manage: "/servers", member: "/me" }
+/**
+ * Where each mode starts. /manage forwards to the server they last managed
+ * (or the list of servers when there isn't one), like /me for members.
+ */
+export const MODE_HOME: Record<Mode, string> = { manage: "/manage", member: "/me" }
 
 /** Where a signed-in person lands: the mode they last used, or managing by default. */
 export function homeFor(mode: Mode | null | undefined) {

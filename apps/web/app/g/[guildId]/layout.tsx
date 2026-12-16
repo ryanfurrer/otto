@@ -3,7 +3,7 @@
 import * as React from "react"
 import Link from "next/link"
 import { useParams, usePathname } from "next/navigation"
-import { useAction, useConvexAuth, useQuery } from "convex/react"
+import { useAction, useConvexAuth, useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import { Icon } from "@/components/ui/icon"
 import {
@@ -147,6 +147,11 @@ function navFor(pathname: string, base: string) {
 function ManageShell({ guildId, children }: { guildId: string; children: React.ReactNode }) {
   const pathname = usePathname()
   const settings = useQuery(api.guilds.getSettings, { guildId })
+  const setLastGuild = useMutation(api.member.setLastGuild)
+  // Admin mode opens on the server they last managed.
+  React.useEffect(() => {
+    setLastGuild({ guildId }).catch(() => {})
+  }, [guildId, setLastGuild])
   const base = `/g/${guildId}`
   const current = navFor(pathname, base)
   const groups: NavGroup[] = NAV_GROUPS.map((group) => ({
