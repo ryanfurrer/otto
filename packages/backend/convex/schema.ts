@@ -538,10 +538,17 @@ export default defineSchema({
    * OTTO_OWNER_DISCORD_ID) gets a row too, for their email and password.
    * `setupCodeHash` is the SHA-256 of a one-time setup code the owner hands
    * out; staff use it to set their password.
+   *
+   * Someone who hasn't signed in to the dashboard yet is added as an invite:
+   * no `userId` or `discordId`, just `invite`. The first time they sign in
+   * with that Discord account, the invite is theirs; setting up fills in
+   * `userId` and `discordId` and clears `invite`.
    */
   staff: defineTable({
-    userId: v.id("users"),
-    discordId: v.string(),
+    userId: v.optional(v.id("users")),
+    discordId: v.optional(v.string()),
+    /** An unclaimed invite: a Discord user id, or a lowercase username. */
+    invite: v.optional(v.string()),
     email: v.string(),
     /** Set once they've chosen a password. */
     passwordSet: v.boolean(),
@@ -551,7 +558,8 @@ export default defineSchema({
     addedAt: v.number(),
   })
     .index("by_user", ["userId"])
-    .index("by_email", ["email"]),
+    .index("by_email", ["email"])
+    .index("by_invite", ["invite"]),
 
   /**
    * Limits changed from the staff area. No `guildId` = the new default for

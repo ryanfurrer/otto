@@ -27,14 +27,27 @@ const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
 type Role = "owner" | "staff";
 
+/** An invite waiting for this Discord account: by user id, or by username. */
+async function inviteFor(ctx: QueryCtx, user: Doc<"users">) {
+  for (const key of [user.discordId, user.username.toLowerCase()]) {
+    const row = await ctx.db
+      .query("staff")
+      .withIndex("by_invite", (q) => q.eq("invite", key))
+      .first();
+    if (row) return row;
+  }
+  return null;
+}
+
 async function whoAmI(ctx: QueryCtx) {
   const userId = await getAuthUserId(ctx);
   const user = userId === null ? null : await ctx.db.get(userId);
   if (!user) return null;
-  const row = await ctx.db
-    .query("staff")
-    .withIndex("by_user", (q) => q.eq("userId", user._id))
-    .unique();
+  const row =
+    (await ctx.db
+      .query("staff")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .unique()) ?? (await inviteFor(ctx, user));
   const role: Role | null = isOwner(user.discordId) ? "owner" : row ? "staff" : null;
   return { user, row, role, ready: !!role && !!row?.passwordSet };
 }
@@ -154,7 +167,7 @@ export const setUp = mutation({
       .query("staff")
       .withIndex("by_email", (q) => q.eq("email", email))
       .first();
-    if (taken && taken.userId !== me.user._id) return { ok: false, message: "Another staff member uses that email." };
+    if (taken && taken._id !== row?._id) return { ok: false, message: "Another staff member uses that email." };
 
     const named = await ctx.runMutation(components.authUsername.public.setUsername, {
       userId: me.user._id,
@@ -177,7 +190,16 @@ export const setUp = mutation({
     }
 
     if (row) {
-      await ctx.db.patch(row._id, { email, passwordSet: true, setupCodeHash: undefined, setupExpiresAt: undefined });
+      // An invite becomes theirs here.
+      await ctx.db.patch(row._id, {
+        userId: me.user._id,
+        discordId: me.user.discordId,
+        invite: undefined,
+        email,
+        passwordSet: true,
+        setupCodeHash: undefined,
+        setupExpiresAt: undefined,
+      });
     } else {
       await ctx.db.insert("staff", {
         userId: me.user._id,
@@ -219,12 +241,15 @@ export const people = staffQuery({
     const list = await Promise.all(
       rows.map(async (row) => ({
         staffId: row._id,
-        discordId: row.discordId,
         email: row.email,
         ready: row.passwordSet,
+        /** Hasn't signed in with Discord since they were added. */
+        invited: !row.discordId,
         codeExpiresAt: row.setupCodeHash && row.setupExpiresAt ? row.setupExpiresAt : null,
         isOwner: isOwner(row.discordId),
-        ...(await profileFor(ctx, row.discordId)),
+        ...(row.discordId
+          ? await profileFor(ctx, row.discordId)
+          : { name: row.invite ?? "Invited", username: undefined, avatarUrl: undefined }),
       })),
     );
     return {
@@ -240,14 +265,24 @@ async function setCode(ctx: MutationCtx, row: Doc<"staff">) {
   return code;
 }
 
+/** Discord user ids are 17 to 20 digits; usernames are 2 to 32 of a-z, 0-9, _ and . */
+const DISCORD_ID = /^\d{17,20}$/;
+const DISCORD_USERNAME = /^[a-z0-9_.]{2,32}$/;
+
 /**
- * Add someone as staff by Discord username or id. They have to have signed
- * in to the dashboard once. Returns their setup code, shown once.
+ * Add someone as staff by Discord username or id. If they've signed in to
+ * the dashboard before, the row is theirs now; if not, it's an invite that
+ * becomes theirs when they sign in with that Discord account. Returns their
+ * setup code, shown once.
  */
 export const add = ownerMutation({
   args: { who: v.string(), email: v.string() },
   handler: async (ctx, args): Promise<{ code: string }> => {
-    const who = args.who.trim().replace(/^@/, "");
+    const who = args.who.trim().replace(/^@/, "").toLowerCase();
+    if (!DISCORD_ID.test(who) && !DISCORD_USERNAME.test(who)) {
+      fail("INVALID", "Enter a Discord username or user id.");
+    }
+    if (isOwner(who)) fail("INVALID", "That's you, the owner.");
     const user =
       (await ctx.db
         .query("users")
@@ -255,15 +290,23 @@ export const add = ownerMutation({
         .unique()) ??
       (await ctx.db
         .query("users")
-        .withIndex("by_username", (q) => q.eq("username", who.toLowerCase()))
+        .withIndex("by_username", (q) => q.eq("username", who))
         .first());
-    if (!user) fail("NOT_FOUND", "Nobody with that Discord username has signed in to the dashboard yet.");
-    if (isOwner(user.discordId)) fail("INVALID", "That's you, the owner.");
-    const existing = await ctx.db
+    if (user && isOwner(user.discordId)) fail("INVALID", "That's you, the owner.");
+
+    const existing = user
+      ? await ctx.db
+          .query("staff")
+          .withIndex("by_user", (q) => q.eq("userId", user._id))
+          .unique()
+      : null;
+    const invited = await ctx.db
       .query("staff")
-      .withIndex("by_user", (q) => q.eq("userId", user._id))
-      .unique();
+      .withIndex("by_invite", (q) => q.eq("invite", who))
+      .first();
     if (existing) fail("DUPLICATE", "They're already staff.");
+    if (invited) fail("DUPLICATE", "They're already invited.");
+
     const email = normalizeEmail(args.email);
     const taken = await ctx.db
       .query("staff")
@@ -272,15 +315,14 @@ export const add = ownerMutation({
     if (taken) fail("DUPLICATE", "Another staff member uses that email.");
 
     const id = await ctx.db.insert("staff", {
-      userId: user._id,
-      discordId: user.discordId,
+      ...(user ? { userId: user._id, discordId: user.discordId } : { invite: who }),
       email,
       passwordSet: false,
       addedBy: ctx.me.discordId,
       addedAt: Date.now(),
     });
     const code = await setCode(ctx, (await ctx.db.get(id))!);
-    await staffLog(ctx, ctx.me.discordId, "staff.add", `${user.username} (${email})`);
+    await staffLog(ctx, ctx.me.discordId, "staff.add", `${user?.username ?? who} (${email})`);
     return { code };
   },
 });
@@ -303,7 +345,9 @@ export const remove = ownerMutation({
   handler: async (ctx, { staffId }) => {
     const row = await ctx.db.get(staffId);
     if (!row || isOwner(row.discordId)) fail("NOT_FOUND", "Staff member not found.");
-    await ctx.runMutation(components.authUsername.public.deleteUsername, { userId: row.userId });
+    if (row.userId) {
+      await ctx.runMutation(components.authUsername.public.deleteUsername, { userId: row.userId });
+    }
     await ctx.db.delete(staffId);
     await staffLog(ctx, ctx.me.discordId, "staff.remove", row.email);
   },

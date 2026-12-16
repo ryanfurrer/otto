@@ -89,9 +89,11 @@ function PersonRow({
       <UserAvatar name={person.name} avatarUrl={person.avatarUrl} className="size-8" />
       <div className="flex min-w-0 flex-1 basis-52 flex-col">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
-          <span className="truncate">{person.name}</span>
+          <span className="truncate">{person.invited ? `@${person.name}` : person.name}</span>
           {person.isOwner && <Badge>Owner</Badge>}
-          {!person.ready && <Badge variant="outline">{expired ? "Code expired" : "Not set up yet"}</Badge>}
+          {!person.ready && (
+            <Badge variant="outline">{expired ? "Code expired" : person.invited ? "Invited" : "Not set up yet"}</Badge>
+          )}
         </span>
         <span className="truncate text-sm text-muted-foreground">
           {person.email}
@@ -158,7 +160,7 @@ function AddStaff({ onCode }: { onCode: (code: { code: string; name: string }) =
       <CardHeader>
         <CardTitle>Add staff</CardTitle>
         <CardDescription>
-          They need to have signed in to the dashboard with Discord once. You&apos;ll get a setup code to send them.
+          They don&apos;t need to have used the dashboard yet. You&apos;ll get a setup code to send them.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -216,6 +218,7 @@ function AddStaff({ onCode }: { onCode: (code: { code: string; name: string }) =
 }
 
 function CodeDialog({ code, onClose }: { code: { code: string; name: string } | null; onClose: () => void }) {
+  const staffUrl = typeof window === "undefined" ? "/staff" : `${window.location.host}/staff`
   return (
     <Dialog open={!!code} onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
@@ -242,7 +245,8 @@ function CodeDialog({ code, onClose }: { code: { code: string; name: string } | 
           </Button>
         </div>
         <p className="text-sm text-muted-foreground">
-          They open the staff area signed in with Discord, then enter their email, this code and a new password.
+          They sign in with Discord at <span className="font-medium text-foreground">{staffUrl}</span>, then enter
+          their email, this code and a new password.
         </p>
         <DialogFooter>
           <Button onClick={onClose}>Done</Button>
