@@ -29,7 +29,6 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { BRAND, SITE } from "@/lib/site"
-import { cn } from "@/lib/utils"
 
 export type NavItem = {
   href: string
@@ -57,7 +56,7 @@ export function AppShell({
   actions,
   children,
 }: {
-  /** "staff" is the Otto staff area: tinted, and neither tab is on. */
+  /** "staff" is the Otto staff area: member grays, and neither tab is on. */
   mode: Mode | "staff"
   guildId?: string
   switcher: React.ReactNode
@@ -74,8 +73,7 @@ export function AppShell({
 
   return (
     <div
-      data-mode={mode === "member" ? "member" : undefined}
-      data-staff={mode === "staff" ? "" : undefined}
+      data-mode={mode === "manage" ? undefined : "member"}
       className="contents"
     >
       <SidebarProvider>
@@ -86,12 +84,7 @@ export function AppShell({
           active={active}
         />
         <SidebarInset>
-          <header
-            className={cn(
-              "flex h-14 shrink-0 items-center gap-2 border-b px-4",
-              mode === "staff" && "bg-(--staff-bar)",
-            )}
-          >
+          <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
             <SidebarTrigger />
             <h1 className="truncate text-sm font-medium">{title}</h1>
             <div className="ms-auto flex items-center gap-2">

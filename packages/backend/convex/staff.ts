@@ -329,6 +329,7 @@ export const limits = staffQuery({
         label: def.label,
         help: def.help,
         builtIn: def.default,
+        unit: def.unit,
         min: def.min,
         max: def.max,
         perServer: def.perServer,

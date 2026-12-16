@@ -18,7 +18,6 @@ import { AppShell, type NavGroup } from "@/components/app/app-shell"
 import { useMode } from "@/components/app/mode"
 import { SignInCard } from "@/components/app/sign-in-card"
 import { StaffSetUpCard } from "@/components/app/staff-setup"
-import { StaffTintPicker, useStaffTint } from "@/components/app/staff-tint"
 import { UserMenu } from "@/components/app/user-menu"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -56,7 +55,6 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
   const title = TITLES[pathname] ?? "Otto staff"
   const { isLoading, isAuthenticated } = useConvexAuth()
   const status = useQuery(api.staff.status, isAuthenticated ? {} : "skip")
-  const [tint, setTint] = useStaffTint()
 
   let gate: React.ReactNode = null
   if (isLoading) gate = <Spinner />
@@ -88,7 +86,6 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
       groups={GROUPS}
       active={pathname}
       title={title}
-      actions={<StaffTintPicker value={tint} onChange={setTint} />}
     >
       <title>{`${title} (Otto staff)`}</title>
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">{children}</div>
@@ -96,12 +93,12 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
   )
 }
 
-/** The page around sign-in and setup: tinted, centered, with the account menu when signed in. */
+/** The page around sign-in and setup: member grays, centered, with the account menu when signed in. */
 function Frame({ children }: { children: React.ReactNode }) {
   useMode("staff")
   const { isAuthenticated } = useConvexAuth()
   return (
-    <div data-staff="" className="relative flex min-h-svh items-center justify-center bg-background px-4 py-10">
+    <div data-mode="member" className="relative flex min-h-svh items-center justify-center bg-background px-4 py-10">
       {isAuthenticated && (
         <div className="absolute top-3 right-4">
           <UserMenu />

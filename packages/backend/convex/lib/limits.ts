@@ -13,6 +13,8 @@ export type LimitDef = {
   /** How it's counted, shown under the label. */
   help: string;
   default: number;
+  /** Shown after the number, like "a day" or "seconds". */
+  unit: string;
   /** Can a server get its own value? */
   perServer: boolean;
   min: number;
@@ -25,6 +27,7 @@ export const LIMITS = {
     label: "Summaries a server can make a day",
     help: "In any 24 hours, from /summarize and the Summarize app.",
     default: 50,
+    unit: "a day",
     perServer: true,
     min: 0,
     max: 10_000,
@@ -34,6 +37,7 @@ export const LIMITS = {
     label: "Seconds between one person's summaries",
     help: "Per person, in each server.",
     default: 30,
+    unit: "seconds",
     perServer: true,
     min: 0,
     max: 3600,
@@ -43,6 +47,7 @@ export const LIMITS = {
     label: "Scheduled summaries a server can have",
     help: "Daily and weekly summaries set up with /auto-summary or the dashboard.",
     default: 10,
+    unit: "schedules",
     perServer: true,
     min: 0,
     max: 200,
@@ -52,6 +57,7 @@ export const LIMITS = {
     label: "Channels one scheduled summary can post in",
     help: "Per scheduled summary.",
     default: 5,
+    unit: "channels",
     perServer: true,
     min: 1,
     max: 25,
@@ -61,6 +67,7 @@ export const LIMITS = {
     label: "Minutes between \"Run now\"s",
     help: "Per scheduled summary.",
     default: 10,
+    unit: "minutes",
     perServer: true,
     min: 0,
     max: 1440,
@@ -70,6 +77,7 @@ export const LIMITS = {
     label: "Twitch and YouTube channels a server can follow",
     help: "Per server.",
     default: 50,
+    unit: "channels",
     perServer: true,
     min: 0,
     max: 1000,
@@ -79,6 +87,7 @@ export const LIMITS = {
     label: "Roles one alert can ping",
     help: "Per alert.",
     default: 5,
+    unit: "roles",
     perServer: true,
     min: 0,
     max: 25,
@@ -88,6 +97,7 @@ export const LIMITS = {
     label: "AI suggestions a server can make a day",
     help: "In any 24 hours, like \"Write with AI\" for tracker descriptions.",
     default: 50,
+    unit: "a day",
     perServer: true,
     min: 0,
     max: 10_000,
@@ -97,6 +107,7 @@ export const LIMITS = {
     label: "Seconds between one person's AI suggestions",
     help: "Per person, in each server.",
     default: 5,
+    unit: "seconds",
     perServer: true,
     min: 0,
     max: 3600,
@@ -106,6 +117,7 @@ export const LIMITS = {
     label: "Feedback one person can send a day",
     help: "Per person, across every server, in any 24 hours.",
     default: 5,
+    unit: "a day",
     perServer: false,
     min: 0,
     max: 1000,
@@ -115,6 +127,7 @@ export const LIMITS = {
     label: "Reminders one person can have waiting",
     help: "Per person, across every server.",
     default: 25,
+    unit: "reminders",
     perServer: false,
     min: 0,
     max: 1000,

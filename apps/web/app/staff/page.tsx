@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/components/ui/input-group"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Skeleton } from "@/components/ui/skeleton"
 import { toast } from "@/components/ui/toast"
@@ -86,7 +87,7 @@ function LimitRow({ limit }: { limit: Limit }) {
 
   return (
     <div className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0">
-      <div className="flex flex-wrap items-start gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <div className="flex min-w-48 flex-1 flex-col gap-1">
           <span className="text-sm font-medium">{limit.label}</span>
           <span className="text-sm text-muted-foreground">{limit.help}</span>
@@ -101,6 +102,7 @@ function LimitRow({ limit }: { limit: Limit }) {
         </div>
         <NumberField
           label={`${limit.label}, every server`}
+          unit={limit.unit}
           value={limit.value}
           min={limit.min}
           max={limit.max}
@@ -115,6 +117,7 @@ function LimitRow({ limit }: { limit: Limit }) {
               <span className="min-w-0 flex-1 truncate text-sm">{s.name}</span>
               <NumberField
                 label={`${limit.label}, ${s.name}`}
+                unit={limit.unit}
                 value={s.value}
                 min={limit.min}
                 max={limit.max}
@@ -140,15 +143,17 @@ function LimitRow({ limit }: { limit: Limit }) {
   )
 }
 
-/** A number box that saves on Enter or when you leave it, if it changed. */
+/** A number box with its unit, saved on Enter or when you leave it, if it changed. */
 function NumberField({
   label,
+  unit,
   value,
   min,
   max,
   onSave,
 }: {
   label: string
+  unit: string
   value: number
   min: number
   max: number
@@ -165,25 +170,30 @@ function NumberField({
   }
 
   return (
-    <Input
-      type="number"
-      inputMode="numeric"
-      aria-label={label}
-      className="w-24 shrink-0 text-end tabular-nums"
-      min={min}
-      max={max}
-      step={1}
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => void commit()}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur()
-        if (e.key === "Escape") {
-          setDraft(String(value))
-          e.currentTarget.blur()
-        }
-      }}
-    />
+    <InputGroup className="w-36 shrink-0 border-border bg-transparent dark:bg-transparent">
+      <InputGroupInput
+        type="number"
+        inputMode="numeric"
+        aria-label={label}
+        className="tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+        min={min}
+        max={max}
+        step={1}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => void commit()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur()
+          if (e.key === "Escape") {
+            setDraft(String(value))
+            e.currentTarget.blur()
+          }
+        }}
+      />
+      <InputGroupAddon align="inline-end">
+        <InputGroupText>{unit}</InputGroupText>
+      </InputGroupAddon>
+    </InputGroup>
   )
 }
 
