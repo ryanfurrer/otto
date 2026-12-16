@@ -3,12 +3,15 @@ import Link from "next/link"
 
 import { BRAND, SITE } from "@/lib/site"
 
-/** Otto's logo and name, linking home. Used at the start of page headers. */
-export function BrandLink() {
+/**
+ * Otto's logo and name, linking home. Used at the start of page headers.
+ * `compact` shows just the logo on phones, to leave room for what follows.
+ */
+export function BrandLink({ compact = false }: { compact?: boolean }) {
   return (
-    <Link href="/" className="flex items-center gap-2 font-medium">
+    <Link href="/" className="flex shrink-0 items-center gap-2 font-medium" aria-label={compact ? SITE.name : undefined}>
       <Image src={BRAND.logo} alt="" width={28} height={28} priority />
-      {SITE.name}
+      <span className={compact ? "hidden sm:inline" : undefined}>{SITE.name}</span>
     </Link>
   )
 }

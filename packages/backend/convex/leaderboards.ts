@@ -261,6 +261,8 @@ export const leaderboardGuild = query({
       timezone: guild.timezone,
       weekStart: guild.weekStart,
       trackers: trackers.filter((t) => t.enabled).map(boardTracker),
+      /** Whether the viewer can open this server's dashboard, from their last check. */
+      canManage: viewer.standing?.canManage ?? false,
       /** The signed-in viewer, for "Your stats". `isMember` null = not checked yet. */
       viewer: viewer.discordId
         ? { discordId: viewer.discordId, isMember: viewer.standing?.isMember ?? null }

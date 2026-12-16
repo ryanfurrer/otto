@@ -23,13 +23,14 @@ import { SidebarMenuButton } from "@/components/ui/sidebar"
 
 type Server = { guildId: string; name: string; iconUrl?: string }
 
+/** Links under a server switcher's list. */
+export const switcherFooterLink =
+  "flex min-h-7 items-center gap-2 rounded-xl px-2 py-1.5 text-sm text-muted-foreground outline-hidden hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent [&_svg]:size-4"
+
 /**
  * The server's name in the sidebar header. Opens a searchable list of the
  * other servers you manage.
  */
-const footerLink =
-  "flex min-h-7 items-center gap-2 rounded-xl px-2 py-1.5 text-sm text-muted-foreground outline-hidden hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent [&_svg]:size-4"
-
 export function ServerSwitcher({ guildId }: { guildId: string }) {
   const router = useRouter()
   const settings = useQuery(api.guilds.getSettings, { guildId })
@@ -92,11 +93,11 @@ export function ServerSwitcher({ guildId }: { guildId: string }) {
         </ComboboxList>
         <ComboboxSeparator className="mx-0 my-0" />
         <div className="flex flex-col p-1">
-          <Link href="/servers" className={footerLink}>
+          <Link href="/servers" className={switcherFooterLink}>
             <Icon icon={ServerStack01Icon} />
             All servers
           </Link>
-          <Link href="/servers#add-otto" className={footerLink}>
+          <Link href="/servers#add-otto" className={switcherFooterLink}>
             <Icon icon={PlusSignIcon} />
             Add Otto to a server
           </Link>

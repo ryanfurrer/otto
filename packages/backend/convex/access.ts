@@ -228,3 +228,34 @@ export const managedGuilds = query({
       .sort((a, b) => a.name.localeCompare(b.name));
   },
 });
+
+/**
+ * Servers whose leaderboards the signed-in user can open, from their last
+ * permission checks, for the leaderboard page's server switcher. Servers set to
+ * "managers only" are listed only where they manage. `myGuilds` refreshes it.
+ */
+export const myLeaderboards = query({
+  args: {},
+  handler: async (ctx) => {
+    const discordId = await getDashboardDiscordId(ctx);
+    if (!discordId) return [];
+    const rows = await ctx.db
+      .query("permissionCache")
+      .withIndex("by_user", (q) => q.eq("discordId", discordId))
+      .collect();
+    const servers = await Promise.all(
+      rows
+        // Older rows don't record membership, but managers are always members.
+        .filter((r) => r.isMember ?? r.canManage)
+        .map(async (r) => {
+          const guild = await getGuild(ctx, r.guildId);
+          if (!guild?.active) return null;
+          if (leaderboardVisibility(guild) === "managers" && !r.canManage) return null;
+          return { guildId: guild.guildId, name: guild.name, iconUrl: guild.iconUrl, canManage: r.canManage };
+        }),
+    );
+    return servers
+      .filter((s) => s !== null)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  },
+});

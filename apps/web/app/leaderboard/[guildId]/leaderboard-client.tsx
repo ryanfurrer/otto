@@ -1,18 +1,21 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { useParams } from "next/navigation"
 import { useAction, useQuery } from "convex/react"
 import { useSignInWithDiscord } from "@convex-dev/auth/methods/discord/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import { Icon } from "@/components/ui/icon"
-import { LockIcon, UserGroupIcon } from "@hugeicons/core-free-icons"
+import { ArrowRight01Icon, LockIcon, Settings01Icon, UserGroupIcon } from "@hugeicons/core-free-icons"
 
 import { BrandLink } from "@/components/app/brand-link"
 import { EmojiGlyph } from "@/components/app/emoji"
 import { GuildAvatar, UserAvatar } from "@/components/app/guild-avatar"
+import { LeaderboardSwitcher } from "@/components/app/leaderboard-switcher"
 import { LeaderboardView } from "@/components/app/leaderboard-view"
 import { SignInCard } from "@/components/app/sign-in-card"
+import { UserMenu } from "@/components/app/user-menu"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -57,8 +60,43 @@ export function LeaderboardClient() {
   return (
     <div className="flex min-h-svh flex-col">
       <title>{title}</title>
-      <header className="flex h-14 items-center border-b px-4">
-        <BrandLink />
+      <header className="flex h-14 items-center gap-2 border-b px-4">
+        {guild?.access === "ok" ? (
+          <>
+            <BrandLink compact />
+            <span className="text-muted-foreground" aria-hidden>
+              /
+            </span>
+            <LeaderboardSwitcher
+              guildId={guildId}
+              name={guild.name}
+              iconUrl={guild.iconUrl}
+              canManage={guild.canManage}
+            />
+          </>
+        ) : (
+          <BrandLink />
+        )}
+        <div className="ms-auto flex items-center gap-2">
+          {guild?.access === "ok" && guild.canManage && (
+            <>
+              <Button
+                variant="outline"
+                size="icon"
+                aria-label="Manage server"
+                className="sm:hidden"
+                render={<Link href={`/g/${guildId}`} />}
+              >
+                <Icon icon={Settings01Icon} />
+              </Button>
+              <Button variant="outline" className="max-sm:hidden" render={<Link href={`/g/${guildId}`} />}>
+                Manage
+                <Icon icon={ArrowRight01Icon} data-icon="inline-end" />
+              </Button>
+            </>
+          )}
+          <UserMenu />
+        </div>
       </header>
       <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8">
         {guild === undefined ? (
