@@ -10,7 +10,6 @@ import { useRouter } from "next/navigation"
 
 import { FeedbackDialog } from "@/components/app/feedback-dialog"
 import { UserAvatar } from "@/components/app/guild-avatar"
-import { MODE_HOME, MODE_LABEL, type Mode } from "@/components/app/mode"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -18,24 +17,20 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 
 /**
- * The account menu at the top right: switch between Admin and Member mode,
- * send feedback, sign out. `mode` is the page's mode; pages outside both
- * (like the home page) leave it out and the menu shows the last one used.
+ * The account menu at the top right: send feedback, sign out. Admin and
+ * Member mode are the tabs at the top of the sidebar.
  */
-export function UserMenu({ mode }: { mode?: Mode }) {
+export function UserMenu() {
   const me = useQuery(api.users.me)
   const { signOut } = useAuthActions()
   const router = useRouter()
   const [feedbackOpen, setFeedbackOpen] = React.useState(false)
   if (!me) return null
-  const current = mode ?? me.mode ?? "manage"
 
   return (
     <>
@@ -46,28 +41,6 @@ export function UserMenu({ mode }: { mode?: Mode }) {
         <DropdownMenuContent align="end" className="min-w-48">
           <DropdownMenuGroup>
             <DropdownMenuLabel>{me.name}</DropdownMenuLabel>
-          </DropdownMenuGroup>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <DropdownMenuLabel className="text-xs text-muted-foreground">Mode</DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={current}
-              onValueChange={(value) => {
-                const next = value as Mode
-                if (next !== mode) router.push(MODE_HOME[next])
-              }}
-            >
-              {(["manage", "member"] as const).map((m) => (
-                <DropdownMenuRadioItem key={m} value={m}>
-                  <span className="flex flex-col">
-                    {MODE_LABEL[m]}
-                    <span className="text-xs text-muted-foreground">
-                      {m === "manage" ? "Servers you manage" : "Your stats and saves"}
-                    </span>
-                  </span>
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>

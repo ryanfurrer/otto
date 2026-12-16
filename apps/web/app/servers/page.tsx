@@ -50,7 +50,7 @@ export default function ServersPage() {
       <title>Your servers</title>
       <header className="flex h-14 items-center justify-between border-b px-4">
         <BrandLink />
-        {isAuthenticated && <UserMenu mode="manage" />}
+        {isAuthenticated && <UserMenu />}
       </header>
       <main className="flex flex-1 flex-col items-center px-4 py-10">
         {isLoading ? (

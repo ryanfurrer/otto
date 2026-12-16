@@ -59,15 +59,15 @@ export function HubClient() {
           ? `${guild.name} Server Hub`
           : "Private Server Hub"
   const named = guild?.name ? { name: guild.name, iconUrl: guild.iconUrl } : null
-  const canManage = guild?.access === "ok" && guild.canManage
 
   return (
     <AppShell
       mode="member"
+      guildId={guildId}
       switcher={<ServerSwitcher mode="member" guildId={guildId} current={named} />}
       groups={memberGroups({
         signedIn: isAuthenticated,
-        server: named ? { guildId, name: named.name, canManage } : undefined,
+        server: named ? { guildId, name: named.name } : undefined,
       })}
       active={`/hub/${guildId}`}
       title="Server Hub"

@@ -8,10 +8,10 @@ import { useConvexAuth } from "convex/react"
 import { Icon } from "@/components/ui/icon"
 import { ArrowUpRight01Icon } from "@hugeicons/core-free-icons"
 
-import { MODE_LABEL, useMode, type Mode } from "@/components/app/mode"
+import { useMode, type Mode } from "@/components/app/mode"
+import { ModeTabs } from "@/components/app/mode-tabs"
 import { SignInMenu } from "@/components/app/sign-in-menu"
 import { UserMenu } from "@/components/app/user-menu"
-import { Badge } from "@/components/ui/badge"
 import {
   Sidebar,
   SidebarContent,
@@ -40,12 +40,15 @@ export type NavItem = {
 export type NavGroup = { label: string | null; items: NavItem[] }
 
 /**
- * The frame every dashboard page shares: the sidebar (server switcher on top,
- * the page's links, Otto's logo at the bottom linking home) and the top bar
- * (page title, mode tag, account). `mode` sets the colors and the tag.
+ * The frame every dashboard page shares: the sidebar (Admin / Member tabs and
+ * the server switcher on top, the page's links, Otto's logo at the bottom
+ * linking home) and the top bar (page title, account). `mode` sets the colors
+ * and which tab is on; `guildId` is the server the page is about, so switching
+ * mode can stay on it.
  */
 export function AppShell({
   mode,
+  guildId,
   switcher,
   groups,
   active,
@@ -54,6 +57,7 @@ export function AppShell({
   children,
 }: {
   mode: Mode
+  guildId?: string
   switcher: React.ReactNode
   groups: NavGroup[]
   /** The href of the nav item for this page. */
@@ -69,17 +73,19 @@ export function AppShell({
   return (
     <div data-mode={mode === "member" ? "member" : undefined} className="contents">
       <SidebarProvider>
-        <AppSidebar switcher={switcher} groups={groups} active={active} />
+        <AppSidebar
+          tabs={<ModeTabs mode={mode} guildId={guildId} />}
+          switcher={switcher}
+          groups={groups}
+          active={active}
+        />
         <SidebarInset>
           <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
             <SidebarTrigger />
             <h1 className="truncate text-sm font-medium">{title}</h1>
-            <Badge variant="outline" className="shrink-0">
-              {MODE_LABEL[mode]}
-            </Badge>
             <div className="ms-auto flex items-center gap-2">
               {actions}
-              {isAuthenticated ? <UserMenu mode={mode} /> : !isLoading && <SignInMenu here />}
+              {isAuthenticated ? <UserMenu /> : !isLoading && <SignInMenu here />}
             </div>
           </header>
           <main className="flex flex-1 flex-col gap-6 p-4 md:p-6">{children}</main>
@@ -90,10 +96,12 @@ export function AppShell({
 }
 
 function AppSidebar({
+  tabs,
   switcher,
   groups,
   active,
 }: {
+  tabs?: React.ReactNode
   switcher: React.ReactNode
   groups: NavGroup[]
   active?: string
@@ -106,6 +114,7 @@ function AppSidebar({
   return (
     <Sidebar>
       <SidebarHeader>
+        {tabs}
         <SidebarMenu>
           <SidebarMenuItem>{switcher}</SidebarMenuItem>
         </SidebarMenu>

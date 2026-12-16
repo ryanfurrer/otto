@@ -1,10 +1,10 @@
-import { Bookmark02Icon, Globe02Icon, Home01Icon, Settings01Icon, Settings02Icon } from "@hugeicons/core-free-icons"
+import { Bookmark02Icon, Globe02Icon, Home01Icon, Settings02Icon } from "@hugeicons/core-free-icons"
 
 import type { NavGroup } from "@/components/app/app-shell"
 
 /**
- * The member-mode sidebar: your own pages, then the server you're looking at
- * (its Server Hub, and its dashboard if you manage it). Signed out, only the
+ * The member-mode sidebar: your own pages, then the server you're looking at.
+ * Its admin pages are one click away in the Admin tab. Signed out, only the
  * server's group shows.
  */
 export function memberGroups({
@@ -12,7 +12,7 @@ export function memberGroups({
   server,
 }: {
   signedIn: boolean
-  server?: { guildId: string; name: string; canManage: boolean }
+  server?: { guildId: string; name: string }
 }): NavGroup[] {
   const groups: NavGroup[] = []
   if (signedIn) {
@@ -28,10 +28,7 @@ export function memberGroups({
   if (server) {
     groups.push({
       label: server.name,
-      items: [
-        { href: `/hub/${server.guildId}`, label: "Server Hub", icon: Globe02Icon },
-        ...(server.canManage ? [{ href: `/g/${server.guildId}`, label: "Manage", icon: Settings01Icon }] : []),
-      ],
+      items: [{ href: `/hub/${server.guildId}`, label: "Server Hub", icon: Globe02Icon }],
     })
   }
   return groups

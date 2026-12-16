@@ -9,6 +9,7 @@ import { api } from "@repo/backend/convex/_generated/api"
 import { Icon } from "@/components/ui/icon"
 import {
   ArrowUpRight01Icon,
+  Home01Icon,
   PlusSignIcon,
   ServerStack01Icon,
   UnfoldMoreIcon,
@@ -31,7 +32,10 @@ import {
 import { SidebarMenuButton } from "@/components/ui/sidebar"
 
 type Server = { guildId: string; name: string; iconUrl?: string; canManage: boolean; hubOpen: boolean }
-type ServerGroup = { label: "Manage" | "Member"; items: Server[] }
+type ServerGroup = { label: string; items: Server[] }
+
+/** The member home, listed first in Member mode's switcher. */
+const HOME: Server = { guildId: "home", name: "Home", canManage: false, hubOpen: true }
 
 /** The search box shows once someone is in more servers than this. */
 const SEARCH_AFTER = 8
@@ -44,13 +48,11 @@ export const hubHref = (guildId: string) => `/hub/${guildId}`
 export const manageHref = (guildId: string) => `/g/${guildId}`
 
 /**
- * The server switcher at the top of the sidebar, the same on every page. It
- * lists every server you're in, in two groups: "Manage" (servers you can set
- * Otto up in, each with a link to its Server Hub) and "Member" (servers whose
- * Server Hub you can open). The current mode's group comes first.
- *
- * Picking a Manage server opens its dashboard; picking a Member server opens
- * its Server Hub. Signed out (on a public Server Hub) it's just the name.
+ * The server switcher at the top of the sidebar, under the Admin / Member
+ * tabs. It lists only the current mode's servers: in Admin mode the servers
+ * you manage (each with a link to its Server Hub), opening their dashboard;
+ * in Member mode your home and every server whose Server Hub you can open.
+ * Signed out (on a public Server Hub) it's just the name.
  */
 export function ServerSwitcher({
   mode,
@@ -75,28 +77,37 @@ export function ServerSwitcher({
     if (guildId && current && !list.some((s) => s.guildId === guildId)) {
       list.push({ guildId, name: current.name, iconUrl: current.iconUrl, canManage: mode === "manage", hubOpen: true })
     }
-    const manage: ServerGroup = { label: "Manage", items: list.filter((s) => s.canManage) }
-    const member: ServerGroup = { label: "Member", items: list.filter((s) => !s.canManage && s.hubOpen) }
-    return (mode === "manage" ? [manage, member] : [member, manage]).filter((g) => g.items.length > 0)
+    if (mode === "manage") return [{ label: "Servers you manage", items: list.filter((s) => s.canManage) }]
+    return [
+      { label: "", items: [HOME] },
+      { label: "Server Hubs", items: list.filter((s) => s.hubOpen) },
+    ].filter((g) => g.items.length > 0)
   }, [servers, guildId, current, mode])
 
   const all = groups.flatMap((g) => g.items)
-  const selected = all.find((s) => s.guildId === guildId) ?? null
+  const onHome = mode === "member" && !guildId
+  const selected = onHome ? HOME : (all.find((s) => s.guildId === guildId) ?? null)
 
   const trigger = (
     <>
       {current ? (
         <GuildAvatar name={current.name} iconUrl={current.iconUrl} className="size-8" />
+      ) : onHome ? (
+        <span className="flex size-8 shrink-0 items-center justify-center border bg-background">
+          <Icon icon={Home01Icon} className="size-4" />
+        </span>
       ) : (
         <span className="flex size-8 shrink-0 items-center justify-center border bg-background">
           <Icon icon={ServerStack01Icon} className="size-4" />
         </span>
       )}
       <span className="flex min-w-0 flex-1 flex-col text-start leading-tight">
-        <span className="truncate font-medium">{current?.name ?? (guildId ? "Loading…" : "Your servers")}</span>
+        <span className="truncate font-medium">
+          {current?.name ?? (guildId ? "Loading…" : onHome ? "Home" : "Your servers")}
+        </span>
         {isAuthenticated && (
           <span className="truncate text-xs text-muted-foreground">
-            {current ? "Switch server" : "Pick a server"}
+            {current || onHome ? "Switch server" : "Pick a server"}
           </span>
         )}
       </span>
@@ -118,8 +129,9 @@ export function ServerSwitcher({
       itemToStringLabel={(s) => s.name}
       isItemEqualToValue={(a, b) => a.guildId === b.guildId}
       onValueChange={(server) => {
-        if (!server || server.guildId === guildId) return
-        router.push(server.canManage ? manageHref(server.guildId) : hubHref(server.guildId))
+        if (!server || server.guildId === (onHome ? HOME.guildId : guildId)) return
+        if (server === HOME) router.push("/me")
+        else router.push(mode === "manage" ? manageHref(server.guildId) : hubHref(server.guildId))
       }}
       onOpenChange={(open) => {
         // Asks Discord about every server, so at most once a minute.
@@ -143,46 +155,52 @@ export function ServerSwitcher({
         <ComboboxList>
           {(group: ServerGroup) => (
             <ComboboxGroup key={group.label} items={group.items}>
-              <ComboboxLabel>{group.label}</ComboboxLabel>
+              {group.label && <ComboboxLabel>{group.label}</ComboboxLabel>}
               <ComboboxCollection>
                 {(server: Server) => (
                   <ComboboxItem key={server.guildId} value={server}>
-                    <GuildAvatar name={server.name} iconUrl={server.iconUrl} className="size-6" />
-                    <span className="flex-1 truncate">{server.name}</span>
-                    {server.canManage ? (
-                      <HubLink guildId={server.guildId} name={server.name} newTab={mode === "manage"} />
+                    {server === HOME ? (
+                      <span className="flex size-6 shrink-0 items-center justify-center border bg-background">
+                        <Icon icon={Home01Icon} className="size-3.5" />
+                      </span>
                     ) : (
-                      <Icon icon={ArrowUpRight01Icon} className="text-muted-foreground" aria-hidden />
+                      <GuildAvatar name={server.name} iconUrl={server.iconUrl} className="size-6" />
                     )}
+                    <span className="flex-1 truncate">{server.name}</span>
+                    {mode === "manage" && <HubLink guildId={server.guildId} name={server.name} />}
                   </ComboboxItem>
                 )}
               </ComboboxCollection>
             </ComboboxGroup>
           )}
         </ComboboxList>
-        <ComboboxSeparator className="mx-0 my-0" />
-        <div className="flex flex-col p-1">
-          {mode === "manage" && (
-            <Link href="/servers" className={switcherFooterLink}>
-              <Icon icon={ServerStack01Icon} />
-              All servers
-            </Link>
-          )}
-          <Link href="/servers#add-otto" className={switcherFooterLink}>
-            <Icon icon={PlusSignIcon} />
-            Add Otto to a server
-          </Link>
-        </div>
+        {mode === "manage" && (
+          <>
+            <ComboboxSeparator className="mx-0 my-0" />
+            <div className="flex flex-col p-1">
+              <Link href="/servers" className={switcherFooterLink}>
+                <Icon icon={ServerStack01Icon} />
+                All servers
+              </Link>
+              <Link href="/servers#add-otto" className={switcherFooterLink}>
+                <Icon icon={PlusSignIcon} />
+                Add Otto to a server
+              </Link>
+            </div>
+          </>
+        )}
       </ComboboxContent>
     </Combobox>
   )
 }
 
 /**
- * "Hub ↗" on a Manage row: opens that server's Server Hub instead of its
- * dashboard. Stops the click there so the row doesn't also open the dashboard.
+ * "Hub ↗" on an Admin row: opens that server's Server Hub in a new tab
+ * instead of its dashboard. Stops the click there so the row doesn't also
+ * open the dashboard.
  */
-function HubLink({ guildId, name, newTab }: { guildId: string; name: string; newTab: boolean }) {
+function HubLink({ guildId, name }: { guildId: string; name: string }) {
+  const newTab = true
   const stop = (e: React.SyntheticEvent) => e.stopPropagation()
   return (
     <Link
