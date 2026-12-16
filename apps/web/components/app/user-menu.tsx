@@ -5,11 +5,7 @@ import { useQuery } from "convex/react"
 import { useAuthActions } from "@convex-dev/auth/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import { Icon } from "@/components/ui/icon"
-import {
-  BubbleChatAddIcon,
-  Logout01Icon,
-  ServerStack01Icon,
-} from "@hugeicons/core-free-icons"
+import { BubbleChatAddIcon, Logout01Icon, ShieldUserIcon } from "@hugeicons/core-free-icons"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 
@@ -26,8 +22,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 
+/**
+ * The account menu at the top right: send feedback, sign out, and the Otto
+ * staff area for staff. Admin and Member mode are the tabs at the top of the
+ * sidebar.
+ */
 export function UserMenu() {
   const me = useQuery(api.users.me)
+  const staff = useQuery(api.staff.status, me ? {} : "skip")
   const { signOut } = useAuthActions()
   const router = useRouter()
   const [feedbackOpen, setFeedbackOpen] = React.useState(false)
@@ -36,29 +38,25 @@ export function UserMenu() {
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger
-          render={<Button variant="ghost" size="icon" aria-label="Account" />}
-        >
-          <UserAvatar
-            name={me.name}
-            avatarUrl={me.avatarUrl}
-            className="size-7"
-          />
+        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="Account" />}>
+          <UserAvatar name={me.name} avatarUrl={me.avatarUrl} className="size-7" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-44">
+        <DropdownMenuContent align="end" className="min-w-48">
           <DropdownMenuGroup>
             <DropdownMenuLabel>{me.name}</DropdownMenuLabel>
-            <DropdownMenuItem render={<Link href="/servers" />}>
-              <Icon icon={ServerStack01Icon} />
-              Your servers
-            </DropdownMenuItem>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            {staff && (
+              <DropdownMenuItem render={<Link href="/staff" />}>
+                <Icon icon={ShieldUserIcon} />
+                Otto staff
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onClick={() => setFeedbackOpen(true)}>
               <Icon icon={BubbleChatAddIcon} />
               Send feedback
             </DropdownMenuItem>
-          </DropdownMenuGroup>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
             <DropdownMenuItem
               onClick={async () => {
                 await signOut()

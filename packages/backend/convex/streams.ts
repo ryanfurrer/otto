@@ -19,6 +19,8 @@ import {
   managerMutation,
   managerQuery,
 } from "./lib/functions";
+import { isOwner, limit, LIMITS } from "./lib/limits";
+import { countUse } from "./lib/usage";
 import { deliverAlert, pingRoles, releaseSource, sourceUrl } from "./lib/streams";
 import { PLATFORM_NAMES, STREAM_TEMPLATE_MAX } from "./lib/streamTemplates";
 import {
@@ -33,14 +35,19 @@ import {
 } from "./lib/twitch";
 import { getChannel, looksLikeYouTube, parseYouTubeChannel, youtubeConfigured } from "./lib/youtube";
 
-const MAX_SUBSCRIPTIONS_PER_GUILD = 50;
-const MAX_PING_ROLES = 5;
+// Channels per server and roles per alert are in lib/limits.ts, where staff can change them.
 
-function checkPings(roleIds: string[]) {
+/** Unique, valid role ids, at most `max` of them. */
+function checkPings(roleIds: string[], max: number = LIMITS.liveAlertPingRoles.max) {
   const unique = [...new Set(roleIds)];
   if (unique.some((id) => !/^\d{17,20}$/.test(id))) fail("INVALID", "That isn't a role.");
-  if (unique.length > MAX_PING_ROLES) fail("LIMIT", `An alert can ping up to ${MAX_PING_ROLES} roles.`);
+  if (unique.length > max) fail("LIMIT", `An alert can ping up to ${max} ${max === 1 ? "role" : "roles"}.`);
   return unique;
+}
+
+/** The server's ping limit for this person (the owner has none). */
+async function pingLimit(ctx: Parameters<typeof limit>[0], guildId: string, actorId: string) {
+  return isOwner(actorId) ? undefined : await limit(ctx, "liveAlertPingRoles", guildId);
 }
 const vPlatform = v.union(v.literal("twitch"), v.literal("youtube"));
 
@@ -232,6 +239,7 @@ export const upsertSubscription = internalMutation({
       source = (await ctx.db.get(id))!;
     }
 
+    checkPings(args.pingRoleIds, await pingLimit(ctx, args.guildId, args.actorId));
     const actor = { discordId: args.actorId, source: args.actorSource };
     const label = `${source.displayName} (${PLATFORM_NAMES[platform]})`;
     const existing = await ctx.db
@@ -248,14 +256,17 @@ export const upsertSubscription = internalMutation({
       });
       await audit(ctx, args.guildId, actor, "stream.update", label);
     } else {
-      const count = (
-        await ctx.db
-          .query("streamSubscriptions")
-          .withIndex("by_guild", (q) => q.eq("guildId", args.guildId))
-          .collect()
-      ).length;
-      if (count >= MAX_SUBSCRIPTIONS_PER_GUILD) {
-        fail("LIMIT", `A server can follow up to ${MAX_SUBSCRIPTIONS_PER_GUILD} channels.`);
+      if (!isOwner(args.actorId)) {
+        const max = await limit(ctx, "liveAlertChannels", args.guildId);
+        const count = (
+          await ctx.db
+            .query("streamSubscriptions")
+            .withIndex("by_guild", (q) => q.eq("guildId", args.guildId))
+            .take(max)
+        ).length;
+        if (count >= max) {
+          fail("LIMIT", `A server can follow up to ${max} channels.`);
+        }
       }
       await ctx.db.insert("streamSubscriptions", {
         guildId: args.guildId,
@@ -302,7 +313,7 @@ export const update = managerMutation({
     if (changes.channelId !== undefined) patch.channelId = changes.channelId;
     const pings = changes.pingRoleIds ?? (changes.pingRoleId !== undefined ? (changes.pingRoleId ? [changes.pingRoleId] : []) : undefined);
     if (pings !== undefined) {
-      patch.pingRoleIds = checkPings(pings);
+      patch.pingRoleIds = checkPings(pings, await pingLimit(ctx, guildId, ctx.actor.discordId));
       patch.pingRoleId = undefined;
     }
     if (changes.template !== undefined) patch.template = changes.template?.trim() || undefined;
@@ -402,6 +413,7 @@ export const claimAnnouncement = internalMutation({
       .unique();
     if (seen) return null;
     await ctx.db.insert("streamAnnouncements", { sourceId: source._id, streamId, at: Date.now() });
+    await countUse(ctx, "live alert");
     return source._id;
   },
 });

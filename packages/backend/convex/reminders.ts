@@ -7,14 +7,16 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
-import { DiscordApiError, discordRequest, postMessage, type DiscordMessage } from "./lib/discord";
+import { DiscordApiError, postMessage, type DiscordMessage } from "./lib/discord";
+import { sendDm } from "./notify";
+import { isOwner, limit } from "./lib/limits";
+import { countUse } from "./lib/usage";
 import { botMutation, botQuery, fail, getGuild } from "./lib/functions";
 import { parseReminder, REMINDER_MAX_MS, REMINDER_MIN_MS } from "./lib/reminderTime";
 import { DEFAULT_TIMEZONE } from "./guilds";
 
 export const REMINDER_LIMITS = {
-  /** Waiting reminders per person, across servers. */
-  perPerson: 25,
+  // Waiting reminders per person is remindersPerPerson in lib/limits.ts.
   whatMax: 500,
 };
 
@@ -28,7 +30,8 @@ function describeLimits() {
 
 /**
  * Set a reminder. Pass `text` ("in 2 hours to stretch") or `when` and `what`
- * separately. Times without a date or with a clock time use the server's timezone.
+ * separately. Clock times use the person's own timezone if they set one on the
+ * dashboard, otherwise the server's.
  */
 export const create = botMutation({
   args: {
@@ -44,7 +47,11 @@ export const create = botMutation({
   },
   handler: async (ctx, args) => {
     const guild = await getGuild(ctx, args.guildId);
-    const timeZone = guild?.timezone ?? DEFAULT_TIMEZONE;
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_discordId", (q) => q.eq("discordId", args.userId))
+      .unique();
+    const timeZone = user?.timezone ?? guild?.timezone ?? DEFAULT_TIMEZONE;
     const now = Date.now();
 
     const input = args.text ?? args.when ?? "";
@@ -60,12 +67,15 @@ export const create = botMutation({
       fail("INVALID", describeLimits());
     }
 
-    const waiting = await ctx.db
-      .query("reminders")
-      .withIndex("by_user", (q) => q.eq("userId", args.userId))
-      .take(REMINDER_LIMITS.perPerson);
-    if (waiting.length >= REMINDER_LIMITS.perPerson) {
-      fail("LIMIT", `You have ${REMINDER_LIMITS.perPerson} reminders waiting. Cancel one with /remind cancel first.`);
+    if (!isOwner(args.userId)) {
+      const perPerson = await limit(ctx, "remindersPerPerson");
+      const waiting = await ctx.db
+        .query("reminders")
+        .withIndex("by_user", (q) => q.eq("userId", args.userId))
+        .take(perPerson);
+      if (waiting.length >= perPerson) {
+        fail("LIMIT", `You have ${perPerson} reminders waiting. Cancel one with /remind cancel first.`);
+      }
     }
 
     const id = await ctx.db.insert("reminders", {
@@ -79,13 +89,14 @@ export const create = botMutation({
       createdAt: now,
     });
     const scheduledId = await ctx.scheduler.runAt(parsed.dueAt, internal.reminders.deliver, { id });
+    await countUse(ctx, "reminder");
     await ctx.db.patch(id, { scheduledId });
     return {
       id,
       dueAt: parsed.dueAt,
       what,
       deliver: args.deliver,
-      /** Set when a clock time was read in the server's timezone, to show it. */
+      /** Set when a clock time was read in a timezone, to show it. */
       timeZone: parsed.usedClock ? timeZone : undefined,
     };
   },
@@ -98,7 +109,7 @@ export const listMine = botQuery({
     const rows = await ctx.db
       .query("reminders")
       .withIndex("by_user", (q) => q.eq("userId", userId))
-      .take(REMINDER_LIMITS.perPerson);
+      .take(100);
     return rows.map((r) => ({
       id: r._id,
       guildId: r.guildId,
@@ -178,12 +189,9 @@ export const deliver = internalAction({
       allowed_mentions: { parse: [] },
     };
 
+    // Closed DMs are remembered for a day (see notify.ts), so this may skip straight to the channel.
     const tryDm = async () => {
-      const dm = await discordRequest<{ id: string }>("/users/@me/channels", {
-        method: "POST",
-        body: { recipient_id: reminder.userId },
-      });
-      await postMessage(dm.id, byDm);
+      if (!(await sendDm(ctx, reminder.userId, byDm))) throw new DiscordApiError(403, "DMs closed", "dm");
     };
     const tryChannel = () => postMessage(reminder.channelId, inChannel);
     const attempts = reminder.deliver === "dm" ? [tryDm, tryChannel] : [tryChannel, tryDm];

@@ -17,6 +17,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "guild.removeAndDelete": "Removed Otto and deleted data",
   "guild.deleteData": "Deleted server data",
   "guild.restoreData": "Restored server data",
+  "limit.update": "Otto staff changed a limit",
 }
 
 export function actionLabel(action: string) {

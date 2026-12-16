@@ -3,7 +3,7 @@ import { ImageResponse } from "next/og"
 import { loadOgAssets, OG_COLORS as C, OG_SIZE } from "@/lib/og"
 
 // The link-preview image for every page. Rendered once at build time.
-// Leaderboard links get their own: app/leaderboard/[guildId]/og/route.tsx.
+// Server Hub links get their own: app/hub/[guildId]/og/route.tsx.
 export const alt = "Otto, a friendly Discord bot with emoji leaderboards and live alerts"
 export const size = OG_SIZE
 export const contentType = "image/png"

@@ -14,6 +14,7 @@ import {
   PERMISSION_TTL_MS,
 } from "./lib/functions";
 import { leaderboardVisibility } from "./lib/visibility";
+import { topRows } from "./lib/boards";
 import {
   PERIODS,
   bucketForDate,
@@ -48,7 +49,8 @@ async function viewerStanding(ctx: QueryCtx, guildId: string) {
 
 type Access = "ok" | "signin" | "check" | "denied";
 
-async function viewerAccess(ctx: QueryCtx, guild: Doc<"guilds">) {
+/** Whether the web viewer may see this server's leaderboards (and the rest of its Server Hub). */
+export async function viewerAccess(ctx: QueryCtx, guild: Doc<"guilds">) {
   const visibility = leaderboardVisibility(guild);
   const viewer = await viewerStanding(ctx, guild.guildId);
   let access: Access = "ok";
@@ -133,7 +135,7 @@ function boardTracker(t: Doc<"trackers">) {
   };
 }
 
-/** The top `limit` members of one board, with shared ranks for ties. */
+/** The top `limit` members of one board, with shared ranks for ties. Hidden people are left out. */
 async function rankedEntries(
   ctx: QueryCtx,
   trackerId: Id<"trackers">,
@@ -141,13 +143,7 @@ async function rankedEntries(
   bucket: string,
   limit: number,
 ) {
-  const rows = await ctx.db
-    .query("trackerTotals")
-    .withIndex("by_board", (q) =>
-      q.eq("trackerId", trackerId).eq("period", period).eq("bucket", bucket),
-    )
-    .order("desc")
-    .take(limit);
+  const rows = await topRows(ctx, trackerId, period, bucket, limit);
   const profiles = await profilesFor(ctx, rows.map((r) => r.userId));
 
   let rank = 0;

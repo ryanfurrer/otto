@@ -2,8 +2,7 @@
 
 import Image from "next/image"
 import Link from "next/link"
-import { useConvexAuth } from "convex/react"
-import { useSignInWithDiscord } from "@convex-dev/auth/methods/discord/react"
+import { useConvexAuth, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import { Icon } from "@/components/ui/icon"
 import {
@@ -18,6 +17,8 @@ import {
 } from "@hugeicons/core-free-icons"
 
 import { AddOttoButton } from "@/components/app/add-otto"
+import { homeFor } from "@/components/app/mode"
+import { SignInMenu } from "@/components/app/sign-in-menu"
 import { BrandLink } from "@/components/app/brand-link"
 import { UserMenu } from "@/components/app/user-menu"
 import { Badge } from "@/components/ui/badge"
@@ -109,8 +110,9 @@ const SAMPLE = [
 
 export default function Landing() {
   const { isAuthenticated } = useConvexAuth()
-  const { signIn } = useSignInWithDiscord(api.auth)
-  const signInToDashboard = () => void signIn({ redirectTo: `${window.location.origin}/servers` })
+  const me = useQuery(api.users.me, isAuthenticated ? {} : "skip")
+  // Signed in: open the dashboard in the mode they last used.
+  const dashboard = homeFor(me?.mode)
 
   const actions = (
     <div className="flex flex-wrap gap-3">
@@ -119,14 +121,12 @@ export default function Landing() {
         Add to Discord
       </AddOttoButton>
       {isAuthenticated ? (
-        <Button size="lg" variant="outline" render={<Link href="/servers" />}>
+        <Button size="lg" variant="outline" render={<Link href={dashboard} />}>
           Open dashboard
           <Icon icon={ArrowRight01Icon} data-icon="inline-end" />
         </Button>
       ) : (
-        <Button size="lg" variant="outline" onClick={signInToDashboard}>
-          Sign in to the dashboard
-        </Button>
+        <SignInMenu size="lg" variant="outline" label="Sign in to the dashboard" />
       )}
     </div>
   )
@@ -139,15 +139,13 @@ export default function Landing() {
         <nav className="flex items-center gap-2">
           {isAuthenticated ? (
             <>
-              <Button variant="ghost" render={<Link href="/servers" />}>
+              <Button variant="ghost" render={<Link href={dashboard} />}>
                 Dashboard
               </Button>
               <UserMenu />
             </>
           ) : (
-            <Button variant="ghost" onClick={signInToDashboard}>
-              Sign in
-            </Button>
+            <SignInMenu />
           )}
         </nav>
       </header>

@@ -4,7 +4,9 @@ import { PermissionFlagsBits, type GuildMember, type Interaction } from "discord
 import { env } from "./env";
 import { UserError } from "./errors";
 
-export { api } from "@repo/backend/convex/_generated/api";
+import { api } from "@repo/backend/convex/_generated/api";
+
+export { api };
 
 let client: ConvexHttpClient | undefined;
 let live: ConvexClient | undefined;
@@ -20,6 +22,16 @@ export function convexLive() {
 }
 
 export const secret = () => env.botSecret;
+
+/**
+ * Count one use for the staff Usage page, like "command:/remind set". Only the
+ * count is kept. Fire and forget: a failure never gets in the way.
+ */
+export function recordUse(feature: string) {
+  convex()
+    .mutation(api.staff.recordUse, { secret: env.botSecret, feature })
+    .catch((error) => console.warn(`Recording use of ${feature} failed`, error));
+}
 
 /** The `bot` auth block manager* functions expect, for whoever ran a command. */
 export function botAuth(interaction: Interaction<"cached">) {

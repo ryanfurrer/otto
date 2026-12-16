@@ -76,6 +76,13 @@ export function helpEmbed(guild: Guild, info: HelpInfo, { managers }: { managers
       "To be reminded about a message, right-click it and pick **Apps → Remind me about this**.",
   });
 
+  if (info.personalActions) {
+    embed.addFields({
+      name: "Saving messages",
+      value: `React 🔖 to a message to save it. Your saved messages are on [your saved board ↗](${env.dashboardUrl}/me/saved), from every server.`,
+    });
+  }
+
   embed.addFields({
     name: "Feedback",
     value: `Found a bug or have an idea? Say \`@Otto bug: …\` or \`@Otto idea: …\`, or use ${command(guild, "feedback")}.`,
@@ -83,7 +90,7 @@ export function helpEmbed(guild: Guild, info: HelpInfo, { managers }: { managers
 
   const links = [`${command(guild, "dashboard")} links to this server's pages.`];
   if (info.leaderboardVisibility !== "managers") {
-    links.unshift(`[Leaderboards on the web ↗](${env.dashboardUrl}/leaderboard/${guild.id})`);
+    links.unshift(`[This server's Server Hub ↗](${env.dashboardUrl}/hub/${guild.id}) has its leaderboards.`);
   }
   embed.addFields({ name: "Links", value: links.join("\n") });
 

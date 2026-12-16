@@ -11,7 +11,7 @@ const MEDALS = ["🥇", "🥈", "🥉"]
  * period from the link, and the top 3. Other boards get a 404 here; their
  * links use the regular Otto image instead (see ../page.tsx).
  */
-export async function GET(request: Request, ctx: RouteContext<"/leaderboard/[guildId]/og">) {
+export async function GET(request: Request, ctx: RouteContext<"/hub/[guildId]/og">) {
   const { guildId } = await ctx.params
   const url = new URL(request.url)
   const preview = await getLeaderboardPreview(

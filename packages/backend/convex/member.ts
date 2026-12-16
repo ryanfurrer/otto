@@ -1,0 +1,134 @@
+/**
+ * The member area: someone's own side of the dashboard. Their servers and
+ * where they rank, their saved messages (saved.ts), and personal settings that
+ * apply in every server.
+ */
+import { v } from "convex/values";
+import { getAuthUserId } from "@convex-dev/auth/server";
+import { mutation, query } from "./_generated/server";
+import { standingOn } from "./lib/boards";
+import { fail, getGuild } from "./lib/functions";
+import { bucketForDate, bucketLabel, isValidTimezone, localDate, vPeriod } from "./lib/periods";
+import { leaderboardVisibility } from "./lib/visibility";
+import { vMode } from "./schema";
+import { trackerKind } from "./trackers";
+
+export const settings = query({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx);
+    const user = userId === null ? null : await ctx.db.get(userId);
+    if (!user) return null;
+    return {
+      timezone: user.timezone ?? null,
+      hideFromLeaderboards: user.hideFromLeaderboards ?? false,
+    };
+  },
+});
+
+export const updateSettings = mutation({
+  args: {
+    /** An IANA timezone, or null to use each server's. */
+    timezone: v.optional(v.union(v.string(), v.null())),
+    hideFromLeaderboards: v.optional(v.boolean()),
+  },
+  handler: async (ctx, { timezone, hideFromLeaderboards }) => {
+    const userId = await getAuthUserId(ctx);
+    if (userId === null) fail("UNAUTHENTICATED", "Sign in first.");
+    if (typeof timezone === "string" && !isValidTimezone(timezone)) {
+      fail("INVALID", `"${timezone}" isn't a valid timezone, e.g. America/Chicago.`);
+    }
+    await ctx.db.patch(userId, {
+      ...(timezone !== undefined ? { timezone: timezone ?? undefined } : {}),
+      ...(hideFromLeaderboards !== undefined ? { hideFromLeaderboards } : {}),
+    });
+  },
+});
+
+/** Remember which mode they're in, so they land there next time. */
+export const setMode = mutation({
+  args: { mode: vMode },
+  handler: async (ctx, { mode }) => {
+    const userId = await getAuthUserId(ctx);
+    if (userId === null) return;
+    const user = await ctx.db.get(userId);
+    if (user && user.mode !== mode) await ctx.db.patch(userId, { mode });
+  },
+});
+
+/** Remember the server they're managing, so admin mode opens on it next time. */
+export const setLastGuild = mutation({
+  args: { guildId: v.string() },
+  handler: async (ctx, { guildId }) => {
+    const userId = await getAuthUserId(ctx);
+    if (userId === null) return;
+    const user = await ctx.db.get(userId);
+    if (user && user.lastGuildId !== guildId) await ctx.db.patch(userId, { lastGuildId: guildId });
+  },
+});
+
+/**
+ * The member home page: every server they're in (from their last Discord
+ * checks) and their rank on each of its leaderboards for one period. Servers
+ * whose leaderboards are for managers only list no ranks unless they manage it.
+ */
+export const home = query({
+  args: { period: vPeriod },
+  handler: async (ctx, { period }) => {
+    const userId = await getAuthUserId(ctx);
+    const user = userId === null ? null : await ctx.db.get(userId);
+    if (!user) return null;
+    const discordId = user.discordId;
+
+    const rows = await ctx.db
+      .query("permissionCache")
+      .withIndex("by_user", (q) => q.eq("discordId", discordId))
+      .collect();
+    const servers = await Promise.all(
+      rows
+        // Older rows don't record membership, but managers are always members.
+        .filter((r) => r.isMember ?? r.canManage)
+        .map(async (r) => {
+          const guild = await getGuild(ctx, r.guildId);
+          if (!guild?.active) return null;
+          const visibility = leaderboardVisibility(guild);
+          const canSee = visibility !== "managers" || r.canManage;
+          const base = {
+            guildId: guild.guildId,
+            name: guild.name,
+            iconUrl: guild.iconUrl,
+            canManage: r.canManage,
+            hubOpen: canSee,
+          };
+          if (!canSee) return { ...base, label: null, boards: [] };
+
+          const bucket = bucketForDate(period, localDate(Date.now(), guild.timezone), guild.weekStart);
+          const trackers = (
+            await ctx.db
+              .query("trackers")
+              .withIndex("by_guild", (q) => q.eq("guildId", guild.guildId))
+              .collect()
+          ).filter((t) => t.enabled);
+          const boards = await Promise.all(
+            trackers.map(async (t) => ({
+              tracker: {
+                key: t.key,
+                name: t.name,
+                kind: trackerKind(t),
+                emojiDisplay: t.emojiDisplay,
+                emojiImageUrl: t.emojiImageUrl,
+              },
+              ...(await standingOn(ctx, t._id, period, bucket, discordId)),
+            })),
+          );
+          return { ...base, label: bucketLabel(period, bucket), boards };
+        }),
+    );
+    return {
+      hidden: user.hideFromLeaderboards ?? false,
+      servers: servers
+        .filter((s) => s !== null)
+        .sort((a, b) => a!.name.localeCompare(b!.name)) as NonNullable<(typeof servers)[number]>[],
+    };
+  },
+});

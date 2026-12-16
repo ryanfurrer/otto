@@ -1,21 +1,21 @@
 "use client"
 
 import * as React from "react"
-import Link from "next/link"
 import { useParams } from "next/navigation"
-import { useAction, useQuery } from "convex/react"
+import { useAction, useConvexAuth, useQuery } from "convex/react"
 import { useSignInWithDiscord } from "@convex-dev/auth/methods/discord/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import { Icon } from "@/components/ui/icon"
-import { ArrowRight01Icon, LockIcon, Settings01Icon, UserGroupIcon } from "@hugeicons/core-free-icons"
+import { LockIcon, UserGroupIcon } from "@hugeicons/core-free-icons"
 
-import { BrandLink } from "@/components/app/brand-link"
+import { AppShell } from "@/components/app/app-shell"
 import { EmojiGlyph } from "@/components/app/emoji"
 import { GuildAvatar, UserAvatar } from "@/components/app/guild-avatar"
-import { LeaderboardSwitcher } from "@/components/app/leaderboard-switcher"
 import { LeaderboardView } from "@/components/app/leaderboard-view"
+import { memberGroups } from "@/components/app/member-nav"
+import { ServerSwitcher } from "@/components/app/server-switcher"
 import { SignInCard } from "@/components/app/sign-in-card"
-import { UserMenu } from "@/components/app/user-menu"
+import { HubTopReactions } from "@/components/app/top-reactions"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -40,65 +40,40 @@ import { errorMessage } from "@/lib/errors"
 import { PERIODS } from "@/lib/periods"
 
 /**
- * A server's leaderboards on the web. Who can open it follows the server's
+ * A server's Server Hub: its page on the web, with the leaderboards, the
+ * most-used reactions and your own stats. Who can open it follows the server's
  * setting: anyone (public), people in the server after a Discord sign-in
- * (members only), or bot managers (managers only).
+ * (members only), or bot managers (managers only). Member mode: neutral grays.
  */
-export function LeaderboardClient() {
+export function HubClient() {
   const { guildId } = useParams<{ guildId: string }>()
+  const { isAuthenticated } = useConvexAuth()
   const guild = useQuery(api.leaderboards.leaderboardGuild, { guildId })
 
   const title =
     guild === undefined
-      ? "Leaderboards"
+      ? "Server Hub"
       : guild === null
-        ? "Leaderboard not available"
+        ? "Server Hub not available"
         : guild.name
-          ? `${guild.name} leaderboards`
-          : "Private leaderboard"
+          ? `${guild.name} Server Hub`
+          : "Private Server Hub"
+  const named = guild?.name ? { name: guild.name, iconUrl: guild.iconUrl } : null
 
   return (
-    <div className="flex min-h-svh flex-col">
+    <AppShell
+      mode="member"
+      guildId={guildId}
+      switcher={<ServerSwitcher mode="member" guildId={guildId} current={named} />}
+      groups={memberGroups({
+        signedIn: isAuthenticated,
+        server: named ? { guildId, name: named.name } : undefined,
+      })}
+      active={`/hub/${guildId}`}
+      title="Server Hub"
+    >
       <title>{title}</title>
-      <header className="flex h-14 items-center gap-2 border-b px-4">
-        {guild?.access === "ok" ? (
-          <>
-            <BrandLink compact />
-            <span className="text-muted-foreground" aria-hidden>
-              /
-            </span>
-            <LeaderboardSwitcher
-              guildId={guildId}
-              name={guild.name}
-              iconUrl={guild.iconUrl}
-              canManage={guild.canManage}
-            />
-          </>
-        ) : (
-          <BrandLink />
-        )}
-        <div className="ms-auto flex items-center gap-2">
-          {guild?.access === "ok" && guild.canManage && (
-            <>
-              <Button
-                variant="outline"
-                size="icon"
-                aria-label="Manage server"
-                className="sm:hidden"
-                render={<Link href={`/g/${guildId}`} />}
-              >
-                <Icon icon={Settings01Icon} />
-              </Button>
-              <Button variant="outline" className="max-sm:hidden" render={<Link href={`/g/${guildId}`} />}>
-                Manage
-                <Icon icon={ArrowRight01Icon} data-icon="inline-end" />
-              </Button>
-            </>
-          )}
-          <UserMenu />
-        </div>
-      </header>
-      <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
         {guild === undefined ? (
           <>
             <Skeleton className="h-12 w-64" />
@@ -107,7 +82,7 @@ export function LeaderboardClient() {
         ) : guild === null ? (
           <Empty className="border">
             <EmptyHeader>
-              <EmptyTitle>Leaderboard not available</EmptyTitle>
+              <EmptyTitle>Server Hub not available</EmptyTitle>
               <EmptyDescription>Otto isn&apos;t in this server, or the link is wrong.</EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -124,12 +99,13 @@ export function LeaderboardClient() {
             ) : (
               <SignInForStats />
             )}
+            <HubTopReactions guildId={guildId} />
           </>
         ) : guild.access === "signin" ? (
           <div className="flex flex-col items-center gap-6 pt-8">
             {guild.name && <GuildHeading name={guild.name} iconUrl={guild.iconUrl} />}
             <SignInCard
-              title={guild.name ? `Sign in to see ${guild.name}'s leaderboards` : "Sign in to see this leaderboard"}
+              title={guild.name ? `Sign in to see ${guild.name}'s Server Hub` : "Sign in to see this Server Hub"}
               description={
                 guild.visibility === "members"
                   ? "Only members of this server can see it. Sign in with Discord so Otto can check."
@@ -146,7 +122,7 @@ export function LeaderboardClient() {
                 <Icon icon={guild.visibility === "members" ? UserGroupIcon : LockIcon} />
               </EmptyMedia>
               <EmptyTitle>
-                {guild.visibility === "members" ? `For ${guild.name} members` : "This leaderboard is private"}
+                {guild.visibility === "members" ? `For ${guild.name} members` : "This Server Hub is private"}
               </EmptyTitle>
               <EmptyDescription>
                 {guild.visibility === "members"
@@ -157,8 +133,8 @@ export function LeaderboardClient() {
             {guild.visibility === "members" && <CheckAgain guildId={guildId} />}
           </Empty>
         )}
-      </main>
-    </div>
+      </div>
+    </AppShell>
   )
 }
 

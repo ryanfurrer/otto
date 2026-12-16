@@ -10,6 +10,8 @@ export const vTrackerKind = v.union(v.literal("reaction"), v.literal("phrase"));
 export const vLeaderboardVisibility = v.union(v.literal("public"), v.literal("members"), v.literal("managers"));
 /** How often a scheduled summary runs. */
 export const vFrequency = v.union(v.literal("daily"), v.literal("weekly"));
+/** Which side of the dashboard someone last used: managing servers, or their own member area. */
+export const vMode = v.union(v.literal("manage"), v.literal("member"));
 
 /** How the last scheduled summary went. */
 export const vSummaryRun = v.union(
@@ -53,7 +55,17 @@ export default defineSchema({
     username: v.string(),
     name: v.string(),
     avatarUrl: v.string(),
-  }).index("by_discordId", ["discordId"]),
+    /** The mode they last used, so they land there next time. Missing = never chosen. */
+    mode: v.optional(vMode),
+    /** The server they last managed, so admin mode opens on it. */
+    lastGuildId: v.optional(v.string()),
+    /** Their own timezone, for reminders. Missing = the server's. */
+    timezone: v.optional(v.string()),
+    /** Left off every leaderboard, in every server. */
+    hideFromLeaderboards: v.optional(v.boolean()),
+  })
+    .index("by_discordId", ["discordId"])
+    .index("by_username", ["username"]),
 
   /** One row per Discord server the bot has joined. */
   guilds: defineTable({
@@ -71,6 +83,8 @@ export default defineSchema({
     publicLeaderboard: v.optional(v.boolean()),
     /** AI summaries opted in. Off until a manager turns it on. */
     summaries: v.optional(v.boolean()),
+    /** Personal reaction actions (🔖 saves a message). Missing = on. */
+    personalActions: v.optional(v.boolean()),
     joinedAt: v.number(),
   }).index("by_guildId", ["guildId"]),
 
@@ -95,6 +109,7 @@ export default defineSchema({
       leaderboardVisibility: v.optional(vLeaderboardVisibility),
       publicLeaderboard: v.optional(v.boolean()),
       summaries: v.optional(v.boolean()),
+      personalActions: v.optional(v.boolean()),
     }),
   }).index("by_guild", ["guildId", "requestedAt"]),
 
@@ -440,9 +455,133 @@ export default defineSchema({
     retried: v.optional(v.boolean()),
   }).index("by_user", ["userId", "dueAt"]),
 
+  // -------------------------------------------------------- member area
+
+  /**
+   * Messages someone saved with 🔖, for their saved board. The text is copied
+   * when they save, so later edits and deletions in Discord don't show here.
+   * Saved even before they've signed in to the dashboard, so it's waiting.
+   */
+  savedMessages: defineTable({
+    userId: v.string(),
+    guildId: v.string(),
+    channelId: v.string(),
+    messageId: v.string(),
+    channelName: v.optional(v.string()),
+    authorId: v.string(),
+    authorName: v.string(),
+    authorAvatarUrl: v.optional(v.string()),
+    content: v.string(),
+    /** Files and images on the message, which the board doesn't copy. */
+    attachments: v.number(),
+    /** When the message was posted. */
+    postedAt: v.number(),
+    savedAt: v.number(),
+  })
+    .index("by_user", ["userId", "savedAt"])
+    .index("by_user_guild", ["userId", "guildId", "savedAt"])
+    .index("by_user_message", ["userId", "messageId"])
+    .index("by_guild", ["guildId"]),
+
+  /** How many messages each person has saved, so saving doesn't read them all to check the limit. */
+  savedCounts: defineTable({
+    userId: v.string(),
+    count: v.number(),
+  }).index("by_user", ["userId"]),
+
+  /**
+   * Reactions per emoji per server, for "Most-used reactions". Counts only:
+   * no record of who reacted or on which message. One row per (period, bucket,
+   * emoji), like trackerTotals.
+   */
+  emojiTotals: defineTable({
+    guildId: v.string(),
+    period: vPeriod,
+    bucket: v.string(),
+    emoji: v.string(),
+    count: v.number(),
+  })
+    .index("by_board", ["guildId", "period", "bucket", "count"])
+    .index("by_emoji", ["guildId", "period", "bucket", "emoji"]),
+
+  /** How to show an emoji counted in emojiTotals. Custom emoji ids are unique across Discord. */
+  emojiInfo: defineTable({
+    emoji: v.string(),
+    display: v.string(),
+    imageUrl: v.optional(v.string()),
+  }).index("by_emoji", ["emoji"]),
+
+  /**
+   * People whose DMs were closed to Otto, so for a day Otto posts in the
+   * channel instead of trying again. Discord gives no way to check first.
+   */
+  closedDms: defineTable({
+    userId: v.string(),
+    until: v.number(),
+  }).index("by_user", ["userId"]),
+
+  /** When Otto last told someone something it shouldn't repeat often, like "sign in to see your saves". */
+  nudges: defineTable({
+    userId: v.string(),
+    kind: v.string(),
+    at: v.number(),
+  }).index("by_user_kind", ["userId", "kind"]),
+
   /** Cached Twitch app access token (single row). */
   twitchAuth: defineTable({
     accessToken: v.string(),
     expiresAt: v.number(),
   }),
+
+  /**
+   * Otto staff: people the owner trusts to change limits. The owner (from
+   * OTTO_OWNER_DISCORD_ID) gets a row too, for their email and password.
+   * `setupCodeHash` is the SHA-256 of a one-time setup code the owner hands
+   * out; staff use it to set their password.
+   */
+  staff: defineTable({
+    userId: v.id("users"),
+    discordId: v.string(),
+    email: v.string(),
+    /** Set once they've chosen a password. */
+    passwordSet: v.boolean(),
+    setupCodeHash: v.optional(v.string()),
+    setupExpiresAt: v.optional(v.number()),
+    addedBy: v.string(),
+    addedAt: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_email", ["email"]),
+
+  /**
+   * Limits changed from the staff area. No `guildId` = the new default for
+   * every server; with one, an override for that server.
+   */
+  limitOverrides: defineTable({
+    key: v.string(),
+    guildId: v.optional(v.string()),
+    value: v.number(),
+    updatedBy: v.string(),
+    updatedAt: v.number(),
+  })
+    .index("by_key_guild", ["key", "guildId"])
+    .index("by_guild", ["guildId"]),
+
+  /** What staff changed, newest first on the staff area. */
+  staffAudit: defineTable({
+    actorId: v.string(),
+    action: v.string(),
+    details: v.optional(v.string()),
+    at: v.number(),
+  }).index("by_at", ["at"]),
+
+  /**
+   * How much each command and feature is used, across all servers, per UTC
+   * day. Counts only: no person or server.
+   */
+  usageDaily: defineTable({
+    day: v.string(),
+    feature: v.string(),
+    count: v.number(),
+  }).index("by_day_feature", ["day", "feature"]),
 });

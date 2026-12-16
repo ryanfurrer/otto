@@ -4,6 +4,7 @@
  * and are cached in `permissionCache` for the manager* builders to read.
  */
 import { v } from "convex/values";
+import { getAuthUserId } from "@convex-dev/auth/server";
 import {
   action,
   internalMutation,
@@ -226,6 +227,71 @@ export const managedGuilds = query({
       .filter((g) => g !== null && g.active)
       .map((g) => ({ guildId: g!.guildId, name: g!.name, iconUrl: g!.iconUrl }))
       .sort((a, b) => a.name.localeCompare(b.name));
+  },
+});
+
+/**
+ * Every server the signed-in user is in, from their last permission checks,
+ * for the server switcher's Manage and Member groups. `hubOpen` says whether
+ * they can open its Server Hub (managers-only boards are closed to members).
+ * `myGuilds` refreshes it.
+ */
+export const myServers = query({
+  args: {},
+  handler: async (ctx) => {
+    const discordId = await getDashboardDiscordId(ctx);
+    if (!discordId) return [];
+    const rows = await ctx.db
+      .query("permissionCache")
+      .withIndex("by_user", (q) => q.eq("discordId", discordId))
+      .collect();
+    const servers = await Promise.all(
+      rows
+        // Older rows don't record membership, but managers are always members.
+        .filter((r) => r.isMember ?? r.canManage)
+        .map(async (r) => {
+          const guild = await getGuild(ctx, r.guildId);
+          if (!guild?.active) return null;
+          return {
+            guildId: guild.guildId,
+            name: guild.name,
+            iconUrl: guild.iconUrl,
+            canManage: r.canManage,
+            hubOpen: leaderboardVisibility(guild) !== "managers" || r.canManage,
+          };
+        }),
+    );
+    return servers
+      .filter((s) => s !== null)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  },
+});
+
+/**
+ * Where admin mode opens: the server they last managed if they still can,
+ * else the first server they manage (by name). `checked` is false when there
+ * are no permission checks on file yet, so the page should run `myGuilds` and
+ * look again before giving up.
+ */
+export const manageHome = query({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx);
+    const user = userId === null ? null : await ctx.db.get(userId);
+    if (!user) return null;
+    const rows = await ctx.db
+      .query("permissionCache")
+      .withIndex("by_user", (q) => q.eq("discordId", user.discordId))
+      .collect();
+    const managed: { guildId: string; name: string }[] = [];
+    for (const r of rows) {
+      if (!r.canManage) continue;
+      const guild = await getGuild(ctx, r.guildId);
+      if (guild?.active) managed.push({ guildId: guild.guildId, name: guild.name });
+    }
+    const last = managed.find((g) => g.guildId === user.lastGuildId);
+    const first = managed.sort((a, b) => a.name.localeCompare(b.name))[0];
+    return { checked: rows.length > 0, guildId: (last ?? first)?.guildId ?? null };
   },
 });
 

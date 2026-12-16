@@ -12,6 +12,7 @@ import {
 } from "discord.js";
 import type { FunctionReturnType } from "convex/server";
 import { api, convex, errorMessage, secret } from "../../core/convex";
+import { env } from "../../core/env";
 import type { Feature, MentionCommand, MessageMenuCommand, SlashCommand } from "../../core/types";
 
 type Created = FunctionReturnType<typeof api.reminders.create>;
@@ -25,7 +26,9 @@ const stamp = (ms: number, style: "F" | "R" | "f") => `<t:${Math.floor(ms / 1000
 function confirmation(r: Created) {
   const how = r.deliver === "dm" ? "DM you" : "remind you here";
   const lines = [`⏰ Okay! I'll ${how} ${stamp(r.dueAt, "F")} (${stamp(r.dueAt, "R")})${r.what ? `: ${r.what}` : "."}`];
-  if (r.timeZone) lines.push(`-# Times are read in this server's timezone (${r.timeZone}).`);
+  if (r.timeZone) {
+    lines.push(`-# Times are read in ${r.timeZone} time. [Set your own timezone](<${env.dashboardUrl}/me/settings>)`);
+  }
   return lines.join("\n");
 }
 

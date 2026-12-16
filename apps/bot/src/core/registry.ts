@@ -1,6 +1,6 @@
 import { Events, MessageFlags, type Client } from "discord.js";
 import { CommandRegistry } from "./commands";
-import { errorMessage } from "./convex";
+import { errorMessage, recordUse } from "./convex";
 import { registerMentions } from "./mentions";
 import type { Feature } from "./types";
 
@@ -52,10 +52,21 @@ export function registerFeatures(client: Client, features: Feature[]) {
     let run: (() => Promise<unknown>) | undefined;
     if (interaction.isChatInputCommand()) {
       const command = commands.resolve(interaction.guildId, interaction.commandName);
-      if (command) run = () => command.execute(interaction);
+      if (command) {
+        run = () => command.execute(interaction);
+        // Tracker commands are named by each server, so they're counted together.
+        const sub = interaction.options.getSubcommand(false);
+        const name = commands.static.has(interaction.commandName)
+          ? `/${interaction.commandName}${sub ? ` ${sub}` : ""}`
+          : "tracker";
+        recordUse(`command:${name}`);
+      }
     } else if (interaction.isMessageContextMenuCommand()) {
       const menu = commands.messageMenus.get(interaction.commandName);
-      if (menu) run = () => menu.execute(interaction);
+      if (menu) {
+        run = () => menu.execute(interaction);
+        recordUse(`app:${interaction.commandName}`);
+      }
     }
     if (!run) return;
     try {

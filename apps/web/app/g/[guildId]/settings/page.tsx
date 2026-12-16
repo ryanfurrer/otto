@@ -139,10 +139,11 @@ export default function SettingsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Who can see the leaderboard</CardTitle>
+          <CardTitle>Who can see the Server Hub</CardTitle>
           <CardDescription>
-            For the web page at /leaderboard and the links Otto adds to /kudos and friends. Slash
-            commands in Discord always work.
+            The Server Hub is this server&apos;s page on the web, with its leaderboards and most-used
+            reactions. This also covers the links Otto adds to /kudos and friends. Slash commands in
+            Discord always work.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -172,9 +173,9 @@ export default function SettingsPage() {
               <div className="flex flex-wrap gap-2">
                 <Button
                   variant="outline"
-                  render={<Link href={`/leaderboard/${guildId}`} target="_blank" />}
+                  render={<Link href={`/hub/${guildId}`} target="_blank" />}
                 >
-                  Open leaderboard page
+                  Open Server Hub
                   <Icon icon={LinkSquare02Icon} data-icon="inline-end" />
                 </Button>
                 <CopyLeaderboardLink
@@ -230,6 +231,32 @@ export default function SettingsPage() {
             To limit who can use <code className="text-foreground">/summarize</code>, use Discord&apos;s
             Server Settings → Integrations → Otto.
           </p>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Personal actions</CardTitle>
+          <CardDescription>
+            Let members react 🔖 to a message to save it to their own saved board.
+          </CardDescription>
+          <CardAction>
+            <Switch
+              aria-label="Personal actions"
+              checked={settings.personalActions}
+              onCheckedChange={(on) =>
+                void save({ personalActions: on }, on ? "Personal actions are on" : "Personal actions are off")
+              }
+            />
+          </CardAction>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3 text-sm text-muted-foreground">
+          <p>
+            Otto copies the message&apos;s text, author and a link to it onto the member&apos;s saved
+            board on this dashboard. Only that member sees it, and Otto doesn&apos;t react or post
+            anything. Taking the 🔖 off un-saves it.
+          </p>
+          <p>Turning this off stops new saves. Messages members already saved stay on their boards.</p>
         </CardContent>
       </Card>
 

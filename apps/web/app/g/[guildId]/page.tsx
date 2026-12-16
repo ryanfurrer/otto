@@ -14,6 +14,7 @@ import {
 } from "@hugeicons/core-free-icons"
 
 import { EmojiGlyph } from "@/components/app/emoji"
+import { ManageTopReactions } from "@/components/app/top-reactions"
 import { UserAvatar } from "@/components/app/guild-avatar"
 import { useGuild } from "@/components/app/guild-context"
 import { phraseList } from "@/components/app/leaderboard-view"
@@ -214,6 +215,8 @@ export default function OverviewPage() {
             )}
           </CardContent>
         </Card>
+
+        <ManageTopReactions guildId={guildId} />
       </div>
     </div>
   )

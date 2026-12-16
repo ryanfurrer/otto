@@ -8,7 +8,9 @@
  * still isn't in the server by then, the server's row goes too.
  *
  * Tracker counts (events and totals) hang off tracker ids, not the guild id,
- * so they follow their trackers without being touched.
+ * so they follow their trackers without being touched. Reaction counts
+ * (emojiTotals) move with the history. Messages members saved with 🔖 are
+ * theirs, not the server's, so they stay.
  */
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
@@ -96,7 +98,27 @@ export const moveHistory = internalMutation({
       .withIndex("by_guild", (q) => q.eq("guildId", from).lt("startedAt", before))
       .take(BATCH);
     for (const row of jobs) await ctx.db.patch(row._id, { guildId: to });
-    if (audits.length === BATCH || jobs.length === BATCH) {
+    // Counts only, with no timestamp, so all of them move. On a restore the
+    // server has counted since the delete, so matching rows are added together.
+    const reactions = await ctx.db
+      .query("emojiTotals")
+      .withIndex("by_board", (q) => q.eq("guildId", from))
+      .take(BATCH);
+    for (const row of reactions) {
+      const existing = await ctx.db
+        .query("emojiTotals")
+        .withIndex("by_emoji", (q) =>
+          q.eq("guildId", to).eq("period", row.period).eq("bucket", row.bucket).eq("emoji", row.emoji),
+        )
+        .first();
+      if (existing) {
+        await ctx.db.patch(existing._id, { count: existing.count + row.count });
+        await ctx.db.delete(row._id);
+      } else {
+        await ctx.db.patch(row._id, { guildId: to });
+      }
+    }
+    if (audits.length === BATCH || jobs.length === BATCH || reactions.length === BATCH) {
       await ctx.scheduler.runAfter(0, internal.guildData.moveHistory, { from, to, before });
     }
   },
@@ -135,6 +157,7 @@ async function archiveGuild(ctx: MutationCtx, guild: Doc<"guilds">, actorId: str
       managerRoleIds: guild.managerRoleIds,
       leaderboardVisibility: leaderboardVisibility(guild),
       summaries: guild.summaries,
+      personalActions: guild.personalActions,
     },
   });
   await moveData(ctx, guild.guildId, archiveKey);
@@ -147,6 +170,7 @@ async function archiveGuild(ctx: MutationCtx, guild: Doc<"guilds">, actorId: str
     leaderboardVisibility: "public",
     publicLeaderboard: undefined,
     summaries: undefined,
+    personalActions: undefined,
   });
   await seedGuild(ctx, guild.guildId);
   return { purgeAt };
@@ -224,12 +248,13 @@ export const restoreData = managerMutation({
 
     await moveData(ctx, deletion.archiveKey, guildId);
     // Totals were counted with these settings, so they come back together.
-    const { timezone, weekStart, managerRoleIds, summaries } = deletion.settings;
+    const { timezone, weekStart, managerRoleIds, summaries, personalActions } = deletion.settings;
     await ctx.db.patch(ctx.guild._id, {
       timezone,
       weekStart,
       managerRoleIds,
       summaries,
+      personalActions,
       leaderboardVisibility: leaderboardVisibility(deletion.settings),
       publicLeaderboard: undefined,
     });
@@ -306,8 +331,13 @@ export const purge = internalMutation({
       .withIndex("by_guild", (q) => q.eq("guildId", key))
       .take(BATCH);
     for (const row of jobs) await ctx.db.delete(row._id);
+    const reactions = await ctx.db
+      .query("emojiTotals")
+      .withIndex("by_board", (q) => q.eq("guildId", key))
+      .take(BATCH);
+    for (const row of reactions) await ctx.db.delete(row._id);
 
-    if ([trackers, subs, audits, jobs].some((rows) => rows.length === BATCH)) {
+    if ([trackers, subs, audits, jobs, reactions].some((rows) => rows.length === BATCH)) {
       await ctx.scheduler.runAfter(0, internal.guildData.purge, { deletionId });
       return;
     }

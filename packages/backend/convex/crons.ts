@@ -63,4 +63,10 @@ crons.weekly(
   internal.feedback.prune,
 );
 
+crons.daily(
+  "forget closed dms after a day",
+  { hourUTC: 11, minuteUTC: 15 },
+  internal.notify.pruneClosedDms,
+);
+
 export default crons;

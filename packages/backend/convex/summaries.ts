@@ -10,16 +10,15 @@ import { internalMutation } from "./_generated/server";
 import { claudeConfigured, summarizeTranscript } from "./lib/claude";
 import { DiscordApiError, discordRequest } from "./lib/discord";
 import { botAction, fail, getGuild } from "./lib/functions";
+import { isOwner, limit } from "./lib/limits";
+import { countUse } from "./lib/usage";
 
 export const SUMMARY_LIMITS = {
   /** Most messages one summary reads. */
   maxMessages: 500,
   /** Default when nothing else is asked for. */
   defaultMessages: 100,
-  /** Per person, between summaries. */
-  cooldownSeconds: 30,
-  /** Per server, in any 24 hours. */
-  perDay: 50,
+  // Per-day and cooldown limits are in lib/limits.ts, where staff can change them.
 };
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -57,26 +56,33 @@ export const reserve = internalMutation({
         "AI summaries are off in this server. A manager can turn them on in the dashboard's Settings or with `/settings summaries`.",
       );
     }
+    await countUse(ctx, "summary");
+    // The owner skips the limits, and their summaries don't count toward the server's.
+    if (isOwner(userId)) return { usageId: null, guildName: guild.name };
     const now = Date.now();
+    const cooldownMs = (await limit(ctx, "summaryCooldownSeconds", guildId)) * 1000;
     const recent = await ctx.db
       .query("summaryUsage")
       .withIndex("by_guild_user_at", (q) =>
-        q.eq("guildId", guildId).eq("userId", userId).gte("at", now - SUMMARY_LIMITS.cooldownSeconds * 1000),
+        q.eq("guildId", guildId).eq("userId", userId).gte("at", now - cooldownMs),
       )
       .first();
     if (recent) {
-      const wait = Math.ceil((recent.at + SUMMARY_LIMITS.cooldownSeconds * 1000 - now) / 1000);
+      const wait = Math.ceil((recent.at + cooldownMs - now) / 1000);
       fail("COOLDOWN", `You just made a summary. Try again in ${wait} ${wait === 1 ? "second" : "seconds"}.`);
     }
+    const perDay = await limit(ctx, "summariesPerDay", guildId);
     const today = await ctx.db
       .query("summaryUsage")
       .withIndex("by_guild_at", (q) => q.eq("guildId", guildId).gte("at", now - DAY))
-      .take(SUMMARY_LIMITS.perDay);
-    if (today.length >= SUMMARY_LIMITS.perDay) {
-      const reopens = Math.floor((today[0].at + DAY) / 1000);
+      .take(perDay);
+    if (today.length >= perDay) {
+      const reopens = Math.floor(((today[0]?.at ?? now) + DAY) / 1000);
       fail(
         "LIMIT",
-        `This server has used its ${SUMMARY_LIMITS.perDay} summaries for the day. The next one frees up <t:${reopens}:R>.`,
+        perDay === 0
+          ? "Summaries are paused for this server."
+          : `This server has used its ${perDay} summaries for the day. The next one frees up <t:${reopens}:R>.`,
       );
     }
     const usageId = await ctx.db.insert("summaryUsage", { guildId, userId, at: now });
@@ -298,7 +304,7 @@ export const summarize = botAction({
         channel: channel.name ?? "channel",
       });
     } catch (error) {
-      await ctx.runMutation(internal.summaries.release, { usageId });
+      if (usageId) await ctx.runMutation(internal.summaries.release, { usageId });
       throw error;
     }
   },

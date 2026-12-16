@@ -42,7 +42,7 @@ export const general: Feature = {
         await interaction.reply({
           content: [
             `**Dashboard** (managers): ${env.dashboardUrl}/g/${interaction.guildId}`,
-            `**Leaderboard** (everyone): ${env.dashboardUrl}/leaderboard/${interaction.guildId}`,
+            `**Leaderboard** (everyone): ${env.dashboardUrl}/hub/${interaction.guildId}`,
           ].join("\n"),
           flags: MessageFlags.Ephemeral,
         });

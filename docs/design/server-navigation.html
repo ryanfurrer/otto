@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Otto: moving between servers (options)</title>
+<style>
+  /* Static mockup. Colors copied from apps/web/app/globals.css (dark). */
+  :root {
+    --bg: oklch(0.145 0.008 326);
+    --fg: oklch(0.985 0 0);
+    --card: oklch(0.212 0.019 322.12);
+    --muted: oklch(0.263 0.024 320.12);
+    --muted-fg: oklch(0.711 0.019 323.02);
+    --border: oklch(1 0 0 / 10%);
+    --primary: oklch(0.922 0.005 325.62);
+    --primary-fg: oklch(0.212 0.019 322.12);
+    --info: oklch(0.8 0.1 305);
+    --success: oklch(0.8 0.11 162);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--bg); color: var(--fg); font: 14px/1.45 Geist, ui-sans-serif, system-ui, sans-serif; padding: 40px; }
+  h1 { font-size: 24px; font-weight: 600; }
+  h2 { font-size: 18px; font-weight: 600; margin-bottom: 4px; }
+  .intro { color: var(--muted-fg); max-width: 760px; margin: 8px 0 40px; }
+  .option { margin-bottom: 64px; }
+  .option > p { color: var(--muted-fg); max-width: 760px; margin-bottom: 16px; }
+  .rec { display: inline-block; font-size: 12px; padding: 1px 8px; background: oklch(0.8 0.11 162 / 15%); color: var(--success); margin-left: 8px; vertical-align: 2px; }
+  .row { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+  .caption { font-size: 12px; color: var(--muted-fg); margin-top: 8px; }
+  .frame { border: 1px solid var(--border); background: var(--bg); width: 760px; height: 440px; display: flex; overflow: hidden; position: relative; }
+  .frame.small { width: 390px; height: 440px; flex-direction: column; }
+  .sidebar { width: 210px; background: var(--card); border-right: 1px solid var(--border); padding: 8px; flex-shrink: 0; }
+  .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .topbar { height: 48px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; padding: 0 16px; flex-shrink: 0; }
+  .content { padding: 20px; color: var(--muted-fg); }
+  .content .title { color: var(--fg); font-size: 18px; font-weight: 500; margin-bottom: 12px; }
+  .skel { height: 12px; background: var(--muted); margin-bottom: 10px; }
+  .av { width: 28px; height: 28px; background: var(--muted); display: grid; place-items: center; font-size: 11px; font-weight: 600; flex-shrink: 0; }
+  .av.sm { width: 22px; height: 22px; font-size: 10px; }
+  .av.c1 { background: oklch(0.45 0.09 300); } .av.c2 { background: oklch(0.45 0.09 40); } .av.c3 { background: oklch(0.45 0.09 180); }
+  .switch { display: flex; align-items: center; gap: 10px; padding: 8px; }
+  .switch .name { font-weight: 500; line-height: 1.2; }
+  .switch .sub { font-size: 12px; color: var(--muted-fg); }
+  .chev { margin-left: auto; color: var(--muted-fg); font-size: 11px; }
+  .nav { margin-top: 12px; }
+  .nav div { padding: 6px 8px; color: var(--muted-fg); font-size: 13px; }
+  .nav .on { background: var(--muted); color: var(--fg); }
+  .nav .group { font-size: 11px; padding-top: 12px; }
+  .menu { position: absolute; background: var(--card); border: 1px solid var(--border); width: 300px; box-shadow: 0 12px 32px oklch(0 0 0 / 40%); z-index: 2; }
+  .menu .search { padding: 8px 12px; border-bottom: 1px solid var(--border); color: var(--muted-fg); font-size: 13px; }
+  .menu .label { padding: 8px 12px 4px; font-size: 11px; color: var(--muted-fg); }
+  .menu .item { display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: 13px; }
+  .menu .item.on { background: var(--muted); }
+  .menu .item .go { margin-left: auto; font-size: 11px; color: var(--muted-fg); }
+  .menu .foot { border-top: 1px solid var(--border); display: flex; }
+  .menu .foot div { flex: 1; padding: 8px 12px; font-size: 12px; color: var(--muted-fg); }
+  .badge { font-size: 11px; padding: 0 6px; background: var(--muted); color: var(--muted-fg); }
+  .crumbs { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .crumbs .sep { color: var(--muted-fg); }
+  .crumbs .pick { display: flex; align-items: center; gap: 6px; padding: 4px 6px; background: var(--muted); }
+  .brand { font-weight: 700; letter-spacing: -0.02em; }
+  .me { margin-left: auto; width: 28px; height: 28px; border-radius: 50%; background: oklch(0.6 0.12 60); }
+  .rail { width: 60px; background: oklch(0.12 0.008 326); border-right: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 0; flex-shrink: 0; }
+  .rail .av { width: 40px; height: 40px; font-size: 13px; position: relative; }
+  .rail .av.on::before { content: ""; position: absolute; left: -10px; top: 8px; bottom: 8px; width: 4px; background: var(--fg); }
+  .rail .home { background: var(--primary); color: var(--primary-fg); }
+  .rail .add { background: transparent; border: 1px dashed var(--border); color: var(--muted-fg); font-size: 18px; }
+  .rail hr { width: 28px; border: 0; border-top: 1px solid var(--border); }
+  .tip { position: absolute; background: var(--card); border: 1px solid var(--border); padding: 4px 10px; font-size: 12px; z-index: 2; }
+  .board { display: grid; gap: 8px; margin-top: 4px; }
+  .board div { display: flex; gap: 10px; align-items: center; color: var(--fg); font-size: 13px; }
+  .board span.n { margin-left: auto; color: var(--muted-fg); }
+  .pill { font-size: 12px; padding: 4px 10px; border: 1px solid var(--border); color: var(--fg); }
+  .notes { max-width: 760px; margin-top: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; font-size: 13px; }
+  .notes h3 { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+  .notes ul { padding-left: 18px; color: var(--muted-fg); }
+  .today { border: 1px solid var(--border); background: var(--card); padding: 16px; max-width: 760px; margin-bottom: 48px; }
+  .today ol { padding-left: 18px; color: var(--muted-fg); }
+  .today b { color: var(--fg); font-weight: 500; }
+</style>
+</head>
+<body>
+  <h1>Moving between servers</h1>
+  <p class="intro">Step 2 of the build order. Three ways to get from one server to another with one consistent control, with room for the member area from step 5. Static pictures, not built. Server names are made up.</p>
+
+  <div class="today">
+    <h2>Today there are four ways</h2>
+    <ol>
+      <li><b>Dashboard sidebar:</b> "Switch server" lists the servers you manage, with links to All servers and Add Otto.</li>
+      <li><b>Leaderboard page header:</b> the server name opens a list of your servers' leaderboards.</li>
+      <li><b>Account menu:</b> "Your servers" goes to /servers.</li>
+      <li><b>/servers:</b> every server you share with Otto, with Manage and Leaderboard buttons.</li>
+    </ol>
+  </div>
+
+  <!-- Option A -->
+  <section class="option">
+    <h2>A. One switcher, top left, on every page <span class="rec">Recommended</span></h2>
+    <p>The dashboard and the leaderboard page share one switcher in the same spot. It lists every server you're in, split into the ones you manage and the ones you're a member of. Picking a server keeps you in the same kind of page: dashboard to dashboard, leaderboard to leaderboard. /servers stays as the full list, linked from the bottom of the switcher. The account menu drops "Your servers".</p>
+    <div class="row">
+      <div>
+        <div class="frame">
+          <div class="sidebar">
+            <div class="switch"><div class="av c1">FD</div><div><div class="name">Furrer Dev</div><div class="sub">Switch server</div></div><span class="chev">▾</span></div>
+            <div class="nav">
+              <div>Overview</div><div class="group">Community</div><div>Leaderboards</div><div class="on">Trackers</div><div>Live alerts</div><div>Summaries</div><div class="group">Server</div><div>Settings</div><div>Access</div>
+            </div>
+          </div>
+          <div class="main">
+            <div class="topbar"><span>Trackers</span><span class="me"></span></div>
+            <div class="content"><div class="title">Trackers</div><div class="skel" style="width:70%"></div><div class="skel" style="width:55%"></div><div class="skel" style="width:62%"></div></div>
+          </div>
+          <div class="menu" style="left:8px; top:58px">
+            <div class="search">Search servers</div>
+            <div class="label">You manage</div>
+            <div class="item on"><div class="av sm c1">FD</div>Furrer Dev<span class="go">✓</span></div>
+            <div class="item"><div class="av sm c2">PL</div>Pit Lane League</div>
+            <div class="label">You're a member</div>
+            <div class="item"><div class="av sm c3">BC</div>Book Club<span class="go">Leaderboard</span></div>
+            <div class="foot"><div>All servers</div><div>Add Otto</div></div>
+          </div>
+        </div>
+        <div class="caption">On the dashboard. A member-only server opens its leaderboard, since there's nothing to manage.</div>
+      </div>
+      <div>
+        <div class="frame small">
+          <div class="topbar"><div class="av sm c1">FD</div><span>Furrer Dev</span><span class="chev" style="margin-left:4px">▾</span><span class="me"></span></div>
+          <div class="content">
+            <div class="title">🙌 Kudos</div>
+            <div class="board"><div>🥇 maya<span class="n">42</span></div><div>🥈 jordan<span class="n">31</span></div><div>🥉 sam<span class="n">18</span></div><div><b>4.</b> alex<span class="n">9</span></div></div>
+            <div style="margin-top:16px"><span class="pill">Manage</span></div>
+          </div>
+        </div>
+        <div class="caption">On the leaderboard page, at phone width. Same switcher, same place.</div>
+      </div>
+    </div>
+    <div class="notes">
+      <div><h3>Good</h3><ul><li>Smallest change: merges two switchers that already exist into one.</li><li>Works the same signed in and on phones.</li><li>The member area (step 5) adds "You" at the top of the same list.</li></ul></div>
+      <div><h3>Watch out</h3><ul><li>A long server list needs search (already there).</li><li>The dashboard and leaderboard look different around the switcher, even with the switcher in the same place.</li></ul></div>
+    </div>
+  </section>
+
+  <!-- Option B -->
+  <section class="option">
+    <h2>B. Breadcrumb top bar</h2>
+    <p>Every page gets the same top bar: Otto, then the server, then the page. The server crumb opens the switcher. Inside a server, the sidebar only has that server's pages. Clicking "Otto" goes home: your servers, and later your member profile.</p>
+    <div class="row">
+      <div>
+        <div class="frame">
+          <div class="main">
+            <div class="topbar">
+              <div class="crumbs"><span class="brand">Otto</span><span class="sep">/</span><span class="pick"><span class="av sm c1">FD</span>Furrer Dev ▾</span><span class="sep">/</span><span>Trackers</span></div>
+              <span class="me"></span>
+            </div>
+            <div style="display:flex; flex:1">
+              <div class="sidebar" style="width:180px"><div class="nav" style="margin-top:0"><div>Overview</div><div>Leaderboards</div><div class="on">Trackers</div><div>Live alerts</div><div>Summaries</div><div>Settings</div><div>Access</div></div></div>
+              <div class="content" style="flex:1"><div class="title">Trackers</div><div class="skel" style="width:70%"></div><div class="skel" style="width:55%"></div><div class="skel" style="width:62%"></div></div>
+            </div>
+          </div>
+          <div class="menu" style="left:72px; top:44px">
+            <div class="search">Search servers</div>
+            <div class="item on"><div class="av sm c1">FD</div>Furrer Dev<span class="go">✓</span></div>
+            <div class="item"><div class="av sm c2">PL</div>Pit Lane League<span class="badge" style="margin-left:auto">Manager</span></div>
+            <div class="item"><div class="av sm c3">BC</div>Book Club</div>
+            <div class="foot"><div>All servers</div><div>Add Otto</div></div>
+          </div>
+        </div>
+        <div class="caption">On the dashboard. The leaderboard page reads "Otto / Furrer Dev / Leaderboards".</div>
+      </div>
+      <div>
+        <div class="frame small">
+          <div class="topbar"><div class="crumbs"><span class="brand">Otto</span><span class="sep">/</span><span class="pick"><span class="av sm c1">FD</span>Furrer Dev ▾</span></div><span class="me"></span></div>
+          <div class="content"><div class="title">Trackers</div><div class="skel" style="width:80%"></div><div class="skel" style="width:60%"></div></div>
+        </div>
+        <div class="caption">At phone width the page name drops out of the bar.</div>
+      </div>
+    </div>
+    <div class="notes">
+      <div><h3>Good</h3><ul><li>Always shows where you are, which helps with the two modes.</li><li>One bar on every page, so the public page and the dashboard feel like one site.</li></ul></div>
+      <div><h3>Watch out</h3><ul><li>Bigger change: the sidebar header and the leaderboard header both get rebuilt.</li><li>Breadcrumbs get tight on phones.</li></ul></div>
+    </div>
+  </section>
+
+  <!-- Option C -->
+  <section class="option">
+    <h2>C. Server rail, like Discord</h2>
+    <p>A narrow column of server icons on the far left, the way Discord does it. The top icon is home (your servers now, your member profile later). The rail shows on the dashboard and, when you're signed in, on leaderboard pages.</p>
+    <div class="row">
+      <div>
+        <div class="frame">
+          <div class="rail">
+            <div class="av home">O</div><hr />
+            <div class="av c1 on">FD</div><div class="av c2">PL</div><div class="av c3">BC</div>
+            <div class="av add">+</div>
+          </div>
+          <div class="sidebar" style="width:180px">
+            <div class="switch" style="padding-left:4px"><div><div class="name">Furrer Dev</div><div class="sub">Manager</div></div></div>
+            <div class="nav"><div>Overview</div><div>Leaderboards</div><div class="on">Trackers</div><div>Live alerts</div><div>Summaries</div><div>Settings</div><div>Access</div></div>
+          </div>
+          <div class="main">
+            <div class="topbar"><span>Trackers</span><span class="me"></span></div>
+            <div class="content"><div class="title">Trackers</div><div class="skel" style="width:70%"></div><div class="skel" style="width:55%"></div></div>
+          </div>
+          <div class="tip" style="left:66px; top:116px">Pit Lane League</div>
+        </div>
+        <div class="caption">Hovering an icon shows the server's name.</div>
+      </div>
+      <div>
+        <div class="frame small">
+          <div class="topbar"><span style="font-size:18px">☰</span><span>Furrer Dev</span><span class="me"></span></div>
+          <div class="content"><div class="title">Trackers</div><div class="skel" style="width:80%"></div><div class="skel" style="width:60%"></div></div>
+        </div>
+        <div class="caption">On phones the rail lives in the menu (☰), next to the sidebar.</div>
+      </div>
+    </div>
+    <div class="notes">
+      <div><h3>Good</h3><ul><li>Instantly familiar to Discord users.</li><li>One click to any server, no list to open.</li></ul></div>
+      <div><h3>Watch out</h3><ul><li>Takes 60px on every page; servers without icons all look alike.</li><li>Hidden behind a menu on phones, so it's two taps there.</li></ul></div>
+    </div>
+  </section>
+</body>
+</html>

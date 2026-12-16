@@ -1,0 +1,455 @@
+/**
+ * The Otto staff area: limits, staff and usage across every server.
+ *
+ * Who's in: the owner (OTTO_OWNER_DISCORD_ID) and the staff they add. The
+ * first time, each sets an email and password while signed in with Discord;
+ * staff also need a one-time setup code from the owner. After that, signing
+ * in with Discord or with the email and password both get them in (the
+ * password belongs to the same account; see `signInWithUsernamePassword` in
+ * auth.ts, where the email is the username).
+ */
+import { customMutation, customQuery } from "convex-helpers/server/customFunctions";
+import { v } from "convex/values";
+import { getAuthUserId } from "@convex-dev/auth/server";
+import { components } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { audit } from "./lib/audit";
+import { botMutation, fail, getGuild } from "./lib/functions";
+import { isLimitKey, isOwner, LIMIT_KEYS, LIMITS, limit } from "./lib/limits";
+import { countUse, usageDay } from "./lib/usage";
+
+/** Same as Convex Auth's default for its password methods. */
+const MIN_PASSWORD_LENGTH = 10;
+const CODE_TTL_MS = 24 * 60 * 60 * 1000;
+/** No 0/O, 1/I/L: easy to read out. */
+const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+
+type Role = "owner" | "staff";
+
+async function whoAmI(ctx: QueryCtx) {
+  const userId = await getAuthUserId(ctx);
+  const user = userId === null ? null : await ctx.db.get(userId);
+  if (!user) return null;
+  const row = await ctx.db
+    .query("staff")
+    .withIndex("by_user", (q) => q.eq("userId", user._id))
+    .unique();
+  const role: Role | null = isOwner(user.discordId) ? "owner" : row ? "staff" : null;
+  return { user, row, role, ready: !!role && !!row?.passwordSet };
+}
+
+/** Staff-area functions: signed in, staff or owner, and set up. */
+async function requireStaff(ctx: QueryCtx, ownerOnly = false) {
+  const me = await whoAmI(ctx);
+  if (!me?.role) fail("FORBIDDEN", "This is for Otto staff.");
+  if (!me.ready) fail("SETUP", "Set up your staff sign-in first.");
+  if (ownerOnly && me.role !== "owner") fail("FORBIDDEN", "Only Otto's owner can do that.");
+  return { me: me.user, role: me.role };
+}
+
+const staffQuery = customQuery(query, {
+  args: {},
+  input: async (ctx) => ({ ctx: await requireStaff(ctx), args: {} }),
+});
+const staffMutation = customMutation(mutation, {
+  args: {},
+  input: async (ctx) => ({ ctx: await requireStaff(ctx), args: {} }),
+});
+const ownerMutation = customMutation(mutation, {
+  args: {},
+  input: async (ctx) => ({ ctx: await requireStaff(ctx, true), args: {} }),
+});
+
+async function staffLog(
+  ctx: MutationCtx,
+  actorId: string,
+  action: string,
+  details?: string,
+) {
+  await ctx.db.insert("staffAudit", { actorId, action, details, at: Date.now() });
+}
+
+async function sha256(text: string) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function newCode() {
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  const chars = [...bytes].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join("");
+  return `${chars.slice(0, 4)}-${chars.slice(4)}`;
+}
+
+/** Codes are typed by hand: ignore case, spaces and the dash. */
+const normalizeCode = (code: string) => code.toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+function normalizeEmail(email: string) {
+  const clean = email.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean) || clean.length > 100) fail("INVALID", "Enter a valid email.");
+  return clean;
+}
+
+function passwordMessage(error: { error: string; minimumLength?: number; maximumLength?: number }) {
+  switch (error.error) {
+    case "PASSWORD_TOO_SHORT":
+      return `Use at least ${error.minimumLength ?? MIN_PASSWORD_LENGTH} characters.`;
+    case "PASSWORD_TOO_LONG":
+      return `Use at most ${error.maximumLength} characters.`;
+    case "PASSWORD_HAS_SURROUNDING_WHITESPACE":
+      return "Take the spaces off the start and end.";
+    case "PASSWORD_TOO_COMMON":
+      return "That password is too common. Pick another.";
+    default:
+      return "That password doesn't work. Pick another.";
+  }
+}
+
+// ------------------------------------------------------------ signing in
+
+/** Where the signed-in person stands with the staff area. */
+export const status = query({
+  args: {},
+  handler: async (ctx) => {
+    const me = await whoAmI(ctx);
+    if (!me?.role) return null;
+    return {
+      role: me.role,
+      ready: me.ready,
+      email: me.row?.email ?? null,
+      /** Staff who haven't set up need a code; the owner doesn't. */
+      needsCode: me.role === "staff" && !me.ready,
+    };
+  },
+});
+
+/**
+ * Set your staff email and password, or change them later. The first time,
+ * staff give the setup code from the owner (and must be signed in with
+ * Discord to have reached this); the owner never needs one.
+ */
+export const setUp = mutation({
+  args: { email: v.string(), password: v.string(), code: v.optional(v.string()) },
+  handler: async (ctx, args): Promise<{ ok: true } | { ok: false; message: string }> => {
+    const me = await whoAmI(ctx);
+    if (!me?.role) fail("FORBIDDEN", "This is for Otto staff.");
+    const email = normalizeEmail(args.email);
+
+    const row = me.row;
+    // A first setup needs the owner's code. Once set up, staff can already get
+    // in with Discord alone, so changing the email or password needs nothing more.
+    if (me.role === "staff" && !row?.passwordSet) {
+      if (!row?.setupCodeHash || !row.setupExpiresAt || row.setupExpiresAt < Date.now()) {
+        return { ok: false, message: "Your setup code has expired. Ask the owner for a new one." };
+      }
+      if ((await sha256(normalizeCode(args.code ?? ""))) !== row.setupCodeHash) {
+        return { ok: false, message: "That setup code isn't right. Check it and try again." };
+      }
+      if (row.email !== email) {
+        return { ok: false, message: "Use the email the owner added you with." };
+      }
+    }
+
+    const taken = await ctx.db
+      .query("staff")
+      .withIndex("by_email", (q) => q.eq("email", email))
+      .first();
+    if (taken && taken.userId !== me.user._id) return { ok: false, message: "Another staff member uses that email." };
+
+    const named = await ctx.runMutation(components.authUsername.public.setUsername, {
+      userId: me.user._id,
+      username: email,
+    });
+    if (!named.success) return { ok: false, message: "That email can't be used. Try another." };
+
+    // Safe: this is the signed-in user, checked above (and by setup code for staff).
+    const set = await ctx.runMutation(components.authPassword.public._internal_dangerous_setPassword, {
+      userId: me.user._id,
+      password: args.password,
+      minimumLength: MIN_PASSWORD_LENGTH,
+    });
+    if (!set.success) {
+      // Undo the username so a half-done setup can't be signed in to.
+      if (!me.row?.passwordSet) {
+        await ctx.runMutation(components.authUsername.public.deleteUsername, { userId: me.user._id });
+      }
+      return { ok: false, message: passwordMessage(set.userError) };
+    }
+
+    if (row) {
+      await ctx.db.patch(row._id, { email, passwordSet: true, setupCodeHash: undefined, setupExpiresAt: undefined });
+    } else {
+      await ctx.db.insert("staff", {
+        userId: me.user._id,
+        discordId: me.user.discordId,
+        email,
+        passwordSet: true,
+        addedBy: me.user.discordId,
+        addedAt: Date.now(),
+      });
+    }
+    await staffLog(ctx, me.user.discordId, "staff.setup", me.row?.passwordSet ? "changed their sign-in" : undefined);
+    return { ok: true };
+  },
+});
+
+/** Convex Auth asks for this; staff accounts are only made by `setUp`. */
+export const refusePasswordSignUp = internalMutation({
+  args: { method: v.object({ name: v.literal("usernamePassword"), profile: v.object({}) }) },
+  returns: v.id("users"),
+  handler: async (): Promise<Id<"users">> => {
+    fail("FORBIDDEN", "Staff sign-in is set up from the staff area.");
+  },
+});
+
+// ------------------------------------------------------------ staff
+
+async function profileFor(ctx: QueryCtx, discordId: string) {
+  const profile = await ctx.db
+    .query("discordUsers")
+    .withIndex("by_userId", (q) => q.eq("userId", discordId))
+    .unique();
+  return { name: profile?.displayName ?? discordId, username: profile?.username, avatarUrl: profile?.avatarUrl };
+}
+
+export const people = staffQuery({
+  args: {},
+  handler: async (ctx) => {
+    const rows = await ctx.db.query("staff").take(200);
+    const list = await Promise.all(
+      rows.map(async (row) => ({
+        staffId: row._id,
+        discordId: row.discordId,
+        email: row.email,
+        ready: row.passwordSet,
+        codeExpiresAt: row.setupCodeHash && row.setupExpiresAt ? row.setupExpiresAt : null,
+        isOwner: isOwner(row.discordId),
+        ...(await profileFor(ctx, row.discordId)),
+      })),
+    );
+    return {
+      canEdit: ctx.role === "owner",
+      people: list.sort((a, b) => Number(b.isOwner) - Number(a.isOwner) || a.name.localeCompare(b.name)),
+    };
+  },
+});
+
+async function setCode(ctx: MutationCtx, row: Doc<"staff">) {
+  const code = newCode();
+  await ctx.db.patch(row._id, { setupCodeHash: await sha256(normalizeCode(code)), setupExpiresAt: Date.now() + CODE_TTL_MS });
+  return code;
+}
+
+/**
+ * Add someone as staff by Discord username or id. They have to have signed
+ * in to the dashboard once. Returns their setup code, shown once.
+ */
+export const add = ownerMutation({
+  args: { who: v.string(), email: v.string() },
+  handler: async (ctx, args): Promise<{ code: string }> => {
+    const who = args.who.trim().replace(/^@/, "");
+    const user =
+      (await ctx.db
+        .query("users")
+        .withIndex("by_discordId", (q) => q.eq("discordId", who))
+        .unique()) ??
+      (await ctx.db
+        .query("users")
+        .withIndex("by_username", (q) => q.eq("username", who.toLowerCase()))
+        .first());
+    if (!user) fail("NOT_FOUND", "Nobody with that Discord username has signed in to the dashboard yet.");
+    if (isOwner(user.discordId)) fail("INVALID", "That's you, the owner.");
+    const existing = await ctx.db
+      .query("staff")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .unique();
+    if (existing) fail("DUPLICATE", "They're already staff.");
+    const email = normalizeEmail(args.email);
+    const taken = await ctx.db
+      .query("staff")
+      .withIndex("by_email", (q) => q.eq("email", email))
+      .first();
+    if (taken) fail("DUPLICATE", "Another staff member uses that email.");
+
+    const id = await ctx.db.insert("staff", {
+      userId: user._id,
+      discordId: user.discordId,
+      email,
+      passwordSet: false,
+      addedBy: ctx.me.discordId,
+      addedAt: Date.now(),
+    });
+    const code = await setCode(ctx, (await ctx.db.get(id))!);
+    await staffLog(ctx, ctx.me.discordId, "staff.add", `${user.username} (${email})`);
+    return { code };
+  },
+});
+
+/** A new setup code, for a first setup or a forgotten password. Cancels the old one. */
+export const newSetupCode = ownerMutation({
+  args: { staffId: v.id("staff") },
+  handler: async (ctx, { staffId }): Promise<{ code: string }> => {
+    const row = await ctx.db.get(staffId);
+    if (!row || isOwner(row.discordId)) fail("NOT_FOUND", "Staff member not found.");
+    const code = await setCode(ctx, row);
+    await staffLog(ctx, ctx.me.discordId, "staff.code", row.email);
+    return { code };
+  },
+});
+
+/** Take someone off staff. Their email and password stop working. */
+export const remove = ownerMutation({
+  args: { staffId: v.id("staff") },
+  handler: async (ctx, { staffId }) => {
+    const row = await ctx.db.get(staffId);
+    if (!row || isOwner(row.discordId)) fail("NOT_FOUND", "Staff member not found.");
+    await ctx.runMutation(components.authUsername.public.deleteUsername, { userId: row.userId });
+    await ctx.db.delete(staffId);
+    await staffLog(ctx, ctx.me.discordId, "staff.remove", row.email);
+  },
+});
+
+// ------------------------------------------------------------ limits
+
+/** Every limit: its built-in default, the staff-set default, and per-server overrides. */
+export const limits = staffQuery({
+  args: {},
+  handler: async (ctx) => {
+    const overrides = await ctx.db.query("limitOverrides").take(2000);
+    const names = new Map<string, string>();
+    for (const o of overrides) {
+      if (o.guildId && !names.has(o.guildId)) names.set(o.guildId, (await getGuild(ctx, o.guildId))?.name ?? o.guildId);
+    }
+    return LIMIT_KEYS.map((key) => {
+      const def = LIMITS[key];
+      const mine = overrides.filter((o) => o.key === key);
+      return {
+        key,
+        group: def.group,
+        label: def.label,
+        help: def.help,
+        builtIn: def.default,
+        unit: def.unit,
+        min: def.min,
+        max: def.max,
+        perServer: def.perServer,
+        value: mine.find((o) => !o.guildId)?.value ?? def.default,
+        servers: mine
+          .filter((o) => o.guildId)
+          .map((o) => ({ guildId: o.guildId!, name: names.get(o.guildId!) ?? o.guildId!, value: o.value }))
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      };
+    });
+  },
+});
+
+/** Servers to pick from when adding a per-server override. */
+export const findServers = staffQuery({
+  args: { search: v.string() },
+  handler: async (ctx, { search }) => {
+    const term = search.trim().toLowerCase();
+    if (!term) return [];
+    const guilds = await ctx.db.query("guilds").take(2000);
+    return guilds
+      .filter((g) => g.active && (g.name.toLowerCase().includes(term) || g.guildId === term))
+      .slice(0, 20)
+      .map((g) => ({ guildId: g.guildId, name: g.name, iconUrl: g.iconUrl }));
+  },
+});
+
+/**
+ * Change a limit for every server (no `guildId`) or one server. `value: null`
+ * goes back: a server to the default, the default to Otto's built-in one.
+ */
+export const setLimit = staffMutation({
+  args: { key: v.string(), guildId: v.optional(v.string()), value: v.union(v.number(), v.null()) },
+  handler: async (ctx, { key, guildId, value }) => {
+    if (!isLimitKey(key)) fail("INVALID", "Unknown limit.");
+    const def = LIMITS[key];
+    if (guildId && !def.perServer) fail("INVALID", "This limit is the same in every server.");
+    if (guildId && !(await getGuild(ctx, guildId))) fail("NOT_FOUND", "Server not found.");
+    if (value !== null && (!Number.isInteger(value) || value < def.min || value > def.max)) {
+      fail("INVALID", `Pick a whole number from ${def.min} to ${def.max}.`);
+    }
+    const before = await limit(ctx, key, guildId);
+    const existing = await ctx.db
+      .query("limitOverrides")
+      .withIndex("by_key_guild", (q) => q.eq("key", key).eq("guildId", guildId))
+      .unique();
+    if (value === null) {
+      if (existing) await ctx.db.delete(existing._id);
+    } else if (existing) {
+      await ctx.db.patch(existing._id, { value, updatedBy: ctx.me.discordId, updatedAt: Date.now() });
+    } else {
+      await ctx.db.insert("limitOverrides", { key, guildId, value, updatedBy: ctx.me.discordId, updatedAt: Date.now() });
+    }
+    const after = await limit(ctx, key, guildId);
+    const where = guildId ? ((await getGuild(ctx, guildId))?.name ?? guildId) : "every server";
+    const change =
+      before === after
+        ? `${def.label} (${where}): set to ${after}`
+        : `${def.label} (${where}): ${before} → ${after}${value === null ? " (back to default)" : ""}`;
+    await staffLog(ctx, ctx.me.discordId, "limit.update", change);
+    // A server's own audit log shows changes to its limits too.
+    if (guildId) {
+      const what = before === after ? `set to ${after}` : `${before} → ${after}`;
+      await audit(ctx, guildId, { discordId: ctx.me.discordId, source: "dashboard" }, "limit.update", `${def.label}: ${what} (by Otto staff)`);
+    }
+  },
+});
+
+/** The newest changes made in the staff area. */
+export const recentChanges = staffQuery({
+  args: {},
+  handler: async (ctx) => {
+    const rows = await ctx.db.query("staffAudit").withIndex("by_at").order("desc").take(50);
+    return await Promise.all(
+      rows.map(async (r) => ({ id: r._id, action: r.action, details: r.details, at: r.at, actor: await profileFor(ctx, r.actorId) })),
+    );
+  },
+});
+
+// ------------------------------------------------------------ usage
+
+/** Per-feature counts for today, the last 7 days and the last 30, plus each day for 30 days. */
+export const usage = staffQuery({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    const days = Array.from({ length: 30 }, (_, i) => usageDay(now - (29 - i) * 86_400_000));
+    const rows = await ctx.db
+      .query("usageDaily")
+      .withIndex("by_day_feature", (q) => q.gte("day", days[0]))
+      .take(5000);
+    const byFeature = new Map<string, number[]>();
+    for (const row of rows) {
+      const i = days.indexOf(row.day);
+      if (i < 0) continue;
+      const series = byFeature.get(row.feature) ?? new Array<number>(30).fill(0);
+      series[i] += row.count;
+      byFeature.set(row.feature, series);
+    }
+    const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+    return {
+      days,
+      features: [...byFeature.entries()]
+        .map(([feature, daily]) => ({
+          feature,
+          today: daily[29],
+          week: sum(daily.slice(23)),
+          month: sum(daily),
+          daily,
+        }))
+        .sort((a, b) => b.month - a.month || a.feature.localeCompare(b.feature)),
+    };
+  },
+});
+
+/** The bot reports each command, app and @Otto mention it handles. */
+export const recordUse = botMutation({
+  args: { feature: v.string() },
+  handler: async (ctx, { feature }) => {
+    if (!/^(command|app|mention):[\w\- /']{1,60}$/u.test(feature)) return;
+    await countUse(ctx, feature);
+  },
+});

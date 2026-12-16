@@ -1,0 +1,126 @@
+"use client"
+
+import * as React from "react"
+import { useMutation, useQuery } from "convex/react"
+import { api } from "@repo/backend/convex/_generated/api"
+
+import { Button } from "@/components/ui/button"
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@/components/ui/combobox"
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Switch } from "@/components/ui/switch"
+import { toast } from "@/components/ui/toast"
+import { errorMessage } from "@/lib/errors"
+
+const TIMEZONES = Intl.supportedValuesOf("timeZone")
+
+/** Settings that follow you into every server. */
+export default function MemberSettingsPage() {
+  const settings = useQuery(api.member.settings)
+  const update = useMutation(api.member.updateSettings)
+  const browserZone = React.useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, [])
+
+  const save = async (changes: Parameters<typeof update>[0], message: string) => {
+    try {
+      await update(changes)
+      toast.add({ title: message, type: "success" })
+    } catch (error) {
+      toast.add({ title: "Couldn't save", description: errorMessage(error), type: "error" })
+    }
+  }
+
+  if (!settings) return <Skeleton className="h-80" />
+
+  return (
+    <>
+      <div className="flex flex-col gap-1">
+        <h2 className="text-xl font-medium">Settings</h2>
+        <p className="text-sm text-muted-foreground">These apply in every server.</p>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Your timezone</CardTitle>
+          <CardDescription>
+            Reminders read times like &quot;at 3pm&quot; or &quot;friday 9am&quot; in this timezone.
+            Without one, Otto uses the timezone of the server you&apos;re in.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Field>
+            <FieldLabel htmlFor="member-timezone">Timezone</FieldLabel>
+            <Combobox
+              items={TIMEZONES}
+              value={settings.timezone}
+              onValueChange={(tz) => {
+                if (tz && tz !== settings.timezone) void save({ timezone: tz as string }, `Timezone set to ${tz}`)
+              }}
+            >
+              <ComboboxInput id="member-timezone" placeholder="Each server's timezone" />
+              <ComboboxContent>
+                <ComboboxEmpty>No timezone found.</ComboboxEmpty>
+                <ComboboxList>
+                  {(tz: string) => (
+                    <ComboboxItem key={tz} value={tz}>
+                      {tz}
+                    </ComboboxItem>
+                  )}
+                </ComboboxList>
+              </ComboboxContent>
+            </Combobox>
+            <FieldDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {settings.timezone !== browserZone && (
+                <Button
+                  variant="link"
+                  className="h-auto p-0"
+                  onClick={() => void save({ timezone: browserZone }, `Timezone set to ${browserZone}`)}
+                >
+                  Use this device&apos;s ({browserZone})
+                </Button>
+              )}
+              {settings.timezone && (
+                <Button
+                  variant="link"
+                  className="h-auto p-0"
+                  onClick={() => void save({ timezone: null }, "Using each server's timezone")}
+                >
+                  Use each server&apos;s instead
+                </Button>
+              )}
+            </FieldDescription>
+          </Field>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Hide me from leaderboards</CardTitle>
+          <CardDescription>
+            Leave you off every leaderboard in every server, on the web and in Discord. Your counts
+            keep going, and you still see your own stats and ranks.
+          </CardDescription>
+          <CardAction>
+            <Switch
+              aria-label="Hide me from leaderboards"
+              checked={settings.hideFromLeaderboards}
+              onCheckedChange={(on) =>
+                void save(
+                  { hideFromLeaderboards: on },
+                  on ? "You're hidden from leaderboards" : "You're back on leaderboards",
+                )
+              }
+            />
+          </CardAction>
+        </CardHeader>
+      </Card>
+    </>
+  )
+}

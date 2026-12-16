@@ -15,19 +15,17 @@ import { audit } from "./lib/audit";
 import { claudeConfigured } from "./lib/claude";
 import { DiscordApiError, discordRequest, postMessage } from "./lib/discord";
 import { fail, getGuild, managerAction, managerMutation, managerQuery } from "./lib/functions";
+import { isOwner, limit, LIMITS } from "./lib/limits";
+import { countUse } from "./lib/usage";
 import { describeSchedule, firstWindow, nextRun, type Schedule } from "./lib/schedule";
 import { summaryEmbed, summaryLinkRow } from "./lib/summaryEmbed";
 import { vActorSource, vFrequency, vSummaryRun } from "./schema";
 import { fetchRecent, readable, SUMMARY_LIMITS, summarizeMessages } from "./summaries";
 
 export const SCHEDULE_LIMITS = {
-  /** Per server. */
-  maxSchedules: 10,
-  /** Channels one summary can post in. */
-  maxPostChannels: 5,
   defaultMinMessages: 10,
-  /** Between "Run now"s of the same schedule. */
-  runNowCooldownMinutes: 10,
+  // Schedules per server, post channels and the "Run now" cooldown are in
+  // lib/limits.ts, where staff can change them.
 };
 
 /** A run that hasn't finished in this long has died; another may start. */
@@ -116,8 +114,9 @@ export const save = managerAction({
     let posts = [...new Set(fields.postChannelIds)];
     // Posting only in the summarized channel is the same as picking none.
     if (posts.length === 1 && posts[0] === fields.channelId) posts = [];
-    if (posts.length > SCHEDULE_LIMITS.maxPostChannels) {
-      fail("LIMIT", `A summary can post in up to ${SCHEDULE_LIMITS.maxPostChannels} channels.`);
+    // The server's own limit is checked when saving; this only keeps the Discord checks below bounded.
+    if (posts.length > LIMITS.schedulePostChannels.max) {
+      fail("LIMIT", `A summary can post in up to ${LIMITS.schedulePostChannels.max} channels.`);
     }
     for (const channelId of [fields.channelId, ...posts]) {
       if (!/^\d{17,20}$/.test(channelId)) fail("INVALID", "Pick a channel.");
@@ -174,6 +173,11 @@ export const upsert = internalMutation({
     if (!Number.isInteger(minMessages) || minMessages < 1 || minMessages > SUMMARY_LIMITS.maxMessages) {
       fail("INVALID", `The minimum has to be 1-${SUMMARY_LIMITS.maxMessages} messages.`);
     }
+    const owner = isOwner(actorId);
+    const maxPosts = await limit(ctx, "schedulePostChannels", guildId);
+    if (!owner && fields.postChannelIds.length > maxPosts) {
+      fail("LIMIT", `A summary can post in up to ${maxPosts} ${maxPosts === 1 ? "channel" : "channels"}.`);
+    }
     const schedule = { frequency: fields.frequency, hour, weekday };
     const row = { channelId: fields.channelId, postChannelIds: fields.postChannelIds, ...schedule, minMessages };
     const actor = { discordId: actorId, source: actorSource };
@@ -193,14 +197,17 @@ export const upsert = internalMutation({
       return { scheduleId };
     }
 
-    const count = (
-      await ctx.db
-        .query("summarySchedules")
-        .withIndex("by_guild", (q) => q.eq("guildId", guildId))
-        .take(SCHEDULE_LIMITS.maxSchedules)
-    ).length;
-    if (count >= SCHEDULE_LIMITS.maxSchedules) {
-      fail("LIMIT", `A server can have up to ${SCHEDULE_LIMITS.maxSchedules} scheduled summaries.`);
+    if (!owner) {
+      const max = await limit(ctx, "schedulesPerServer", guildId);
+      const count = (
+        await ctx.db
+          .query("summarySchedules")
+          .withIndex("by_guild", (q) => q.eq("guildId", guildId))
+          .take(max)
+      ).length;
+      if (count >= max) {
+        fail("LIMIT", `A server can have up to ${max} scheduled summaries.`);
+      }
     }
     const id = await ctx.db.insert("summarySchedules", {
       guildId,
@@ -249,8 +256,8 @@ export const runNow = managerMutation({
     if (schedule.runningSince && now - schedule.runningSince < STALE_RUN_MS) {
       fail("BUSY", "It's already running. The summary will show up in a moment.");
     }
-    const cooldown = SCHEDULE_LIMITS.runNowCooldownMinutes * 60 * 1000;
-    if (schedule.lastRun && now - schedule.lastRun.at < cooldown) {
+    const cooldown = (await limit(ctx, "scheduleRunNowMinutes", guildId)) * 60 * 1000;
+    if (!isOwner(ctx.actor.discordId) && schedule.lastRun && now - schedule.lastRun.at < cooldown) {
       const wait = Math.ceil((schedule.lastRun.at + cooldown - now) / 60_000);
       fail("COOLDOWN", `It just ran. Try again in ${wait} ${wait === 1 ? "minute" : "minutes"}.`);
     }
@@ -412,5 +419,6 @@ export const finish = internalMutation({
       ...(run ? { lastRun: run } : {}),
       ...(coveredUntil !== undefined ? { coveredUntil } : {}),
     });
+    if (coveredUntil !== undefined) await countUse(ctx, "scheduled summary");
   },
 });

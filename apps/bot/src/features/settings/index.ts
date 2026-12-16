@@ -69,6 +69,12 @@ const settings: SlashCommand = {
     )
     .addSubcommand((s) =>
       s
+        .setName("personal-actions")
+        .setDescription("Let members react 🔖 to save a message to their saved board, or turn it off.")
+        .addBooleanOption((o) => o.setName("enabled").setDescription("On or off").setRequired(true)),
+    )
+    .addSubcommand((s) =>
+      s
         .setName("manager-role")
         .setDescription("Let a role manage the bot (Manage Server only).")
         .addStringOption((o) =>
@@ -103,6 +109,7 @@ const settings: SlashCommand = {
         leaderboardVisibility?: Visibility;
         managerRoleIds?: string[];
         summaries?: boolean;
+        personalActions?: boolean;
       } = {};
       if (sub === "timezone") changes = { timezone: interaction.options.getString("timezone", true) };
       if (sub === "week-start") changes = { weekStart: interaction.options.getString("day", true) as "monday" | "sunday" };
@@ -110,6 +117,7 @@ const settings: SlashCommand = {
         changes = { leaderboardVisibility: interaction.options.getString("visibility", true) as Visibility };
       }
       if (sub === "summaries") changes = { summaries: interaction.options.getBoolean("enabled", true) };
+      if (sub === "personal-actions") changes = { personalActions: interaction.options.getBoolean("enabled", true) };
       if (sub === "manager-role") {
         const current = await convex().query(api.guilds.getSettings, base);
         const role = interaction.options.getRole("role", true);
@@ -131,8 +139,9 @@ const settings: SlashCommand = {
         sub === "view" ? "**Settings**" : "**Saved.** Current settings:",
         `Timezone: \`${s.timezone}\``,
         `Weeks start on: ${s.weekStart === "monday" ? "Monday" : "Sunday"}`,
-        `Leaderboard: ${VISIBILITY_LABELS[s.leaderboardVisibility]} (${env.dashboardUrl}/leaderboard/${s.guildId})`,
+        `Leaderboard: ${VISIBILITY_LABELS[s.leaderboardVisibility]} (Server Hub: ${env.dashboardUrl}/hub/${s.guildId})`,
         `AI summaries: ${s.summaries ? "on (message text is sent to Anthropic's Claude to summarize, never stored)" : "off"}`,
+        `Personal actions: ${s.personalActions ? "on (members react 🔖 to save a message to their saved board)" : "off"}`,
         `Manager roles: ${s.managerRoleIds.length ? s.managerRoleIds.map((r) => `<@&${r}>`).join(" ") : "none (owner, Administrator and Manage Server always can)"}`,
         `Dashboard: ${env.dashboardUrl}/g/${s.guildId}`,
         ...(addedRoleId ? ["", managerCommandsTip(`<@&${addedRoleId}>`, interaction.client.user.username)] : []),
