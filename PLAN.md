@@ -26,6 +26,15 @@ server's **manager roles**. Only owners/admins can edit the manager role list.
 Every config change, from Discord or the dashboard, goes through the same
 `manager*` Convex function and is written to the audit log.
 
+**Planned: per-feature permissions** (asked for 2026-12-16). Admins choose which roles
+can use each feature's setup, for example a role that can use `/tracker` but not
+`/settings`. Likely areas: trackers, live alerts, summaries, settings (settings and the
+role lists stay admin-only by default). Manager roles become "everything" on top of that.
+Discord only hides commands by its own permissions, so the matching roles must also be
+allowed on each command under Server Settings → Integrations. Otto could do that itself if
+an admin grants the `applications.commands.permissions.update` permission when signing in
+to the dashboard; worth doing once roles are per feature.
+
 ## Trackers (kudos, bans, …)
 
 - A tracker is an emoji plus access rules. Access is either everyone, or bot managers
@@ -142,6 +151,31 @@ details. Every feature works from Discord and the dashboard.
 4. **The Otto agent.** Builds a tracker from a request on the dashboard or in Discord,
    asks follow-up questions, and the manager confirms the result. The user wants to
    flesh this out more before building. Decide how to host the agent when we get here.
+   Decided 2026-12-16:
+   - **Builds:** new trackers, live alerts and scheduled summaries. No editing at first.
+     Deleting stays with people, never the agent.
+   - **Where:** an "Ask Otto" page with a link in the sidebar, plus a floating button at
+     the bottom right of the dashboard. In Discord, `@Otto` starts a thread and the
+     conversation continues there.
+   - **Follow-ups:** clickable choices, with typing allowed too. At most 4 questions
+     before it shows the draft.
+   - **Draft:** the normal form (tracker, alert or summary), filled in. The person
+     reviews it and presses Save.
+   - **Always asks** about channels, pings and who can use it. Other settings get
+     sensible defaults, shown in the draft.
+   - **Who:** bot managers by default. A server setting lets anyone in the server use it.
+   - **Limits:** 20 conversations per server a day, separate from the quick AI buttons.
+     Editable on the staff limits page.
+   - **Memory:** a conversation keeps its own context (a Discord thread or one Ask Otto
+     session). A new conversation starts fresh. A message someone replies to or links is
+     read as context, only if both Otto and that person can see it.
+   - **Model:** Haiku, like summaries. Switch only if the drafts are poor.
+   - **Hosting:** our own loop in Convex actions.
+   - **Can't do it:** says so and offers to send it as feedback in one click.
+   - **Non-managers' drafts** (when the setting lets anyone use it) go to a manager to
+     approve. With per-feature permissions, anyone allowed to set up that feature saves
+     their own drafts.
+
 5. **Member area and personal reaction actions.** Biggest step; can be split.
    - A dashboard for every member: their servers, stats and settings.
    - Two modes, so people only see what they care about. One login button opens a menu:
@@ -157,6 +191,37 @@ details. Every feature works from Discord and the dashboard.
    - Connected accounts, then 🔖 on YouTube links adding to a playlist. Google's review
      of the YouTube permission takes a while, so apply early.
    - Otto's own emojis, if standard ones aren't enough by then.
+   Decided 2026-12-16 (suggested defaults unless noted):
+   - **Member area:** home page shows your servers and your ranks across them, including
+     your rank on every leaderboard in one place. Settings at first: timezone and hiding
+     yourself from leaderboards. Settings are global, with per-server versions only when
+     asked for. Private, with no public profile for now.
+   - **Saved board (the user's idea):** a basic board of saved messages in the member
+     area, instead of connected accounts. Each item shows the message text, author,
+     server, channel and a link, with filters by server and a way to remove items.
+   - **Two modes:** the mode is remembered on the account. A manager lands in their last
+     mode.
+   - **Personal reaction actions:** 🔖 saves a message, the same emoji for everyone.
+     Servers can turn personal actions off. The message text, author and link are saved,
+     and the saved board says text is copied.
+   - **Emoji stats** (instead of a 🔖 tracker): Otto counts every reaction per emoji per
+     server per day, with no record of who reacted or on which message. Servers get a
+     "Most-used reactions" card on their Server Hub and dashboard, 🔖 saves are counted
+     with no special tracker, and it feeds Otto Wrapped. Personal emoji stats wait for
+     the member area, private to each person.
+   - **Usage for the product owner:** a Usage page in the staff area with counts of
+     commands and features used across all servers (observability, not per person).
+   - **Confirming a save:** Otto adds no reaction (it could only add one ✅, shared by
+     everyone). The member's own 🔖 and the saved board are the confirmation.
+   - **Never signed in:** Otto tells them to sign in to the dashboard to save items, and
+     keeps the 🔖 waiting so it's on their board when they do.
+   - **Telling someone something** (one shared helper, also for reminders and backfill
+     alerts): Otto tries a DM. If DMs are closed (Discord gives no way to check first),
+     it replies in the channel mentioning them, and that note deletes itself after about
+     a minute. It remembers closed DMs for a day and goes straight to the channel.
+   - **Connected accounts (Google/YouTube):** parked. The saved board covers the need
+     for now.
+   - **Otto's own emojis:** application emojis (no server slots), if needed.
 
 6. **Server page styling** (future). Server admins style their public server page (today
    the leaderboard page; it may hold more later). Only that page: the manage dashboard
@@ -171,6 +236,9 @@ before Otto goes public, Kick alerts, a per-tracker "points can't be taken back"
 
 Not planned yet; details still to decide.
 
+- **Otto Wrapped** (noted 2026-12-16). A yearly recap each December, per member and per
+  server: top trackers, top emoji, busiest channels. Needs a year of tracker history and
+  emoji stats kept.
 - **Suggestions to Linear.** Members send a message to Otto's Linear board as a feature
   suggestion, most likely with a message menu command (Apps → Suggest to Otto) that opens a
   short notes form and replies only to them. Otto saves it in Convex, then creates the Linear
