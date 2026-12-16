@@ -16,6 +16,7 @@ import type * as backfill from "../backfill.js";
 import type * as crons from "../crons.js";
 import type * as guildData from "../guildData.js";
 import type * as guilds from "../guilds.js";
+import type * as help from "../help.js";
 import type * as http from "../http.js";
 import type * as leaderboards from "../leaderboards.js";
 import type * as lib_announce from "../lib/announce.js";
@@ -58,6 +59,7 @@ declare const fullApi: ApiFromModules<{
   crons: typeof crons;
   guildData: typeof guildData;
   guilds: typeof guilds;
+  help: typeof help;
   http: typeof http;
   leaderboards: typeof leaderboards;
   "lib/announce": typeof lib_announce;

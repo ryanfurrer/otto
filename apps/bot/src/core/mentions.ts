@@ -1,0 +1,36 @@
+import { Events, type Client, type Message } from "discord.js";
+import type { Feature } from "./types";
+
+/**
+ * One listener for every "@Otto …" message. Each feature's `mentions` are tried
+ * in order on the text with Otto's mention removed. If none match and the
+ * message starts with the mention (or is only the mention), the fallback runs.
+ * Mentions in the middle of other talk that match nothing are left alone.
+ */
+export function registerMentions(client: Client, features: Feature[]) {
+  const commands = features.flatMap((f) => f.mentions ?? []);
+  const fallback = features.find((f) => f.mentionFallback)?.mentionFallback;
+  if (commands.length === 0 && !fallback) return;
+
+  client.on(Events.MessageCreate, async (message: Message) => {
+    if (!message.inGuild() || message.author.bot || !client.user) return;
+    const mention = new RegExp(`<@!?${client.user.id}>`, "g");
+    if (!mention.test(message.content)) return;
+
+    const text = message.content.replace(mention, " ").replace(/\s+/g, " ").trim();
+    try {
+      for (const command of commands) {
+        command.pattern.lastIndex = 0;
+        const match = command.pattern.exec(text);
+        if (match) {
+          await command.handle(message, match);
+          return;
+        }
+      }
+      const startsWithMention = new RegExp(`^\\s*<@!?${client.user.id}>`).test(message.content);
+      if (fallback && (startsWithMention || text === "")) await fallback(message, text);
+    } catch (error) {
+      console.error(`Mention handler failed for "${text.slice(0, 80)}"`, error);
+    }
+  });
+}
