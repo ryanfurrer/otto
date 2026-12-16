@@ -14,7 +14,11 @@ export function registerMentions(client: Client, features: Feature[]) {
 
   client.on(Events.MessageCreate, async (message: Message) => {
     if (!message.inGuild() || message.author.bot || !client.user) return;
-    const mention = new RegExp(`<@!?${client.user.id}>`, "g");
+    // Otto's own role (the one Discord made when Otto joined) counts as a mention of Otto,
+    // since it shows up next to Otto in the @ list.
+    const roleId = message.guild.roles.botRoleFor(client.user)?.id;
+    const tag = `(?:<@!?${client.user.id}>${roleId ? `|<@&${roleId}>` : ""})`;
+    const mention = new RegExp(tag, "g");
     if (!mention.test(message.content)) return;
 
     const text = message.content.replace(mention, " ").replace(/\s+/g, " ").trim();
@@ -27,7 +31,7 @@ export function registerMentions(client: Client, features: Feature[]) {
           return;
         }
       }
-      const startsWithMention = new RegExp(`^\\s*<@!?${client.user.id}>`).test(message.content);
+      const startsWithMention = new RegExp(`^\\s*${tag}`).test(message.content);
       if (fallback && (startsWithMention || text === "")) await fallback(message, text);
     } catch (error) {
       console.error(`Mention handler failed for "${text.slice(0, 80)}"`, error);
