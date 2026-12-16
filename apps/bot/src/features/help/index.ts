@@ -33,7 +33,7 @@ function trackerLine(guild: Guild, t: HelpInfo["trackers"][number]) {
   return `${t.emojiDisplay} **${t.name}**: ${how}${who}. Leaderboard: ${command(guild, t.key)}`;
 }
 
-/** The help embed. `managers` adds the setup commands; only private replies pass it. */
+/** The help embed. `managers` adds the setup commands: "@Otto help" always shows them, /help only to managers. */
 export function helpEmbed(guild: Guild, info: HelpInfo, { managers }: { managers: boolean }) {
   const lines: string[] = [];
   if (info.trackers.length > 0) {
@@ -99,7 +99,7 @@ async function replyToMention(message: Parameters<MentionCommand["handle"]>[0], 
   const info = await helpInfo(message.guild);
   await message.reply({
     content: info ? intro : NOT_SET_UP,
-    embeds: info ? [helpEmbed(message.guild, info, { managers: false })] : [],
+    embeds: info ? [helpEmbed(message.guild, info, { managers: true })] : [],
     allowedMentions: { parse: [], repliedUser: false },
   });
 }
