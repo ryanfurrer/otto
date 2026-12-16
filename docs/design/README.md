@@ -7,3 +7,7 @@ browser. Nothing here is used by the app.
   (build order step 2).
 - [two-modes.html](two-modes.html): the admin and member modes, the sign-in menu and three
   ways to tell the modes apart (step 5, mocked early so step 2 leaves room for it).
+- [step-2-picks.html](step-2-picks.html): the chosen direction. Navigation option A with the
+  logo top-left or bottom-left, the switcher's Manage and Member groups with Server Hub
+  links, and the tinted mode colors (member gray, admin lavender, staff orange) in dark and
+  light.
