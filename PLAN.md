@@ -111,3 +111,115 @@ Build order, with each available from slash commands and the dashboard:
    schedule, not every N messages), covering everything since the last one; quiet stretches
    (fewer than N messages, default 10) roll into the next. Each posts in one or more channels
    (default: the summarized one). Up to 10 per server, separate from the 50 a day.
+
+## Build order (agreed 2026-12-15)
+
+Each step lists the questions to settle before building it. The ideas below have the
+details. Every feature works from Discord and the dashboard.
+
+0. **Start of next session: prod checks** (about 15 minutes, no code).
+   - How the scheduled summary job went.
+   - Try multi-role live-alert pings, a YouTube live alert, multi-emoji trackers.
+   - Test "Remove Otto" on Otto Test Bot in Furrer Dev.
+   - Confirm the prod Discord app has the dashboard's OAuth redirect.
+1. **Quick wins** (small, standalone, one session).
+   - **`/help`** and `@Otto help`. Adds one place that handles `@Otto` mentions, which
+     reminders and Talk to Otto then plug into. Decide: reply only to the asker, or in
+     the channel?
+   - **Reminders.** Decide: DM or channel by default, the furthest ahead a reminder can
+     be, and whether repeating reminders are in scope.
+   - **Suggestions to Linear.** Collects feedback early, while the rest gets built.
+     Decide: which Linear team or project, and whether anyone in any server can send one.
+2. **UI and design pass.** Show design options before building.
+   - One way to move between servers (today: the dashboard switcher, the leaderboard
+     switcher and /servers). Plan room for the member area in step 5.
+   - Light mode colors, the unused badge variants, the rough edges the user noted.
+3. **Talk to Otto and the shared AI pieces.**
+   - Replies a server sets up itself (a trigger and a reply), with a dashboard page.
+   - AI replies, opt-in per server, with per-server and per-person limits.
+   - AI buttons on the dashboard, starting with tracker descriptions.
+   Decide: how much channel history AI replies see, and the daily limits.
+4. **The Otto agent.** Builds a tracker from a request on the dashboard or in Discord,
+   asks follow-up questions, and the manager confirms the result. The user wants to
+   flesh this out more before building. Decide how to host the agent when we get here.
+5. **Member area and personal reaction actions.** Biggest step; can be split.
+   - A dashboard for every member: their servers, stats and settings.
+   - Two modes, so people only see what they care about. One login button opens a menu:
+     "For server admins" goes to the manage dashboard, "For members" goes to their
+     profile. It's the same Discord sign-in either way; the choice sets where they land
+     and can be switched later (someone can be both). Members change settings for all
+     servers at once or per server. Fits with the step 2 navigation work.
+   - Each mode looks a little different so it's obvious which one you're in, especially
+     for managers switching between them. Color first (for example a different accent
+     per mode); other differences like corner radius maybe later. Set this up as a
+     theme per mode, so step 6's per-server page styling can build on the same theming.
+   - Personal reaction actions, starting with 🔖 saving links to a list on their dashboard.
+   - Connected accounts, then 🔖 on YouTube links adding to a playlist. Google's review
+     of the YouTube permission takes a while, so apply early.
+   - Otto's own emojis, if standard ones aren't enough by then.
+
+6. **Server page styling** (future). Server admins style their public server page (today
+   the leaderboard page; it may hold more later). Only that page: the manage dashboard
+   keeps Otto's look. Likely colors, a banner and the server's icon; how far it goes
+   (fonts, layouts, custom CSS) is still open. Name the page first, ideally in the
+   step 2 design pass.
+
+**Backlog** (when there's a reason): manual count corrections, limits on config commands
+before Otto goes public, Kick alerts, a per-tracker "points can't be taken back" setting.
+
+## Ideas to flesh out later (noted 2026-12-15)
+
+Not planned yet; details still to decide.
+
+- **Suggestions to Linear.** Members send a message to Otto's Linear board as a feature
+  suggestion, most likely with a message menu command (Apps → Suggest to Otto) that opens a
+  short notes form and replies only to them. Otto saves it in Convex, then creates the Linear
+  issue with an API key kept in Convex. Needs a per-person limit, no duplicates per message,
+  and a clear note that the message is copied out of the server.
+- **Talk to Otto (`@Otto …`).** Mentioning Otto gets a reply. Two layers:
+  - Deterministic replies that always work: built-in ones (help, a member's stats, a
+    leaderboard, a reminder) plus replies a server sets up itself (a trigger phrase and a
+    reply).
+  - AI replies, opt-in per server like summaries, answered by Claude with Otto's API key.
+    Needs per-server and per-person limits (it's paid for by Otto), a notice that messages
+    go to the AI provider, and a decision on how much channel history it sees.
+  `@Otto summarize` already works, so this extends the existing mention handling.
+- **`/help`.** Lists what Otto does in this server: only features that are on, the server's
+  trackers (emoji first), live alerts, summaries, with the matching commands. Also answers
+  `@Otto help`. Deterministic, no AI.
+- **Reminders.** `/remind` or `@Otto remind me …`: Otto pings the person at that time, in the
+  channel or by DM (their pick). Convex's scheduler runs each one at its time. Times like
+  "in 2 hours" or "tomorrow 9am" parse without AI, in the person's timezone (falls back to
+  the server's). Members can list and cancel their own reminders.
+- **Personal reaction actions (bookmarks and more).** A member reacts with a chosen emoji and
+  Otto does something for *that member*. Discord tells Otto who reacted, so different
+  people can get different results. Example: a 🔖 on a YouTube link adds it to the member's
+  chosen YouTube playlist; on any other link, it saves it somewhere else (a list on their
+  dashboard, or another connected app). Needs:
+  - A personal dashboard for every member, not just managers: their actions, their
+    connected accounts and what each emoji does.
+  - Connected accounts (for example Google, to add to YouTube playlists). Google's YouTube
+    permission needs app verification before the public can use it, and each playlist
+    add costs 50 of the 10,000 daily API units.
+  - Rules for which emojis Otto listens to, so personal actions don't clash with a
+    server's trackers.
+- **Otto's own emojis.** Ship a few emojis with Otto to use for reaction actions. Two ways
+  to get them in front of members:
+  - Upload them to each server. Needs the Create Expressions permission in the invite (not
+    in today's `permissions=216064`), uses the server's emoji slots, and Otto must track
+    each server's emoji ids in case they're renamed or deleted. Probably a dashboard
+    button rather than automatic on join.
+  - Application emojis (up to 2,000, owned by Otto, no server slots). Only Otto can use
+    them; test whether members can click a reaction Otto added with one.
+- **Claude on the dashboard.** Opt-in AI for managers, in two sizes. Both share the per-server
+  AI limits.
+  - Quick helpers: an AI button next to a field (for example a tracker's description) that
+    fills it in. The manager edits it if needed and saves as usual.
+  - An Otto agent that builds things from a request, on the dashboard or with `@Otto`
+    in Discord: "build a tracker that counts 🍪 reactions in #art and announces each one".
+    It asks follow-up questions for the settings it can't guess (who it pings, whether
+    self-reactions count, channels, announcements and so on), offering choices to click
+    rather than typing where it can. It ends with a summary of the finished tracker for the
+    manager to confirm. It only drafts; saving goes through the same checks as the tracker
+    form, and only someone who can manage the server can confirm. Could grow to other
+    features later (live alerts, scheduled summaries).
