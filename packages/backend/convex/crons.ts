@@ -45,4 +45,16 @@ crons.daily(
   internal.summaries.pruneUsage,
 );
 
+crons.hourly(
+  "file waiting feedback in linear",
+  { minuteUTC: 15 },
+  internal.feedback.sendWaiting,
+);
+
+crons.weekly(
+  "prune old feedback",
+  { dayOfWeek: "monday", hourUTC: 11, minuteUTC: 0 },
+  internal.feedback.prune,
+);
+
 export default crons;
