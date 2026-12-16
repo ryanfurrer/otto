@@ -1,6 +1,7 @@
 import { Events, MessageFlags, type Client } from "discord.js";
 import { CommandRegistry } from "./commands";
 import { errorMessage } from "./convex";
+import { registerMentions } from "./mentions";
 import type { Feature } from "./types";
 
 /** Wire every feature's events, register commands, and route interactions to them. */
@@ -20,6 +21,8 @@ export function registerFeatures(client: Client, features: Feature[]) {
       else client.on(handler.event, wrapped);
     }
   }
+
+  registerMentions(client, features);
 
   client.once(Events.ClientReady, async (ready) => {
     try {

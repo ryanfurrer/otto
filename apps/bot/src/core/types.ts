@@ -4,6 +4,7 @@ import type {
   Client,
   ClientEvents,
   ContextMenuCommandBuilder,
+  Message,
   MessageContextMenuCommandInteraction,
   SlashCommandBuilder,
   SlashCommandOptionsOnlyBuilder,
@@ -25,6 +26,17 @@ export type SlashCommand = {
 export type MessageMenuCommand = {
   data: ContextMenuCommandBuilder;
   execute(interaction: MessageContextMenuCommandInteraction<"cached">): Promise<unknown>;
+};
+
+/**
+ * A reply to "@Otto <something>". The router tries each feature's mention
+ * commands in order against the message text with Otto's mention taken out;
+ * the first whose `pattern` matches handles it.
+ */
+export type MentionCommand = {
+  name: string;
+  pattern: RegExp;
+  handle(message: Message<true>, match: RegExpExecArray): Promise<unknown>;
 };
 
 export type EventHandler<E extends keyof ClientEvents = keyof ClientEvents> = {
@@ -55,6 +67,13 @@ export type Feature = {
   guildCommands?: GuildCommandSource;
   /** Apps menu entries on messages. Registered everywhere, like `commands`. */
   messageMenus?: MessageMenuCommand[];
+  /** Replies to "@Otto <something>". */
+  mentions?: MentionCommand[];
+  /**
+   * What to do when someone starts a message with "@Otto" and nothing matches.
+   * One feature sets this (help).
+   */
+  mentionFallback?: (message: Message<true>, text: string) => Promise<unknown>;
   events?: EventHandler<any>[];
 };
 

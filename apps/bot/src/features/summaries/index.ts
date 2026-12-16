@@ -1,7 +1,6 @@
 import {
   ApplicationCommandType,
   ContextMenuCommandBuilder,
-  Events,
   InteractionContextType,
   MessageFlags,
   SlashCommandBuilder,
@@ -12,7 +11,7 @@ import {
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { summaryEmbed, summaryLinkRow } from "@repo/backend/convex/lib/summaryEmbed";
 import { api, convex, errorMessage, secret } from "../../core/convex";
-import { on, type Feature, type MessageMenuCommand, type SlashCommand } from "../../core/types";
+import type { Feature, MentionCommand, MessageMenuCommand, SlashCommand } from "../../core/types";
 import { autoSummary } from "./schedules";
 
 type Summary = FunctionReturnType<typeof api.summaries.summarize>;
@@ -132,33 +131,31 @@ function mentionMode(message: Message, arg: string | undefined): Mode {
   return { kind: "recent" };
 }
 
-async function onMention(message: Message) {
-  if (!message.inGuild() || message.author.bot) return;
-  const me = message.client.user;
-  if (!new RegExp(`<@!?${me.id}>`).test(message.content)) return;
-  const words = message.content.replace(/<@!?\d+>/g, " ");
-  const match = /\bsummar(?:y|ize|ise)\b\s*(\S+)?/i.exec(words);
-  if (!match) return;
-
-  const mode = mentionMode(message, match[1]);
-  await message.channel.sendTyping().catch(() => {});
-  try {
-    const summary = await summarizeFor(message.channelId, message.guildId, message.author.id, me.id, mode);
-    await message.reply({
-      embeds: [embedFor(summary, message.channelId, mode)],
-      allowedMentions: { parse: [], repliedUser: false },
-    });
-  } catch (error) {
-    await message
-      .reply({ content: errorMessage(error), allowedMentions: { parse: [], repliedUser: false } })
-      .catch(() => {});
-  }
-}
+const summarizeMention: MentionCommand = {
+  name: "summarize",
+  pattern: /\bsummar(?:y|ize|ise)\b\s*(\S+)?/i,
+  async handle(message, match) {
+    const me = message.client.user;
+    const mode = mentionMode(message, match[1]);
+    await message.channel.sendTyping().catch(() => {});
+    try {
+      const summary = await summarizeFor(message.channelId, message.guildId, message.author.id, me.id, mode);
+      await message.reply({
+        embeds: [embedFor(summary, message.channelId, mode)],
+        allowedMentions: { parse: [], repliedUser: false },
+      });
+    } catch (error) {
+      await message
+        .reply({ content: errorMessage(error), allowedMentions: { parse: [], repliedUser: false } })
+        .catch(() => {});
+    }
+  },
+};
 
 /** AI summaries: /summarize, Apps → Summarize from here, @Otto summarize, and /auto-summary. */
 export const summaries: Feature = {
   name: "summaries",
   commands: [summarize, autoSummary],
   messageMenus: [summarizeFromHere],
-  events: [on(Events.MessageCreate, onMention)],
+  mentions: [summarizeMention],
 };

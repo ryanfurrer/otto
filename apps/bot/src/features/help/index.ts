@@ -1,0 +1,139 @@
+import {
+  EmbedBuilder,
+  InteractionContextType,
+  MessageFlags,
+  SlashCommandBuilder,
+  type Guild,
+} from "discord.js";
+import type { FunctionReturnType } from "convex/server";
+import { api, convex, isAdmin, secret } from "../../core/convex";
+import { env } from "../../core/env";
+import type { Feature, MentionCommand } from "../../core/types";
+
+type HelpInfo = NonNullable<FunctionReturnType<typeof api.help.forGuild>>;
+
+/**
+ * A clickable command, like </kudos:123>, once Discord has given it an id.
+ * Falls back to plain `/kudos` (for example right after the bot starts).
+ */
+export function command(guild: Guild, name: string) {
+  const [base] = name.split(" ");
+  const found =
+    guild.client.application.commands.cache.find((c) => c.name === base) ??
+    guild.commands.cache.find((c) => c.name === base);
+  return found ? `</${name}:${found.id}>` : `\`/${name}\``;
+}
+
+function trackerLine(guild: Guild, t: HelpInfo["trackers"][number]) {
+  const how =
+    t.kind === "phrase"
+      ? `counts messages that say ${t.phrases.map((p) => `"${p}"`).join(" or ")}`
+      : `react to a message with ${t.emojis.join(" or ")}`;
+  const who = t.restricted ? " (only some roles can use it)" : "";
+  return `${t.emojiDisplay} **${t.name}**: ${how}${who}. Leaderboard: ${command(guild, t.key)}`;
+}
+
+/** The help embed. `managers` adds the setup commands: "@Otto help" always shows them, /help only to managers. */
+export function helpEmbed(guild: Guild, info: HelpInfo, { managers }: { managers: boolean }) {
+  const lines: string[] = [];
+  if (info.trackers.length > 0) {
+    lines.push("**Trackers** count reactions or phrases and keep leaderboards.");
+    lines.push(...info.trackers.map((t) => trackerLine(guild, t)));
+    lines.push(`${command(guild, "stats")} shows anyone's counts.`);
+  } else {
+    lines.push("This server has no trackers yet.");
+  }
+
+  const embed = new EmbedBuilder()
+    .setTitle(`What Otto does in ${info.name}`)
+    .setDescription(lines.join("\n").slice(0, 4096))
+    .setColor(0x5865f2);
+
+  if (info.summaries) {
+    const parts = [
+      `${command(guild, "summarize")} sums up recent messages in a channel.`,
+      "Or right-click a message and pick **Apps → Summarize from here**, or say `@Otto summarize`.",
+    ];
+    if (info.scheduledSummaries > 0) {
+      parts.push(
+        `Otto also posts ${info.scheduledSummaries === 1 ? "a scheduled summary" : `${info.scheduledSummaries} scheduled summaries`} here.`,
+      );
+    }
+    embed.addFields({ name: "AI summaries", value: parts.join("\n") });
+  }
+
+  if (info.alertCount > 0) {
+    embed.addFields({
+      name: "Live alerts",
+      value: `Otto posts when ${info.alertCount === 1 ? "a streamer this server follows goes" : `any of ${info.alertCount} streamers this server follows go`} live on Twitch or YouTube.`,
+    });
+  }
+
+  const links = [`${command(guild, "dashboard")} links to this server's pages.`];
+  if (info.leaderboardVisibility !== "managers") {
+    links.unshift(`[Leaderboards on the web ↗](${env.dashboardUrl}/leaderboard/${guild.id})`);
+  }
+  embed.addFields({ name: "Links", value: links.join("\n") });
+
+  if (managers) {
+    embed.addFields({
+      name: "For bot managers",
+      value: [
+        `${command(guild, "tracker create")} or ${command(guild, "tracker create-phrase")} adds a tracker.`,
+        `${command(guild, "streams add")} sets up live alerts.`,
+        `${command(guild, "auto-summary add")} schedules summaries, and ${command(guild, "settings view")} shows the server's settings.`,
+        `Or do all of it on the [dashboard ↗](${env.dashboardUrl}/g/${guild.id}).`,
+      ].join("\n"),
+    });
+  }
+  return embed;
+}
+
+async function helpInfo(guild: Guild, member?: { isAdmin: boolean; roleIds: string[] }) {
+  return await convex().query(api.help.forGuild, { secret: secret(), guildId: guild.id, member });
+}
+
+const NOT_SET_UP = "Otto isn't set up in this server yet. Try again in a minute.";
+
+async function replyToMention(message: Parameters<MentionCommand["handle"]>[0], intro?: string) {
+  const info = await helpInfo(message.guild);
+  await message.reply({
+    content: info ? intro : NOT_SET_UP,
+    embeds: info ? [helpEmbed(message.guild, info, { managers: true })] : [],
+    allowedMentions: { parse: [], repliedUser: false },
+  });
+}
+
+const helpMention: MentionCommand = {
+  name: "help",
+  pattern: /^(?:help|commands|what can you do)\b/i,
+  handle: (message) => replyToMention(message),
+};
+
+/** /help, "@Otto help", and the reply when someone says "@Otto" with something Otto doesn't know. */
+export const help: Feature = {
+  name: "help",
+  commands: [
+    {
+      data: new SlashCommandBuilder()
+        .setName("help")
+        .setDescription("See what Otto does in this server.")
+        .setContexts(InteractionContextType.Guild),
+      async execute(interaction) {
+        const member = interaction.member;
+        const info = await helpInfo(interaction.guild, {
+          isAdmin: isAdmin(member),
+          roleIds: member.roles.cache.filter((r) => r.id !== interaction.guildId).map((r) => r.id),
+        });
+        await interaction.reply({
+          content: info ? undefined : NOT_SET_UP,
+          embeds: info ? [helpEmbed(interaction.guild, info, { managers: info.canManage })] : [],
+          flags: MessageFlags.Ephemeral,
+        });
+      },
+    },
+  ],
+  mentions: [helpMention],
+  mentionFallback: (message, text) =>
+    replyToMention(message, text ? "I don't know how to do that yet. Here's what I can do:" : undefined),
+};
