@@ -385,6 +385,26 @@ export default defineSchema({
     .index("by_guild", ["guildId"])
     .index("by_next", ["nextRunAt"]),
 
+  /**
+   * A reminder waiting to be sent (/remind, "@Otto remind me"). Deleted once
+   * it's sent or cancelled.
+   */
+  reminders: defineTable({
+    guildId: v.string(),
+    /** Where it was set. Channel reminders post here. */
+    channelId: v.string(),
+    userId: v.string(),
+    what: v.string(),
+    /** A message to link back to, e.g. the one they replied to. */
+    linkUrl: v.optional(v.string()),
+    deliver: v.union(v.literal("dm"), v.literal("channel")),
+    dueAt: v.number(),
+    createdAt: v.number(),
+    scheduledId: v.optional(v.id("_scheduled_functions")),
+    /** Already tried again once after Discord failed. */
+    retried: v.optional(v.boolean()),
+  }).index("by_user", ["userId", "dueAt"]),
+
   /** Cached Twitch app access token (single row). */
   twitchAuth: defineTable({
     accessToken: v.string(),
