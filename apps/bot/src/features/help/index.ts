@@ -69,6 +69,11 @@ export function helpEmbed(guild: Guild, info: HelpInfo, { managers }: { managers
     });
   }
 
+  embed.addFields({
+    name: "Feedback",
+    value: `Found a bug or have an idea? Say \`@Otto bug: …\` or \`@Otto idea: …\`, or use ${command(guild, "feedback")}.`,
+  });
+
   const links = [`${command(guild, "dashboard")} links to this server's pages.`];
   if (info.leaderboardVisibility !== "managers") {
     links.unshift(`[Leaderboards on the web ↗](${env.dashboardUrl}/leaderboard/${guild.id})`);

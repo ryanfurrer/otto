@@ -15,7 +15,9 @@ import {
   type MessageContextMenuCommandInteraction,
 } from "discord.js";
 import { api, convex, errorMessage, secret } from "../../core/convex";
-import type { Feature, MessageMenuCommand, SlashCommand } from "../../core/types";
+import { env } from "../../core/env";
+import type { Feature, MentionCommand, MessageMenuCommand, SlashCommand } from "../../core/types";
+import { command } from "../help";
 
 type Kind = "idea" | "bug" | "other";
 
@@ -120,9 +122,93 @@ const sendAsFeedback: MessageMenuCommand = {
     }),
 };
 
-/** Feedback for Otto's developer: /feedback and Apps → Send as feedback to Otto. Filed in Linear. */
+const KIND_WORDS = String.raw`bug(?:\s+report)?|feature(?:\s+request)?|idea|suggestion|feedback`;
+
+/**
+ * "@Otto bug: …", "@Otto idea: …", "@Otto I found a bug when …", or a reply saying
+ * "@Otto this is a bug" or "@Otto file that as a feature". It has to start the message,
+ * so talking about bugs files nothing.
+ */
+const FEEDBACK_PATTERN = new RegExp(
+  "^" +
+    // "file that as a …", "send this as …": an instruction about the message they replied to.
+    String.raw`(?<ask>(?:please\s+)?(?:file|log|send|report|submit|add|save)\s+(?:this|that|it)\s+(?:as|to)\s+)?` +
+    // "I found a …", "this is a …": a sentence worth keeping whole.
+    String.raw`(?<leadIn>(?:i\s+(?:have|found|got|think\s+i\s+found)|i've\s+(?:got|found)|here'?s|there'?s|this\s+is|that'?s|it'?s)\s+)?` +
+    String.raw`(?:an?\s+|another\s+|some\s+|my\s+)?(?<word>${KIND_WORDS})\b\s*(?<separator>[:.,!\-–—]?)\s*(?<rest>[\s\S]*)$`,
+  "i",
+);
+
+function kindOf(word: string): Kind {
+  const w = word.toLowerCase();
+  if (w.startsWith("bug")) return "bug";
+  if (w === "feedback") return "other";
+  return "idea";
+}
+
+const KIND_NAME: Record<Kind, string> = { bug: "bug report", idea: "idea", other: "feedback" };
+
+/** Shorter than this, and not a reply, it's "I have feedback" rather than the feedback itself. */
+const MIN_NOTE = 8;
+
+function waysToSend(message: Message<true>) {
+  return [
+    "Happy to pass it on to the people who make Otto. You can:",
+    "- Say it here, like `@Otto bug: what went wrong` or `@Otto idea: what you'd like`.",
+    "- Reply to a message with `@Otto this is a bug` to send that message along.",
+    `- Use ${command(message.guild, "feedback")} to fill in a form only you can see.`,
+    "- Right-click any message, then **Apps → Send as feedback to Otto**.",
+    `- Or pick **Send feedback** in your account menu on the [dashboard ↗](${env.dashboardUrl}).`,
+  ].join("\n");
+}
+
+const feedbackMention: MentionCommand = {
+  name: "feedback",
+  pattern: FEEDBACK_PATTERN,
+  async handle(message, match) {
+    const { ask, leadIn, word, separator, rest } = match.groups!;
+    const replied = message.reference?.messageId ? await message.fetchReference().catch(() => null) : null;
+    const reply = (content: string) => message.reply({ content, allowedMentions: { parse: [], repliedUser: false } });
+
+    if (rest.trim().length < MIN_NOTE && !replied) return reply(waysToSend(message));
+
+    const kind = kindOf(word);
+    // "bug: the leaderboard is empty" files "the leaderboard is empty". Sentences like
+    // "I found a bug when …" or "feature request for dark mode" are kept whole.
+    // "file that as a feature" is only about the replied-to message, so it adds no note.
+    const note = ask ? rest.trim() : !leadIn && separator ? rest.trim() : match[0];
+    try {
+      await convex().mutation(api.feedback.submitFromBot, {
+        secret: secret(),
+        guildId: message.guildId,
+        userId: message.author.id,
+        userName: message.member?.displayName ?? message.author.displayName,
+        kind,
+        note: note.slice(0, 1000),
+        messageId: replied?.id,
+        quote: replied
+          ? {
+              authorName: replied.member?.displayName ?? replied.author.displayName,
+              content: quotedText(replied),
+              url: replied.url,
+            }
+          : undefined,
+      });
+      const included = replied ? "your Discord name, this server's name and the message you replied to" : "your Discord name and this server's name";
+      return reply(`Thanks! I sent your ${KIND_NAME[kind]} to the people who make Otto.\n-# It includes ${included}.`);
+    } catch (error) {
+      return reply(errorMessage(error));
+    }
+  },
+};
+
+/**
+ * Feedback for Otto's developer: /feedback, Apps → Send as feedback to Otto, and
+ * "@Otto bug: …". Filed in Linear.
+ */
 export const feedback: Feature = {
   name: "feedback",
   commands: [feedbackCommand],
   messageMenus: [sendAsFeedback],
+  mentions: [feedbackMention],
 };

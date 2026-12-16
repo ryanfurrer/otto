@@ -177,15 +177,22 @@ async function linear<T>(apiKey: string, query: string, variables: Record<string
   return body.data;
 }
 
-/** The team's labels named like the kind ("Bug", "Feature"/"Idea"), if it has them. */
-async function labelFor(apiKey: string, teamId: string, kind: Kind) {
+/**
+ * Label ids for the issue: the team's label named like the kind ("Bug", "Feature"/"Idea"),
+ * plus LINEAR_EXTRA_LABEL (like "Test" on dev), if the team has them.
+ */
+async function labelsFor(apiKey: string, teamId: string, kind: Kind) {
   const names = kind === "bug" ? ["bug"] : kind === "idea" ? ["feature", "idea", "feature request"] : ["feedback"];
+  const extra = optionalEnv("LINEAR_EXTRA_LABEL")?.toLowerCase();
   const data = await linear<{ team: { labels: { nodes: { id: string; name: string }[] } } }>(
     apiKey,
     `query($teamId: String!) { team(id: $teamId) { labels(first: 100) { nodes { id name } } } }`,
     { teamId },
   );
-  return data.team.labels.nodes.find((l) => names.includes(l.name.toLowerCase()))?.id;
+  const labels = data.team.labels.nodes;
+  const kindLabel = labels.find((l) => names.includes(l.name.toLowerCase()));
+  const extraLabel = extra ? labels.find((l) => l.name.toLowerCase() === extra) : undefined;
+  return [kindLabel?.id, extraLabel?.id].filter((id): id is string => !!id);
 }
 
 /** File one feedback as a Linear issue. Leaves it waiting if Linear isn't set up. */
@@ -194,22 +201,24 @@ export const send = internalAction({
   handler: async (ctx, { id }) => {
     const apiKey = optionalEnv("LINEAR_API_KEY");
     const teamId = optionalEnv("LINEAR_TEAM_ID");
+    const projectId = optionalEnv("LINEAR_PROJECT_ID");
     if (!apiKey || !teamId) return; // Waits until both are set; see sendWaiting.
 
     const found = await ctx.runQuery(internal.feedback.get, { id });
     if (!found || found.feedback.state === "sent") return;
     const { feedback, guildName } = found;
     try {
-      const labelId = await labelFor(apiKey, teamId, feedback.kind).catch(() => undefined);
+      const labelIds = await labelsFor(apiKey, teamId, feedback.kind).catch(() => []);
       const data = await linear<{ issueCreate: { success: boolean; issue: { url: string } | null } }>(
         apiKey,
         `mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { url } } }`,
         {
           input: {
             teamId,
+            ...(projectId ? { projectId } : {}),
             title: issueTitle(feedback.kind, feedback.note, feedback.quote?.content),
             description: issueBody(feedback, guildName),
-            ...(labelId ? { labelIds: [labelId] } : {}),
+            ...(labelIds.length ? { labelIds } : {}),
           },
         },
       );

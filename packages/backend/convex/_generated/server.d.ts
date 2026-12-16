@@ -36,6 +36,8 @@ type Env = {
   readonly BOT_SECRET: string | undefined;
   readonly DISCORD_BOT_TOKEN: string | undefined;
   readonly LINEAR_API_KEY: string | undefined;
+  readonly LINEAR_EXTRA_LABEL: string | undefined;
+  readonly LINEAR_PROJECT_ID: string | undefined;
   readonly LINEAR_TEAM_ID: string | undefined;
   readonly SITE_URL: string | undefined;
   readonly TWITCH_CLIENT_ID: string | undefined;
