@@ -27,10 +27,10 @@ export function homeFor(mode: Mode | null | undefined) {
 }
 
 /**
- * Put the page in a mode: sets the colors (on <html>, so menus and dialogs
+ * Put the page in a mode (or the Otto staff area): sets the colors (on <html>, so menus and dialogs
  * that open over the page match) and remembers it on the account.
  */
-export function useMode(mode: Mode) {
+export function useMode(mode: Mode | "staff") {
   const { isAuthenticated } = useConvexAuth()
   const setMode = useMutation(api.member.setMode)
 
@@ -38,12 +38,16 @@ export function useMode(mode: Mode) {
     const root = document.documentElement
     if (mode === "member") root.dataset.mode = "member"
     else delete root.dataset.mode
+    if (mode === "staff") root.dataset.staff = ""
+    else delete root.dataset.staff
     return () => {
       delete root.dataset.mode
+      delete root.dataset.staff
     }
   }, [mode])
 
+  // The staff area isn't a mode people land in, so it isn't remembered.
   React.useEffect(() => {
-    if (isAuthenticated) setMode({ mode }).catch(() => {})
+    if (isAuthenticated && mode !== "staff") setMode({ mode }).catch(() => {})
   }, [isAuthenticated, mode, setMode])
 }

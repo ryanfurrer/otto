@@ -1,5 +1,6 @@
 import { setupConvexAuth } from "@convex-dev/auth/server";
 import { setupDiscord } from "@convex-dev/auth/methods/discord/server";
+import { setupUsernamePassword } from "@convex-dev/auth/methods/username-password/server";
 import { components, internal } from "./_generated/api";
 import { optionalEnv } from "./lib/env";
 
@@ -18,3 +19,13 @@ export const { startSignInWithDiscord, completeSignInWithDiscord } =
     createUser: internal.users.createDiscordUser,
     onSignIn: internal.users.syncDiscordProfile,
   });
+
+/**
+ * Otto staff can also sign in with their email (stored as the username) and
+ * password. There's no sign-up: `staff.setUp` adds a password to an account
+ * made by signing in with Discord, so this signs in to that same account.
+ */
+export const { signInWithUsernamePassword } = setupUsernamePassword(core, {
+  component: components.authPassword,
+  usernameComponent: components.authUsername,
+}).attachUserCallbacks({ createUser: internal.staff.refusePasswordSignUp });

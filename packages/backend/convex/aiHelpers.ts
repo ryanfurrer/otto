@@ -9,33 +9,34 @@ import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
 import { claudeConfigured, writeTrackerDescription } from "./lib/claude";
 import { fail, managerAction } from "./lib/functions";
+import { isOwner, limit } from "./lib/limits";
+import { countUse } from "./lib/usage";
 
-export const AI_HELPER_LIMITS = {
-  /** Per person, between uses. */
-  cooldownSeconds: 5,
-  /** Per server, in any 24 hours. */
-  perDay: 50,
-};
 
 const DAY = 24 * 60 * 60 * 1000;
 
 export const reserve = internalMutation({
   args: { guildId: v.string(), userId: v.string() },
   handler: async (ctx, { guildId, userId }) => {
+    await countUse(ctx, "ai suggestion");
+    // The owner skips the limits, and their uses don't count toward the server's.
+    if (isOwner(userId)) return;
     const now = Date.now();
+    const cooldownMs = (await limit(ctx, "aiSuggestionCooldownSeconds", guildId)) * 1000;
     const recent = await ctx.db
       .query("aiHelperUsage")
       .withIndex("by_guild_user_at", (q) =>
-        q.eq("guildId", guildId).eq("userId", userId).gte("at", now - AI_HELPER_LIMITS.cooldownSeconds * 1000),
+        q.eq("guildId", guildId).eq("userId", userId).gte("at", now - cooldownMs),
       )
       .first();
     if (recent) fail("COOLDOWN", "One moment. Try again in a few seconds.");
+    const perDay = await limit(ctx, "aiSuggestionsPerDay", guildId);
     const today = await ctx.db
       .query("aiHelperUsage")
       .withIndex("by_guild_at", (q) => q.eq("guildId", guildId).gte("at", now - DAY))
-      .take(AI_HELPER_LIMITS.perDay);
-    if (today.length >= AI_HELPER_LIMITS.perDay) {
-      fail("LIMIT", `This server has used its ${AI_HELPER_LIMITS.perDay} AI suggestions for today. Try again tomorrow.`);
+      .take(perDay);
+    if (today.length >= perDay) {
+      fail("LIMIT", `This server has used its ${perDay} AI suggestions for today. Try again tomorrow.`);
     }
     await ctx.db.insert("aiHelperUsage", { guildId, userId, at: now });
   },

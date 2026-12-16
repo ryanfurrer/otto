@@ -5,7 +5,8 @@ import { useQuery } from "convex/react"
 import { useAuthActions } from "@convex-dev/auth/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import { Icon } from "@/components/ui/icon"
-import { BubbleChatAddIcon, Logout01Icon } from "@hugeicons/core-free-icons"
+import { BubbleChatAddIcon, Logout01Icon, ShieldUserIcon } from "@hugeicons/core-free-icons"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 
 import { FeedbackDialog } from "@/components/app/feedback-dialog"
@@ -22,11 +23,13 @@ import {
 } from "@/components/ui/dropdown-menu"
 
 /**
- * The account menu at the top right: send feedback, sign out. Admin and
- * Member mode are the tabs at the top of the sidebar.
+ * The account menu at the top right: send feedback, sign out, and the Otto
+ * staff area for staff. Admin and Member mode are the tabs at the top of the
+ * sidebar.
  */
 export function UserMenu() {
   const me = useQuery(api.users.me)
+  const staff = useQuery(api.staff.status, me ? {} : "skip")
   const { signOut } = useAuthActions()
   const router = useRouter()
   const [feedbackOpen, setFeedbackOpen] = React.useState(false)
@@ -44,6 +47,12 @@ export function UserMenu() {
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
+            {staff && (
+              <DropdownMenuItem render={<Link href="/staff" />}>
+                <Icon icon={ShieldUserIcon} />
+                Otto staff
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onClick={() => setFeedbackOpen(true)}>
               <Icon icon={BubbleChatAddIcon} />
               Send feedback

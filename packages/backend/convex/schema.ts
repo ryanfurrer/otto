@@ -63,7 +63,9 @@ export default defineSchema({
     timezone: v.optional(v.string()),
     /** Left off every leaderboard, in every server. */
     hideFromLeaderboards: v.optional(v.boolean()),
-  }).index("by_discordId", ["discordId"]),
+  })
+    .index("by_discordId", ["discordId"])
+    .index("by_username", ["username"]),
 
   /** One row per Discord server the bot has joined. */
   guilds: defineTable({
@@ -530,4 +532,56 @@ export default defineSchema({
     accessToken: v.string(),
     expiresAt: v.number(),
   }),
+
+  /**
+   * Otto staff: people the owner trusts to change limits. The owner (from
+   * OTTO_OWNER_DISCORD_ID) gets a row too, for their email and password.
+   * `setupCodeHash` is the SHA-256 of a one-time setup code the owner hands
+   * out; staff use it to set their password.
+   */
+  staff: defineTable({
+    userId: v.id("users"),
+    discordId: v.string(),
+    email: v.string(),
+    /** Set once they've chosen a password. */
+    passwordSet: v.boolean(),
+    setupCodeHash: v.optional(v.string()),
+    setupExpiresAt: v.optional(v.number()),
+    addedBy: v.string(),
+    addedAt: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_email", ["email"]),
+
+  /**
+   * Limits changed from the staff area. No `guildId` = the new default for
+   * every server; with one, an override for that server.
+   */
+  limitOverrides: defineTable({
+    key: v.string(),
+    guildId: v.optional(v.string()),
+    value: v.number(),
+    updatedBy: v.string(),
+    updatedAt: v.number(),
+  })
+    .index("by_key_guild", ["key", "guildId"])
+    .index("by_guild", ["guildId"]),
+
+  /** What staff changed, newest first on the staff area. */
+  staffAudit: defineTable({
+    actorId: v.string(),
+    action: v.string(),
+    details: v.optional(v.string()),
+    at: v.number(),
+  }).index("by_at", ["at"]),
+
+  /**
+   * How much each command and feature is used, across all servers, per UTC
+   * day. Counts only: no person or server.
+   */
+  usageDaily: defineTable({
+    day: v.string(),
+    feature: v.string(),
+    count: v.number(),
+  }).index("by_day_feature", ["day", "feature"]),
 });

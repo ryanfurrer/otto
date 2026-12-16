@@ -29,6 +29,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { BRAND, SITE } from "@/lib/site"
+import { cn } from "@/lib/utils"
 
 export type NavItem = {
   href: string
@@ -56,7 +57,8 @@ export function AppShell({
   actions,
   children,
 }: {
-  mode: Mode
+  /** "staff" is the Otto staff area: tinted, and neither tab is on. */
+  mode: Mode | "staff"
   guildId?: string
   switcher: React.ReactNode
   groups: NavGroup[]
@@ -71,16 +73,25 @@ export function AppShell({
   const { isAuthenticated, isLoading } = useConvexAuth()
 
   return (
-    <div data-mode={mode === "member" ? "member" : undefined} className="contents">
+    <div
+      data-mode={mode === "member" ? "member" : undefined}
+      data-staff={mode === "staff" ? "" : undefined}
+      className="contents"
+    >
       <SidebarProvider>
         <AppSidebar
-          tabs={<ModeTabs mode={mode} guildId={guildId} />}
+          tabs={<ModeTabs mode={mode === "staff" ? null : mode} guildId={guildId} />}
           switcher={switcher}
           groups={groups}
           active={active}
         />
         <SidebarInset>
-          <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
+          <header
+            className={cn(
+              "flex h-14 shrink-0 items-center gap-2 border-b px-4",
+              mode === "staff" && "bg-(--staff-bar)",
+            )}
+          >
             <SidebarTrigger />
             <h1 className="truncate text-sm font-medium">{title}</h1>
             <div className="ms-auto flex items-center gap-2">

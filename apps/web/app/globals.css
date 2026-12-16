@@ -201,6 +201,48 @@
     --sidebar-ring: oklch(0.556 0 0);
 }
 
+/*
+ * Otto staff: a tinted sidebar and top bar, plus a faint page tint, on top of
+ * the admin colors. The hue is still being picked (the staff area has a
+ * temporary picker): it sets --staff-h (hue) and --staff-c (1 = full tint,
+ * lower for grayer hues like slate) on <html> with data-staff.
+ */
+:root {
+    --staff-h: 190;
+    --staff-c: 1;
+}
+
+[data-staff] {
+    --background: oklch(0.993 calc(0.006 * var(--staff-c)) var(--staff-h));
+    --primary: oklch(0.45 calc(0.1 * var(--staff-c)) var(--staff-h));
+    --primary-foreground: oklch(0.985 0 0);
+    --ring: oklch(0.6 calc(0.1 * var(--staff-c)) var(--staff-h));
+    --staff-bar: oklch(0.965 calc(0.03 * var(--staff-c)) var(--staff-h));
+    --sidebar: oklch(0.955 calc(0.035 * var(--staff-c)) var(--staff-h));
+    --sidebar-foreground: oklch(0.2 calc(0.04 * var(--staff-c)) var(--staff-h));
+    --sidebar-primary: oklch(0.45 calc(0.1 * var(--staff-c)) var(--staff-h));
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.91 calc(0.05 * var(--staff-c)) var(--staff-h));
+    --sidebar-accent-foreground: oklch(0.2 calc(0.04 * var(--staff-c)) var(--staff-h));
+    --sidebar-border: oklch(0.89 calc(0.04 * var(--staff-c)) var(--staff-h));
+}
+
+.dark[data-staff],
+.dark [data-staff] {
+    --background: oklch(0.15 calc(0.012 * var(--staff-c)) var(--staff-h));
+    --primary: oklch(0.8 calc(0.1 * var(--staff-c)) var(--staff-h));
+    --primary-foreground: oklch(0.18 calc(0.03 * var(--staff-c)) var(--staff-h));
+    --ring: oklch(0.6 calc(0.1 * var(--staff-c)) var(--staff-h));
+    --staff-bar: oklch(0.2 calc(0.035 * var(--staff-c)) var(--staff-h));
+    --sidebar: oklch(0.21 calc(0.04 * var(--staff-c)) var(--staff-h));
+    --sidebar-foreground: oklch(0.96 calc(0.01 * var(--staff-c)) var(--staff-h));
+    --sidebar-primary: oklch(0.7 calc(0.12 * var(--staff-c)) var(--staff-h));
+    --sidebar-primary-foreground: oklch(0.18 0 0);
+    --sidebar-accent: oklch(0.29 calc(0.05 * var(--staff-c)) var(--staff-h));
+    --sidebar-accent-foreground: oklch(0.96 0 0);
+    --sidebar-border: oklch(1 0 0 / 10%);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

@@ -9,13 +9,14 @@ import { internal } from "./_generated/api";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { DiscordApiError, postMessage, type DiscordMessage } from "./lib/discord";
 import { sendDm } from "./notify";
+import { isOwner, limit } from "./lib/limits";
+import { countUse } from "./lib/usage";
 import { botMutation, botQuery, fail, getGuild } from "./lib/functions";
 import { parseReminder, REMINDER_MAX_MS, REMINDER_MIN_MS } from "./lib/reminderTime";
 import { DEFAULT_TIMEZONE } from "./guilds";
 
 export const REMINDER_LIMITS = {
-  /** Waiting reminders per person, across servers. */
-  perPerson: 25,
+  // Waiting reminders per person is remindersPerPerson in lib/limits.ts.
   whatMax: 500,
 };
 
@@ -66,12 +67,15 @@ export const create = botMutation({
       fail("INVALID", describeLimits());
     }
 
-    const waiting = await ctx.db
-      .query("reminders")
-      .withIndex("by_user", (q) => q.eq("userId", args.userId))
-      .take(REMINDER_LIMITS.perPerson);
-    if (waiting.length >= REMINDER_LIMITS.perPerson) {
-      fail("LIMIT", `You have ${REMINDER_LIMITS.perPerson} reminders waiting. Cancel one with /remind cancel first.`);
+    if (!isOwner(args.userId)) {
+      const perPerson = await limit(ctx, "remindersPerPerson");
+      const waiting = await ctx.db
+        .query("reminders")
+        .withIndex("by_user", (q) => q.eq("userId", args.userId))
+        .take(perPerson);
+      if (waiting.length >= perPerson) {
+        fail("LIMIT", `You have ${perPerson} reminders waiting. Cancel one with /remind cancel first.`);
+      }
     }
 
     const id = await ctx.db.insert("reminders", {
@@ -85,6 +89,7 @@ export const create = botMutation({
       createdAt: now,
     });
     const scheduledId = await ctx.scheduler.runAt(parsed.dueAt, internal.reminders.deliver, { id });
+    await countUse(ctx, "reminder");
     await ctx.db.patch(id, { scheduledId });
     return {
       id,
@@ -104,7 +109,7 @@ export const listMine = botQuery({
     const rows = await ctx.db
       .query("reminders")
       .withIndex("by_user", (q) => q.eq("userId", userId))
-      .take(REMINDER_LIMITS.perPerson);
+      .take(100);
     return rows.map((r) => ({
       id: r._id,
       guildId: r.guildId,

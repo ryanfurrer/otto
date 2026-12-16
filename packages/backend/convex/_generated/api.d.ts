@@ -32,6 +32,7 @@ import type * as lib_emoji from "../lib/emoji.js";
 import type * as lib_emojiStats from "../lib/emojiStats.js";
 import type * as lib_env from "../lib/env.js";
 import type * as lib_functions from "../lib/functions.js";
+import type * as lib_limits from "../lib/limits.js";
 import type * as lib_periods from "../lib/periods.js";
 import type * as lib_phrase from "../lib/phrase.js";
 import type * as lib_reminderTime from "../lib/reminderTime.js";
@@ -41,6 +42,7 @@ import type * as lib_streams from "../lib/streams.js";
 import type * as lib_summaryEmbed from "../lib/summaryEmbed.js";
 import type * as lib_trackerLists from "../lib/trackerLists.js";
 import type * as lib_twitch from "../lib/twitch.js";
+import type * as lib_usage from "../lib/usage.js";
 import type * as lib_visibility from "../lib/visibility.js";
 import type * as lib_youtube from "../lib/youtube.js";
 import type * as member from "../member.js";
@@ -48,6 +50,7 @@ import type * as notify from "../notify.js";
 import type * as reminders from "../reminders.js";
 import type * as saved from "../saved.js";
 import type * as serverList from "../serverList.js";
+import type * as staff from "../staff.js";
 import type * as streams from "../streams.js";
 import type * as summaries from "../summaries.js";
 import type * as trackers from "../trackers.js";
@@ -85,6 +88,7 @@ declare const fullApi: ApiFromModules<{
   "lib/emojiStats": typeof lib_emojiStats;
   "lib/env": typeof lib_env;
   "lib/functions": typeof lib_functions;
+  "lib/limits": typeof lib_limits;
   "lib/periods": typeof lib_periods;
   "lib/phrase": typeof lib_phrase;
   "lib/reminderTime": typeof lib_reminderTime;
@@ -94,6 +98,7 @@ declare const fullApi: ApiFromModules<{
   "lib/summaryEmbed": typeof lib_summaryEmbed;
   "lib/trackerLists": typeof lib_trackerLists;
   "lib/twitch": typeof lib_twitch;
+  "lib/usage": typeof lib_usage;
   "lib/visibility": typeof lib_visibility;
   "lib/youtube": typeof lib_youtube;
   member: typeof member;
@@ -101,6 +106,7 @@ declare const fullApi: ApiFromModules<{
   reminders: typeof reminders;
   saved: typeof saved;
   serverList: typeof serverList;
+  staff: typeof staff;
   streams: typeof streams;
   summaries: typeof summaries;
   trackers: typeof trackers;
@@ -137,4 +143,6 @@ export declare const internal: FilterApi<
 export declare const components: {
   auth: import("@convex-dev/auth/_generated/component.js").ComponentApi<"auth">;
   authDiscord: import("@convex-dev/auth/components/discord/_generated/component.js").ComponentApi<"authDiscord">;
+  authPassword: import("@convex-dev/auth/components/password/_generated/component.js").ComponentApi<"authPassword">;
+  authUsername: import("@convex-dev/auth/components/username/_generated/component.js").ComponentApi<"authUsername">;
 };

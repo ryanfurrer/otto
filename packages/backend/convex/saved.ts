@@ -12,6 +12,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import { botMutation, fail, getDashboardDiscordId, getGuild } from "./lib/functions";
+import { countUse } from "./lib/usage";
 import { optionalEnv } from "./lib/env";
 
 /** The emoji that saves a message. */
@@ -61,6 +62,7 @@ export const saveFromBot = botMutation({
       .unique();
     if ((counted?.count ?? 0) >= SAVED_MAX) return { status: "full" };
 
+    await countUse(ctx, "save");
     await ctx.db.insert("savedMessages", {
       userId: args.userId,
       guildId: args.guildId,

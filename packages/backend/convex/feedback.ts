@@ -10,10 +10,11 @@ import type { Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery, mutation, type MutationCtx } from "./_generated/server";
 import { botMutation, fail, getDashboardDiscordId, getGuild } from "./lib/functions";
 import { optionalEnv } from "./lib/env";
+import { isOwner, limit } from "./lib/limits";
+import { countUse } from "./lib/usage";
 
 export const FEEDBACK_LIMITS = {
-  /** Per person, in any 24 hours. */
-  perDay: 5,
+  // The per-day limit is feedbackPerDay in lib/limits.ts.
   noteMax: 1000,
   quoteMax: 1500,
 };
@@ -43,12 +44,15 @@ async function submit(
   if (note.length > FEEDBACK_LIMITS.noteMax) fail("INVALID", `Keep it under ${FEEDBACK_LIMITS.noteMax} characters.`);
   if (!note && !args.quote?.content.trim()) fail("INVALID", "Write a few words about it first.");
 
-  const recent = await ctx.db
-    .query("feedback")
-    .withIndex("by_user", (q) => q.eq("userId", args.userId).gt("createdAt", Date.now() - DAY))
-    .take(FEEDBACK_LIMITS.perDay);
-  if (recent.length >= FEEDBACK_LIMITS.perDay) {
-    fail("LIMIT", `You can send ${FEEDBACK_LIMITS.perDay} a day. Thanks for all of it! Try again tomorrow.`);
+  if (!isOwner(args.userId)) {
+    const perDay = await limit(ctx, "feedbackPerDay");
+    const recent = await ctx.db
+      .query("feedback")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId).gt("createdAt", Date.now() - DAY))
+      .take(perDay);
+    if (recent.length >= perDay) {
+      fail("LIMIT", `You can send ${perDay} a day. Thanks for all of it! Try again tomorrow.`);
+    }
   }
   if (args.messageId) {
     const already = await ctx.db
@@ -75,6 +79,7 @@ async function submit(
     createdAt: Date.now(),
   });
   await ctx.scheduler.runAfter(0, internal.feedback.send, { id });
+  await countUse(ctx, "feedback");
 }
 
 /** From Discord: /feedback or Apps → Send as feedback to Otto. */

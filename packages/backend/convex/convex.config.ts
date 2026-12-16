@@ -2,6 +2,8 @@ import { defineApp } from "convex/server";
 import { v } from "convex/values";
 import auth from "@convex-dev/auth/convex.config";
 import authDiscord from "@convex-dev/auth/components/discord/convex.config";
+import authPassword from "@convex-dev/auth/components/password/convex.config";
+import authUsername from "@convex-dev/auth/components/username/convex.config";
 
 const app = defineApp({
   env: {
@@ -35,6 +37,12 @@ const app = defineApp({
     LINEAR_TEAM_ID: v.optional(v.string()),
     LINEAR_PROJECT_ID: v.optional(v.string()),
     LINEAR_EXTRA_LABEL: v.optional(v.string()),
+    /**
+     * Optional: the Discord user id of Otto's owner. The owner runs the staff
+     * area, adds staff, and skips every limit. Until it's set, nobody has
+     * the staff area.
+     */
+    OTTO_OWNER_DISCORD_ID: v.optional(v.string()),
   },
 });
 
@@ -46,5 +54,10 @@ app.use(authDiscord, {
     CLIENT_SECRET: app.env.AUTH_DISCORD_CLIENT_SECRET,
   },
 });
+
+// Staff passwords. Staff sign in with Discord or with their email (stored as
+// the username) and password; see staff.ts.
+app.use(authPassword);
+app.use(authUsername);
 
 export default app;

@@ -1,4 +1,5 @@
 import { Events, type Client, type Message } from "discord.js";
+import { recordUse } from "./convex";
 import type { Feature } from "./types";
 
 /**
@@ -27,12 +28,16 @@ export function registerMentions(client: Client, features: Feature[]) {
         command.pattern.lastIndex = 0;
         const match = command.pattern.exec(text);
         if (match) {
+          recordUse(`mention:${command.name}`);
           await command.handle(message, match);
           return;
         }
       }
       const startsWithMention = new RegExp(`^\\s*${tag}`).test(message.content);
-      if (fallback && (startsWithMention || text === "")) await fallback(message, text);
+      if (fallback && (startsWithMention || text === "")) {
+        recordUse("mention:other");
+        await fallback(message, text);
+      }
     } catch (error) {
       console.error(`Mention handler failed for "${text.slice(0, 80)}"`, error);
     }
