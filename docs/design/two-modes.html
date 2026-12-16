@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Otto: admin and member modes (options)</title>
+<style>
+  /* Static mockup. Neutrals copied from apps/web/app/globals.css (dark).
+     The two accents are new and only proposals. */
+  :root {
+    --bg: oklch(0.145 0.008 326);
+    --fg: oklch(0.985 0 0);
+    --card: oklch(0.212 0.019 322.12);
+    --muted: oklch(0.263 0.024 320.12);
+    --muted-fg: oklch(0.711 0.019 323.02);
+    --border: oklch(1 0 0 / 10%);
+    --primary: oklch(0.922 0.005 325.62);
+    --primary-fg: oklch(0.212 0.019 322.12);
+    --success: oklch(0.8 0.11 162);
+    /* Proposed: admin = violet, member = teal. */
+    --admin: oklch(0.72 0.15 295);
+    --admin-fg: oklch(0.18 0.03 295);
+    --member: oklch(0.78 0.12 185);
+    --member-fg: oklch(0.18 0.03 185);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--bg); color: var(--fg); font: 14px/1.45 Geist, ui-sans-serif, system-ui, sans-serif; padding: 40px; }
+  h1 { font-size: 24px; font-weight: 600; }
+  h2 { font-size: 18px; font-weight: 600; margin-bottom: 4px; }
+  .intro, .option > p { color: var(--muted-fg); max-width: 780px; margin: 8px 0 24px; }
+  .option { margin-bottom: 64px; }
+  .rec { display: inline-block; font-size: 12px; padding: 1px 8px; background: oklch(0.8 0.11 162 / 15%); color: var(--success); margin-left: 8px; vertical-align: 2px; }
+  .row { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; }
+  .caption { font-size: 12px; color: var(--muted-fg); margin-top: 8px; }
+
+  /* Sign-in menu */
+  .site { width: 560px; height: 300px; border: 1px solid var(--border); position: relative; }
+  .site .bar { height: 52px; border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 16px; gap: 12px; }
+  .brand { font-weight: 700; letter-spacing: -0.02em; font-size: 16px; }
+  .btn { padding: 6px 12px; font-size: 13px; font-weight: 500; background: var(--primary); color: var(--primary-fg); display: inline-flex; gap: 6px; align-items: center; }
+  .btn.ghost { background: transparent; color: var(--fg); border: 1px solid var(--border); }
+  .menu { position: absolute; background: var(--card); border: 1px solid var(--border); width: 290px; box-shadow: 0 12px 32px oklch(0 0 0 / 40%); padding: 4px; }
+  .menu .item { display: flex; gap: 10px; padding: 8px; align-items: flex-start; }
+  .menu .item.on { background: var(--muted); }
+  .menu .item b { font-weight: 500; display: block; }
+  .menu .item span { font-size: 12px; color: var(--muted-fg); }
+  .dot { width: 10px; height: 10px; margin-top: 5px; flex-shrink: 0; }
+  .menu .sep { border-top: 1px solid var(--border); margin: 4px 0; }
+  .seg { display: flex; border: 1px solid var(--border); margin: 4px 8px 8px; }
+  .seg div { flex: 1; text-align: center; padding: 4px; font-size: 12px; color: var(--muted-fg); }
+  .menu .label { font-size: 11px; color: var(--muted-fg); padding: 6px 8px 0; }
+
+  /* App frames */
+  .app { width: 420px; height: 280px; border: 1px solid var(--border); display: flex; overflow: hidden; position: relative; background: var(--bg); }
+  .side { width: 140px; background: var(--card); border-right: 1px solid var(--border); padding: 8px; flex-shrink: 0; }
+  .side .who { display: flex; gap: 8px; align-items: center; padding: 4px; margin-bottom: 10px; }
+  .av { width: 24px; height: 24px; background: oklch(0.45 0.09 300); display: grid; place-items: center; font-size: 10px; font-weight: 600; flex-shrink: 0; }
+  .av.me { border-radius: 50%; background: oklch(0.6 0.12 60); }
+  .side .who b { font-size: 12px; font-weight: 500; line-height: 1.1; display: block; }
+  .side .who span { font-size: 10px; color: var(--muted-fg); }
+  .side .nav div { font-size: 12px; padding: 5px 8px; color: var(--muted-fg); }
+  .side .nav .on { color: var(--fg); background: var(--muted); }
+  .body { flex: 1; display: flex; flex-direction: column; }
+  .top { height: 40px; border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 12px; gap: 8px; font-size: 12px; }
+  .top .me { margin-left: auto; width: 22px; height: 22px; border-radius: 50%; background: oklch(0.6 0.12 60); }
+  .main { padding: 14px; font-size: 12px; color: var(--muted-fg); }
+  .main .t { color: var(--fg); font-size: 15px; font-weight: 500; margin-bottom: 10px; }
+  .skel { height: 10px; background: var(--muted); margin-bottom: 8px; }
+  .field { height: 26px; border: 1px solid var(--border); margin: 10px 0; }
+  .mbtn { display: inline-block; padding: 5px 10px; font-size: 12px; font-weight: 500; background: var(--primary); color: var(--primary-fg); }
+  .tag { font-size: 10px; padding: 1px 6px; font-weight: 500; }
+
+  /* Option 1: accent swaps primary, active nav marker and focus ring */
+  .o1.admin .mbtn { background: var(--admin); color: var(--admin-fg); }
+  .o1.member .mbtn { background: var(--member); color: var(--member-fg); }
+  .o1.admin .nav .on { box-shadow: inset 3px 0 var(--admin); }
+  .o1.member .nav .on { box-shadow: inset 3px 0 var(--member); }
+  .o1.admin .field { border-color: var(--admin); }
+  .o1.member .field { border-color: var(--member); }
+  .o1.admin .tag { background: oklch(0.72 0.15 295 / 18%); color: var(--admin); }
+  .o1.member .tag { background: oklch(0.78 0.12 185 / 18%); color: var(--member); }
+
+  /* Option 2: the sidebar and top bar are tinted; buttons stay neutral */
+  .o2.admin .side, .o2.admin .top { background: oklch(0.24 0.05 295); }
+  .o2.member .side, .o2.member .top { background: oklch(0.24 0.04 185); }
+  .o2.admin .nav .on { background: oklch(0.32 0.07 295); }
+  .o2.member .nav .on { background: oklch(0.32 0.06 185); }
+  .o2 .tag { background: oklch(1 0 0 / 10%); color: var(--fg); }
+
+  /* Option 3: a stripe across the top and a label; nothing else changes */
+  .o3::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; }
+  .o3.admin::before { background: var(--admin); }
+  .o3.member::before { background: var(--member); }
+  .o3.admin .tag { color: var(--admin); border: 1px solid var(--admin); }
+  .o3.member .tag { color: var(--member); border: 1px solid var(--member); }
+
+  .notes { max-width: 868px; margin-top: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; font-size: 13px; }
+  .notes h3 { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+  .notes ul { padding-left: 18px; color: var(--muted-fg); }
+  .swatches { display: flex; gap: 16px; margin: 8px 0 32px; font-size: 12px; color: var(--muted-fg); }
+  .swatches div { display: flex; gap: 8px; align-items: center; }
+  .swatches i { width: 16px; height: 16px; display: inline-block; }
+</style>
+</head>
+<body>
+  <h1>Admin and member modes</h1>
+  <p class="intro">From step 5 of the build order, mocked now so the step 2 navigation leaves room for it. It's one Discord sign-in either way. The mode sets where you land and how the dashboard looks, and you can switch any time. Static pictures, not built.</p>
+
+  <section class="option">
+    <h2>Signing in and switching</h2>
+    <p>The sign-in button opens a short menu. After signing in, the account menu shows which mode you're in and switches between them. Someone who isn't a manager anywhere never sees the admin choice after their first visit.</p>
+    <div class="row">
+      <div>
+        <div class="site">
+          <div class="bar"><span class="brand">Otto</span><span style="margin-left:auto" class="btn">Sign in with Discord ▾</span></div>
+          <div class="menu" style="right:16px; top:48px">
+            <div class="item on"><i class="dot" style="background:var(--admin)"></i><div><b>For server admins</b><span>Set up trackers, alerts and summaries in servers you manage.</span></div></div>
+            <div class="item"><i class="dot" style="background:var(--member)"></i><div><b>For members</b><span>Your stats, saved links and settings, across every server.</span></div></div>
+          </div>
+        </div>
+        <div class="caption">Signed out, on the home page or a leaderboard.</div>
+      </div>
+      <div>
+        <div class="site" style="width:420px">
+          <div class="bar"><span class="brand">Otto</span><span class="av me" style="margin-left:auto; width:28px; height:28px"></span></div>
+          <div class="menu" style="right:16px; top:48px; width:240px">
+            <div class="item"><div><b>ryan</b><span>Signed in with Discord</span></div></div>
+            <div class="sep"></div>
+            <div class="label">Mode</div>
+            <div class="seg"><div style="background:oklch(0.72 0.15 295 / 18%); color:var(--admin)">Admin</div><div>Member</div></div>
+            <div class="sep"></div>
+            <div class="item"><span style="color:var(--fg); font-size:13px">Send feedback</span></div>
+            <div class="item"><span style="color:var(--fg); font-size:13px">Sign out</span></div>
+          </div>
+        </div>
+        <div class="caption">Signed in: the account menu switches modes.</div>
+      </div>
+    </div>
+  </section>
+
+  <div class="swatches">
+    <div><i style="background:var(--admin)"></i>Admin accent (violet)</div>
+    <div><i style="background:var(--member)"></i>Member accent (teal)</div>
+    <div>Colors are placeholders; the point is how much of the page they touch.</div>
+  </div>
+
+  <section class="option">
+    <h2>1. Accent color <span class="rec">Recommended</span></h2>
+    <p>Same layout and neutrals in both modes. The mode's color is on primary buttons, the selected nav item, focus rings and a small mode tag. It's a theme per mode (swap a few CSS variables), which step 6's server page styling can reuse.</p>
+    <div class="row">
+      <div>
+        <div class="app o1 admin">
+          <div class="side"><div class="who"><div class="av">FD</div><div><b>Furrer Dev</b><span>Switch server</span></div></div><div class="nav"><div>Overview</div><div class="on">Trackers</div><div>Live alerts</div><div>Settings</div></div></div>
+          <div class="body"><div class="top">Trackers <span class="tag">Admin</span><span class="me"></span></div><div class="main"><div class="t">🙌 Kudos</div><div class="skel" style="width:80%"></div><div class="field"></div><span class="mbtn">Save</span></div></div>
+        </div>
+        <div class="caption">Admin: a server's manage dashboard.</div>
+      </div>
+      <div>
+        <div class="app o1 member">
+          <div class="side"><div class="who"><div class="av me"></div><div><b>ryan</b><span>Member</span></div></div><div class="nav"><div class="on">Profile</div><div>Saved links</div><div>Connections</div><div>Settings</div></div></div>
+          <div class="body"><div class="top">Saved links <span class="tag">Member</span><span class="me"></span></div><div class="main"><div class="t">🔖 Saved links</div><div class="skel" style="width:80%"></div><div class="field"></div><span class="mbtn">Add a playlist</span></div></div>
+        </div>
+        <div class="caption">Member: their own area.</div>
+      </div>
+    </div>
+    <div class="notes">
+      <div><h3>Good</h3><ul><li>Clear but calm: color shows up where you're about to act.</li><li>Cheapest to build and to keep consistent.</li></ul></div>
+      <div><h3>Watch out</h3><ul><li>Primary buttons stop being the near-white they are today.</li><li>Needs both colors checked for contrast in light mode too.</li></ul></div>
+    </div>
+  </section>
+
+  <section class="option">
+    <h2>2. Tinted frame</h2>
+    <p>The sidebar and top bar take on the mode's hue. Buttons and content stay neutral. You can tell the mode from the edges of the screen without looking for a label.</p>
+    <div class="row">
+      <div>
+        <div class="app o2 admin">
+          <div class="side"><div class="who"><div class="av">FD</div><div><b>Furrer Dev</b><span>Switch server</span></div></div><div class="nav"><div>Overview</div><div class="on">Trackers</div><div>Live alerts</div><div>Settings</div></div></div>
+          <div class="body"><div class="top">Trackers <span class="tag">Admin</span><span class="me"></span></div><div class="main"><div class="t">🙌 Kudos</div><div class="skel" style="width:80%"></div><div class="field"></div><span class="mbtn">Save</span></div></div>
+        </div>
+        <div class="caption">Admin.</div>
+      </div>
+      <div>
+        <div class="app o2 member">
+          <div class="side"><div class="who"><div class="av me"></div><div><b>ryan</b><span>Member</span></div></div><div class="nav"><div class="on">Profile</div><div>Saved links</div><div>Connections</div><div>Settings</div></div></div>
+          <div class="body"><div class="top">Saved links <span class="tag">Member</span><span class="me"></span></div><div class="main"><div class="t">🔖 Saved links</div><div class="skel" style="width:80%"></div><div class="field"></div><span class="mbtn">Add a playlist</span></div></div>
+        </div>
+        <div class="caption">Member.</div>
+      </div>
+    </div>
+    <div class="notes">
+      <div><h3>Good</h3><ul><li>The strongest "you're somewhere else now" signal.</li><li>Buttons keep today's look.</li></ul></div>
+      <div><h3>Watch out</h3><ul><li>Large tinted areas are harder to get right in light mode.</li><li>Moves away from the mauve neutrals the preset is built on.</li></ul></div>
+    </div>
+  </section>
+
+  <section class="option">
+    <h2>3. Stripe and label</h2>
+    <p>A thin line of the mode's color across the top of the page and an outlined mode tag. Everything else is exactly as today.</p>
+    <div class="row">
+      <div>
+        <div class="app o3 admin">
+          <div class="side"><div class="who"><div class="av">FD</div><div><b>Furrer Dev</b><span>Switch server</span></div></div><div class="nav"><div>Overview</div><div class="on">Trackers</div><div>Live alerts</div><div>Settings</div></div></div>
+          <div class="body"><div class="top">Trackers <span class="tag">Admin</span><span class="me"></span></div><div class="main"><div class="t">🙌 Kudos</div><div class="skel" style="width:80%"></div><div class="field"></div><span class="mbtn">Save</span></div></div>
+        </div>
+        <div class="caption">Admin.</div>
+      </div>
+      <div>
+        <div class="app o3 member">
+          <div class="side"><div class="who"><div class="av me"></div><div><b>ryan</b><span>Member</span></div></div><div class="nav"><div class="on">Profile</div><div>Saved links</div><div>Connections</div><div>Settings</div></div></div>
+          <div class="body"><div class="top">Saved links <span class="tag">Member</span><span class="me"></span></div><div class="main"><div class="t">🔖 Saved links</div><div class="skel" style="width:80%"></div><div class="field"></div><span class="mbtn">Add a playlist</span></div></div>
+        </div>
+        <div class="caption">Member.</div>
+      </div>
+    </div>
+    <div class="notes">
+      <div><h3>Good</h3><ul><li>Smallest visual change.</li><li>Easy to add later on top of option 1 or 2.</li></ul></div>
+      <div><h3>Watch out</h3><ul><li>Easy to miss; the label does most of the work.</li></ul></div>
+    </div>
+  </section>
+</body>
+</html>
