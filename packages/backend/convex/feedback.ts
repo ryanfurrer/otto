@@ -1,0 +1,267 @@
+/**
+ * Feedback for Otto's developer: ideas, bugs and anything else, from /feedback,
+ * Apps → Send as feedback to Otto, or the dashboard. Each one is filed as a
+ * Linear issue. Until LINEAR_API_KEY and LINEAR_TEAM_ID are set, feedback waits
+ * here; run `feedback:sendWaiting` once they are.
+ */
+import { v, type Infer } from "convex/values";
+import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { internalAction, internalMutation, internalQuery, mutation, type MutationCtx } from "./_generated/server";
+import { botMutation, fail, getDashboardDiscordId, getGuild } from "./lib/functions";
+import { optionalEnv } from "./lib/env";
+
+export const FEEDBACK_LIMITS = {
+  /** Per person, in any 24 hours. */
+  perDay: 5,
+  noteMax: 1000,
+  quoteMax: 1500,
+};
+
+const DAY = 24 * 60 * 60 * 1000;
+
+const vKind = v.union(v.literal("idea"), v.literal("bug"), v.literal("other"));
+type Kind = Infer<typeof vKind>;
+const vQuote = v.object({ authorName: v.string(), content: v.string(), url: v.string() });
+
+const KIND_LABEL: Record<Kind, string> = { idea: "Idea", bug: "Bug", other: "Feedback" };
+
+async function submit(
+  ctx: MutationCtx,
+  args: {
+    userId: string;
+    userName: string;
+    guildId?: string;
+    source: "discord" | "dashboard";
+    kind: Kind;
+    note: string;
+    messageId?: string;
+    quote?: Infer<typeof vQuote>;
+  },
+) {
+  const note = args.note.trim();
+  if (note.length > FEEDBACK_LIMITS.noteMax) fail("INVALID", `Keep it under ${FEEDBACK_LIMITS.noteMax} characters.`);
+  if (!note && !args.quote?.content.trim()) fail("INVALID", "Write a few words about it first.");
+
+  const recent = await ctx.db
+    .query("feedback")
+    .withIndex("by_user", (q) => q.eq("userId", args.userId).gt("createdAt", Date.now() - DAY))
+    .take(FEEDBACK_LIMITS.perDay);
+  if (recent.length >= FEEDBACK_LIMITS.perDay) {
+    fail("LIMIT", `You can send ${FEEDBACK_LIMITS.perDay} a day. Thanks for all of it! Try again tomorrow.`);
+  }
+  if (args.messageId) {
+    const already = await ctx.db
+      .query("feedback")
+      .withIndex("by_message", (q) => q.eq("messageId", args.messageId))
+      .first();
+    if (already) fail("DUPLICATE", "Someone already sent that message as feedback.");
+  }
+
+  const quote = args.quote && {
+    ...args.quote,
+    content: args.quote.content.slice(0, FEEDBACK_LIMITS.quoteMax),
+  };
+  const id = await ctx.db.insert("feedback", {
+    userId: args.userId,
+    userName: args.userName.slice(0, 100),
+    guildId: args.guildId,
+    source: args.source,
+    kind: args.kind,
+    note,
+    messageId: args.messageId,
+    quote,
+    state: "waiting",
+    createdAt: Date.now(),
+  });
+  await ctx.scheduler.runAfter(0, internal.feedback.send, { id });
+}
+
+/** From Discord: /feedback or Apps → Send as feedback to Otto. */
+export const submitFromBot = botMutation({
+  args: {
+    guildId: v.string(),
+    userId: v.string(),
+    userName: v.string(),
+    kind: vKind,
+    note: v.string(),
+    messageId: v.optional(v.string()),
+    quote: v.optional(vQuote),
+  },
+  handler: async (ctx, args) => {
+    await submit(ctx, { ...args, source: "discord" });
+  },
+});
+
+/** From the dashboard's account menu. */
+export const submitFromDashboard = mutation({
+  args: { kind: vKind, note: v.string(), guildId: v.optional(v.string()) },
+  handler: async (ctx, { kind, note, guildId }) => {
+    const discordId = await getDashboardDiscordId(ctx);
+    if (!discordId) fail("UNAUTHENTICATED", "Sign in first.");
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_discordId", (q) => q.eq("discordId", discordId))
+      .unique();
+    await submit(ctx, {
+      userId: discordId,
+      userName: user?.name ?? "Unknown",
+      guildId,
+      source: "dashboard",
+      kind,
+      note,
+    });
+  },
+});
+
+// ------------------------------------------------------------ Linear
+
+export const get = internalQuery({
+  args: { id: v.id("feedback") },
+  handler: async (ctx, { id }) => {
+    const feedback = await ctx.db.get(id);
+    if (!feedback) return null;
+    const guild = feedback.guildId ? await getGuild(ctx, feedback.guildId) : null;
+    return { feedback, guildName: guild?.name };
+  },
+});
+
+/** Filed: keep only what the limits need, not the text. */
+export const markSent = internalMutation({
+  args: { id: v.id("feedback"), linearUrl: v.string() },
+  handler: async (ctx, { id, linearUrl }) => {
+    await ctx.db.patch(id, { state: "sent", linearUrl, note: "", quote: undefined, error: undefined });
+  },
+});
+
+export const markFailed = internalMutation({
+  args: { id: v.id("feedback"), error: v.string() },
+  handler: async (ctx, { id, error }) => {
+    await ctx.db.patch(id, { error: error.slice(0, 500) });
+  },
+});
+
+function issueTitle(kind: Kind, note: string, quote: string | undefined) {
+  const text = (note || quote || "").split("\n")[0].trim();
+  const short = text.length > 80 ? `${text.slice(0, 79)}…` : text;
+  return short || `${KIND_LABEL[kind]} from Discord`;
+}
+
+function issueBody(
+  f: { kind: Kind; note: string; quote?: Infer<typeof vQuote>; userName: string; userId: string; source: string },
+  guildName: string | undefined,
+) {
+  const where = guildName ? ` in **${guildName}**` : "";
+  const via = f.source === "dashboard" ? "the dashboard" : "Discord";
+  const lines = [`**${KIND_LABEL[f.kind]}** from ${f.userName} (Discord id ${f.userId})${where}, sent from ${via}.`, ""];
+  if (f.note) lines.push(f.note, "");
+  if (f.quote) {
+    lines.push(...f.quote.content.split("\n").map((l) => `> ${l}`));
+    lines.push(`> ${f.quote.authorName}, [open in Discord](${f.quote.url})`, "");
+  }
+  return lines.join("\n").trim();
+}
+
+type GraphQLResponse<T> = { data?: T; errors?: { message: string }[] };
+
+async function linear<T>(apiKey: string, query: string, variables: Record<string, unknown>): Promise<T> {
+  const response = await fetch("https://api.linear.app/graphql", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: apiKey },
+    body: JSON.stringify({ query, variables }),
+  });
+  const body = (await response.json().catch(() => ({}))) as GraphQLResponse<T>;
+  if (!response.ok || body.errors?.length || !body.data) {
+    throw new Error(`Linear ${response.status}: ${body.errors?.map((e) => e.message).join("; ") ?? "no data"}`);
+  }
+  return body.data;
+}
+
+/**
+ * Label ids for the issue: the team's label named like the kind ("Bug", "Feature"/"Idea"),
+ * plus LINEAR_EXTRA_LABEL (like "Test" on dev), if the team has them.
+ */
+async function labelsFor(apiKey: string, teamId: string, kind: Kind) {
+  const names = kind === "bug" ? ["bug"] : kind === "idea" ? ["feature", "idea", "feature request"] : ["feedback"];
+  const extra = optionalEnv("LINEAR_EXTRA_LABEL")?.toLowerCase();
+  const data = await linear<{ team: { labels: { nodes: { id: string; name: string }[] } } }>(
+    apiKey,
+    `query($teamId: String!) { team(id: $teamId) { labels(first: 100) { nodes { id name } } } }`,
+    { teamId },
+  );
+  const labels = data.team.labels.nodes;
+  const kindLabel = labels.find((l) => names.includes(l.name.toLowerCase()));
+  const extraLabel = extra ? labels.find((l) => l.name.toLowerCase() === extra) : undefined;
+  return [kindLabel?.id, extraLabel?.id].filter((id): id is string => !!id);
+}
+
+/** File one feedback as a Linear issue. Leaves it waiting if Linear isn't set up. */
+export const send = internalAction({
+  args: { id: v.id("feedback") },
+  handler: async (ctx, { id }) => {
+    const apiKey = optionalEnv("LINEAR_API_KEY");
+    const teamId = optionalEnv("LINEAR_TEAM_ID");
+    const projectId = optionalEnv("LINEAR_PROJECT_ID");
+    if (!apiKey || !teamId) return; // Waits until both are set; see sendWaiting.
+
+    const found = await ctx.runQuery(internal.feedback.get, { id });
+    if (!found || found.feedback.state === "sent") return;
+    const { feedback, guildName } = found;
+    try {
+      const labelIds = await labelsFor(apiKey, teamId, feedback.kind).catch(() => []);
+      const data = await linear<{ issueCreate: { success: boolean; issue: { url: string } | null } }>(
+        apiKey,
+        `mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { url } } }`,
+        {
+          input: {
+            teamId,
+            ...(projectId ? { projectId } : {}),
+            title: issueTitle(feedback.kind, feedback.note, feedback.quote?.content),
+            description: issueBody(feedback, guildName),
+            ...(labelIds.length ? { labelIds } : {}),
+          },
+        },
+      );
+      if (!data.issueCreate.success || !data.issueCreate.issue) throw new Error("Linear didn't create the issue");
+      await ctx.runMutation(internal.feedback.markSent, { id, linearUrl: data.issueCreate.issue.url });
+    } catch (error) {
+      console.error(`Filing feedback ${id} in Linear failed`, error);
+      await ctx.runMutation(internal.feedback.markFailed, { id, error: String(error) });
+    }
+  },
+});
+
+/**
+ * Send everything still waiting. Runs hourly, so feedback sent before Linear
+ * was set up (or while it was down) goes through on its own. To send it right
+ * away after setting the keys: `npx convex run feedback:sendWaiting`
+ */
+export const sendWaiting = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    if (!optionalEnv("LINEAR_API_KEY") || !optionalEnv("LINEAR_TEAM_ID")) return { scheduled: 0 };
+    const waiting = await ctx.db
+      .query("feedback")
+      .withIndex("by_state", (q) => q.eq("state", "waiting"))
+      .take(100);
+    for (const [i, f] of waiting.entries()) {
+      // A second apart, to go easy on Linear's rate limits.
+      await ctx.scheduler.runAfter(i * 1000, internal.feedback.send, { id: f._id as Id<"feedback"> });
+    }
+    return { scheduled: waiting.length };
+  },
+});
+
+/** Filed feedback older than 90 days: only kept for the limits and duplicate check. */
+export const prune = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const old = (
+      await ctx.db
+        .query("feedback")
+        .withIndex("by_state", (q) => q.eq("state", "sent"))
+        .take(500)
+    ).filter((f) => f.createdAt < Date.now() - 90 * DAY);
+    for (const f of old) await ctx.db.delete(f._id);
+  },
+});
