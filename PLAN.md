@@ -142,6 +142,27 @@ details. Every feature works from Discord and the dashboard.
 4. **The Otto agent.** Builds a tracker from a request on the dashboard or in Discord,
    asks follow-up questions, and the manager confirms the result. The user wants to
    flesh this out more before building. Decide how to host the agent when we get here.
+   Questions (drafted 2026-12-16, for the user to answer):
+   - What can it build at first: only trackers, or also live alerts and scheduled
+     summaries? Can it edit or delete existing ones, or only create?
+   - Where does it start: a box on the Trackers page, its own "Ask Otto" page, `@Otto`
+     in Discord, or all three? In Discord, does the conversation happen in a thread?
+   - How does it ask follow-ups: clickable choices only, or free typing too? How many
+     questions at most before it shows the draft?
+   - The draft at the end: shown as the normal tracker form, filled in and ready to
+     save, or as a summary card with Confirm and Edit?
+   - Which settings should it always ask about rather than guess (channels, pings,
+     self-reactions, who can react, announcements)?
+   - Who can use it: only bot managers, like every other setting?
+   - Limits: how many agent conversations per server per day, and per person? Does it
+     share the same daily pool as the quick AI buttons?
+   - Does it remember past conversations, or does each request start fresh?
+   - Which model: the cheap one summaries use, or a stronger one because it reasons
+     about settings? (Stronger costs more per conversation.)
+   - Hosting: run the loop in Convex actions with our own tools (simplest, fits the
+     codebase), or use a hosted agent service? Default: our own loop in Convex.
+   - What if someone asks for something Otto can't do yet? Say so and suggest
+     `/feedback`?
 5. **Member area and personal reaction actions.** Biggest step; can be split.
    - A dashboard for every member: their servers, stats and settings.
    - Two modes, so people only see what they care about. One login button opens a menu:
@@ -157,6 +178,39 @@ details. Every feature works from Discord and the dashboard.
    - Connected accounts, then 🔖 on YouTube links adding to a playlist. Google's review
      of the YouTube permission takes a while, so apply early.
    - Otto's own emojis, if standard ones aren't enough by then.
+   Questions (drafted 2026-12-16, for the user to answer):
+   - Member area:
+     - What's on a member's home page first: their servers, their stats across servers,
+       saved links, reminders?
+     - Can members see their rank on every leaderboard in one place?
+     - Do members get any settings at first (timezone for reminders, DM preferences,
+       hiding themselves from leaderboards)?
+     - "All servers or per server" settings: which settings are per server? Default:
+       everything is global, with per-server overrides added only when asked for.
+     - Is the member area private to the member, or is there a public profile too?
+   - Two modes:
+     - Should the mode be remembered per browser or on the account?
+     - Where does a manager land after signing in: their last mode, or always admin?
+   - Personal reaction actions:
+     - Which emoji is the first action (🔖 to save)? Fixed by Otto, or picked by each
+       member?
+     - Can a server turn personal actions off, or limit them to some channels?
+     - What if a server has a tracker on the same emoji: both happen, or the tracker
+       wins?
+     - Does Otto confirm a save (a DM, an ephemeral message, a reaction on the
+       message), or stay silent?
+     - What gets saved: the link only, or also the message text and who posted it?
+       (Saving message text copies it out of the server; members should know.)
+     - Members who never signed in to the dashboard: does 🔖 still save for them, waiting
+       for when they sign in, or does it do nothing?
+   - Connected accounts:
+     - Google/YouTube first, or wait until saved links on the dashboard are used?
+       Google's review of the YouTube permission takes weeks, so apply early if yes.
+     - Which playlist: one the member picks once, or one Otto creates ("Saved from
+       Discord")?
+     - Any other apps worth connecting (Spotify, Raindrop, Notion, Pocket alternatives)?
+   - Otto's own emojis: application emojis (no server slots) or uploaded per server?
+     Default: try application emojis first.
 
 6. **Server page styling** (future). Server admins style their public server page (today
    the leaderboard page; it may hold more later). Only that page: the manage dashboard
