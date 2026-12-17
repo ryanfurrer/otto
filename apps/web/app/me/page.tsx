@@ -6,6 +6,7 @@ import { useAction, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import type { FunctionReturnType } from "convex/server"
 import { Icon } from "@/components/ui/icon"
+import { TEXT_LINK } from "@/components/app/links"
 import { ArrowRight01Icon, LockIcon, ServerStack01Icon, ViewOffSlashIcon } from "@hugeicons/core-free-icons"
 
 import { EmojiGlyph } from "@/components/app/emoji"
@@ -67,7 +68,7 @@ export default function MemberHome() {
           <AlertTitle>You&apos;re hidden from leaderboards</AlertTitle>
           <AlertDescription>
             Only you see these ranks. Change it in{" "}
-            <Link href="/me/settings" className="underline underline-offset-4">
+            <Link href="/me/settings" className={TEXT_LINK}>
               Settings
             </Link>
             .

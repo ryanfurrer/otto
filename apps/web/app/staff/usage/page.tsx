@@ -6,7 +6,9 @@ import type { FunctionReturnType } from "convex/server"
 import { api } from "@repo/backend/convex/_generated/api"
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { Icon } from "@/components/ui/icon"
+import { Analytics01Icon } from "@hugeicons/core-free-icons"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 
@@ -51,8 +53,11 @@ export default function UsagePage() {
 
   if (usage.features.length === 0) {
     return (
-      <Empty>
+      <Empty className="border">
         <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Icon icon={Analytics01Icon} />
+          </EmptyMedia>
           <EmptyTitle>No usage yet</EmptyTitle>
           <EmptyDescription>Counts show up here as people use Otto. Days are in UTC.</EmptyDescription>
         </EmptyHeader>
@@ -66,7 +71,7 @@ export default function UsagePage() {
 
   return (
     <>
-      <p className="text-sm text-muted-foreground">
+      <p className="trim-y text-sm text-muted-foreground">
         Counts across every server, by UTC day. Who used what isn&apos;t kept.
       </p>
       <div className="grid grid-cols-3 gap-3">

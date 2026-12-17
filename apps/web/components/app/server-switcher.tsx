@@ -10,7 +10,7 @@ import { Icon } from "@/components/ui/icon"
 import {
   ArrowUpRight01Icon,
   Home01Icon,
-  PlusSignIcon,
+  Add01Icon,
   ServerStack01Icon,
   UnfoldMoreIcon,
 } from "@hugeicons/core-free-icons"
@@ -183,7 +183,7 @@ export function ServerSwitcher({
                 All servers
               </Link>
               <Link href="/servers#add-otto" className={switcherFooterLink}>
-                <Icon icon={PlusSignIcon} />
+                <Icon icon={Add01Icon} />
                 Add Otto to a server
               </Link>
             </div>
