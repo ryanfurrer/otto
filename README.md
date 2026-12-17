@@ -124,6 +124,25 @@ or `/auto-summary`) are started by a Convex cron every 5 minutes and posted by C
    `apps/bot/src/features/index.ts` and restart the bot.
 3. **Dashboard:** add `apps/web/app/g/[guildId]/<feature>/page.tsx` and a `NAV` entry in
    `apps/web/app/g/[guildId]/layout.tsx`.
+4. **Tests:** add `<feature>.test.ts` next to the backend file. See Testing below.
+
+## Testing
+
+`pnpm test` runs the backend tests. `pnpm --filter @repo/backend test:watch` re-runs
+them as you save. They use [convex-test](https://docs.convex.dev/testing/convex-test), an
+in-memory copy of Convex: no deployment, no Discord, nothing to sign in to, and each test
+starts from an empty database.
+
+- Tests live next to the code they test, as `<name>.test.ts` in `packages/backend/convex/`.
+  Convex skips any file with more than one dot in its name, so they're never deployed.
+- `convex/test.setup.ts` has helpers: `newBackend()`, `signIn(t)` (a dashboard user with a
+  real Convex Auth session) and `addGuild(t)`.
+- Bot calls pass `bot: { secret, userId, isAdmin, roleIds }`. Stub `BOT_SECRET` with
+  `vi.stubEnv` (see `guilds.test.ts`).
+- What it can't check: Discord, Twitch, YouTube, Linear and Anthropic calls, and the
+  dashboard and bot themselves. Those still need a try on dev.
+
+GitHub runs the type check and tests on every pull request.
 
 ## Deploying
 
