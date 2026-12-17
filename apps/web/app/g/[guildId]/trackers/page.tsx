@@ -121,7 +121,7 @@ export default function TrackersPage() {
                     <Badge variant="secondary" className="font-mono">
                       /{tracker.key}
                     </Badge>
-                    {!tracker.enabled && <Badge variant="outline">Off</Badge>}
+                    {!tracker.enabled && <Badge variant="warning">Off</Badge>}
                   </ItemTitle>
                   {tracker.description && <p className="text-sm">{tracker.description}</p>}
                   <ItemDescription>

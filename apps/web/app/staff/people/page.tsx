@@ -92,7 +92,9 @@ function PersonRow({
           <span className="truncate">{person.invited ? `@${person.name}` : person.name}</span>
           {person.isOwner && <Badge>Owner</Badge>}
           {!person.ready && (
-            <Badge variant="outline">{expired ? "Code expired" : person.invited ? "Invited" : "Not set up yet"}</Badge>
+            <Badge variant={expired ? "warning" : person.invited ? "info" : "outline"}>
+              {expired ? "Code expired" : person.invited ? "Invited" : "Not set up yet"}
+            </Badge>
           )}
         </span>
         <span className="truncate text-sm text-muted-foreground">

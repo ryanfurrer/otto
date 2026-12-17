@@ -68,10 +68,10 @@
     /* Meaning colors, tuned to sit with the mauve neutrals: hues lean warm,
        chroma stays dusty, and each passes AA as text on the page and on its
        own tint. */
-    --destructive: oklch(0.55 0.2 20);
+    --destructive: oklch(0.53 0.2 20);
     --info: oklch(0.52 0.13 302);
-    --success: oklch(0.52 0.11 158);
-    --warning: oklch(0.55 0.13 58);
+    --success: oklch(0.5 0.11 158);
+    --warning: oklch(0.52 0.13 58);
     --border: oklch(0.922 0.005 325.62);
     --input: oklch(0.922 0.005 325.62);
     --ring: oklch(0.711 0.019 323.02);
