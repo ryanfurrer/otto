@@ -1,16 +1,22 @@
 /**
- * Claude's write-ups of feedback: off until staff set a daily cap, never more
- * than the cap, and the person's own words always reach Linear.
+ * Claude's write-ups of feedback: off until the server turns them on and staff
+ * set a daily cap, never more than the cap, and the person's own words always
+ * reach Linear. Filed issues get their area as a Linear label.
  */
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { issueBody, issueTitle, type FeedbackWriteUp } from "./lib/feedbackIssue";
-import { addGuild, newBackend } from "./test.setup";
+import { addGuild, newBackend, signIn } from "./test.setup";
 
 const SECRET = "test-bot-secret";
-beforeEach(() => vi.stubEnv("BOT_SECRET", SECRET));
+beforeEach(() => {
+  vi.stubEnv("BOT_SECRET", SECRET);
+  // Submitting schedules a send; fake timers keep it from racing the one each test runs.
+  vi.useFakeTimers();
+});
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
@@ -19,7 +25,10 @@ type Backend = ReturnType<typeof newBackend>;
 
 const quote = { authorName: "Sam", content: "the board is empty again", url: "https://discord.com/channels/g1/c1/m1" };
 
-async function sendFeedback(t: Backend, fields: { messageId?: string; withQuote?: boolean; context?: number } = {}) {
+async function sendFeedback(
+  t: Backend,
+  fields: { messageId?: string; withQuote?: boolean; context?: number; botEvery?: number } = {},
+) {
   await t.mutation(api.feedback.submitFromBot, {
     secret: SECRET,
     guildId: "g1",
@@ -30,7 +39,11 @@ async function sendFeedback(t: Backend, fields: { messageId?: string; withQuote?
     messageId: fields.messageId,
     quote: fields.withQuote ? quote : undefined,
     context: fields.context
-      ? Array.from({ length: fields.context }, (_, i) => ({ authorName: `P${i}`, content: `msg ${i} ${"x".repeat(500)}` }))
+      ? Array.from({ length: fields.context }, (_, i) => ({
+          authorName: `P${i}`,
+          content: `msg ${i} ${"x".repeat(500)}`,
+          bot: fields.botEvery ? i % fields.botEvery === 0 : undefined,
+        }))
       : undefined,
   });
   const rows = await t.run((ctx) => ctx.db.query("feedback").order("desc").take(1));
@@ -41,6 +54,23 @@ async function setCap(t: Backend, value: number) {
   await t.run((ctx) =>
     ctx.db.insert("limitOverrides", { key: "feedbackAiPerDay", value, updatedBy: "staff", updatedAt: 0 }),
   );
+}
+
+/** The server's Feedback write-ups switch. */
+async function setSwitch(t: Backend, on: boolean, guildId = "g1") {
+  await t.run(async (ctx) => {
+    const guild = await ctx.db
+      .query("guilds")
+      .withIndex("by_guildId", (q) => q.eq("guildId", guildId))
+      .unique();
+    await ctx.db.patch(guild!._id, { feedbackWriteUps: on });
+  });
+}
+
+/** Write-ups on: the server's switch and staff's daily cap. */
+async function turnOn(t: Backend, cap: number) {
+  await setSwitch(t, true);
+  await setCap(t, cap);
 }
 
 const writeUp: FeedbackWriteUp = {
@@ -58,23 +88,85 @@ test("context is kept only with a quoted message, capped", async () => {
   expect(plain.context).toBeUndefined();
 
   const quoted = await sendFeedback(t, { messageId: "m1", withQuote: true, context: 12 });
-  expect(quoted.context).toHaveLength(8);
-  expect(quoted.context![0].authorName).toBe("P4"); // The latest 8, oldest first.
+  expect(quoted.context).toHaveLength(4);
+  expect(quoted.context![0].authorName).toBe("P8"); // The latest 4, oldest first.
   expect(quoted.context![0].content).toHaveLength(400);
+  expect(quoted.context![0]).not.toHaveProperty("bot");
+});
+
+test("context leaves out messages by bots", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  // P0, P3, P6 and P9 are bots.
+  const f = await sendFeedback(t, { messageId: "m1", withQuote: true, context: 10, botEvery: 3 });
+  expect(f.context!.map((m) => m.authorName)).toEqual(["P4", "P5", "P7", "P8"]);
 });
 
 test("write-ups are off until staff set a daily cap", async () => {
   const t = newBackend();
   await addGuild(t);
+  await setSwitch(t, true);
   const f = await sendFeedback(t);
   expect(await t.mutation(internal.feedback.claimWriteUp, { id: f._id })).toBe(false);
   expect((await t.run((ctx) => ctx.db.get(f._id)))!.writeUpAt).toBeUndefined();
 });
 
+test("write-ups are off until the server turns them on", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await setCap(t, 5);
+  const f = await sendFeedback(t);
+  expect(await t.mutation(internal.feedback.claimWriteUp, { id: f._id })).toBe(false);
+  await setSwitch(t, true);
+  expect(await t.mutation(internal.feedback.claimWriteUp, { id: f._id })).toBe(true);
+  // Turned off again before it's written: no write-up.
+  await setSwitch(t, false);
+  expect(await t.mutation(internal.feedback.claimWriteUp, { id: f._id })).toBe(false);
+});
+
+test("feedback from no server never gets a write-up", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await turnOn(t, 5);
+  const id = await t.run((ctx) =>
+    ctx.db.insert("feedback", {
+      userId: "42",
+      userName: "Ryan",
+      source: "dashboard",
+      kind: "idea",
+      note: "dark mode",
+      state: "waiting",
+      createdAt: Date.now(),
+    }),
+  );
+  expect(await t.mutation(internal.feedback.claimWriteUp, { id })).toBe(false);
+});
+
+test("the server switch shows in settings, saves and is audited", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  const { as, discordId } = await signIn(t);
+  await t.run((ctx) =>
+    ctx.db.insert("permissionCache", {
+      guildId: "g1",
+      discordId,
+      isMember: true,
+      canManage: true,
+      isAdmin: false,
+      checkedAt: Date.now(),
+    }),
+  );
+  expect((await as.query(api.guilds.getSettings, { guildId: "g1" })).feedbackWriteUps).toBe(false);
+  await as.mutation(api.guilds.updateSettings, { guildId: "g1", feedbackWriteUps: true });
+  expect((await as.query(api.guilds.getSettings, { guildId: "g1" })).feedbackWriteUps).toBe(true);
+  const log = await t.run((ctx) => ctx.db.query("auditLog").collect());
+  expect(log.some((l) => l.details?.includes("feedback write-ups → on"))).toBe(true);
+});
+
 test("no more write-ups than the cap in a day", async () => {
   const t = newBackend();
   await addGuild(t);
-  await setCap(t, 2);
+  await turnOn(t, 2);
   const ids: Id<"feedback">[] = [];
   for (let i = 0; i < 3; i++) ids.push((await sendFeedback(t))._id);
 
@@ -91,7 +183,7 @@ test("no more write-ups than the cap in a day", async () => {
 test("filing clears the text, the context and the write-up", async () => {
   const t = newBackend();
   await addGuild(t);
-  await setCap(t, 1);
+  await turnOn(t, 1);
   const f = await sendFeedback(t, { messageId: "m1", withQuote: true, context: 2 });
   await t.mutation(internal.feedback.claimWriteUp, { id: f._id });
   await t.mutation(internal.feedback.saveWriteUp, { id: f._id, writeUp });
@@ -122,32 +214,52 @@ test("the issue keeps their own words under Claude's write-up", () => {
   expect(issueTitle(f)).toBe("leaderboard broke");
 });
 
-/** Fake Claude and Linear: returns what Linear was asked to create. */
-function fakeApis(claude: "ok" | "error") {
-  const created: { title: string; description: string }[] = [];
+type FakeOptions = {
+  /** The team's labels in Linear. */
+  labels?: { id: string; name: string }[];
+  /** Linear refuses an issue with this label id (a label that was deleted). */
+  rejectLabel?: string;
+  /** The area Claude picks. */
+  area?: string;
+};
+
+/** Fake Claude and Linear: what Linear was asked to create, labels it made, and what Claude was asked. */
+function fakeApis(claude: "ok" | "error", options: FakeOptions = {}) {
+  const created: { title: string; description: string; labelIds?: string[] }[] = [];
+  const madeLabels: { teamId: string; name: string }[] = [];
+  const claudeRequests: { model: string; output_config: { effort: string } }[] = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
     const json = (body: unknown, status = 200) =>
       new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+    const body = JSON.parse(String(init?.body ?? "{}"));
     if (url.includes("anthropic.com")) {
+      claudeRequests.push(body);
       if (claude === "error") return json({ type: "error", error: { type: "invalid_request_error", message: "no" } }, 400);
       return json({
         id: "msg_1",
         type: "message",
         role: "assistant",
-        model: "claude-haiku-5-5",
-        content: [{ type: "text", text: JSON.stringify(writeUp) }],
+        model: body.model,
+        content: [{ type: "text", text: JSON.stringify({ ...writeUp, area: options.area ?? writeUp.area }) }],
         stop_reason: "end_turn",
         stop_sequence: null,
-        usage: { input_tokens: 10, output_tokens: 10 },
+        usage: { input_tokens: 1000, output_tokens: 200, cache_read_input_tokens: 100, cache_creation_input_tokens: 40 },
       });
     }
-    const body = JSON.parse(String(init?.body ?? "{}"));
-    if (body.query.includes("labels")) return json({ data: { team: { labels: { nodes: [] } } } });
-    created.push(body.variables.input);
+    if (body.query.includes("issueLabelCreate")) {
+      madeLabels.push(body.variables.input);
+      return json({ data: { issueLabelCreate: { success: true, issueLabel: { id: `label-${madeLabels.length}` } } } });
+    }
+    if (body.query.includes("labels")) return json({ data: { team: { labels: { nodes: options.labels ?? [] } } } });
+    const issue = body.variables.input;
+    if (options.rejectLabel && issue.labelIds?.includes(options.rejectLabel)) {
+      return json({ errors: [{ message: "Entity not found: label" }] });
+    }
+    created.push(issue);
     return json({ data: { issueCreate: { success: true, issue: { url: "https://linear.app/i/1" } } } });
   });
-  return created;
+  return { created, madeLabels, claudeRequests };
 }
 
 function linearEnv() {
@@ -159,10 +271,10 @@ function linearEnv() {
 test("with the cap on, the filed issue has Claude's write-up", async () => {
   const t = newBackend();
   await addGuild(t);
-  await setCap(t, 5);
+  await turnOn(t, 5);
   const f = await sendFeedback(t);
   linearEnv();
-  const created = fakeApis("ok");
+  const { created } = fakeApis("ok");
   await t.action(internal.feedback.send, { id: f._id });
   expect(created).toHaveLength(1);
   expect(created[0].title).toBe(writeUp.title);
@@ -173,12 +285,119 @@ test("with the cap on, the filed issue has Claude's write-up", async () => {
 test("if Claude fails, it's filed anyway, as they wrote it", async () => {
   const t = newBackend();
   await addGuild(t);
-  await setCap(t, 5);
+  await turnOn(t, 5);
   const f = await sendFeedback(t);
   linearEnv();
-  const created = fakeApis("error");
+  const { created } = fakeApis("error");
   await t.action(internal.feedback.send, { id: f._id });
   expect(created).toHaveLength(1);
   expect(created[0].title).toBe("leaderboard broke");
   expect(created[0].description).not.toContain("What they sent");
+});
+
+test("write-ups use Haiku at low effort until staff pick another", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await turnOn(t, 5);
+  linearEnv();
+  const first = await sendFeedback(t);
+  const apis = fakeApis("ok");
+  await t.action(internal.feedback.send, { id: first._id });
+  expect(apis.claudeRequests[0]).toMatchObject({ model: "claude-haiku-5-5", output_config: { effort: "low" } });
+
+  await t.run((ctx) =>
+    ctx.db.insert("aiSettings", { feedbackWriteUp: { model: "claude-sonnet-5-5", effort: "medium" } }),
+  );
+  const second = await sendFeedback(t);
+  await t.action(internal.feedback.send, { id: second._id });
+  expect(apis.claudeRequests[1]).toMatchObject({ model: "claude-sonnet-5-5", output_config: { effort: "medium" } });
+  // Never the settings the rules forbid.
+  for (const request of apis.claudeRequests) {
+    expect(request).not.toHaveProperty("temperature");
+    expect(request).not.toHaveProperty("thinking");
+  }
+});
+
+test("a write-up's tokens and cost are recorded", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await turnOn(t, 5);
+  linearEnv();
+  const f = await sendFeedback(t);
+  fakeApis("ok");
+  await t.action(internal.feedback.send, { id: f._id });
+  const calls = await t.run((ctx) => ctx.db.query("aiCalls").collect());
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toMatchObject({
+    feature: "feedbackWriteUp",
+    model: "claude-haiku-5-5",
+    guildId: "g1",
+    inputTokens: 1000,
+    outputTokens: 200,
+    cacheReadTokens: 100,
+    cacheWriteTokens: 40,
+  });
+  // Haiku: $0.10 in, $0.50 out per million; cache reads 10% and writes 125% of input.
+  expect(calls[0].cost).toBeCloseTo((1000 * 0.1 + 200 * 0.5 + 100 * 0.01 + 40 * 0.125) / 1_000_000, 12);
+});
+
+test("the area becomes a Linear label, made once and then cached", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await turnOn(t, 5);
+  linearEnv();
+  const apis = fakeApis("ok", { labels: [{ id: "bug-label", name: "Bug" }] });
+
+  const first = await sendFeedback(t);
+  await t.action(internal.feedback.send, { id: first._id });
+  expect(apis.madeLabels).toEqual([{ teamId: "team", name: "Trackers and leaderboards" }]);
+  expect(apis.created[0].labelIds).toEqual(["bug-label", "label-1"]);
+
+  const second = await sendFeedback(t);
+  await t.action(internal.feedback.send, { id: second._id });
+  expect(apis.madeLabels).toHaveLength(1);
+  expect(apis.created[1].labelIds).toEqual(["bug-label", "label-1"]);
+  const cached = await t.run((ctx) => ctx.db.query("linearLabels").collect());
+  expect(cached).toMatchObject([{ teamId: "team", name: "trackers and leaderboards", labelId: "label-1" }]);
+});
+
+test("an area label the team already has is used, not made again", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await turnOn(t, 5);
+  linearEnv();
+  const apis = fakeApis("ok", { labels: [{ id: "area-label", name: "trackers and Leaderboards" }] });
+  const f = await sendFeedback(t);
+  await t.action(internal.feedback.send, { id: f._id });
+  expect(apis.madeLabels).toHaveLength(0);
+  expect(apis.created[0].labelIds).toEqual(["area-label"]);
+});
+
+test("Other gets no area label", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await turnOn(t, 5);
+  linearEnv();
+  const apis = fakeApis("ok", { area: "Other" });
+  const f = await sendFeedback(t);
+  await t.action(internal.feedback.send, { id: f._id });
+  expect(apis.madeLabels).toHaveLength(0);
+  expect(apis.created[0].labelIds).toBeUndefined();
+});
+
+test("a cached area label Linear no longer has is dropped, and the issue still goes in", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await turnOn(t, 5);
+  linearEnv();
+  await t.run((ctx) =>
+    ctx.db.insert("linearLabels", { teamId: "team", name: "trackers and leaderboards", labelId: "gone" }),
+  );
+  const apis = fakeApis("ok", { rejectLabel: "gone" });
+  const f = await sendFeedback(t);
+  await t.action(internal.feedback.send, { id: f._id });
+  expect(apis.created).toHaveLength(1);
+  expect(apis.created[0].labelIds).toBeUndefined();
+  expect(await t.run((ctx) => ctx.db.query("linearLabels").collect())).toHaveLength(0);
+  expect((await t.run((ctx) => ctx.db.get(f._id)))!.state).toBe("sent");
 });

@@ -15,6 +15,19 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 import { components, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { aiSettings, monthSpend } from "./aiUsage";
+import {
+  AI_CHOICE_DEFAULTS,
+  AI_EFFORTS,
+  AI_FEATURES,
+  AI_MODELS,
+  BUDGET_ALERT_SHARE,
+  formatUsd,
+  spendMonth,
+  vAiEffort,
+  vAiModel,
+  type AiChoiceFeature,
+} from "./lib/aiCost";
 import { audit } from "./lib/audit";
 import { optionalEnv } from "./lib/env";
 import { botMutation, fail, getGuild } from "./lib/functions";
@@ -601,6 +614,116 @@ export const usage = staffQuery({
           daily,
         }))
         .sort((a, b) => b.month - a.month || a.feature.localeCompare(b.feature)),
+    };
+  },
+});
+
+// ------------------------------------------------------------ AI models and spend
+
+const AI_CHOICE_FEATURES = Object.keys(AI_CHOICE_DEFAULTS) as AiChoiceFeature[];
+const MAX_BUDGET = 100_000;
+
+/** The previous calendar month of a YYYY-MM month. */
+function monthBefore(month: string) {
+  const [year, m] = month.split("-").map(Number);
+  return m === 1 ? `${year - 1}-12` : `${year}-${String(m - 1).padStart(2, "0")}`;
+}
+
+/** The model and effort for each feature staff can pick for, the monthly budget, and this month's spend. */
+export const aiSettingsView = staffQuery({
+  args: {},
+  handler: async (ctx) => {
+    const settings = await aiSettings(ctx);
+    const month = spendMonth();
+    const { total } = await monthSpend(ctx, month);
+    return {
+      models: AI_MODELS,
+      efforts: AI_EFFORTS,
+      features: AI_CHOICE_FEATURES.map((feature) => ({
+        feature,
+        label: AI_FEATURES[feature],
+        ...(settings?.[feature] ?? AI_CHOICE_DEFAULTS[feature]),
+        defaults: AI_CHOICE_DEFAULTS[feature],
+      })),
+      monthlyBudget: settings?.monthlyBudget ?? null,
+      month,
+      spent: total,
+    };
+  },
+});
+
+async function settingsRow(ctx: MutationCtx) {
+  const row = await aiSettings(ctx);
+  if (row) return row;
+  return (await ctx.db.get(await ctx.db.insert("aiSettings", {})))!;
+}
+
+/** Pick the model and effort for feedback write-ups or AI answers. */
+export const setAiChoice = staffMutation({
+  args: {
+    feature: v.union(v.literal("feedbackWriteUp"), v.literal("aiAnswer")),
+    model: vAiModel,
+    effort: vAiEffort,
+  },
+  handler: async (ctx, { feature, model, effort }) => {
+    const row = await settingsRow(ctx);
+    const before = row[feature] ?? AI_CHOICE_DEFAULTS[feature];
+    if (before.model === model && before.effort === effort) return;
+    await ctx.db.patch(row._id, { [feature]: { model, effort } });
+    await staffLog(
+      ctx,
+      ctx.me.discordId,
+      "ai.model",
+      `${AI_FEATURES[feature]}: ${before.model} (${before.effort}) → ${model} (${effort})`,
+    );
+  },
+});
+
+/**
+ * Set the monthly AI budget in US dollars, or clear it (`null`) for no alert. A new
+ * budget can alert again this month, if spend is already past 70% of it.
+ */
+export const setAiBudget = staffMutation({
+  args: { monthlyBudget: v.union(v.number(), v.null()) },
+  handler: async (ctx, { monthlyBudget }) => {
+    if (monthlyBudget !== null && (!Number.isFinite(monthlyBudget) || monthlyBudget <= 0 || monthlyBudget > MAX_BUDGET)) {
+      fail("INVALID", `Enter an amount above $0 and up to ${formatUsd(MAX_BUDGET)}, or leave it empty.`);
+    }
+    const budget = monthlyBudget === null ? undefined : Math.round(monthlyBudget * 100) / 100;
+    const row = await settingsRow(ctx);
+    if (row.monthlyBudget === budget) return;
+    await ctx.db.patch(row._id, { monthlyBudget: budget, budgetAlertMonth: undefined });
+    const show = (usd: number | undefined) => (usd === undefined ? "none" : formatUsd(usd));
+    await staffLog(ctx, ctx.me.discordId, "ai.budget", `Monthly AI budget: ${show(row.monthlyBudget)} → ${show(budget)}`);
+  },
+});
+
+/** This month's AI spend (America/Chicago calendar month) by feature and model, against the budget. */
+export const aiSpend = staffQuery({
+  args: {},
+  handler: async (ctx) => {
+    const settings = await aiSettings(ctx);
+    const month = spendMonth();
+    const { rows, total } = await monthSpend(ctx, month);
+    const lastMonth = await monthSpend(ctx, monthBefore(month));
+    return {
+      month,
+      total,
+      lastMonthTotal: lastMonth.total,
+      budget: settings?.monthlyBudget ?? null,
+      alertShare: BUDGET_ALERT_SHARE,
+      alerted: !!settings?.budgetAlertMonth && settings.budgetAlertMonth === month,
+      rows: rows
+        .map((r) => ({
+          feature: r.feature,
+          label: AI_FEATURES[r.feature],
+          model: r.model,
+          calls: r.calls,
+          inputTokens: r.inputTokens + r.cacheReadTokens + r.cacheWriteTokens,
+          outputTokens: r.outputTokens,
+          cost: r.cost,
+        }))
+        .sort((a, b) => b.cost - a.cost || a.label.localeCompare(b.label)),
     };
   },
 });

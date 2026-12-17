@@ -1,10 +1,12 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { useQuery } from "convex/react"
 import type { FunctionReturnType } from "convex/server"
 import { api } from "@repo/backend/convex/_generated/api"
 
+import { TEXT_LINK } from "@/components/app/links"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Icon } from "@/components/ui/icon"
@@ -13,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 
 type Usage = FunctionReturnType<typeof api.staff.usage>
+type AiSpend = FunctionReturnType<typeof api.staff.aiSpend>
 type Feature = Usage["features"][number]
 
 const KINDS = [
@@ -41,8 +44,9 @@ const number = new Intl.NumberFormat()
 /** How much each command and feature is used, across every server. Counts only, never who. */
 export default function UsagePage() {
   const usage = useQuery(api.staff.usage)
+  const spend = useQuery(api.staff.aiSpend)
 
-  if (!usage) {
+  if (!usage || !spend) {
     return (
       <div className="flex flex-col gap-6">
         <Skeleton className="h-24" />
@@ -79,6 +83,7 @@ export default function UsagePage() {
         <Stat label="Features, 7 days" value={sum((f) => f.week)} />
         <Stat label="Features, 30 days" value={sum((f) => f.month)} />
       </div>
+      <AiSpendCard spend={spend} />
       {KINDS.map((kind) => {
         const rows = usage.features.filter((f) => kindOf(f.feature) === kind.key)
         if (rows.length === 0) return null
@@ -155,5 +160,109 @@ function Daily({ daily, days, name }: { daily: number[]; days: string[]; name: s
         </div>
       ))}
     </div>
+  )
+}
+
+const MODEL_LABELS: Record<string, string> = {
+  "claude-haiku-5-5": "Haiku 5.5",
+  "claude-sonnet-5-5": "Sonnet 5.5",
+  "claude-opus-5-5": "Opus 5.5",
+}
+
+/** Dollars with cents, and more places for amounts under a dollar so small spend doesn't show as $0.00. */
+function usd(value: number) {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: value > 0 && value < 1 ? 4 : 2,
+  }).format(value)
+}
+
+function monthName(month: string) {
+  const [year, m] = month.split("-").map(Number)
+  return new Date(Date.UTC(year, m - 1, 15)).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" })
+}
+
+/** What Otto paid for AI this month, against the budget, by feature and model. */
+function AiSpendCard({ spend }: { spend: AiSpend }) {
+  const share = spend.budget ? spend.total / spend.budget : null
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>AI spend in {monthName(spend.month)}</CardTitle>
+        <CardDescription>
+          Worked out from each AI call&apos;s tokens. Months follow Chicago time. Last month was {usd(spend.lastMonthTotal)}.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-6">
+        <div className="flex flex-col gap-3">
+          <p className="trim-y text-sm text-muted-foreground">
+            <span className="text-2xl font-semibold text-foreground tabular-nums">{usd(spend.total)}</span>
+            {spend.budget !== null ? (
+              <>
+                {" "}
+                of the {usd(spend.budget)} budget ({Math.round(share! * 100)}%)
+              </>
+            ) : (
+              <>
+                {" "}
+                with no budget.{" "}
+                <Link href="/staff/limits" className={TEXT_LINK}>
+                  Set one
+                </Link>
+              </>
+            )}
+          </p>
+          {share !== null && (
+            <div
+              className="h-2 overflow-hidden rounded-full bg-muted"
+              role="meter"
+              aria-label="AI spend against the monthly budget"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(share * 100)}
+            >
+              <div
+                className={share >= spend.alertShare ? "h-full bg-destructive" : "h-full bg-primary"}
+                style={{ width: `${Math.min(100, share * 100)}%` }}
+              />
+            </div>
+          )}
+          {spend.alerted && (
+            <p className="trim-y text-xs text-muted-foreground">
+              Otto&apos;s owner was sent a DM when spend passed {Math.round(spend.alertShare * 100)}%.
+            </p>
+          )}
+        </div>
+        {spend.rows.length > 0 && (
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Feature</TableHead>
+                <TableHead className="hidden sm:table-cell">Model</TableHead>
+                <TableHead className="w-14 text-end">Calls</TableHead>
+                <TableHead className="w-20 text-end">Cost</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {spend.rows.map((row) => (
+                <TableRow key={`${row.feature}-${row.model}`}>
+                  <TableCell className="font-medium break-words whitespace-normal">
+                    {row.label}
+                    <span className="block text-xs font-normal text-muted-foreground sm:hidden">
+                      {MODEL_LABELS[row.model] ?? row.model}
+                    </span>
+                  </TableCell>
+                  <TableCell className="hidden sm:table-cell">{MODEL_LABELS[row.model] ?? row.model}</TableCell>
+                  <TableCell className="text-end tabular-nums">{number.format(row.calls)}</TableCell>
+                  <TableCell className="text-end tabular-nums">{usd(row.cost)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
   )
 }
