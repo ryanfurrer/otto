@@ -45,7 +45,7 @@ export default function LimitsPage() {
   const groups = [...new Set(limits.map((l) => l.group))]
   return (
     <div className="flex flex-col gap-10">
-      <p className="text-sm text-muted-foreground trim-y">
+      <p className="trim-y text-sm text-muted-foreground">
         Changes save right away and apply to every server unless a server has its own. Otto&apos;s owner skips every
         limit.
       </p>
@@ -101,10 +101,10 @@ function LimitRow({ limit }: { limit: Limit }) {
     <div id={limit.key} className="flex scroll-mt-20 flex-col gap-5">
       <div className={VALUE_ROW}>
         <div className="flex flex-col gap-3">
-          <span className="text-sm font-medium trim-y">{limit.label}</span>
-          <span className="text-sm text-muted-foreground trim-y">{limit.help}</span>
+          <span className="trim-y text-sm font-medium">{limit.label}</span>
+          <span className="trim-y text-sm text-muted-foreground">{limit.help}</span>
           {changed && (
-            <span className="text-xs text-muted-foreground trim-y">
+            <span className="trim-y text-xs text-muted-foreground">
               Otto&apos;s default is {limit.builtIn}.{" "}
               <button type="button" className="underline underline-offset-2" onClick={() => void save(null)}>
                 Go back to it
@@ -197,7 +197,7 @@ function NumberField({
         type="number"
         inputMode="numeric"
         aria-label={label}
-        className="tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+        className="[appearance:textfield] tabular-nums [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         min={min}
         max={max}
         step={1}
@@ -245,7 +245,7 @@ function AddServer({
       }}
     >
       {/* A text link lined up with the limit's label, not a padded button. */}
-      <PopoverTrigger className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground transition-colors rounded-sm outline-offset-4 outline-ring hover:text-foreground focus-visible:outline-2 data-popup-open:text-foreground">
+      <PopoverTrigger className="flex w-fit items-center gap-1.5 rounded-sm text-sm text-muted-foreground outline-offset-4 outline-ring transition-colors hover:text-foreground focus-visible:outline-2 data-popup-open:text-foreground">
         <Icon icon={PlusSignIcon} className="size-4" />
         <span className="trim-y">Set for one server</span>
       </PopoverTrigger>

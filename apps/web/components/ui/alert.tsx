@@ -8,13 +8,13 @@ const alertVariants = cva(
     variants: {
       variant: {
         default: "bg-card text-card-foreground *:[svg]:text-current",
-        info: "border-info/30 bg-info/8 *:data-[slot=alert-title]:text-info *:[svg]:text-info dark:bg-info/12",
+        info: "border-info/30 bg-info/8 *:data-[slot=alert-title]:text-info dark:bg-info/12 *:[svg]:text-info",
         success:
-          "border-success/30 bg-success/8 *:data-[slot=alert-title]:text-success *:[svg]:text-success dark:bg-success/12",
+          "border-success/30 bg-success/8 *:data-[slot=alert-title]:text-success dark:bg-success/12 *:[svg]:text-success",
         warning:
-          "border-warning/30 bg-warning/8 *:data-[slot=alert-title]:text-warning *:[svg]:text-warning dark:bg-warning/12",
+          "border-warning/30 bg-warning/8 *:data-[slot=alert-title]:text-warning dark:bg-warning/12 *:[svg]:text-warning",
         destructive:
-          "border-destructive/30 bg-destructive/8 *:data-[slot=alert-title]:text-destructive *:[svg]:text-destructive dark:bg-destructive/12",
+          "border-destructive/30 bg-destructive/8 *:data-[slot=alert-title]:text-destructive dark:bg-destructive/12 *:[svg]:text-destructive",
       },
     },
     defaultVariants: {
@@ -23,19 +23,8 @@ const alertVariants = cva(
   }
 )
 
-function Alert({
-  className,
-  variant,
-  ...props
-}: React.ComponentProps<"div"> & VariantProps<typeof alertVariants>) {
-  return (
-    <div
-      data-slot="alert"
-      role="alert"
-      className={cn(alertVariants({ variant }), className)}
-      {...props}
-    />
-  )
+function Alert({ className, variant, ...props }: React.ComponentProps<"div"> & VariantProps<typeof alertVariants>) {
+  return <div data-slot="alert" role="alert" className={cn(alertVariants({ variant }), className)} {...props} />
 }
 
 function AlertTitle({ className, ...props }: React.ComponentProps<"div">) {
@@ -51,10 +40,7 @@ function AlertTitle({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-function AlertDescription({
-  className,
-  ...props
-}: React.ComponentProps<"div">) {
+function AlertDescription({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="alert-description"
@@ -68,13 +54,7 @@ function AlertDescription({
 }
 
 function AlertAction({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="alert-action"
-      className={cn("absolute top-2.5 end-3", className)}
-      {...props}
-    />
-  )
+  return <div data-slot="alert-action" className={cn("absolute end-3 top-2.5", className)} {...props} />
 }
 
 export { Alert, AlertTitle, AlertDescription, AlertAction }

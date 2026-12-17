@@ -6,12 +6,7 @@ import { useRouter } from "next/navigation"
 import { useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import { Icon } from "@/components/ui/icon"
-import {
-  Add01Icon,
-  Alert02Icon,
-  ArrowRight01Icon,
-  TallyFiveIcon,
-} from "@hugeicons/core-free-icons"
+import { Add01Icon, Alert02Icon, ArrowRight01Icon, TallyFiveIcon } from "@hugeicons/core-free-icons"
 
 import { CopyLeaderboardLink } from "@/components/app/copy-leaderboard-link"
 import { ROW_ACTIONS_BELOW_ON_PHONES } from "@/components/app/row-actions"
@@ -32,25 +27,10 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty"
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemMedia,
-  ItemTitle,
-} from "@/components/ui/item"
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
@@ -79,12 +59,12 @@ export default function TrackersPage() {
           <p>
             Trackers decide what gets counted. <span className="text-foreground">Reaction trackers</span> give a
             message&apos;s author a point for each person who reacts with their emoji.{" "}
-            <span className="text-foreground">Phrase trackers</span> give a point for each message that says
-            their phrase.
+            <span className="text-foreground">Phrase trackers</span> give a point for each message that says their
+            phrase.
           </p>
           <p>
-            Otto only counts in channels it can see. Discord doesn&apos;t tell Otto about channels hidden from it,
-            so they don&apos;t show up anywhere here.
+            Otto only counts in channels it can see. Discord doesn&apos;t tell Otto about channels hidden from it, so
+            they don&apos;t show up anywhere here.
           </p>
           <p>
             See who&apos;s winning on{" "}
@@ -138,7 +118,9 @@ export default function TrackersPage() {
                     <Link href={href} className="hover:underline hover:underline-offset-4">
                       {tracker.name}
                     </Link>
-                    <Badge variant="secondary" className="font-mono">/{tracker.key}</Badge>
+                    <Badge variant="secondary" className="font-mono">
+                      /{tracker.key}
+                    </Badge>
                     {!tracker.enabled && <Badge variant="outline">Off</Badge>}
                   </ItemTitle>
                   {tracker.description && <p className="text-sm">{tracker.description}</p>}
@@ -250,14 +232,20 @@ function NewTrackerDialog({ trigger }: { trigger: React.ReactElement }) {
               <ChoiceCards
                 aria-label="Count"
                 value={form.kind}
-                onValueChange={(kind) => setForm({ ...form, kind, emoji: form.emoji || (kind === "phrase" ? "💬" : "") })}
+                onValueChange={(kind) =>
+                  setForm({ ...form, kind, emoji: form.emoji || (kind === "phrase" ? "💬" : "") })
+                }
                 options={[
                   {
                     value: "reaction",
                     label: "Emoji reactions",
                     description: "Members earn a point when someone reacts to their message with its emoji.",
                   },
-                  { value: "phrase", label: "A phrase", description: "Members earn a point for each message that says it." },
+                  {
+                    value: "phrase",
+                    label: "A phrase",
+                    description: "Members earn a point for each message that says it.",
+                  },
                 ]}
               />
             </Field>
@@ -275,7 +263,11 @@ function NewTrackerDialog({ trigger }: { trigger: React.ReactElement }) {
               </Field>
               <Field>
                 <FieldLabel htmlFor="new-tracker-emoji">Emoji</FieldLabel>
-                <EmojiField id="new-tracker-emoji" value={form.emoji} onChange={(emoji) => setForm({ ...form, emoji })} />
+                <EmojiField
+                  id="new-tracker-emoji"
+                  value={form.emoji}
+                  onChange={(emoji) => setForm({ ...form, emoji })}
+                />
               </Field>
             </div>
             {isPhrase && (
@@ -297,7 +289,9 @@ function NewTrackerDialog({ trigger }: { trigger: React.ReactElement }) {
           <DialogFooter>
             <Button
               type="submit"
-              disabled={pending || !form.name.trim() || !form.emoji.trim() || (isPhrase && form.phrase.trim().length < 2)}
+              disabled={
+                pending || !form.name.trim() || !form.emoji.trim() || (isPhrase && form.phrase.trim().length < 2)
+              }
             >
               {pending && <Spinner data-icon="inline-start" />}
               Create and set up

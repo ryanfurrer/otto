@@ -23,23 +23,8 @@ import { timeAgo } from "@/lib/time"
 import { RestoreDataNotice } from "@/components/app/server-data"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemMedia,
-  ItemTitle,
-} from "@/components/ui/item"
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Skeleton } from "@/components/ui/skeleton"
 import { actionLabel, auditDetails } from "@/lib/audit"
 
@@ -69,7 +54,7 @@ export default function OverviewPage() {
 
       <section className="flex flex-col gap-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-medium trim-y">
+          <h2 className="trim-y font-medium">
             This week <span className="text-sm font-normal text-muted-foreground">({data.weekLabel})</span>
           </h2>
           <MoreLink href={`${base}/leaderboards`}>All leaderboards</MoreLink>
@@ -231,7 +216,7 @@ function Suggestions({ data, base }: { data: Overview; base: string }) {
       !hasPhrase && {
         icon: BubbleChatIcon,
         title: "Track a catchphrase",
-        description: "Count every time someone says a phrase, like \"ayo wtf\".",
+        description: 'Count every time someone says a phrase, like "ayo wtf".',
         href: `${base}/trackers`,
       },
     data.alertCount === 0 && {
@@ -251,7 +236,7 @@ function Suggestions({ data, base }: { data: Overview; base: string }) {
   if (tips.length === 0) return null
   return (
     <section className="flex flex-col gap-4">
-      <h2 className="font-medium trim-y">Try next</h2>
+      <h2 className="trim-y font-medium">Try next</h2>
       <ItemGroup className="grid gap-3 md:grid-cols-2">
         {tips.map((tip) => (
           <Item key={tip.title} variant="outline" render={<Link href={tip.href} />}>
@@ -263,7 +248,7 @@ function Suggestions({ data, base }: { data: Overview; base: string }) {
               <ItemDescription>{tip.description}</ItemDescription>
             </ItemContent>
             <ItemActions>
-              <Icon icon={ArrowRight01Icon} className="size-4 chevron-bleed-e text-muted-foreground" />
+              <Icon icon={ArrowRight01Icon} className="chevron-bleed-e size-4 text-muted-foreground" />
             </ItemActions>
           </Item>
         ))}
@@ -271,4 +256,3 @@ function Suggestions({ data, base }: { data: Overview; base: string }) {
     </section>
   )
 }
-

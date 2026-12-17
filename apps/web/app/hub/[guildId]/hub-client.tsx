@@ -18,23 +18,10 @@ import { SignInCard } from "@/components/app/sign-in-card"
 import { HubTopReactions } from "@/components/app/top-reactions"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty"
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { toast } from "@/components/ui/toast"
 import { errorMessage } from "@/lib/errors"
 import { PERIODS } from "@/lib/periods"
@@ -95,11 +82,7 @@ export function HubClient() {
               description={`Days and weeks follow ${guild.timezone} time`}
             />
             <LeaderboardView guildId={guildId} trackers={guild.trackers} />
-            {guild.viewer ? (
-              <YourStats guildId={guildId} viewer={guild.viewer} />
-            ) : (
-              <SignInForStats />
-            )}
+            {guild.viewer ? <YourStats guildId={guildId} viewer={guild.viewer} /> : <SignInForStats />}
             <HubTopReactions guildId={guildId} />
           </>
         ) : guild.access === "signin" ? (
@@ -212,13 +195,7 @@ function CheckAgain({ guildId }: { guildId: string }) {
 }
 
 /** The signed-in member's own counts. Checks membership first if it's unknown. */
-function YourStats({
-  guildId,
-  viewer,
-}: {
-  guildId: string
-  viewer: { discordId: string; isMember: boolean | null }
-}) {
+function YourStats({ guildId, viewer }: { guildId: string; viewer: { discordId: string; isMember: boolean | null } }) {
   const refresh = useAction(api.access.refreshGuild)
   const checked = React.useRef(false)
   React.useEffect(() => {
@@ -228,10 +205,7 @@ function YourStats({
     refresh({ guildId }).catch(() => {})
   }, [guildId, viewer.isMember, refresh])
 
-  const stats = useQuery(
-    api.leaderboards.userStats,
-    viewer.isMember ? { guildId, userId: viewer.discordId } : "skip",
-  )
+  const stats = useQuery(api.leaderboards.userStats, viewer.isMember ? { guildId, userId: viewer.discordId } : "skip")
   if (!viewer.isMember) return null
   if (!stats) return <Skeleton className="h-48" />
 
@@ -273,7 +247,11 @@ function YourStats({
                   {PERIODS.map((p) => (
                     <TableCell
                       key={p.value}
-                      className={counts[p.value] ? "text-end font-medium tabular-nums" : "text-end tabular-nums text-muted-foreground"}
+                      className={
+                        counts[p.value]
+                          ? "text-end font-medium tabular-nums"
+                          : "text-end text-muted-foreground tabular-nums"
+                      }
                     >
                       {counts[p.value]}
                     </TableCell>

@@ -38,7 +38,7 @@ export function SubmitShortcut() {
 /** The dialog on top, if one is open. */
 function openDialog() {
   const open = document.querySelectorAll<HTMLElement>(
-    '[data-slot="dialog-content"][data-open], [data-slot="alert-dialog-content"][data-open]',
+    '[data-slot="dialog-content"][data-open], [data-slot="alert-dialog-content"][data-open]'
   )
   return open.length ? open[open.length - 1] : null
 }

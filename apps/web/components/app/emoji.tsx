@@ -6,12 +6,7 @@ import { Add01Icon, Cancel01Icon, Search01Icon, SmileIcon } from "@hugeicons/cor
 
 import { useGuild } from "@/components/app/guild-context"
 import { Button } from "@/components/ui/button"
-import {
-  EmojiPicker,
-  EmojiPickerContent,
-  EmojiPickerFooter,
-  EmojiPickerSearch,
-} from "@/components/ui/emoji-picker"
+import { EmojiPicker, EmojiPickerContent, EmojiPickerFooter, EmojiPickerSearch } from "@/components/ui/emoji-picker"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { cn } from "@/lib/utils"
@@ -146,9 +141,7 @@ export function EmojiField({
   const [search, setSearch] = React.useState("")
   const selectedCustom = serverEmojis.find((e) => e.display === value)
   const query = search.trim().toLowerCase().replace(/:/g, "")
-  const shownServerEmojis = query
-    ? serverEmojis.filter((e) => e.name.toLowerCase().includes(query))
-    : serverEmojis
+  const shownServerEmojis = query ? serverEmojis.filter((e) => e.name.toLowerCase().includes(query)) : serverEmojis
   const pick = (emoji: string) => {
     onChange(emoji)
     setOpen(false)
@@ -162,11 +155,7 @@ export function EmojiField({
         if (next) setSearch("")
       }}
     >
-      <PopoverTrigger
-        render={
-          <Button id={id} type="button" variant="outline" className="w-fit justify-start" />
-        }
-      >
+      <PopoverTrigger render={<Button id={id} type="button" variant="outline" className="w-fit justify-start" />}>
         {value ? (
           <EmojiGlyph display={value} imageUrl={selectedCustom?.imageUrl} className="size-5" />
         ) : (
@@ -181,11 +170,7 @@ export function EmojiField({
             <TabsTrigger value="server">This server ({serverEmojis.length})</TabsTrigger>
           </TabsList>
           <TabsContent value="standard">
-            <EmojiPicker
-              className="h-80 border-t"
-              columns={9}
-              onEmojiSelect={({ emoji }) => pick(emoji)}
-            >
+            <EmojiPicker className="h-80 border-t" columns={9} onEmojiSelect={({ emoji }) => pick(emoji)}>
               <EmojiPickerSearch placeholder="Search emoji…" autoFocus />
               <EmojiPickerContent />
               <EmojiPickerFooter />

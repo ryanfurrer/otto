@@ -66,7 +66,9 @@ export default function UsagePage() {
 
   return (
     <>
-      <p className="text-sm text-muted-foreground">Counts across every server, by UTC day. Who used what isn&apos;t kept.</p>
+      <p className="text-sm text-muted-foreground">
+        Counts across every server, by UTC day. Who used what isn&apos;t kept.
+      </p>
       <div className="grid grid-cols-3 gap-3">
         <Stat label="Features today" value={sum((f) => f.today)} />
         <Stat label="Features, 7 days" value={sum((f) => f.week)} />
@@ -140,7 +142,10 @@ function Daily({ daily, days, name }: { daily: number[]; days: string[]; name: s
         <div key={days[i]} title={`${days[i]}: ${number.format(count)}`} className="flex h-full flex-1 items-end">
           <div
             className="w-full rounded-t-[2px] bg-primary/70 hover:bg-primary"
-            style={{ height: count === 0 ? 1 : `${Math.max(8, (count / max) * 100)}%`, opacity: count === 0 ? 0.25 : 1 }}
+            style={{
+              height: count === 0 ? 1 : `${Math.max(8, (count / max) * 100)}%`,
+              opacity: count === 0 ? 0.25 : 1,
+            }}
           />
         </div>
       ))}

@@ -34,7 +34,12 @@ export function ChannelFilterField({
 }) {
   const picker = (
     <>
-      <ChannelPicker id="tracker-channels" aria-label="Channels" value={ids} onChange={(next) => onChange(mode, next)} />
+      <ChannelPicker
+        id="tracker-channels"
+        aria-label="Channels"
+        value={ids}
+        onChange={(next) => onChange(mode, next)}
+      />
       <FieldDescription>
         A category covers every channel in it, including new ones. Threads and forum posts follow their channel.
       </FieldDescription>
@@ -135,9 +140,9 @@ export function AnnounceEditor({
         <FieldContent>
           <FieldLabel htmlFor="tracker-announce-quote">Quote the message</FieldLabel>
           <FieldDescription>
-            Show the message that got the reaction under the announcement, with who wrote it. Messages from channels
-            not everyone can see aren&apos;t quoted, so private text stays private. Every announcement has a button
-            that jumps to the message either way.
+            Show the message that got the reaction under the announcement, with who wrote it. Messages from channels not
+            everyone can see aren&apos;t quoted, so private text stays private. Every announcement has a button that
+            jumps to the message either way.
           </FieldDescription>
         </FieldContent>
         <Switch
@@ -221,7 +226,7 @@ function withBold(text: string) {
       </strong>
     ) : (
       part
-    ),
+    )
   )
 }
 
@@ -234,7 +239,8 @@ export function UnreadableChannels() {
   const hidden = (resources?.allChannels ?? []).filter((c) => !c.readable && c.type !== 4)
   if (hidden.length === 0) return null
   const shown = hidden.slice(0, 6).map((c) => `#${c.name}`)
-  const list = hidden.length > shown.length ? `${shown.join(", ")} and ${hidden.length - shown.length} more` : shown.join(", ")
+  const list =
+    hidden.length > shown.length ? `${shown.join(", ")} and ${hidden.length - shown.length} more` : shown.join(", ")
   return (
     <Alert variant="warning">
       <Icon icon={ViewOffSlashIcon} />
@@ -242,8 +248,8 @@ export function UnreadableChannels() {
         Otto can&apos;t read {hidden.length} channel{hidden.length === 1 ? "" : "s"}
       </AlertTitle>
       <AlertDescription>
-        Reactions and phrases in {list} aren&apos;t counted. To count them, give Otto&apos;s role View Channel and
-        Read Message History there. If they&apos;re private on purpose, you can ignore this.
+        Reactions and phrases in {list} aren&apos;t counted. To count them, give Otto&apos;s role View Channel and Read
+        Message History there. If they&apos;re private on purpose, you can ignore this.
       </AlertDescription>
     </Alert>
   )

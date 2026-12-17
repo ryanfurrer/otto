@@ -50,8 +50,8 @@ export default function MemberSettingsPage() {
         <CardHeader>
           <CardTitle>Your timezone</CardTitle>
           <CardDescription>
-            Reminders read times like &quot;at 3pm&quot; or &quot;friday 9am&quot; in this timezone.
-            Without one, Otto uses the timezone of the server you&apos;re in.
+            Reminders read times like &quot;at 3pm&quot; or &quot;friday 9am&quot; in this timezone. Without one, Otto
+            uses the timezone of the server you&apos;re in.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -104,8 +104,8 @@ export default function MemberSettingsPage() {
         <CardHeader>
           <CardTitle>Hide me from leaderboards</CardTitle>
           <CardDescription>
-            Leave you off every leaderboard in every server, on the web and in Discord. Your counts
-            keep going, and you still see your own stats and ranks.
+            Leave you off every leaderboard in every server, on the web and in Discord. Your counts keep going, and you
+            still see your own stats and ranks.
           </CardDescription>
           <CardAction>
             <Switch
@@ -114,7 +114,7 @@ export default function MemberSettingsPage() {
               onCheckedChange={(on) =>
                 void save(
                   { hideFromLeaderboards: on },
-                  on ? "You're hidden from leaderboards" : "You're back on leaderboards",
+                  on ? "You're hidden from leaderboards" : "You're back on leaderboards"
                 )
               }
             />

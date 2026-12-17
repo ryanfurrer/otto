@@ -23,13 +23,7 @@ import { GuildProvider } from "@/components/app/guild-context"
 import { ServerSwitcher } from "@/components/app/server-switcher"
 import { SignInCard } from "@/components/app/sign-in-card"
 import { Button } from "@/components/ui/button"
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty"
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Spinner } from "@/components/ui/spinner"
 import { errorMessage } from "@/lib/errors"
 
@@ -139,7 +133,9 @@ export default function GuildLayout({ children }: { children: React.ReactNode })
 function navFor(pathname: string, base: string) {
   return (
     NAV.find((n) => pathname === base + n.href) ??
-    NAV.filter((n) => n.href && pathname.startsWith(`${base + n.href}/`)).sort((a, b) => b.href.length - a.href.length)[0] ??
+    NAV.filter((n) => n.href && pathname.startsWith(`${base + n.href}/`)).sort(
+      (a, b) => b.href.length - a.href.length
+    )[0] ??
     NAV[0]
   )
 }

@@ -11,22 +11,9 @@ import { useGuild } from "@/components/app/guild-context"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty"
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { actionLabel, auditDetails } from "@/lib/audit"
 import { fullTime as formatter, shortTime } from "@/lib/time"
 
@@ -37,7 +24,7 @@ export default function AuditPage() {
   const { results, status, loadMore } = usePaginatedQuery(
     api.guilds.auditLog,
     { guildId },
-    { initialNumItems: PAGE_SIZE },
+    { initialNumItems: PAGE_SIZE }
   )
   const [page, setPage] = React.useState(0)
 
@@ -111,7 +98,7 @@ export default function AuditPage() {
                     </div>
                   </TableCell>
                   <TableCell className="hidden sm:table-cell">{source}</TableCell>
-                  <TableCell className="text-end whitespace-nowrap max-sm:align-top text-muted-foreground sm:hidden">
+                  <TableCell className="text-end whitespace-nowrap text-muted-foreground max-sm:align-top sm:hidden">
                     <time dateTime={new Date(row.at).toISOString()} title={formatter.format(row.at)}>
                       {shortTime(row.at)}
                     </time>

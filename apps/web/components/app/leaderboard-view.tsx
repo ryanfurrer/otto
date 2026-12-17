@@ -10,30 +10,10 @@ import { ArrowLeft01Icon, ArrowRight01Icon, RankingIcon } from "@hugeicons/core-
 import { EmojiGlyph } from "@/components/app/emoji"
 import { UserAvatar } from "@/components/app/guild-avatar"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty"
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ScrollRow } from "@/components/app/scroll-row"
 import { PERIODS, shiftBucket, type Period } from "@/lib/periods"
@@ -91,7 +71,7 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
   const tracker = trackers.find((t) => t.key === trackerKey) ?? trackers[0]
   const board = useQuery(
     api.leaderboards.get,
-    tracker ? { guildId, tracker: tracker.key, period, date, limit: 25 } : "skip",
+    tracker ? { guildId, tracker: tracker.key, period, date, limit: 25 } : "skip"
   )
 
   if (!tracker) {
@@ -183,7 +163,11 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
                 {board.entries.map((entry) => (
                   <TableRow key={entry.userId}>
                     <TableCell className="font-medium tabular-nums">
-                      {MEDALS[entry.rank - 1] ? <EmojiGlyph display={MEDALS[entry.rank - 1]} className="size-5" /> : entry.rank}
+                      {MEDALS[entry.rank - 1] ? (
+                        <EmojiGlyph display={MEDALS[entry.rank - 1]} className="size-5" />
+                      ) : (
+                        entry.rank
+                      )}
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">

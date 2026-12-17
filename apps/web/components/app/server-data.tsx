@@ -44,8 +44,8 @@ export function DangerZone({ guildName }: { guildName: string }) {
           <FieldContent>
             <FieldLabel>Remove Otto</FieldLabel>
             <FieldDescription>
-              Otto leaves {guildName}. Its data stays unless you choose to delete it, so adding Otto back picks up
-              where you left off.
+              Otto leaves {guildName}. Its data stays unless you choose to delete it, so adding Otto back picks up where
+              you left off.
             </FieldDescription>
           </FieldContent>
           <RemoveOttoDialog guildName={guildName} disabled={!isAdmin} />
@@ -126,8 +126,8 @@ function RemoveOttoDialog({ guildName, disabled }: { guildName: string; disabled
           <FieldContent>
             <FieldLabel htmlFor="remove-delete-data">Also delete this server&apos;s data</FieldLabel>
             <FieldDescription>
-              Trackers, counts, live alerts and the audit log. If you add Otto back before {purgeDate()}, you
-              can restore them.
+              Trackers, counts, live alerts and the audit log. If you add Otto back before {purgeDate()}, you can
+              restore them.
             </FieldDescription>
           </FieldContent>
         </Field>
@@ -153,7 +153,11 @@ function DeleteDataDialog({ guildName, disabled }: { guildName: string; disabled
     setPending(true)
     try {
       await deleteData({ guildId })
-      toast.add({ title: "Deleted server data", description: `You can restore it until ${purgeDate()}.`, type: "success" })
+      toast.add({
+        title: "Deleted server data",
+        description: `You can restore it until ${purgeDate()}.`,
+        type: "success",
+      })
       setOpen(false)
     } catch (error) {
       toast.add({ title: "Couldn't delete data", description: errorMessage(error), type: "error" })
@@ -176,9 +180,8 @@ function DeleteDataDialog({ guildName, disabled }: { guildName: string; disabled
         <AlertDialogHeader>
           <AlertDialogTitle>Delete {guildName}&apos;s data?</AlertDialogTitle>
           <AlertDialogDescription>
-            Trackers, counts, live alerts, settings and the audit log are cleared, and Otto starts over with the
-            default trackers. The old data is erased on {purgeDate()}. Until then you can restore it from
-            Settings.
+            Trackers, counts, live alerts, settings and the audit log are cleared, and Otto starts over with the default
+            trackers. The old data is erased on {purgeDate()}. Until then you can restore it from Settings.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -228,19 +231,27 @@ export function RestoreDataNotice() {
       <Icon icon={RotateClockwiseIcon} />
       <AlertTitle>Deleted data can be restored until {dateFormat.format(pending.purgeAt)}</AlertTitle>
       <AlertDescription>
-        {what.length > 0 ? `Includes ${what.join(" and ")}, with their counts and settings.` : "Includes settings and the audit log."}
+        {what.length > 0
+          ? `Includes ${what.join(" and ")}, with their counts and settings.`
+          : "Includes settings and the audit log."}
         {!isAdmin && " Ask the server owner or an admin to restore it."}
       </AlertDescription>
       {isAdmin && (
         <AlertAction>
           <AlertDialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
-            <AlertDialogTrigger render={<Button size="sm" variant="outline">Restore</Button>} />
+            <AlertDialogTrigger
+              render={
+                <Button size="sm" variant="outline">
+                  Restore
+                </Button>
+              }
+            />
             <AlertDialogContent>
               <AlertDialogHeader>
                 <AlertDialogTitle>Restore the earlier data?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Trackers, counts, live alerts and settings go back to how they were before the deletion.
-                  Trackers and alerts set up since then are deleted. Audit log entries from both are kept.
+                  Trackers, counts, live alerts and settings go back to how they were before the deletion. Trackers and
+                  alerts set up since then are deleted. Audit log entries from both are kept.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

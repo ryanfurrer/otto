@@ -35,7 +35,7 @@ export function RolePicker({
   const anchor = useComboboxAnchor()
   const roleIds = React.useMemo(
     () => (resources?.roles ?? []).filter((r) => r.id !== guildId && !r.managed).map((r) => r.id),
-    [resources, guildId],
+    [resources, guildId]
   )
 
   return (
@@ -100,7 +100,8 @@ export function ChannelPicker({
       // Discord lists text-like channels before voice ones within a category.
       Number(a.type === 2 || a.type === 13) - Number(b.type === 2 || b.type === 13) || a.position - b.position
     const categories = all.filter((c) => c.type === CATEGORY).sort((a, b) => a.position - b.position)
-    const inside = (parentId: string | null) => all.filter((c) => c.type !== CATEGORY && c.parentId === parentId).sort(byPosition)
+    const inside = (parentId: string | null) =>
+      all.filter((c) => c.type !== CATEGORY && c.parentId === parentId).sort(byPosition)
     return [...inside(null), ...categories.flatMap((c) => [c, ...inside(c.id)])]
   }, [resources])
   const byId = React.useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels])
@@ -126,7 +127,11 @@ export function ChannelPicker({
               {values.map((channelId) => (
                 <ComboboxChip key={channelId}>{label(channelId)}</ComboboxChip>
               ))}
-              <ComboboxChipsInput id={id} aria-label={ariaLabel} placeholder={values.length ? "" : "Add channels or categories…"} />
+              <ComboboxChipsInput
+                id={id}
+                aria-label={ariaLabel}
+                placeholder={values.length ? "" : "Add channels or categories…"}
+              />
             </React.Fragment>
           )}
         </ComboboxValue>
@@ -252,7 +257,9 @@ export function PingRolesPicker({
   const anchor = useComboboxAnchor()
   const roles = [
     { id: guildId, name: "@everyone" },
-    ...(resources?.roles ?? []).filter((r) => r.id !== guildId && !r.managed).map((r) => ({ id: r.id, name: `@${r.name}` })),
+    ...(resources?.roles ?? [])
+      .filter((r) => r.id !== guildId && !r.managed)
+      .map((r) => ({ id: r.id, name: `@${r.name}` })),
   ]
   const byId = new Map(roles.map((r) => [r.id, r.name]))
   const label = (roleId: string) => byId.get(roleId) ?? "@unknown role"

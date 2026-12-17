@@ -30,9 +30,7 @@ export default function ManagePage() {
       asked.current = true
       myGuilds({})
         .then((guilds) => {
-          const first = guilds
-            .filter((g) => g.canManage)
-            .sort((a, b) => a.name.localeCompare(b.name))[0]
+          const first = guilds.filter((g) => g.canManage).sort((a, b) => a.name.localeCompare(b.name))[0]
           router.replace(first ? `/g/${first.guildId}` : "/servers")
         })
         .catch(() => router.replace("/servers"))

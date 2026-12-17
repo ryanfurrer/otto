@@ -11,14 +11,7 @@ import { CopyLeaderboardLink, type LeaderboardVisibility } from "@/components/ap
 import { useGuild } from "@/components/app/guild-context"
 import { DangerZone, RestoreDataNotice } from "@/components/app/server-data"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Combobox,
   ComboboxContent,
@@ -27,11 +20,7 @@ import {
   ComboboxItem,
   ComboboxList,
 } from "@/components/ui/combobox"
-import {
-  Field,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { ChoiceCards } from "@/components/ui/choice-cards"
@@ -84,8 +73,8 @@ export default function SettingsPage() {
         <CardHeader>
           <CardTitle>Leaderboard periods</CardTitle>
           <CardDescription>
-            Daily, weekly, monthly and yearly leaderboards follow these. Changing them recounts
-            existing reactions in the background.
+            Daily, weekly, monthly and yearly leaderboards follow these. Changing them recounts existing reactions in
+            the background.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -138,9 +127,8 @@ export default function SettingsPage() {
         <CardHeader>
           <CardTitle>Who can see the Server Hub</CardTitle>
           <CardDescription>
-            The Server Hub is this server&apos;s page on the web, with its leaderboards and most-used
-            reactions. This also covers the links Otto adds to /kudos and friends. Slash commands in
-            Discord always work.
+            The Server Hub is this server&apos;s page on the web, with its leaderboards and most-used reactions. This
+            also covers the links Otto adds to /kudos and friends. Slash commands in Discord always work.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -157,10 +145,7 @@ export default function SettingsPage() {
             />
             {settings.leaderboardVisibility !== "managers" && (
               <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="outline"
-                  render={<Link href={`/hub/${guildId}`} target="_blank" />}
-                >
+                <Button variant="outline" render={<Link href={`/hub/${guildId}`} target="_blank" />}>
                   Open Server Hub
                   <Icon icon={LinkSquare02Icon} data-icon="inline-end" />
                 </Button>
@@ -196,10 +181,9 @@ export default function SettingsPage() {
         <CardContent className="flex flex-col gap-3 text-sm text-muted-foreground">
           <p>
             Members can run <code className="text-foreground">/summarize</code>, pick{" "}
-            <span className="text-foreground">Apps → Summarize from here</span> on a message, or
-            mention <span className="text-foreground">@Otto summarize</span>. Summaries are posted in
-            the channel; <code className="text-foreground">/summarize private:True</code> keeps one
-            to yourself.
+            <span className="text-foreground">Apps → Summarize from here</span> on a message, or mention{" "}
+            <span className="text-foreground">@Otto summarize</span>. Summaries are posted in the channel;{" "}
+            <code className="text-foreground">/summarize private:True</code> keeps one to yourself.
           </p>
           <p>
             To post a summary of a channel every day or week, set one up on the{" "}
@@ -209,13 +193,13 @@ export default function SettingsPage() {
             page or with <code className="text-foreground">/auto-summary</code>.
           </p>
           <p>
-            The messages being summarized are sent to Anthropic&apos;s Claude to write the summary.
-            Otto doesn&apos;t store the messages or the summaries. Each summary reads up to 500
-            messages, each person can make one every 30 seconds, and the server can make 50 a day.
+            The messages being summarized are sent to Anthropic&apos;s Claude to write the summary. Otto doesn&apos;t
+            store the messages or the summaries. Each summary reads up to 500 messages, each person can make one every
+            30 seconds, and the server can make 50 a day.
           </p>
           <p>
-            To limit who can use <code className="text-foreground">/summarize</code>, use Discord&apos;s
-            Server Settings → Integrations → Otto.
+            To limit who can use <code className="text-foreground">/summarize</code>, use Discord&apos;s Server Settings
+            → Integrations → Otto.
           </p>
         </CardContent>
       </Card>
@@ -223,9 +207,7 @@ export default function SettingsPage() {
       <Card variant="plain">
         <CardHeader>
           <CardTitle>Personal actions</CardTitle>
-          <CardDescription>
-            Let members react 🔖 to a message to save it to their own saved board.
-          </CardDescription>
+          <CardDescription>Let members react 🔖 to a message to save it to their own saved board.</CardDescription>
           <CardAction>
             <Switch
               aria-label="Personal actions"
@@ -238,9 +220,9 @@ export default function SettingsPage() {
         </CardHeader>
         <CardContent className="flex flex-col gap-3 text-sm text-muted-foreground">
           <p>
-            Otto copies the message&apos;s text, author and a link to it onto the member&apos;s saved
-            board on this dashboard. Only that member sees it, and Otto doesn&apos;t react or post
-            anything. Taking the 🔖 off un-saves it.
+            Otto copies the message&apos;s text, author and a link to it onto the member&apos;s saved board on this
+            dashboard. Only that member sees it, and Otto doesn&apos;t react or post anything. Taking the 🔖 off
+            un-saves it.
           </p>
           <p>Turning this off stops new saves. Messages members already saved stay on their boards.</p>
         </CardContent>

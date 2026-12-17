@@ -13,7 +13,15 @@ import { cn } from "@/lib/utils"
  * leaves around it): the chevron lines up with the content's edge below, and
  * the text sits on the heading's line instead of hanging below it.
  */
-export function MoreLink({ href, className, children }: { href: string; className?: string; children: React.ReactNode }) {
+export function MoreLink({
+  href,
+  className,
+  children,
+}: {
+  href: string
+  className?: string
+  children: React.ReactNode
+}) {
   return (
     <Button variant="ghost" size="sm" className={cn("-my-2 -me-2", className)} render={<Link href={href} />}>
       {children}
@@ -33,7 +41,7 @@ export function BackLink({ href, children }: { href: string; children: React.Rea
       href={href}
       className="flex w-fit items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
     >
-      <Icon icon={ArrowLeft01Icon} className="size-4 chevron-bleed-s" />
+      <Icon icon={ArrowLeft01Icon} className="chevron-bleed-s size-4" />
       {children}
     </Link>
   )

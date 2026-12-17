@@ -14,14 +14,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty"
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { Period } from "@/lib/periods"
@@ -95,8 +88,8 @@ export default function MemberHome() {
             </EmptyMedia>
             <EmptyTitle>No servers with Otto yet</EmptyTitle>
             <EmptyDescription>
-              Otto isn&apos;t in any of your servers. Add it to a server you manage, or ask a
-              server&apos;s admins to add it.
+              Otto isn&apos;t in any of your servers. Add it to a server you manage, or ask a server&apos;s admins to
+              add it.
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
@@ -152,7 +145,11 @@ function ServerCard({ server }: { server: Server }) {
                   <span className="min-w-0 flex-1 truncate">{board.tracker.name}</span>
                   <span className="text-muted-foreground tabular-nums">{board.count.toLocaleString()}</span>
                   <span className="w-14 text-end font-medium tabular-nums">
-                    {board.rank === null ? <span className="font-normal text-muted-foreground">None</span> : `#${board.rank}`}
+                    {board.rank === null ? (
+                      <span className="font-normal text-muted-foreground">None</span>
+                    ) : (
+                      `#${board.rank}`
+                    )}
                   </span>
                 </li>
               ))}

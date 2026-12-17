@@ -23,13 +23,7 @@ import { SiteHeader } from "@/components/app/site-header"
 import { UserMenu } from "@/components/app/user-menu"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 import { BRAND, SITE } from "@/lib/site"
@@ -159,13 +153,11 @@ export default function Landing() {
               The friendly bot that celebrates your community.
             </h1>
             <p className="max-w-prose text-lg text-pretty text-muted-foreground">
-              {SITE.name} turns emoji reactions into leaderboards and lets everyone know when your
-              streamers go live. Manage it with slash commands or right here on the web.
+              {SITE.name} turns emoji reactions into leaderboards and lets everyone know when your streamers go live.
+              Manage it with slash commands or right here on the web.
             </p>
             {actions}
-            <p className="text-sm text-muted-foreground">
-              Works the moment it joins your server. No setup required.
-            </p>
+            <p className="text-sm text-muted-foreground">Works the moment it joins your server. No setup required.</p>
           </div>
 
           <div className="flex flex-col gap-4" aria-label="Examples of what Otto posts">
@@ -275,9 +267,7 @@ export default function Landing() {
         <section className="mx-auto flex w-full max-w-6xl flex-col items-start gap-6 px-4 py-16 md:px-8">
           <div className="flex flex-col gap-2">
             <h2 className="text-2xl font-semibold tracking-tight">Bring {SITE.name} to your server</h2>
-            <p className="text-muted-foreground">
-              Add it to a server you manage and it starts counting right away.
-            </p>
+            <p className="text-muted-foreground">Add it to a server you manage and it starts counting right away.</p>
           </div>
           {actions}
         </section>

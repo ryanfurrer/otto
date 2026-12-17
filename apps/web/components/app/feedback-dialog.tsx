@@ -14,12 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import {
-  Field,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field"
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
@@ -37,13 +32,7 @@ const KINDS: { value: Kind; label: string }[] = [
 const NOTE_MAX = 1000
 
 /** Feedback for the people who make Otto. Filed in their Linear. Same as /feedback in Discord. */
-export function FeedbackDialog({
-  open,
-  onOpenChange,
-}: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-}) {
+export function FeedbackDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const send = useMutation(api.feedback.submitFromDashboard)
   // On a server's pages, say which server it's about.
   const params = useParams<{ guildId?: string }>()
@@ -83,8 +72,7 @@ export function FeedbackDialog({
           <DialogHeader>
             <DialogTitle>Send feedback</DialogTitle>
             <DialogDescription>
-              Ideas, bugs, anything at all. It goes to the people who make Otto,
-              with your Discord name.
+              Ideas, bugs, anything at all. It goes to the people who make Otto, with your Discord name.
             </DialogDescription>
           </DialogHeader>
           <FieldGroup>
@@ -102,14 +90,11 @@ export function FeedbackDialog({
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder={
-                  kind === "bug"
-                    ? "What happened, and what did you expect?"
-                    : "What would make Otto better?"
+                  kind === "bug" ? "What happened, and what did you expect?" : "What would make Otto better?"
                 }
               />
               <FieldDescription>
-                In Discord, use /feedback, or right-click a message and pick
-                Apps, then Send as feedback to Otto.
+                In Discord, use /feedback, or right-click a message and pick Apps, then Send as feedback to Otto.
               </FieldDescription>
             </Field>
           </FieldGroup>

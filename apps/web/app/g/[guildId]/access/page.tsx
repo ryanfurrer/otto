@@ -8,14 +8,7 @@ import { useGuild } from "@/components/app/guild-context"
 import { RolePicker } from "@/components/app/pickers"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
@@ -41,17 +34,15 @@ export default function AccessPage() {
         <CardHeader>
           <CardTitle>Bot managers</CardTitle>
           <CardDescription>
-            Bot managers can use this dashboard and the configuration commands (/tracker, /streams,
-            /settings, /auto-summary). They can also use restricted trackers like bans.
+            Bot managers can use this dashboard and the configuration commands (/tracker, /streams, /settings,
+            /auto-summary). They can also use restricted trackers like bans.
           </CardDescription>
         </CardHeader>
         <CardContent>
           <FieldGroup>
             <Alert variant="info">
               <AlertTitle>Always managers</AlertTitle>
-              <AlertDescription>
-                The server owner and anyone with Administrator or Manage Server.
-              </AlertDescription>
+              <AlertDescription>The server owner and anyone with Administrator or Manage Server.</AlertDescription>
             </Alert>
             <Field data-disabled={!isAdmin || undefined}>
               <FieldLabel htmlFor="manager-roles">Also these roles</FieldLabel>
@@ -66,9 +57,9 @@ export default function AccessPage() {
               <Alert variant="info">
                 <AlertTitle>Show them the commands in Discord</AlertTitle>
                 <AlertDescription>
-                  Discord only shows the configuration commands to members with Manage Server. To
-                  show them to these roles too, open Server Settings in Discord, then Integrations,
-                  then Otto, and add the roles to /tracker, /streams, /settings and /auto-summary.
+                  Discord only shows the configuration commands to members with Manage Server. To show them to these
+                  roles too, open Server Settings in Discord, then Integrations, then Otto, and add the roles to
+                  /tracker, /streams, /settings and /auto-summary.
                 </AlertDescription>
               </Alert>
             )}

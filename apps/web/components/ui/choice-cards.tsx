@@ -42,14 +42,14 @@ function ChoiceCards<T extends string>({
         <div
           key={option.value}
           data-slot="choice-card"
-          className="flex flex-col rounded-2xl border transition-colors not-has-data-checked:hover:bg-input/20 has-data-checked:border-primary has-data-checked:bg-input/30 has-[[role=radio]:focus-visible]:border-ring has-[[role=radio]:focus-visible]:ring-3 has-[[role=radio]:focus-visible]:ring-ring/50 has-disabled:opacity-50"
+          className="flex flex-col rounded-2xl border transition-colors not-has-data-checked:hover:bg-input/20 has-disabled:opacity-50 has-data-checked:border-primary has-data-checked:bg-input/30 has-[[role=radio]:focus-visible]:border-ring has-[[role=radio]:focus-visible]:ring-3 has-[[role=radio]:focus-visible]:ring-ring/50"
         >
           <label className="grid cursor-pointer grid-cols-[auto_1fr] items-center gap-x-3 gap-y-3 p-4 has-disabled:cursor-not-allowed">
             {/* The radio and the label share a row, so the radio is centered on the label's capitals. */}
             <RadioGroupItem value={option.value} />
-            <span className="text-sm font-medium trim-y">{option.label}</span>
+            <span className="trim-y text-sm font-medium">{option.label}</span>
             {option.description && (
-              <span className="col-start-2 text-sm text-muted-foreground trim-y">{option.description}</span>
+              <span className="col-start-2 trim-y text-sm text-muted-foreground">{option.description}</span>
             )}
           </label>
           {/* Full width inside the picked card: the label's padding sits above it. */}

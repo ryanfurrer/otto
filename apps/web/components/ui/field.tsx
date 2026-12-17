@@ -30,10 +30,7 @@ function FieldLegend({
     <legend
       data-slot="field-legend"
       data-variant={variant}
-      className={cn(
-        "mb-3 font-medium trim-y data-[variant=label]:text-sm data-[variant=legend]:text-base",
-        className
-      )}
+      className={cn("mb-3 trim-y font-medium data-[variant=label]:text-sm data-[variant=legend]:text-base", className)}
       {...props}
     />
   )
@@ -52,33 +49,30 @@ function FieldGroup({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-const fieldVariants = cva(
-  "group/field flex w-full gap-3 data-[invalid=true]:text-destructive",
-  {
-    variants: {
-      orientation: {
-        vertical: "flex-col *:w-full [&>.sr-only]:w-auto [&>[data-slot=segmented-control]]:w-fit",
-        horizontal: [
-          "flex-row items-center *:data-[slot=field-label]:flex-auto",
-          // With a label and a description it's a grid, and the description sits under the label. A switch,
-          // checkbox or radio is centered on the label's line; anything bigger (a button) is centered on the
-          // label and description together. Like a card title, the row is as tall as whichever is taller.
-          "has-[>[data-slot=field-content]]:grid has-[>[data-slot=field-content]]:grid-cols-[minmax(0,1fr)_auto] *:data-[slot=field-content]:contents",
-          "[&>[data-slot=field-content]>*]:col-start-1 [&>:not([data-slot=field-content])]:col-start-2",
-          "[&>:is([role=switch],[role=checkbox],[role=radio])]:row-start-1",
-          "has-[>[data-slot=field-content]]:[&>:not([data-slot=field-content],[role=switch],[role=checkbox],[role=radio])]:row-[1/span_2]",
-          // A checkbox before the text takes the first column instead.
-          "has-[>[role=checkbox]:first-child]:grid-cols-[auto_minmax(0,1fr)] [&>[role=checkbox]:first-child]:col-start-1 [&>[role=checkbox]:first-child~[data-slot=field-content]>*]:col-start-2",
-        ],
-        responsive:
-          "flex-col *:w-full @md/field-group:flex-row @md/field-group:items-center @md/field-group:*:w-auto @md/field-group:has-[>[data-slot=field-content]]:items-start @md/field-group:*:data-[slot=field-label]:flex-auto [&>.sr-only]:w-auto @md/field-group:has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px",
-      },
+const fieldVariants = cva("group/field flex w-full gap-3 data-[invalid=true]:text-destructive", {
+  variants: {
+    orientation: {
+      vertical: "flex-col *:w-full [&>.sr-only]:w-auto [&>[data-slot=segmented-control]]:w-fit",
+      horizontal: [
+        "flex-row items-center *:data-[slot=field-label]:flex-auto",
+        // With a label and a description it's a grid, and the description sits under the label. A switch,
+        // checkbox or radio is centered on the label's line; anything bigger (a button) is centered on the
+        // label and description together. Like a card title, the row is as tall as whichever is taller.
+        "has-[>[data-slot=field-content]]:grid has-[>[data-slot=field-content]]:grid-cols-[minmax(0,1fr)_auto] *:data-[slot=field-content]:contents",
+        "[&>:not([data-slot=field-content])]:col-start-2 [&>[data-slot=field-content]>*]:col-start-1",
+        "[&>:is([role=switch],[role=checkbox],[role=radio])]:row-start-1",
+        "has-[>[data-slot=field-content]]:[&>:not([data-slot=field-content],[role=switch],[role=checkbox],[role=radio])]:row-[1/span_2]",
+        // A checkbox before the text takes the first column instead.
+        "has-[>[role=checkbox]:first-child]:grid-cols-[auto_minmax(0,1fr)] [&>[role=checkbox]:first-child]:col-start-1 [&>[role=checkbox]:first-child~[data-slot=field-content]>*]:col-start-2",
+      ],
+      responsive:
+        "flex-col *:w-full @md/field-group:flex-row @md/field-group:items-center @md/field-group:*:w-auto @md/field-group:has-[>[data-slot=field-content]]:items-start @md/field-group:*:data-[slot=field-label]:flex-auto [&>.sr-only]:w-auto @md/field-group:has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px",
     },
-    defaultVariants: {
-      orientation: "vertical",
-    },
-  }
-)
+  },
+  defaultVariants: {
+    orientation: "vertical",
+  },
+})
 
 function Field({
   className,
@@ -100,26 +94,19 @@ function FieldContent({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="field-content"
-      className={cn(
-        "group/field-content flex flex-1 flex-col gap-3 leading-snug",
-        className
-      )}
+      className={cn("group/field-content flex flex-1 flex-col gap-3 leading-snug", className)}
       {...props}
     />
   )
 }
 
-function FieldLabel({
-  className,
-  children,
-  ...props
-}: React.ComponentProps<typeof Label>) {
+function FieldLabel({ className, children, ...props }: React.ComponentProps<typeof Label>) {
   return (
     <Label
       data-slot="field-label"
       className={cn(
         // Its text is trimmed to the capitals (see globals.css), so the gaps around it are the gaps you see.
-        "group/field-label peer/field-label flex w-fit gap-2 leading-snug [&>[data-slot=text]]:trim-y group-data-[disabled=true]/field:opacity-50 has-data-checked:bg-input/30 has-[>[data-slot=field]]:rounded-2xl has-[>[data-slot=field]]:border has-[>[data-slot=field]]:not-has-[:disabled,[data-disabled]]:hover:bg-input/40 has-[>[data-slot=field]]:has-[:focus-visible]:border-ring has-[>[data-slot=field]]:has-[:focus-visible]:ring-3 has-[>[data-slot=field]]:has-[:focus-visible]:ring-ring/50 *:data-[slot=field]:p-4",
+        "group/field-label peer/field-label flex w-fit gap-2 leading-snug group-data-[disabled=true]/field:opacity-50 has-data-checked:bg-input/30 has-[>[data-slot=field]]:rounded-2xl has-[>[data-slot=field]]:border has-[>[data-slot=field]]:not-has-[:disabled,[data-disabled]]:hover:bg-input/40 has-[>[data-slot=field]]:has-[:focus-visible]:border-ring has-[>[data-slot=field]]:has-[:focus-visible]:ring-3 has-[>[data-slot=field]]:has-[:focus-visible]:ring-ring/50 *:data-[slot=field]:p-4 [&>[data-slot=text]]:trim-y",
         "has-[>[data-slot=field]]:w-full has-[>[data-slot=field]]:flex-col",
         className
       )}
@@ -150,7 +137,7 @@ function FieldDescription({ className, ...props }: React.ComponentProps<"p">) {
     <p
       data-slot="field-description"
       className={cn(
-        "text-start text-sm leading-normal font-normal text-muted-foreground trim-y group-has-data-horizontal/field:text-balance",
+        "trim-y text-start text-sm leading-normal font-normal text-muted-foreground group-has-data-horizontal/field:text-balance",
         "[&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
         className
       )}
@@ -170,10 +157,7 @@ function FieldSeparator({
     <div
       data-slot="field-separator"
       data-content={!!children}
-      className={cn(
-        "relative -my-2 h-5 text-sm group-data-[variant=outline]/field-group:-mb-2",
-        className
-      )}
+      className={cn("relative -my-2 h-5 text-sm group-data-[variant=outline]/field-group:-mb-2", className)}
       {...props}
     >
       <Separator className="absolute inset-0 top-1/2" />
@@ -206,9 +190,7 @@ function FieldError({
       return null
     }
 
-    const uniqueErrors = [
-      ...new Map(errors.map((error) => [error?.message, error])).values(),
-    ]
+    const uniqueErrors = [...new Map(errors.map((error) => [error?.message, error])).values()]
 
     if (uniqueErrors?.length == 1) {
       return uniqueErrors[0]?.message
@@ -216,10 +198,7 @@ function FieldError({
 
     return (
       <ul className="ms-4 flex list-disc flex-col gap-1">
-        {uniqueErrors.map(
-          (error, index) =>
-            error?.message && <li key={index}>{error.message}</li>
-        )}
+        {uniqueErrors.map((error, index) => error?.message && <li key={index}>{error.message}</li>)}
       </ul>
     )
   }, [children, errors])
@@ -232,7 +211,7 @@ function FieldError({
     <div
       role="alert"
       data-slot="field-error"
-      className={cn("text-sm font-normal text-destructive trim-y", className)}
+      className={cn("trim-y text-sm font-normal text-destructive", className)}
       {...props}
     >
       {content}

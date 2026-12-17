@@ -9,15 +9,7 @@ function initials(name: string) {
     .join("")
 }
 
-export function GuildAvatar({
-  name,
-  iconUrl,
-  className,
-}: {
-  name: string
-  iconUrl?: string
-  className?: string
-}) {
+export function GuildAvatar({ name, iconUrl, className }: { name: string; iconUrl?: string; className?: string }) {
   return (
     <Avatar className={className}>
       {iconUrl && <AvatarImage src={iconUrl} alt="" />}
@@ -26,15 +18,7 @@ export function GuildAvatar({
   )
 }
 
-export function UserAvatar({
-  name,
-  avatarUrl,
-  className,
-}: {
-  name: string
-  avatarUrl?: string
-  className?: string
-}) {
+export function UserAvatar({ name, avatarUrl, className }: { name: string; avatarUrl?: string; className?: string }) {
   return (
     <Avatar className={className}>
       {avatarUrl && <AvatarImage src={avatarUrl} alt="" />}

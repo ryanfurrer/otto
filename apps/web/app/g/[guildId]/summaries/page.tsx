@@ -41,24 +41,10 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty"
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import {
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemMedia,
-  ItemTitle,
-} from "@/components/ui/item"
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
@@ -93,8 +79,8 @@ export default function SummariesPage() {
     <div className="flex max-w-3xl flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <p className="max-w-prose text-sm text-muted-foreground">
-          Post an AI summary of a channel every day or week. Each one covers everything since the last, and
-          quiet stretches roll into the next one instead of posting.
+          Post an AI summary of a channel every day or week. Each one covers everything since the last, and quiet
+          stretches roll into the next one instead of posting.
           {data && <> Times are in the server&apos;s timezone ({data.timezone}).</>}
         </p>
         {newButton("New summary")}
@@ -173,7 +159,9 @@ function ScheduleItem({ schedule }: { schedule: Schedule }) {
   const { guildId, channelName } = useGuild()
   const setEnabled = useMutation(api.autoSummaries.setEnabled)
   const runNow = useMutation(api.autoSummaries.runNow)
-  const posts = schedule.postChannelIds.length ? schedule.postChannelIds.map(channelName).join(", ") : "the same channel"
+  const posts = schedule.postChannelIds.length
+    ? schedule.postChannelIds.map(channelName).join(", ")
+    : "the same channel"
 
   const toggle = async (enabled: boolean) => {
     try {
@@ -311,7 +299,7 @@ function ScheduleDialog({
               weekday: schedule.weekday ?? 1,
               minMessages: String(schedule.minMessages),
             }
-          : blank,
+          : blank
       )
     }
   }
@@ -405,8 +393,8 @@ function ScheduleDialog({
                 placeholder="The summarized channel"
               />
               <FieldDescription>
-                Up to 5 channels. Leave it empty to post in the channel being summarized. Otto needs Send
-                Messages and Embed Links wherever it posts.
+                Up to 5 channels. Leave it empty to post in the channel being summarized. Otto needs Send Messages and
+                Embed Links wherever it posts.
               </FieldDescription>
             </Field>
             <Field>

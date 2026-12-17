@@ -41,22 +41,8 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ChoiceCards } from "@/components/ui/choice-cards"
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty"
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -219,7 +205,9 @@ function TrackerHeader({ tracker, running }: { tracker: Tracker; running: boolea
           <div className="flex min-w-0 flex-col gap-1">
             <h2 className="flex flex-wrap items-center gap-2 text-xl font-medium">
               {tracker.name}
-              <Badge variant="secondary" className="font-mono">/{tracker.key}</Badge>
+              <Badge variant="secondary" className="font-mono">
+                /{tracker.key}
+              </Badge>
               <Badge variant="outline">{tracker.kind === "phrase" ? "Phrase" : "Emoji reactions"}</Badge>
             </h2>
             <p className="text-sm text-muted-foreground">
@@ -264,7 +252,7 @@ function flash(id: string) {
       { outline: "2px solid transparent", outlineOffset: "4px" },
     ],
     // Starts once the jump has scrolled it into view.
-    { duration: 1200, delay: 150, easing: "ease-out" },
+    { duration: 1200, delay: 150, easing: "ease-out" }
   )
 }
 
@@ -325,7 +313,10 @@ function SectionNav({ sections }: { sections: { id: string; label: string }[] })
 
   return (
     <>
-      <nav aria-label="Sections" className="sticky top-0 z-10 -mx-4 min-w-0 border-b bg-background px-4 md:-mx-6 md:px-6 lg:hidden">
+      <nav
+        aria-label="Sections"
+        className="sticky top-0 z-10 -mx-4 min-w-0 border-b bg-background px-4 md:-mx-6 md:px-6 lg:hidden"
+      >
         <ScrollRow activeKey={active}>
           <ul className="flex gap-5">
             {sections.map((s) => (
@@ -336,7 +327,7 @@ function SectionNav({ sections }: { sections: { id: string; label: string }[] })
                   onClick={() => go(s.id)}
                   className={cn(
                     "block py-3 text-sm whitespace-nowrap text-muted-foreground hover:text-foreground",
-                    active === s.id && "text-foreground shadow-[inset_0_-2px_0_var(--primary)]",
+                    active === s.id && "text-foreground shadow-[inset_0_-2px_0_var(--primary)]"
                   )}
                 >
                   {s.label}
@@ -356,7 +347,7 @@ function SectionNav({ sections }: { sections: { id: string; label: string }[] })
                 onClick={() => go(s.id)}
                 className={cn(
                   "block border-s-2 px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground",
-                  active === s.id ? "border-primary bg-muted/50 text-foreground" : "border-transparent",
+                  active === s.id ? "border-primary bg-muted/50 text-foreground" : "border-transparent"
                 )}
               >
                 {s.label}
@@ -388,7 +379,17 @@ function useSave(tracker: Tracker, success: string) {
   return { save, pending }
 }
 
-function SaveFooter({ dirty, pending, onReset, disabled }: { dirty: boolean; pending: boolean; onReset: () => void; disabled?: boolean }) {
+function SaveFooter({
+  dirty,
+  pending,
+  onReset,
+  disabled,
+}: {
+  dirty: boolean
+  pending: boolean
+  onReset: () => void
+  disabled?: boolean
+}) {
   return (
     <CardFooter className="justify-end gap-2">
       {dirty && (
@@ -418,7 +419,9 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
   const phrases = draft.phrases.map((p) => p.trim()).filter(Boolean)
   const invalid =
     !draft.name.trim() ||
-    (isPhrase ? !draft.emoji.trim() || phrases.length === 0 || phrases.some((p) => p.length < 2) : draft.emojis.length === 0)
+    (isPhrase
+      ? !draft.emoji.trim() || phrases.length === 0 || phrases.some((p) => p.length < 2)
+      : draft.emojis.length === 0)
   const setPhrase = (i: number, phrase: string) =>
     setDraft({ ...draft, phrases: draft.phrases.map((p, j) => (j === i ? phrase : p)) })
 
@@ -429,8 +432,14 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
           e.preventDefault()
           void save(
             isPhrase
-              ? { name: draft.name, description: draft.description, emoji: draft.emoji, phrases, matchCase: draft.matchCase }
-              : { name: draft.name, description: draft.description, emojis: draft.emojis },
+              ? {
+                  name: draft.name,
+                  description: draft.description,
+                  emoji: draft.emoji,
+                  phrases,
+                  matchCase: draft.matchCase,
+                }
+              : { name: draft.name, description: draft.description, emojis: draft.emojis }
           )
         }}
         className="flex flex-col gap-6"
@@ -457,7 +466,11 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
               {isPhrase && (
                 <Field>
                   <FieldLabel htmlFor="tracker-emoji">Emoji</FieldLabel>
-                  <EmojiField id="tracker-emoji" value={draft.emoji} onChange={(emoji) => setDraft({ ...draft, emoji })} />
+                  <EmojiField
+                    id="tracker-emoji"
+                    value={draft.emoji}
+                    onChange={(emoji) => setDraft({ ...draft, emoji })}
+                  />
                 </Field>
               )}
             </div>
@@ -477,11 +490,11 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
                 maxLength={DESCRIPTION_MAX}
                 value={draft.description}
                 onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-                placeholder={isPhrase ? "Every time someone can't believe what they just read." : "Thank someone for helping out."}
+                placeholder={
+                  isPhrase ? "Every time someone can't believe what they just read." : "Thank someone for helping out."
+                }
               />
-              <FieldDescription>
-                What it&apos;s for. Shown on its leaderboard, here and in Discord.
-              </FieldDescription>
+              <FieldDescription>What it&apos;s for. Shown on its leaderboard, here and in Discord.</FieldDescription>
             </Field>
             {!isPhrase && (
               <Field>
@@ -493,8 +506,8 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
                   onChange={(emojis) => setDraft({ ...draft, emojis })}
                 />
                 <FieldDescription>
-                  Reacting with any of these counts. Someone who uses two of them on the same message still
-                  counts once. The first is shown next to its name.
+                  Reacting with any of these counts. Someone who uses two of them on the same message still counts once.
+                  The first is shown next to its name.
                 </FieldDescription>
               </Field>
             )}
@@ -538,8 +551,8 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
                     )}
                   </div>
                   <FieldDescription>
-                    Matches whole words anywhere in a message, once per message, even if it says several of
-                    them. &quot;ayo wtf&quot; matches &quot;bro ayo wtf?!&quot; but not &quot;kayo wtf&quot;.
+                    Matches whole words anywhere in a message, once per message, even if it says several of them.
+                    &quot;ayo wtf&quot; matches &quot;bro ayo wtf?!&quot; but not &quot;kayo wtf&quot;.
                   </FieldDescription>
                 </Field>
                 <Field orientation="horizontal">
@@ -720,12 +733,7 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
                 </Alert>
               )}
               {draft.on && (
-                <AnnounceEditor
-                  value={draft}
-                  onChange={setDraft}
-                  emoji={tracker.emojiDisplay}
-                  name={tracker.name}
-                />
+                <AnnounceEditor value={draft} onChange={setDraft} emoji={tracker.emojiDisplay} name={tracker.name} />
               )}
             </FieldGroup>
           </CardContent>

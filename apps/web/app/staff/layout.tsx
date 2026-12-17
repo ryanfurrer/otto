@@ -195,10 +195,7 @@ function StaffSignIn() {
 
   return (
     <div className="flex w-full max-w-sm flex-col gap-4">
-      <SignInCard
-        title="Otto staff"
-        description="Sign in with Discord, or with the email and password you set up."
-      />
+      <SignInCard title="Otto staff" description="Sign in with Discord, or with the email and password you set up." />
       <Card>
         <form
           onSubmit={async (event) => {
@@ -238,7 +235,8 @@ function StaffSignIn() {
                   disabled={pending}
                 />
                 <FieldDescription>
-                  After 5 wrong tries, wait a minute between tries. Forgot it? Sign in with Discord, or ask the owner for a new setup code.
+                  After 5 wrong tries, wait a minute between tries. Forgot it? Sign in with Discord, or ask the owner
+                  for a new setup code.
                 </FieldDescription>
               </Field>
               {error && (

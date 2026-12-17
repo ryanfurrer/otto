@@ -8,14 +8,7 @@ import { api } from "@repo/backend/convex/_generated/api"
 
 import { SiteHeader } from "@/components/app/site-header"
 import { Button } from "@/components/ui/button"
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty"
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Spinner } from "@/components/ui/spinner"
 import { errorMessage } from "@/lib/errors"
 
@@ -47,7 +40,12 @@ function Callback() {
 
   if (state.startsWith("servers:")) {
     if (error || !code) {
-      return <Message title="Your servers weren't loaded" description="No problem. You can try again any time, or pick a server on Discord." />
+      return (
+        <Message
+          title="Your servers weren't loaded"
+          description="No problem. You can try again any time, or pick a server on Discord."
+        />
+      )
     }
     return <ServerList code={code} state={state.slice("servers:".length)} />
   }
@@ -95,7 +93,7 @@ function Joining({ guildId, code }: { guildId: string; code: string | null }) {
     if (!code || sent.current) return
     sent.current = true
     completeInstall({ code, redirectUri: `${window.location.origin}${window.location.pathname}` }).catch((e) =>
-      console.warn("Couldn't save the server list", e),
+      console.warn("Couldn't save the server list", e)
     )
   }, [code, completeInstall])
 

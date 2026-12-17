@@ -8,12 +8,7 @@ import { ArrowDown01Icon, DiscordIcon } from "@hugeicons/core-free-icons"
 
 import { MODE_HOME, type Mode } from "@/components/app/mode"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Spinner } from "@/components/ui/spinner"
 
 const CHOICES: { mode: Mode; title: string; description: string }[] = [

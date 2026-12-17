@@ -81,7 +81,13 @@ export function CopyLeaderboardLink({
             {copied ? "Copied" : label}
           </Button>
         ) : (
-          <Button variant="ghost" size={size === "sm" ? "icon-sm" : "icon"} aria-label={hint} disabled={!shareable} onClick={copy}>
+          <Button
+            variant="ghost"
+            size={size === "sm" ? "icon-sm" : "icon"}
+            aria-label={hint}
+            disabled={!shareable}
+            onClick={copy}
+          >
             {icon}
           </Button>
         )}

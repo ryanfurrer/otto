@@ -245,8 +245,8 @@ function CodeDialog({ code, onClose }: { code: { code: string; name: string } | 
           </Button>
         </div>
         <p className="text-sm text-muted-foreground">
-          They sign in with Discord at <span className="font-medium text-foreground">{staffUrl}</span>, then enter
-          their email, this code and a new password.
+          They sign in with Discord at <span className="font-medium text-foreground">{staffUrl}</span>, then enter their
+          email, this code and a new password.
         </p>
         <DialogFooter>
           <Button onClick={onClose}>Done</Button>

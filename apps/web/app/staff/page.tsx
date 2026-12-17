@@ -20,7 +20,12 @@ import { shortDay, timeAgo } from "@/lib/time"
 type Home = FunctionReturnType<typeof api.staff.home>
 
 const number = new Intl.NumberFormat()
-const dayName = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })
+const dayName = new Intl.DateTimeFormat(undefined, {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+})
 
 /**
  * The staff area's first page: what needs someone first (a quiet day is one line), then the last 7 days in
@@ -134,23 +139,15 @@ function NeedsALook({ home }: { home: Home }) {
 }
 
 /** One thing to look at: a warning dot, what and why, and the button that deals with it. */
-function Attention({
-  title,
-  description,
-  action,
-}: {
-  title: string
-  description: string
-  action?: React.ReactNode
-}) {
+function Attention({ title, description, action }: { title: string; description: string; action?: React.ReactNode }) {
   return (
     // On phones the button goes under the text, at the right, like a horizontal field's.
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
       <div className="flex min-w-0 flex-1 basis-64 gap-3">
         <span className="mt-[0.2em] size-2 shrink-0 rounded-full bg-warning" aria-hidden />
         <div className="flex min-w-0 flex-col gap-3">
-          <span className="text-sm font-medium trim-y">{title}</span>
-          <span className="line-clamp-2 text-sm text-muted-foreground trim-y">{description}</span>
+          <span className="trim-y text-sm font-medium">{title}</span>
+          <span className="line-clamp-2 trim-y text-sm text-muted-foreground">{description}</span>
         </div>
       </div>
       {action && <div className="ms-auto shrink-0">{action}</div>}
@@ -169,7 +166,11 @@ function LastWeek({ home }: { home: Home }) {
       <CardHeader>
         <CardTitle>The last 7 days</CardTitle>
         <CardDescription>
-          Across every server, by UTC day. More on <Link href="/staff/usage" className="underline underline-offset-2">Usage</Link>.
+          Across every server, by UTC day. More on{" "}
+          <Link href="/staff/usage" className="underline underline-offset-2">
+            Usage
+          </Link>
+          .
         </CardDescription>
       </CardHeader>
       <CardContent className="grid grid-cols-3 gap-4 sm:gap-8">
@@ -187,8 +188,8 @@ function Figure({ label, daily, days }: { label: string; daily: number[]; days: 
   const max = Math.max(1, ...daily)
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <span className="truncate text-sm text-muted-foreground trim-y">{label}</span>
-      <span className="text-2xl font-semibold tabular-nums trim-y">{number.format(total)}</span>
+      <span className="trim-y truncate text-sm text-muted-foreground">{label}</span>
+      <span className="trim-y text-2xl font-semibold tabular-nums">{number.format(total)}</span>
       <div className="flex h-8 items-end gap-0.5" role="img" aria-label={`${label}, each of the last 7 days`}>
         {daily.map((count, i) => (
           <div
@@ -197,13 +198,17 @@ function Figure({ label, daily, days }: { label: string; daily: number[]; days: 
             className="flex h-full flex-1 items-end"
           >
             <div
-              className={i === daily.length - 1 ? "w-full rounded-t-sm bg-foreground" : "w-full rounded-t-sm bg-foreground/30"}
+              className={
+                i === daily.length - 1 ? "w-full rounded-t-sm bg-foreground" : "w-full rounded-t-sm bg-foreground/30"
+              }
               style={{ height: `${Math.max(6, (count / max) * 100)}%` }}
             />
           </div>
         ))}
       </div>
-      <span className="text-xs text-muted-foreground tabular-nums trim-y">{number.format(daily[daily.length - 1])} today</span>
+      <span className="trim-y text-xs text-muted-foreground tabular-nums">
+        {number.format(daily[daily.length - 1])} today
+      </span>
     </div>
   )
 }
@@ -223,8 +228,8 @@ function NewestServers({ home }: { home: Home }) {
         {home.newestServers.map((server) => (
           <div key={server.guildId} className="flex items-center gap-3">
             <GuildAvatar name={server.name} iconUrl={server.iconUrl} className="size-8" />
-            <span className="min-w-0 flex-1 truncate text-sm trim-y">{server.name}</span>
-            <span className="shrink-0 text-sm text-muted-foreground trim-y">Added {shortDay(server.addedAt)}</span>
+            <span className="trim-y min-w-0 flex-1 truncate text-sm">{server.name}</span>
+            <span className="trim-y shrink-0 text-sm text-muted-foreground">Added {shortDay(server.addedAt)}</span>
           </div>
         ))}
       </CardContent>

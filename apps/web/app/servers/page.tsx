@@ -34,13 +34,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty"
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Input } from "@/components/ui/input"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -97,8 +91,8 @@ function ServerList() {
         {lastPlace && <BackLink href={lastPlace.href}>Back to {lastPlace.label}</BackLink>}
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex flex-col gap-3.5">
-            <h1 className="text-xl font-medium trim-y">Your servers</h1>
-            <p className="text-sm text-muted-foreground trim-y">Pick a server to manage it or open its Server Hub.</p>
+            <h1 className="trim-y text-xl font-medium">Your servers</h1>
+            <p className="trim-y text-sm text-muted-foreground">Pick a server to manage it or open its Server Hub.</p>
           </div>
           {guilds && guilds.length > 12 && (
             <Input
@@ -139,9 +133,10 @@ function ServerList() {
           </Empty>
         )}
 
-        {guilds && guilds.length > 0 &&
+        {guilds &&
+          guilds.length > 0 &&
           (shown.length === 0 ? (
-            <p className="text-sm text-muted-foreground trim-y">No servers match &quot;{search}&quot;.</p>
+            <p className="trim-y text-sm text-muted-foreground">No servers match &quot;{search}&quot;.</p>
           ) : (
             <ul className={TILE_GRID}>
               {shown.map((guild) => (
@@ -159,7 +154,8 @@ function ServerList() {
 }
 
 /** Three across on a phone, more as the column gets wider. */
-const TILE_GRID = "grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2 sm:grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] sm:gap-3"
+const TILE_GRID =
+  "grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2 sm:grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] sm:gap-3"
 
 /**
  * A server's tile: its icon, name and your role there. It has no buttons of its own; picking it opens what you
@@ -179,7 +175,7 @@ function ServerTile({ guild }: { guild: ManagedGuild }) {
       <GuildAvatar name={guild.name} iconUrl={guild.iconUrl} className="size-13 text-base sm:size-16 sm:text-lg" />
       {/* The badge sits at the bottom, so badges line up across a row when a name takes two lines. */}
       <span className="flex w-full min-w-0 flex-1 flex-col items-center gap-3">
-        <span className="line-clamp-2 w-full text-sm font-medium text-balance break-words trim-y">{guild.name}</span>
+        <span className="line-clamp-2 w-full trim-y text-sm font-medium text-balance break-words">{guild.name}</span>
         <Badge variant={guild.canManage ? "secondary" : "outline"} className="mt-auto">
           {guild.canManage ? "Manager" : "Member"}
         </Badge>
@@ -191,12 +187,18 @@ function ServerTile({ guild }: { guild: ManagedGuild }) {
     return (
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger render={tile} />
-        <SheetContent side="bottom" showCloseButton={false} className="gap-5 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+        <SheetContent
+          side="bottom"
+          showCloseButton={false}
+          className="gap-5 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+        >
           <div className="flex min-w-0 items-center gap-3">
             <GuildAvatar name={guild.name} iconUrl={guild.iconUrl} className="size-10" />
             <div className="flex min-w-0 flex-1 flex-col items-start gap-3">
-              <SheetTitle className="w-full truncate trim-y">{guild.name}</SheetTitle>
-              <Badge variant={guild.canManage ? "secondary" : "outline"}>{guild.canManage ? "Manager" : "Member"}</Badge>
+              <SheetTitle className="w-full trim-y truncate">{guild.name}</SheetTitle>
+              <Badge variant={guild.canManage ? "secondary" : "outline"}>
+                {guild.canManage ? "Manager" : "Member"}
+              </Badge>
             </div>
           </div>
           <div className="flex flex-col gap-2">
@@ -218,7 +220,7 @@ function ServerTile({ guild }: { guild: ManagedGuild }) {
                 <Icon icon={copied ? Tick02Icon : Link04Icon} data-icon="inline-end" />
               </Button>
             ) : (
-              <p className="text-sm text-muted-foreground trim-y">{actions.hiddenHint}</p>
+              <p className="trim-y text-sm text-muted-foreground">{actions.hiddenHint}</p>
             )}
           </div>
         </SheetContent>
@@ -249,7 +251,7 @@ function ServerTile({ guild }: { guild: ManagedGuild }) {
             Copy Server Hub link
           </DropdownMenuItem>
         ) : (
-          <p className="max-w-56 px-2 py-2 text-sm text-muted-foreground trim-y">{actions.hiddenHint}</p>
+          <p className="max-w-56 trim-y px-2 py-2 text-sm text-muted-foreground">{actions.hiddenHint}</p>
         )}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -330,15 +332,15 @@ function AddOttoPanel() {
             />
           )}
           {addable.guilds.length === 0 ? (
-            <p className="text-sm text-muted-foreground trim-y">Otto is already in every server you manage.</p>
+            <p className="trim-y text-sm text-muted-foreground">Otto is already in every server you manage.</p>
           ) : shown.length === 0 ? (
-            <p className="text-sm text-muted-foreground trim-y">No servers match &quot;{search}&quot;.</p>
+            <p className="trim-y text-sm text-muted-foreground">No servers match &quot;{search}&quot;.</p>
           ) : (
             <ul className="-me-2 flex min-h-0 flex-col gap-3 overflow-y-auto pe-2">
               {shown.map((guild) => (
                 <li key={guild.id} className="flex min-w-0 items-center gap-3">
                   <GuildAvatar name={guild.name} iconUrl={guild.iconUrl} className="size-7" />
-                  <span className="min-w-0 flex-1 truncate text-sm font-medium trim-y">{guild.name}</span>
+                  <span className="trim-y min-w-0 flex-1 truncate text-sm font-medium">{guild.name}</span>
                   <AddOttoButton guildId={guild.id} variant="outline" size="sm" icon={false}>
                     Add
                   </AddOttoButton>
@@ -350,7 +352,7 @@ function AddOttoPanel() {
       )}
 
       <CardFooter>
-        <p className="text-sm text-muted-foreground trim-y">
+        <p className="trim-y text-sm text-muted-foreground">
           {addable ? (
             <>
               Missing one?{" "}
