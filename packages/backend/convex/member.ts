@@ -10,7 +10,7 @@ import { standingOn } from "./lib/boards";
 import { fail, getGuild } from "./lib/functions";
 import { bucketForDate, bucketLabel, isValidTimezone, localDate, vPeriod } from "./lib/periods";
 import { leaderboardVisibility } from "./lib/visibility";
-import { vMode } from "./schema";
+import { vMode, vTheme } from "./schema";
 import { trackerKind } from "./trackers";
 
 export const settings = query({
@@ -63,6 +63,28 @@ export const adoptDeviceTimezone = mutation({
     if (!user || user.timezone !== undefined || user.timezoneSource !== undefined) return null;
     await ctx.db.patch(userId, { timezone, timezoneSource: "device" });
     return timezone;
+  },
+});
+
+/** Their saved theme. Null when signed out; `theme` is null when they've never picked one. */
+export const theme = query({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx);
+    const user = userId === null ? null : await ctx.db.get(userId);
+    if (!user) return null;
+    return { theme: user.theme ?? null };
+  },
+});
+
+/** Save their theme to their account, so it follows them to other devices. */
+export const setTheme = mutation({
+  args: { theme: vTheme },
+  handler: async (ctx, { theme }) => {
+    const userId = await getAuthUserId(ctx);
+    if (userId === null) return;
+    const user = await ctx.db.get(userId);
+    if (user && user.theme !== theme) await ctx.db.patch(userId, { theme });
   },
 });
 

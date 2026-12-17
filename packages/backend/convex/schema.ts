@@ -12,6 +12,8 @@ export const vLeaderboardVisibility = v.union(v.literal("public"), v.literal("me
 export const vFrequency = v.union(v.literal("daily"), v.literal("weekly"));
 /** Which side of the dashboard someone last used: managing servers, or their own member area. */
 export const vMode = v.union(v.literal("manage"), v.literal("member"));
+/** Light, dark, or whatever their device uses. */
+export const vTheme = v.union(v.literal("system"), v.literal("light"), v.literal("dark"));
 
 /** How the last scheduled summary went. */
 export const vSummaryRun = v.union(
@@ -69,6 +71,8 @@ export default defineSchema({
     timezoneSource: v.optional(v.union(v.literal("device"), v.literal("chosen"), v.literal("servers"))),
     /** Left off every leaderboard, in every server. */
     hideFromLeaderboards: v.optional(v.boolean()),
+    /** Their theme, synced to every device they sign in on. Missing = never chosen, so each device keeps its own. */
+    theme: v.optional(vTheme),
   })
     .index("by_discordId", ["discordId"])
     .index("by_username", ["username"]),

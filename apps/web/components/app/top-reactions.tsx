@@ -10,12 +10,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
-type Period = "week" | "month" | "all"
+type Period = "week" | "month" | "year" | "all"
 type Top = NonNullable<FunctionReturnType<typeof api.emojiStats.top>>
 
 const PERIODS: { value: Period; label: string }[] = [
   { value: "week", label: "Week" },
   { value: "month", label: "Month" },
+  { value: "year", label: "Year" },
   { value: "all", label: "All time" },
 ]
 
