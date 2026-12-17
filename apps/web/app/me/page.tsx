@@ -117,6 +117,7 @@ function ServerCard({ server }: { server: Server }) {
         <CardTitle className="flex min-w-0 items-center gap-2">
           <GuildAvatar name={server.name} iconUrl={server.iconUrl} className="size-7" />
           <span className="truncate">{server.name}</span>
+          <FavoriteButton guildId={server.guildId} favorite={server.favorite} />
           {server.canManage && <Badge variant="secondary">Manager</Badge>}
         </CardTitle>
         <CardDescription>
@@ -127,7 +128,6 @@ function ServerCard({ server }: { server: Server }) {
               : `${server.label}: on ${ranked.length} of ${server.boards.length} ${server.boards.length === 1 ? "leaderboard" : "leaderboards"}`}
         </CardDescription>
         <CardAction className={cn("flex items-center gap-1", CARD_ACTION_BELOW_ON_PHONES.action)}>
-          <FavoriteButton guildId={server.guildId} favorite={server.favorite} />
           {server.hubOpen && (
             <Button variant="outline" size="sm" render={<Link href={`/hub/${server.guildId}`} />}>
               Server Hub

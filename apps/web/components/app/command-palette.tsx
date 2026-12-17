@@ -11,8 +11,6 @@ import {
   ArrowUpRight01Icon,
   Bookmark02Icon,
   BubbleChatAddIcon,
-  DashboardSquare01Icon,
-  Globe02Icon,
   Home01Icon,
   Logout01Icon,
   Moon02Icon,
@@ -24,6 +22,7 @@ import {
 
 import type { NavGroup } from "@/components/app/app-shell"
 import { FeedbackDialog } from "@/components/app/feedback-dialog"
+import { GuildAvatar } from "@/components/app/guild-avatar"
 import type { Mode } from "@/components/app/mode"
 import { Button } from "@/components/ui/button"
 import {
@@ -38,14 +37,22 @@ import {
 } from "@/components/ui/command"
 import { Icon } from "@/components/ui/icon"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
+import { SidebarMenuButton } from "@/components/ui/sidebar"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { cn } from "@/lib/utils"
 import { newHref } from "@/lib/open-from-url"
 
 type IconType = React.ComponentProps<typeof Icon>["icon"]
 
+/** Opens the palette. Null outside one, so a SearchButton there renders nothing. */
+const OpenPalette = React.createContext<(() => void) | null>(null)
+
+/** In the palette, the sidebar's "Server" group sits next to "Your servers", so it says which server. */
+const PALETTE_HEADINGS: Record<string, string> = { Server: "This server" }
+
 /**
- * Search and jump anywhere with Ctrl K (⌘K on a Mac), or the Search button in
- * the top bar. It lists only what this person can open: this area's pages
+ * Search and jump anywhere with Ctrl K (⌘K on a Mac), or a SearchButton inside
+ * it (in the sidebar, or the top bar where there's no sidebar). It lists only what this person can open: this area's pages
  * (the same ones as the sidebar), the "New …" actions when managing a server,
  * their servers (Manage only where they can manage, Server Hub only where it's
  * open to them), and their own pages. Signed out it's just this page's links.
@@ -54,10 +61,12 @@ export function CommandPalette({
   mode,
   guildId,
   groups,
+  children,
 }: {
   mode: Mode | "staff"
   guildId?: string
   groups: NavGroup[]
+  children: React.ReactNode
 }) {
   const router = useRouter()
   const { isAuthenticated } = useConvexAuth()
@@ -65,7 +74,6 @@ export function CommandPalette({
   const { resolvedTheme, setTheme } = useTheme()
   const [open, setOpen] = React.useState(false)
   const [feedbackOpen, setFeedbackOpen] = React.useState(false)
-  const mac = useIsMac()
 
   // Only ask for the lists once it's been opened, so pages don't pay for it up front.
   const [wanted, setWanted] = React.useState(false)
@@ -106,10 +114,10 @@ export function CommandPalette({
         ]
       : []
 
-  // Same icons as the sidebar: Overview's for managing, the globe for a Server Hub.
+  // Each server's own avatar, so they're easy to tell apart. Favorites come first (myServers sorts them).
   const serverItems = (servers ?? []).flatMap((s) => [
-    ...(s.canManage ? [{ href: `/g/${s.guildId}`, label: `Manage ${s.name}`, icon: DashboardSquare01Icon }] : []),
-    ...(s.hubOpen ? [{ href: `/hub/${s.guildId}`, label: `${s.name} Server Hub`, icon: Globe02Icon }] : []),
+    ...(s.canManage ? [{ href: `/g/${s.guildId}`, label: `Manage ${s.name}`, server: s }] : []),
+    ...(s.hubOpen ? [{ href: `/hub/${s.guildId}`, label: `${s.name} Server Hub`, server: s }] : []),
   ])
 
   const yours: { href: string; label: string; icon: IconType }[] = isAuthenticated
@@ -121,30 +129,11 @@ export function CommandPalette({
       ]
     : []
   const dark = resolvedTheme === "dark"
+  const openPalette = React.useCallback(() => setOpen(true), [])
 
   return (
     <>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              variant="outline"
-              size="sm"
-              aria-label="Search"
-              className="max-sm:size-8 max-sm:border-transparent max-sm:px-0"
-              onClick={() => setOpen(true)}
-            />
-          }
-        >
-          <Icon icon={SearchIcon} data-icon="inline-start" className="max-sm:m-0" />
-          <span className="max-sm:hidden">Search</span>
-          <KbdGroup className="ms-2 max-sm:hidden">
-            <Kbd>{mac ? "⌘" : "Ctrl"}</Kbd>
-            <Kbd>K</Kbd>
-          </KbdGroup>
-        </TooltipTrigger>
-        <TooltipContent className="sm:hidden">Search</TooltipContent>
-      </Tooltip>
+      <OpenPalette.Provider value={openPalette}>{children}</OpenPalette.Provider>
 
       <CommandDialog
         open={open}
@@ -159,7 +148,10 @@ export function CommandPalette({
             <CommandEmpty>Nothing matches that.</CommandEmpty>
 
             {groups.map((group, i) => (
-              <CommandGroup key={group.label ?? i} heading={group.label ?? "Pages"}>
+              <CommandGroup
+                key={group.label ?? i}
+                heading={group.label ? (PALETTE_HEADINGS[group.label] ?? group.label) : "Pages"}
+              >
                 {group.items.map((item) => (
                   <CommandItem
                     key={item.href}
@@ -186,10 +178,15 @@ export function CommandPalette({
             )}
 
             {unlisted(serverItems).length > 0 && (
-              <CommandGroup heading="Servers">
+              <CommandGroup heading="Your servers">
                 {unlisted(serverItems).map((item) => (
                   <CommandItem key={item.href} onSelect={go(item.href)}>
-                    <Icon icon={item.icon} />
+                    <GuildAvatar
+                      name={item.server.name}
+                      iconUrl={item.server.iconUrl}
+                      className="size-4"
+                      fallbackClassName="text-[0.5rem]"
+                    />
                     <span className="truncate">{item.label}</span>
                   </CommandItem>
                 ))}
@@ -242,5 +239,53 @@ function useIsMac() {
     () => () => {},
     () => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent),
     () => false
+  )
+}
+
+/**
+ * Opens the palette from inside a CommandPalette. "sidebar" sits under the
+ * server switcher; "bar" is for top bars on pages without a sidebar, and
+ * shrinks to an icon on phones.
+ */
+export function SearchButton({ variant, className }: { variant: "sidebar" | "bar"; className?: string }) {
+  const open = React.useContext(OpenPalette)
+  const mac = useIsMac()
+  if (!open) return null
+  const keys = (
+    <KbdGroup className={cn("ms-auto", variant === "bar" && "ms-2 max-sm:hidden")}>
+      <Kbd>{mac ? "⌘" : "Ctrl"}</Kbd>
+      <Kbd>K</Kbd>
+    </KbdGroup>
+  )
+
+  if (variant === "sidebar") {
+    return (
+      <SidebarMenuButton variant="outline" onClick={open} className={cn("text-muted-foreground", className)}>
+        <Icon icon={SearchIcon} />
+        <span>Search</span>
+        {keys}
+      </SidebarMenuButton>
+    )
+  }
+
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label="Search"
+            className={cn("max-sm:size-8 max-sm:border-transparent max-sm:px-0", className)}
+            onClick={open}
+          />
+        }
+      >
+        <Icon icon={SearchIcon} data-icon="inline-start" className="max-sm:m-0" />
+        <span className="max-sm:hidden">Search</span>
+        {keys}
+      </TooltipTrigger>
+      <TooltipContent className="sm:hidden">Search</TooltipContent>
+    </Tooltip>
   )
 }
