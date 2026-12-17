@@ -18,3 +18,5 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @repo/backend typecheck
       - run: pnpm --filter @repo/backend test
+      # Web unit tests share this job, so they're part of the same required check.
+      - run: pnpm --filter web test
