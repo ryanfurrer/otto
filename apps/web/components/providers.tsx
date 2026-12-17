@@ -7,6 +7,7 @@ import { api } from "@repo/backend/convex/_generated/api"
 
 import { SubmitShortcut } from "@/components/submit-shortcut"
 import { ThemeProvider } from "@/components/theme-provider"
+import { ThemeSync } from "@/components/theme-sync"
 import { Toaster } from "@/components/ui/toast"
 import { TooltipProvider } from "@/components/ui/tooltip"
 
@@ -27,6 +28,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       }}
     >
       <ThemeProvider>
+        <ThemeSync />
         <TooltipProvider>
           <Toaster>{children}</Toaster>
           <SubmitShortcut />
