@@ -22,6 +22,38 @@ export const vSummaryRun = v.union(
 
 /** Where a tracker counts: everywhere, only in `channelIds`, or everywhere except them. */
 export const vChannelMode = v.union(v.literal("all"), v.literal("only"), v.literal("except"));
+
+/** What Ask Otto proposes: the create arguments for one of these, with Discord ids. */
+export const vAgentDraft = v.union(
+  v.object({
+    kind: v.literal("tracker"),
+    name: v.string(),
+    description: v.optional(v.string()),
+    trackerKind: vTrackerKind,
+    /** Reaction trackers: the emojis that count. Phrase trackers: the one shown next to its name. */
+    emojis: v.array(v.string()),
+    phrases: v.array(v.string()),
+    channelMode: vChannelMode,
+    channelIds: v.array(v.string()),
+    access: vTrackerAccess,
+    roleIds: v.array(v.string()),
+  }),
+  v.object({
+    kind: v.literal("alert"),
+    url: v.string(),
+    channelId: v.string(),
+    pingRoleIds: v.array(v.string()),
+  }),
+  v.object({
+    kind: v.literal("summary"),
+    channelId: v.string(),
+    postChannelIds: v.array(v.string()),
+    frequency: vFrequency,
+    hour: v.number(),
+    weekday: v.optional(v.number()),
+    minMessages: v.number(),
+  }),
+);
 /** Reaction trackers: post in a channel every time a reaction counts. See lib/announce.ts. */
 export const vAnnounce = v.object({
   channelId: v.string(),
@@ -120,6 +152,47 @@ export default defineSchema({
   }).index("by_guild", ["guildId", "requestedAt"]),
 
   /** Answers a server wrote for "@Otto …" questions, matched by phrase with no AI. */
+  /**
+   * Ask Otto: one conversation that sets up one tracker, live alert or
+   * scheduled summary. The draft is what the person reviews and saves with the
+   * normal create functions; Otto never saves anything itself.
+   */
+  agentConversations: defineTable({
+    guildId: v.string(),
+    /** Who started it (Discord id). Only they can continue it. */
+    userId: v.string(),
+    source: v.union(v.literal("dashboard"), v.literal("discord")),
+    /** The Discord thread it runs in, for conversations started with @Otto. */
+    threadId: v.optional(v.string()),
+    status: v.union(
+      v.literal("thinking"),
+      v.literal("asking"),
+      v.literal("draft"),
+      v.literal("saved"),
+      v.literal("closed"),
+      v.literal("failed"),
+    ),
+    messages: v.array(
+      v.object({
+        role: v.union(v.literal("user"), v.literal("otto")),
+        text: v.string(),
+        choices: v.optional(v.array(v.string())),
+      }),
+    ),
+    /** Follow-up questions Otto has asked. At most 4 before it shows a draft. */
+    questions: v.number(),
+    draft: v.optional(vAgentDraft),
+    /** Shown when status is "failed". */
+    error: v.optional(v.string()),
+    /** Otto's last reply said it can't do what was asked, so offer to send it as feedback. */
+    unsupported: v.optional(v.boolean()),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_guild_created", ["guildId", "createdAt"])
+    .index("by_user", ["userId", "updatedAt"])
+    .index("by_thread", ["threadId"]),
+
   savedReplies: defineTable({
     guildId: v.string(),
     /** For managers; members only see the reply. */

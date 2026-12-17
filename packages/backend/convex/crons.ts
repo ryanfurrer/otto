@@ -52,6 +52,12 @@ crons.daily(
 );
 
 crons.daily(
+  "prune old ask otto conversations",
+  { hourUTC: 10, minuteUTC: 55 },
+  internal.agent.prune,
+);
+
+crons.daily(
   "prune old ai answer usage",
   { hourUTC: 10, minuteUTC: 50 },
   internal.replies.pruneUsage,
