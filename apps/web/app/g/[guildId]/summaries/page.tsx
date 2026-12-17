@@ -17,6 +17,7 @@ import {
 } from "@hugeicons/core-free-icons"
 
 import { useGuild } from "@/components/app/guild-context"
+import { atLimit, ListLimitFooter } from "@/components/app/list-limit"
 import { ChannelSelect, PostChannelsPicker } from "@/components/app/pickers"
 import { RowActions } from "@/components/app/row-actions"
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -58,12 +59,11 @@ import { useControlledOpen } from "@/lib/use-controlled-open"
 
 type Schedule = FunctionReturnType<typeof api.autoSummaries.list>["schedules"][number]
 
-const MAX_SCHEDULES = 10
-
 export default function SummariesPage() {
   const { guildId } = useGuild()
   const data = useQuery(api.autoSummaries.list, { guildId })
-  const full = (data?.schedules.length ?? 0) >= MAX_SCHEDULES
+  const limits = useQuery(api.guilds.listLimits, { guildId })
+  const full = !!data && atLimit(data.schedules.length, limits?.summaries)
   const [newOpen, setNewOpen] = useNewFromUrl()
   // Asked for a new one (from the command palette) while the button is off: don't open it later by surprise.
   if (newOpen && data && (!data.summariesOn || full)) setNewOpen(false)
@@ -132,10 +132,9 @@ export default function SummariesPage() {
               <ScheduleItem key={schedule._id} schedule={schedule} />
             ))}
           </ItemGroup>
-          <p className="trim-y text-sm text-muted-foreground">
-            {data.schedules.length} of {MAX_SCHEDULES} scheduled summaries. These don&apos;t count toward the
-            server&apos;s 50 summaries a day.
-          </p>
+          <ListLimitFooter count={data.schedules.length} max={limits?.summaries} things="scheduled summaries">
+            These don&apos;t count toward the server&apos;s daily summaries.
+          </ListLimitFooter>
         </>
       )}
     </div>
@@ -330,7 +329,7 @@ function ScheduleDialog({
         weekday: form.frequency === "weekly" ? form.weekday : undefined,
         minMessages,
       })
-      toast.add({ title: schedule ? "Saved" : "Summary scheduled", type: "success" })
+      toast.add({ title: schedule ? "Saved" : "Summary added", type: "success" })
       setOpen(false)
     } catch (error) {
       toast.add({ title: "Couldn't save", description: errorMessage(error), type: "error" })
@@ -345,7 +344,7 @@ function ScheduleDialog({
       <DialogContent>
         <form onSubmit={submit} className="flex flex-col gap-6">
           <DialogHeader>
-            <DialogTitle>{schedule ? "Edit scheduled summary" : "New scheduled summary"}</DialogTitle>
+            <DialogTitle>{schedule ? "Edit scheduled summary" : "New summary"}</DialogTitle>
             <DialogDescription>
               Otto reads the channel&apos;s new messages, has Claude summarize them, and posts the summary.
             </DialogDescription>
@@ -426,7 +425,7 @@ function ScheduleDialog({
           <DialogFooter>
             <Button type="submit" disabled={pending || !form.channelId || !validMin}>
               {pending && <Spinner data-icon="inline-start" />}
-              {schedule ? "Save" : "Schedule it"}
+              {schedule ? "Save" : "Add summary"}
             </Button>
           </DialogFooter>
         </form>

@@ -95,3 +95,35 @@ test("signed-out visitors are refused", async () => {
   const guildId = await addGuild(t);
   await expect(t.query(api.guilds.getSettings, { guildId })).rejects.toThrow(/Sign in first/);
 });
+
+test("list limits come from the server's overrides, and the owner skips the ones they can", async () => {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const manage = { guildId, bot: bot({ isAdmin: true }) };
+
+  await expect(t.query(api.guilds.listLimits, manage)).resolves.toEqual({
+    trackers: 25,
+    liveAlerts: 50,
+    summaries: 10,
+    replies: 50,
+  });
+
+  await t.run((ctx) =>
+    ctx.db.insert("limitOverrides", {
+      key: "schedulesPerServer",
+      guildId,
+      value: 3,
+      updatedBy: "staff",
+      updatedAt: 0,
+    }),
+  );
+  await expect(t.query(api.guilds.listLimits, manage)).resolves.toMatchObject({ summaries: 3 });
+
+  vi.stubEnv("OTTO_OWNER_DISCORD_ID", "42");
+  await expect(t.query(api.guilds.listLimits, manage)).resolves.toEqual({
+    trackers: 25,
+    liveAlerts: null,
+    summaries: null,
+    replies: 50,
+  });
+});

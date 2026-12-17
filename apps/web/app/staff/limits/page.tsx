@@ -50,23 +50,21 @@ export default function LimitsPage() {
         Changes save right away and apply to every server unless a server has its own. Otto&apos;s owner skips every
         limit.
       </p>
-      {/* More room between groups than between limits, so each group reads as one block. */}
-      <div className="flex flex-col gap-16">
-        {groups.map((group) => (
-          <Card key={group} variant="plain">
-            <CardHeader>
-              <CardTitle>{group}</CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-12">
-              {limits
-                .filter((l) => l.group === group)
-                .map((l) => (
-                  <LimitRow key={l.key} limit={l} />
-                ))}
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      {groups.map((group) => (
+        <Card key={group} variant="plain">
+          <CardHeader>
+            <CardTitle>{group}</CardTitle>
+          </CardHeader>
+          {/* Less room between limits than between groups, so each group reads as one block. */}
+          <CardContent className="flex flex-col gap-8">
+            {limits
+              .filter((l) => l.group === group)
+              .map((l) => (
+                <LimitRow key={l.key} limit={l} />
+              ))}
+          </CardContent>
+        </Card>
+      ))}
     </div>
   )
 }
@@ -183,7 +181,12 @@ function NumberField({
   removeLabel?: string
 }) {
   const [draft, setDraft] = React.useState(String(value))
-  React.useEffect(() => setDraft(String(value)), [value])
+  // Show the new value when it changes elsewhere.
+  const [shown, setShown] = React.useState(value)
+  if (value !== shown) {
+    setShown(value)
+    setDraft(String(value))
+  }
 
   const commit = async () => {
     const next = Number(draft)

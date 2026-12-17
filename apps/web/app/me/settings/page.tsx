@@ -42,13 +42,10 @@ export default function MemberSettingsPage() {
   if (!settings) return <Skeleton className="h-80" />
 
   return (
-    <>
-      <div className="flex flex-col gap-1">
-        <h2 className="text-xl font-medium">Settings</h2>
-        <p className="text-sm text-muted-foreground">These apply in every server.</p>
-      </div>
+    <div className="flex flex-col gap-10">
+      <p className="max-w-prose text-sm text-muted-foreground">These apply in every server.</p>
 
-      <Card>
+      <Card variant="plain">
         <CardHeader>
           <CardTitle>Your timezone</CardTitle>
           <CardDescription>
@@ -103,7 +100,7 @@ export default function MemberSettingsPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card variant="plain">
         <CardHeader>
           <CardTitle>Hide me from leaderboards</CardTitle>
           <CardDescription>
@@ -125,7 +122,7 @@ export default function MemberSettingsPage() {
         </CardHeader>
       </Card>
 
-      <Card>
+      <Card variant="plain">
         <CardHeader>
           <CardTitle>Reminders</CardTitle>
           <CardDescription>For /remind, &quot;@Otto remind me&quot; and Remind me about this.</CardDescription>
@@ -176,7 +173,7 @@ export default function MemberSettingsPage() {
       </Card>
 
       <AppearanceCard />
-    </>
+    </div>
   )
 }
 
@@ -202,7 +199,7 @@ function AppearanceCard() {
   const value: ThemeChoice = theme === "light" || theme === "dark" ? theme : "system"
 
   return (
-    <Card>
+    <Card variant="plain">
       <CardHeader>
         <CardTitle>Appearance</CardTitle>
         <CardDescription>

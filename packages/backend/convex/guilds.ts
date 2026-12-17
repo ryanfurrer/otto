@@ -7,8 +7,9 @@ import { audit } from "./lib/audit";
 import { botMutation, fail, getGuild, managerMutation, managerQuery } from "./lib/functions";
 import { bucketForDate, bucketLabel, isValidTimezone, localDate, vWeekStart } from "./lib/periods";
 import { sourceUrl } from "./lib/streams";
+import { isOwner, limit } from "./lib/limits";
 import { leaderboardVisibility, type LeaderboardVisibility } from "./lib/visibility";
-import { publicTracker } from "./trackers";
+import { MAX_TRACKERS, publicTracker } from "./trackers";
 import { vLeaderboardVisibility } from "./schema";
 
 const VISIBILITY_LABELS: Record<LeaderboardVisibility, string> = {
@@ -251,6 +252,24 @@ export const auditLog = managerQuery({
         actorName: byId.get(r.actorId)?.displayName,
         actorAvatarUrl: byId.get(r.actorId)?.avatarUrl,
       })),
+    };
+  },
+});
+
+/**
+ * How many of each list a server can have, for the "N of M" under each list.
+ * `null` means no limit for this person: the owner skips the limits that
+ * the backend lets them skip.
+ */
+export const listLimits = managerQuery({
+  args: {},
+  handler: async (ctx, { guildId }) => {
+    const owner = isOwner(ctx.actor.discordId);
+    return {
+      trackers: MAX_TRACKERS,
+      liveAlerts: owner ? null : await limit(ctx, "liveAlertChannels", guildId),
+      summaries: owner ? null : await limit(ctx, "schedulesPerServer", guildId),
+      replies: await limit(ctx, "savedRepliesPerServer", guildId),
     };
   },
 });

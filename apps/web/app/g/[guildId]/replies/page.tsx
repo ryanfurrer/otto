@@ -3,7 +3,6 @@
 import * as React from "react"
 import { useAction, useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
-import type { Id } from "@repo/backend/convex/_generated/dataModel"
 import type { FunctionReturnType } from "convex/server"
 import { matchReply, normalizeForMatch, REPLY_LIMITS } from "@repo/backend/convex/lib/replies"
 import { Icon } from "@/components/ui/icon"
@@ -22,6 +21,7 @@ import { DiscordReplyPreview } from "@/components/app/discord-preview"
 import { useGuild } from "@/components/app/guild-context"
 import { RowActions } from "@/components/app/row-actions"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { ListLimitFooter } from "@/components/app/list-limit"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -35,6 +35,15 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardDescription, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldTitle } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -45,26 +54,26 @@ import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import { errorMessage } from "@/lib/errors"
+import { useControlledOpen } from "@/lib/use-controlled-open"
 import { cn } from "@/lib/utils"
 
 type Data = FunctionReturnType<typeof api.replies.list>
 type Reply = Data["replies"][number]
-type ReplyId = Id<"savedReplies">
-
-/** Which reply is open: one of them, a new one, or none. */
-type Editing = ReplyId | "new" | null
 
 export default function SavedRepliesPage() {
   const { guildId } = useGuild()
   const data = useQuery(api.replies.list, { guildId })
-  const [editing, setEditing] = React.useState<Editing>(null)
   const full = !!data && data.replies.length >= data.max
 
   const newButton = (
-    <Button disabled={!data || full || editing === "new"} onClick={() => setEditing("new")}>
-      <Icon icon={Add01Icon} data-icon="inline-start" />
-      New reply
-    </Button>
+    <ReplyDialog
+      trigger={
+        <Button disabled={!data || full}>
+          <Icon icon={Add01Icon} data-icon="inline-start" />
+          New reply
+        </Button>
+      }
+    />
   )
 
   return (
@@ -85,7 +94,7 @@ export default function SavedRepliesPage() {
             <Skeleton className="h-20" />
             <Skeleton className="h-20" />
           </>
-        ) : data.replies.length === 0 && editing !== "new" ? (
+        ) : data.replies.length === 0 ? (
           <Empty className="border">
             <EmptyHeader>
               <EmptyMedia variant="icon">
@@ -101,20 +110,11 @@ export default function SavedRepliesPage() {
         ) : (
           <>
             <ItemGroup>
-              {editing === "new" && <ReplyEditor onClose={() => setEditing(null)} />}
-              {data.replies.map((reply) =>
-                editing === reply._id ? (
-                  <ReplyEditor key={reply._id} reply={reply} onClose={() => setEditing(null)} />
-                ) : (
-                  <ReplyRow key={reply._id} reply={reply} onEdit={() => setEditing(reply._id)} />
-                )
-              )}
+              {data.replies.map((reply) => (
+                <ReplyRow key={reply._id} reply={reply} />
+              ))}
             </ItemGroup>
-            {data.replies.length > 0 && (
-              <p className="trim-y text-sm text-muted-foreground">
-                {data.replies.length} of {data.max} saved replies.
-              </p>
-            )}
+            <ListLimitFooter count={data.replies.length} max={data.max} things="saved replies" />
           </>
         )}
       </div>
@@ -196,9 +196,10 @@ function plainText(text: string) {
     .replace(/\s+/g, " ")
 }
 
-function ReplyRow({ reply, onEdit }: { reply: Reply; onEdit: () => void }) {
+function ReplyRow({ reply }: { reply: Reply }) {
   const { guildId } = useGuild()
   const setEnabled = useMutation(api.replies.setEnabled)
+  const [editing, setEditing] = React.useState(false)
   const [removing, setRemoving] = React.useState(false)
   const toggle = async (enabled: boolean) => {
     try {
@@ -229,7 +230,7 @@ function ReplyRow({ reply, onEdit }: { reply: Reply; onEdit: () => void }) {
       </ItemContent>
       <RowActions
         actions={[
-          { label: "Edit", icon: PencilEdit01Icon, onSelect: onEdit },
+          { label: "Edit", icon: PencilEdit01Icon, onSelect: () => setEditing(true) },
           { label: "Delete", icon: Delete02Icon, onSelect: () => setRemoving(true), destructive: true },
         ]}
       >
@@ -240,6 +241,7 @@ function ReplyRow({ reply, onEdit }: { reply: Reply; onEdit: () => void }) {
           className="ms-2"
         />
       </RowActions>
+      <ReplyDialog reply={reply} open={editing} onOpenChange={setEditing} />
       <RemoveReply reply={reply} open={removing} onOpenChange={setRemoving} />
     </Item>
   )
@@ -348,25 +350,39 @@ function SuggestPhrases({
   )
 }
 
-function ReplyEditor({ reply, onClose }: { reply?: Reply; onClose: () => void }) {
+const BLANK_DRAFT = { name: "", triggers: [] as string[], reply: "", enabled: true }
+
+/** New and Edit for a saved reply: the form, with a Discord preview beside it on wider screens. */
+function ReplyDialog({
+  reply,
+  trigger,
+  ...control
+}: {
+  reply?: Reply
+  trigger?: React.ReactElement
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+}) {
   const { guildId, resources } = useGuild()
   const save = useMutation(api.replies.save)
-  const [draft, setDraft] = React.useState({
-    name: reply?.name ?? "",
-    triggers: reply?.triggers ?? [],
-    reply: reply?.reply ?? "",
-    enabled: reply?.enabled ?? true,
-  })
+  const [open, setOpen] = useControlledOpen(control)
+  const [draft, setDraft] = React.useState(BLANK_DRAFT)
   const [pending, setPending] = React.useState(false)
+
+  // Fill the form each time the dialog opens, however it was opened.
+  const [filledFor, setFilledFor] = React.useState(false)
+  if (open !== filledFor) {
+    setFilledFor(open)
+    if (open) {
+      setDraft(
+        reply ? { name: reply.name, triggers: reply.triggers, reply: reply.reply, enabled: reply.enabled } : BLANK_DRAFT
+      )
+    }
+  }
+
   const channelNames = React.useMemo(() => resources?.allChannels.map((c) => c.name) ?? [], [resources])
   const tooLong = draft.reply.length > REPLY_LIMITS.reply
   const ready = draft.name.trim() && draft.triggers.length > 0 && draft.reply.trim() && !tooLong
-  const ref = React.useRef<HTMLFormElement>(null)
-
-  React.useEffect(() => {
-    ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" })
-    ref.current?.querySelector<HTMLInputElement>("input[id^=reply-name]")?.focus({ preventScroll: true })
-  }, [])
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -375,99 +391,105 @@ function ReplyEditor({ reply, onClose }: { reply?: Reply; onClose: () => void })
     try {
       await save({ guildId, replyId: reply?._id, ...draft })
       toast.add({ title: reply ? "Saved" : "Reply added", type: "success" })
-      onClose()
+      setOpen(false)
     } catch (error) {
       toast.add({ title: "Couldn't save", description: errorMessage(error), type: "error" })
+    } finally {
       setPending(false)
     }
   }
 
   const id = reply?._id ?? "new"
   return (
-    <form
-      ref={ref}
-      onSubmit={submit}
-      onKeyDown={(e) => e.key === "Escape" && onClose()}
-      className="@container flex scroll-m-6 flex-col gap-6 border bg-card p-4"
-    >
-      <div className="flex items-center justify-between gap-4">
-        <h2 className="trim-y font-medium">{reply ? reply.name : "New reply"}</h2>
-        <Switch
-          checked={draft.enabled}
-          onCheckedChange={(enabled) => setDraft({ ...draft, enabled })}
-          aria-label={draft.enabled ? "On" : "Off"}
-        />
-      </div>
-      <div className="grid gap-6 @xl:grid-cols-2">
-        <FieldGroup>
-          <Field>
-            <FieldLabel htmlFor={`reply-name-${id}`}>Name</FieldLabel>
-            <Input
-              id={`reply-name-${id}`}
-              value={draft.name}
-              maxLength={REPLY_LIMITS.name}
-              placeholder="Artist role"
-              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-            />
-            <FieldDescription>For you. Members only see the reply.</FieldDescription>
-          </Field>
-          <Field>
-            <div className="flex items-center justify-between gap-2">
-              <FieldLabel htmlFor={`reply-phrases-${id}`}>Listen for</FieldLabel>
-              <SuggestPhrases
-                draft={draft}
-                onSuggested={(phrases) =>
-                  setDraft((d) => ({ ...d, triggers: [...d.triggers, ...phrases].slice(0, REPLY_LIMITS.triggers) }))
-                }
+    <Dialog open={open} onOpenChange={setOpen}>
+      {trigger && <DialogTrigger render={trigger} />}
+      <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-4xl">
+        <form onSubmit={submit} className="flex flex-col gap-6">
+          <DialogHeader>
+            <DialogTitle>{reply ? `Edit ${reply.name}` : "New reply"}</DialogTitle>
+            <DialogDescription>
+              Otto posts the reply when an @Otto message includes one of its phrases.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-6 md:grid-cols-2">
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor={`reply-name-${id}`}>Name</FieldLabel>
+                <Input
+                  id={`reply-name-${id}`}
+                  value={draft.name}
+                  maxLength={REPLY_LIMITS.name}
+                  placeholder="Artist role"
+                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                />
+                <FieldDescription>For you. Members only see the reply.</FieldDescription>
+              </Field>
+              <Field>
+                <div className="flex items-center justify-between gap-2">
+                  <FieldLabel htmlFor={`reply-phrases-${id}`}>Listen for</FieldLabel>
+                  <SuggestPhrases
+                    draft={draft}
+                    onSuggested={(phrases) =>
+                      setDraft((d) => ({ ...d, triggers: [...d.triggers, ...phrases].slice(0, REPLY_LIMITS.triggers) }))
+                    }
+                  />
+                </div>
+                <PhraseInput
+                  id={`reply-phrases-${id}`}
+                  value={draft.triggers}
+                  onChange={(triggers) => setDraft({ ...draft, triggers })}
+                />
+                <FieldDescription>
+                  Otto replies when an @Otto message includes one of these. Capitals and punctuation don&apos;t matter.
+                </FieldDescription>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor={`reply-text-${id}`}>Reply</FieldLabel>
+                <Textarea
+                  id={`reply-text-${id}`}
+                  value={draft.reply}
+                  className="min-h-24"
+                  placeholder="Post 3 pieces in #art-showcase, then ask in #mod-help."
+                  onChange={(e) => setDraft({ ...draft, reply: e.target.value })}
+                  aria-invalid={tooLong}
+                />
+                <FieldDescription className={cn(tooLong && "text-destructive")}>
+                  {tooLong
+                    ? `Discord messages can be ${REPLY_LIMITS.reply.toLocaleString()} characters at most. This one is ${draft.reply.length.toLocaleString()}.`
+                    : "Discord formatting works, like **bold** and links."}
+                </FieldDescription>
+              </Field>
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldLabel htmlFor={`reply-on-${id}`}>On</FieldLabel>
+                  <FieldDescription>Otto only uses it while it&apos;s on.</FieldDescription>
+                </FieldContent>
+                <Switch
+                  id={`reply-on-${id}`}
+                  checked={draft.enabled}
+                  onCheckedChange={(enabled) => setDraft({ ...draft, enabled })}
+                />
+              </Field>
+            </FieldGroup>
+            <Field className="self-start">
+              <FieldTitle>Preview</FieldTitle>
+              <DiscordReplyPreview
+                asker="Sam"
+                question={draft.triggers[0] ?? "a question"}
+                reply={draft.reply}
+                channelNames={channelNames}
               />
-            </div>
-            <PhraseInput
-              id={`reply-phrases-${id}`}
-              value={draft.triggers}
-              onChange={(triggers) => setDraft({ ...draft, triggers })}
-            />
-            <FieldDescription>
-              Otto replies when an @Otto message includes one of these. Capitals and punctuation don&apos;t matter.
-            </FieldDescription>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor={`reply-text-${id}`}>Reply</FieldLabel>
-            <Textarea
-              id={`reply-text-${id}`}
-              value={draft.reply}
-              className="min-h-24"
-              placeholder="Post 3 pieces in #art-showcase, then ask in #mod-help."
-              onChange={(e) => setDraft({ ...draft, reply: e.target.value })}
-              aria-invalid={tooLong}
-            />
-            <FieldDescription className={cn(tooLong && "text-destructive")}>
-              {tooLong
-                ? `Discord messages can be ${REPLY_LIMITS.reply.toLocaleString()} characters at most. This one is ${draft.reply.length.toLocaleString()}.`
-                : "Discord formatting works, like **bold** and links."}
-            </FieldDescription>
-          </Field>
-        </FieldGroup>
-        <Field className="self-start">
-          <FieldTitle>Preview</FieldTitle>
-          <DiscordReplyPreview
-            asker="Sam"
-            question={draft.triggers[0] ?? "a question"}
-            reply={draft.reply}
-            channelNames={channelNames}
-          />
-        </Field>
-      </div>
-      <div className="flex items-center gap-2">
-        <span className="grow" />
-        <Button type="button" variant="outline" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending || !ready}>
-          {pending && <Spinner data-icon="inline-start" />}
-          {reply ? "Save" : "Add reply"}
-        </Button>
-      </div>
-    </form>
+            </Field>
+          </div>
+          <DialogFooter>
+            <Button type="submit" disabled={pending || !ready}>
+              {pending && <Spinner data-icon="inline-start" />}
+              {reply ? "Save" : "Add reply"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
 

@@ -23,6 +23,7 @@ import {
 
 import { UserAvatar } from "@/components/app/guild-avatar"
 import { useGuild } from "@/components/app/guild-context"
+import { atLimit, ListLimitFooter } from "@/components/app/list-limit"
 import { ChannelSelect, PingRolesPicker } from "@/components/app/pickers"
 import { RowActions } from "@/components/app/row-actions"
 import {
@@ -73,7 +74,11 @@ function platformFor(input: string): Platform {
 export default function StreamsPage() {
   const { guildId } = useGuild()
   const subs = useQuery(api.streams.list, { guildId })
+  const limits = useQuery(api.guilds.listLimits, { guildId })
+  const full = !!subs && atLimit(subs.length, limits?.liveAlerts)
   const [newOpen, setNewOpen] = useNewFromUrl()
+  // Asked for a new one (from the command palette) at the limit: don't open it later by surprise.
+  if (newOpen && full) setNewOpen(false)
 
   return (
     <div className="flex max-w-3xl flex-col gap-6">
@@ -86,9 +91,9 @@ export default function StreamsPage() {
           open={newOpen}
           onOpenChange={setNewOpen}
           trigger={
-            <Button>
+            <Button disabled={full}>
               <Icon icon={Add01Icon} data-icon="inline-start" />
-              Add channel
+              New live alert
             </Button>
           }
         />
@@ -109,15 +114,18 @@ export default function StreamsPage() {
             <EmptyDescription>Add a Twitch or YouTube channel to get notified when it goes live.</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <StreamDialog trigger={<Button>Add channel</Button>} />
+            <StreamDialog trigger={<Button>New live alert</Button>} />
           </EmptyContent>
         </Empty>
       ) : (
-        <ItemGroup>
-          {subs.map((sub) => (
-            <StreamItem key={sub._id} sub={sub} />
-          ))}
-        </ItemGroup>
+        <>
+          <ItemGroup>
+            {subs.map((sub) => (
+              <StreamItem key={sub._id} sub={sub} />
+            ))}
+          </ItemGroup>
+          <ListLimitFooter count={subs.length} max={limits?.liveAlerts} things="live alerts" />
+        </>
       )}
     </div>
   )
@@ -246,7 +254,7 @@ function StreamDialog({
       <DialogContent>
         <form onSubmit={submit} className="flex flex-col gap-6">
           <DialogHeader>
-            <DialogTitle>{subscription ? `Edit ${subscription.source?.displayName}` : "Add a channel"}</DialogTitle>
+            <DialogTitle>{subscription ? `Edit ${subscription.source?.displayName}` : "New live alert"}</DialogTitle>
             <DialogDescription>An alert is posted each time the channel goes live.</DialogDescription>
           </DialogHeader>
           <FieldGroup>
@@ -294,7 +302,7 @@ function StreamDialog({
           <DialogFooter>
             <Button type="submit" disabled={pending || !channelId || (!subscription && !url.trim())}>
               {pending && <Spinner data-icon="inline-start" />}
-              {subscription ? "Save" : "Add"}
+              {subscription ? "Save" : "Add live alert"}
             </Button>
           </DialogFooter>
         </form>

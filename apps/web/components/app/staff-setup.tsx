@@ -35,7 +35,7 @@ export function StaffSetUpCard({
   const [error, setError] = React.useState<string | null>(null)
 
   return (
-    <Card className={change ? undefined : "w-full max-w-sm"}>
+    <Card variant={change ? "plain" : "default"} className={change ? undefined : "w-full max-w-sm"}>
       <CardHeader>
         <CardTitle>{change ? "Your sign-in" : "Set up your staff sign-in"}</CardTitle>
         <CardDescription>
