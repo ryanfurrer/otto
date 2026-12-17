@@ -41,7 +41,16 @@ import { fail, managerMutation, managerQuery } from "./lib/functions";
 import { isOwner, limit } from "./lib/limits";
 import { bucketsFor, type Bucket, vWeekStart } from "./lib/periods";
 import { phraseRegex } from "./lib/phrase";
-import { adjustTotals, trackerEmojis, trackerKind, trackerPhrases, upsertProfile, vProfile } from "./trackers";
+import {
+  adjustTotals,
+  eachEmoji,
+  trackerEmojis,
+  trackerKind,
+  trackerPhrases,
+  upsertProfile,
+  vProfile,
+  type EmojiDeltas,
+} from "./trackers";
 
 const DAY = 24 * 60 * 60 * 1000;
 const WEEK = 7 * DAY;
@@ -416,7 +425,7 @@ export const record = internalMutation({
     // Add up each leaderboard row's change first, then write each row once.
     // Live counting touches the same rows (an active member's all-time total),
     // so fewer, quicker writes mean fewer write conflicts with it.
-    const deltas = new Map<string, { userId: string; bucket: Bucket; count: number }>();
+    const deltas = new Map<string, { userId: string; bucket: Bucket; count: number; emojis: EmojiDeltas }>();
     for (const event of events) {
       const duplicate = await ctx.db
         .query("trackerEvents")
@@ -429,11 +438,17 @@ export const record = internalMutation({
         if (event.emojis) {
           const have = duplicate.emojis ?? [tracker.emoji];
           const merged = [...new Set([...have, ...event.emojis])];
-          if (merged.length > have.length) await ctx.db.patch(duplicate._id, { emojis: merged });
+          if (merged.length > have.length) {
+            await ctx.db.patch(duplicate._id, { emojis: merged });
+            const added = merged.filter((e) => !have.includes(e));
+            await adjustTotals(ctx, job.guildId, tracker._id, duplicate.targetId, duplicate.buckets, 0, eachEmoji(added, 1));
+          }
         }
         continue;
       }
       const buckets = bucketsFor(event.at, timezone, weekStart);
+      // Same as live counting: a reaction event without emoji means the first one.
+      const emojis = trackerKind(tracker) === "reaction" ? (event.emojis ?? [tracker.emoji]) : [];
       await ctx.db.insert("trackerEvents", {
         guildId: job.guildId,
         trackerId: tracker._id,
@@ -442,14 +457,15 @@ export const record = internalMutation({
       });
       for (const bucket of buckets) {
         const key = `${event.targetId}|${bucket.period}|${bucket.bucket}`;
-        const row = deltas.get(key) ?? { userId: event.targetId, bucket, count: 0 };
+        const row = deltas.get(key) ?? { userId: event.targetId, bucket, count: 0, emojis: {} };
         row.count++;
+        for (const emoji of emojis) row.emojis[emoji] = (row.emojis[emoji] ?? 0) + 1;
         deltas.set(key, row);
       }
       added++;
     }
-    for (const { userId, bucket, count } of deltas.values()) {
-      await adjustTotals(ctx, job.guildId, tracker._id, userId, [bucket], count);
+    for (const { userId, bucket, count, emojis } of deltas.values()) {
+      await adjustTotals(ctx, job.guildId, tracker._id, userId, [bucket], count, emojis);
     }
     // Only fill in people we haven't seen: the bot's live profiles have server nicknames.
     for (const profile of profiles) await upsertProfile(ctx, profile, { overwrite: false });

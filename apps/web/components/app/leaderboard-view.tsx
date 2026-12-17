@@ -18,7 +18,16 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ScrollRow } from "@/components/app/scroll-row"
 import { PERIODS, shiftBucket, type Period } from "@/lib/periods"
 
-type Tracker = { key: string; name: string; description?: string; emojiDisplay: string; emojiImageUrl?: string }
+type TrackerEmoji = { emoji: string; emojiDisplay: string; emojiImageUrl?: string }
+type Tracker = {
+  key: string
+  name: string
+  description?: string
+  emojiDisplay: string
+  emojiImageUrl?: string
+  /** Every emoji a reaction tracker counts. */
+  emojis?: TrackerEmoji[]
+}
 
 const MEDALS = ["🥇", "🥈", "🥉"]
 
@@ -74,6 +83,14 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
     tracker ? { guildId, tracker: tracker.key, period, date, limit: 25 } : "skip"
   )
 
+  // Trackers that count more than one emoji show which, and each row's breakdown.
+  const emojis = board?.tracker.emojis ?? tracker?.emojis ?? []
+  const breakdown = emojis.length > 1
+  // One person reacting with two of the emoji counts once in the total.
+  const overlaps =
+    breakdown &&
+    board?.entries.some((e) => (e.emojis ?? []).reduce((sum, x) => sum + x.count, 0) > e.count)
+
   if (!tracker) {
     return (
       <Empty className="border">
@@ -111,6 +128,14 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
           </CardTitle>
           <CardDescription className="flex flex-col gap-1">
             {tracker.description && <span className="text-foreground">{tracker.description}</span>}
+            {breakdown && (
+              <span className="flex flex-wrap items-center gap-1.5">
+                Counts
+                {emojis.map((e) => (
+                  <EmojiGlyph key={e.emoji} display={e.emojiDisplay} imageUrl={e.emojiImageUrl} className="size-4" />
+                ))}
+              </span>
+            )}
             <span>{board ? board.label : "Loading…"}</span>
           </CardDescription>
           {period !== "all" && board && (
@@ -156,7 +181,7 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
                 <TableRow>
                   <TableHead className="w-12">#</TableHead>
                   <TableHead>Member</TableHead>
-                  <TableHead className="text-end">Count</TableHead>
+                  <TableHead className="text-end">{breakdown ? "Total" : "Count"}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -172,10 +197,17 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
                     <TableCell>
                       <div className="flex items-center gap-2">
                         <UserAvatar name={entry.displayName} avatarUrl={entry.avatarUrl} className="size-7" />
-                        <span className="truncate">{entry.displayName}</span>
-                        {entry.username && (
-                          <span className="hidden truncate text-muted-foreground sm:inline">@{entry.username}</span>
-                        )}
+                        <div className="flex min-w-0 flex-col gap-0.5">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span className="truncate">{entry.displayName}</span>
+                            {entry.username && (
+                              <span className="hidden truncate text-muted-foreground sm:inline">@{entry.username}</span>
+                            )}
+                          </div>
+                          {breakdown && entry.emojis && (
+                            <EmojiBreakdown emojis={emojis} counts={entry.emojis} />
+                          )}
+                        </div>
                       </div>
                     </TableCell>
                     <TableCell className="text-end font-medium tabular-nums">{entry.count}</TableCell>
@@ -184,9 +216,31 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
               </TableBody>
             </Table>
           )}
+          {overlaps && (
+            <p className="mt-3 text-xs text-muted-foreground">
+              Someone reacting with more than one of these on a message counts once in the total.
+            </p>
+          )}
         </CardContent>
       </Card>
     </div>
+  )
+}
+
+/** How many times each of a tracker's emoji was used, in the tracker's order. Unused ones are left out. */
+function EmojiBreakdown({ emojis, counts }: { emojis: TrackerEmoji[]; counts: { emoji: string; count: number }[] }) {
+  const byEmoji = new Map(counts.map((c) => [c.emoji, c.count]))
+  const used = emojis.filter((e) => (byEmoji.get(e.emoji) ?? 0) > 0)
+  if (used.length === 0) return null
+  return (
+    <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground" aria-label="By emoji">
+      {used.map((e) => (
+        <li key={e.emoji} className="flex items-center gap-1 tabular-nums">
+          <EmojiGlyph display={e.emojiDisplay} imageUrl={e.emojiImageUrl} className="size-3.5" />
+          {byEmoji.get(e.emoji)}
+        </li>
+      ))}
+    </ul>
   )
 }
 
