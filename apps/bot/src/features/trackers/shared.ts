@@ -2,7 +2,7 @@ import type { AutocompleteInteraction, GuildTextBasedChannel } from "discord.js"
 import { api, convex, secret } from "../../core/convex";
 
 export const PERIOD_CHOICES = [
-  { name: "All-time", value: "all" },
+  { name: "All time", value: "all" },
   { name: "Today", value: "day" },
   { name: "This week", value: "week" },
   { name: "This month", value: "month" },

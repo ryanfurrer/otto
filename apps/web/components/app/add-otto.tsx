@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { Icon } from "@/components/ui/icon"
-import { PlusSignIcon } from "@hugeicons/core-free-icons"
+import { Add01Icon } from "@hugeicons/core-free-icons"
 
 import { Button } from "@/components/ui/button"
 import { DISCORD_CALLBACK_PATH, inviteUrl } from "@/lib/site"
@@ -45,7 +45,7 @@ export function AddOttoButton({
         addOtto(guildId)
       }}
     >
-      {icon && <Icon icon={PlusSignIcon} data-icon="inline-start" />}
+      {icon && <Icon icon={Add01Icon} data-icon="inline-start" />}
       {children ?? "Add Otto to a server"}
     </Button>
   )

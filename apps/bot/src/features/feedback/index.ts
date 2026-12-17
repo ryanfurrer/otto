@@ -139,7 +139,8 @@ const sendAsFeedback: MessageMenuCommand = {
     }),
 };
 
-const KIND_WORDS = String.raw`bug(?:\s+report)?|feature(?:\s+request)?|idea|suggestion|feedback`;
+// Ideas go by many names: "feature", "feat", "feature-request", "request", "suggestion".
+const KIND_WORDS = String.raw`bug(?:[\s-]+report)?|feat(?:ure)?(?:[\s-]+request)?|request|idea|suggestion|feedback`;
 
 /**
  * "@Otto bug: …", "@Otto idea: …", "@Otto I found a bug when …", or a reply saying
@@ -152,7 +153,7 @@ const FEEDBACK_PATTERN = new RegExp(
     String.raw`(?<ask>(?:please\s+)?(?:file|log|send|report|submit|add|save)\s+(?:this|that|it)\s+(?:as|to)\s+)?` +
     // "I found a …", "this is a …": a sentence worth keeping whole.
     String.raw`(?<leadIn>(?:i\s+(?:have|found|got|think\s+i\s+found)|i've\s+(?:got|found)|here'?s|there'?s|this\s+is|that'?s|it'?s)\s+)?` +
-    String.raw`(?:an?\s+|another\s+|some\s+|my\s+)?(?<word>${KIND_WORDS})\b\s*(?<separator>[:.,!\-–—]?)\s*(?<rest>[\s\S]*)$`,
+    String.raw`(?:an?\s+|another\s+|some\s+|my\s+)?(?:new\s+|quick\s+|small\s+)?(?<word>${KIND_WORDS})\b\s*(?<separator>[:.,!\-–—]?)\s*(?<rest>[\s\S]*)$`,
   "i",
 );
 

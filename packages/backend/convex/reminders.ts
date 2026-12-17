@@ -14,15 +14,16 @@ import { countUse } from "./lib/usage";
 import { botMutation, botQuery, fail, getGuild } from "./lib/functions";
 import { parseReminder, REMINDER_MAX_MS, REMINDER_MIN_MS } from "./lib/reminderTime";
 import { DEFAULT_TIMEZONE } from "./guilds";
+import { vReminderDeliver } from "./schema";
 
 export const REMINDER_LIMITS = {
   // Waiting reminders per person is remindersPerPerson in lib/limits.ts.
   whatMax: 500,
 };
 
-const vDeliver = v.union(v.literal("dm"), v.literal("channel"));
-
 const RETRY_MS = 5 * 60 * 1000;
+/** How long a private reminder can still be opened after it goes off. */
+export const HELD_MS = 7 * 24 * 60 * 60 * 1000;
 
 function describeLimits() {
   return `Reminders can be set from 1 minute to 1 year ahead.`;
@@ -31,7 +32,8 @@ function describeLimits() {
 /**
  * Set a reminder. Pass `text` ("in 2 hours to stretch") or `when` and `what`
  * separately. Clock times use the person's own timezone if they set one on the
- * dashboard, otherwise the server's.
+ * dashboard, otherwise the server's. Without `deliver`, it goes where they
+ * chose on the dashboard, or by DM.
  */
 export const create = botMutation({
   args: {
@@ -43,7 +45,7 @@ export const create = botMutation({
     what: v.optional(v.string()),
     /** A message to link back to, e.g. the one they replied to. */
     linkUrl: v.optional(v.string()),
-    deliver: vDeliver,
+    deliver: v.optional(vReminderDeliver),
   },
   handler: async (ctx, args) => {
     const guild = await getGuild(ctx, args.guildId);
@@ -52,6 +54,7 @@ export const create = botMutation({
       .withIndex("by_discordId", (q) => q.eq("discordId", args.userId))
       .unique();
     const timeZone = user?.timezone ?? guild?.timezone ?? DEFAULT_TIMEZONE;
+    const deliver = args.deliver ?? user?.reminderDeliver ?? "dm";
     const now = Date.now();
 
     const input = args.text ?? args.when ?? "";
@@ -84,7 +87,7 @@ export const create = botMutation({
       userId: args.userId,
       what,
       linkUrl: args.linkUrl,
-      deliver: args.deliver,
+      deliver,
       dueAt: parsed.dueAt,
       createdAt: now,
     });
@@ -95,10 +98,22 @@ export const create = botMutation({
       id,
       dueAt: parsed.dueAt,
       what,
-      deliver: args.deliver,
+      deliver,
       /** Set when a clock time was read in a timezone, to show it. */
       timeZone: parsed.usedClock ? timeZone : undefined,
     };
+  },
+});
+
+/** Where someone's reminders go when they don't say, for the bot's forms. */
+export const preferences = botQuery({
+  args: { userId: v.string() },
+  handler: async (ctx, { userId }) => {
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_discordId", (q) => q.eq("discordId", userId))
+      .unique();
+    return { deliver: user?.reminderDeliver ?? "dm" };
   },
 });
 
@@ -141,7 +156,11 @@ export const get = internalQuery({
     const reminder = await ctx.db.get(id);
     if (!reminder) return null;
     const guild = await getGuild(ctx, reminder.guildId);
-    return { reminder, guildName: guild?.name };
+    const user = await ctx.db
+      .query("users")
+      .withIndex("by_discordId", (q) => q.eq("discordId", reminder.userId))
+      .unique();
+    return { reminder, guildName: guild?.name, private: user?.privateReminders ?? false };
   },
 });
 
@@ -157,6 +176,38 @@ export const finish = internalMutation({
       return;
     }
     await ctx.db.delete(id);
+  },
+});
+
+// ------------------------------------------------------------ private reminders
+
+/** Keep a private reminder for its Show button, for a week. */
+export const hold = internalMutation({
+  args: { userId: v.string(), what: v.string(), linkUrl: v.optional(v.string()), setAt: v.number() },
+  handler: async (ctx, args) => {
+    const expiresAt = Date.now() + HELD_MS;
+    const id = await ctx.db.insert("heldReminders", { ...args, expiresAt });
+    await ctx.scheduler.runAt(expiresAt, internal.reminders.dropHeld, { id });
+    return id;
+  },
+});
+
+export const dropHeld = internalMutation({
+  args: { id: v.id("heldReminders") },
+  handler: async (ctx, { id }) => {
+    if (await ctx.db.get(id)) await ctx.db.delete(id);
+  },
+});
+
+/** The Show button on a private reminder. Only the person it's for can open it. */
+export const showHeld = botQuery({
+  args: { userId: v.string(), id: v.string() },
+  handler: async (ctx, { userId, id }) => {
+    const heldId = ctx.db.normalizeId("heldReminders", id);
+    const held = heldId ? await ctx.db.get(heldId) : null;
+    if (!held) fail("NOT_FOUND", "This reminder is more than a week old, so it's gone.");
+    if (held.userId !== userId) fail("FORBIDDEN", "This reminder isn't yours, so only the person it's for can open it.");
+    return { what: held.what, linkUrl: held.linkUrl, setAt: held.setAt };
   },
 });
 
@@ -193,7 +244,28 @@ export const deliver = internalAction({
     const tryDm = async () => {
       if (!(await sendDm(ctx, reminder.userId, byDm))) throw new DiscordApiError(403, "DMs closed", "dm");
     };
-    const tryChannel = () => postMessage(reminder.channelId, inChannel);
+    // Private: the channel only sees a ping, and the Show button tells them alone.
+    const tryChannelPrivately = async () => {
+      const heldId = await ctx.runMutation(internal.reminders.hold, {
+        userId: reminder.userId,
+        what,
+        linkUrl: reminder.linkUrl,
+        setAt: reminder.createdAt,
+      });
+      try {
+        await postMessage(reminder.channelId, {
+          content: `⏰ <@${reminder.userId}> You have a reminder.\n-# You set this ${setWhen}. Only you can open it.`,
+          components: [
+            { type: 1, components: [{ type: 2, style: 2, label: "Show reminder", custom_id: `reminder:show:${heldId}` }] },
+          ],
+          allowed_mentions: { users: [reminder.userId] },
+        });
+      } catch (error) {
+        await ctx.runMutation(internal.reminders.dropHeld, { id: heldId });
+        throw error;
+      }
+    };
+    const tryChannel = found.private ? tryChannelPrivately : () => postMessage(reminder.channelId, inChannel);
     const attempts = reminder.deliver === "dm" ? [tryDm, tryChannel] : [tryChannel, tryDm];
 
     let sent = false;

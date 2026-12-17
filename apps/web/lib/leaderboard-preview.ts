@@ -28,7 +28,7 @@ export function trackerText(t: { name: string; emojiDisplay: string }) {
   return t.emojiDisplay.startsWith("<") ? t.name : `${t.emojiDisplay} ${t.name}`
 }
 
-/** "🙌 Kudos (All-time): 🥇 Maya (42), 🥈 Jordan (37), 🥉 Sam (29)" */
+/** "🙌 Kudos (All time): 🥇 Maya (42), 🥈 Jordan (37), 🥉 Sam (29)" */
 export function previewDescription(board: NonNullable<Extract<LeaderboardPreview, { board: unknown }>["board"]>) {
   const heading = `${trackerText(board.tracker)} (${board.label})`
   if (board.entries.length === 0) return `${heading}: nobody yet.`

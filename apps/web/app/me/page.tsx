@@ -6,9 +6,12 @@ import { useAction, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import type { FunctionReturnType } from "convex/server"
 import { Icon } from "@/components/ui/icon"
+import { TEXT_LINK } from "@/components/app/links"
 import { ArrowRight01Icon, LockIcon, ServerStack01Icon, ViewOffSlashIcon } from "@hugeicons/core-free-icons"
 
 import { EmojiGlyph } from "@/components/app/emoji"
+import { FavoriteButton } from "@/components/app/favorite"
+import { CARD_ACTION_BELOW_ON_PHONES } from "@/components/app/row-actions"
 import { GuildAvatar } from "@/components/app/guild-avatar"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -18,6 +21,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { Period } from "@/lib/periods"
+import { cn } from "@/lib/utils"
 
 /** Short labels, so all five fit on a phone. */
 const PERIODS: { value: Period; label: string }[] = [
@@ -67,7 +71,7 @@ export default function MemberHome() {
           <AlertTitle>You&apos;re hidden from leaderboards</AlertTitle>
           <AlertDescription>
             Only you see these ranks. Change it in{" "}
-            <Link href="/me/settings" className="underline underline-offset-4">
+            <Link href="/me/settings" className={TEXT_LINK}>
               Settings
             </Link>
             .
@@ -109,7 +113,7 @@ function ServerCard({ server }: { server: Server }) {
   const ranked = server.boards.filter((b) => b.rank !== null)
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className={CARD_ACTION_BELOW_ON_PHONES.header}>
         <CardTitle className="flex min-w-0 items-center gap-2">
           <GuildAvatar name={server.name} iconUrl={server.iconUrl} className="size-7" />
           <span className="truncate">{server.name}</span>
@@ -122,14 +126,15 @@ function ServerCard({ server }: { server: Server }) {
               ? "No leaderboards yet."
               : `${server.label}: on ${ranked.length} of ${server.boards.length} ${server.boards.length === 1 ? "leaderboard" : "leaderboards"}`}
         </CardDescription>
-        {server.hubOpen && (
-          <CardAction>
+        <CardAction className={cn("flex items-center gap-1", CARD_ACTION_BELOW_ON_PHONES.action)}>
+          <FavoriteButton guildId={server.guildId} favorite={server.favorite} />
+          {server.hubOpen && (
             <Button variant="outline" size="sm" render={<Link href={`/hub/${server.guildId}`} />}>
               Server Hub
               <Icon icon={ArrowRight01Icon} data-icon="inline-end" />
             </Button>
-          </CardAction>
-        )}
+          )}
+        </CardAction>
       </CardHeader>
       {server.hubOpen ? (
         server.boards.length > 0 && (
