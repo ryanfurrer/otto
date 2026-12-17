@@ -28,10 +28,10 @@ export default function AuditPage() {
   )
   const [page, setPage] = React.useState(0)
 
-  if (status === "LoadingFirstPage") return <Skeleton className="h-64" />
+  if (status === "LoadingFirstPage") return <Skeleton className="h-64 max-w-4xl" />
   if (results.length === 0) {
     return (
-      <Empty className="border">
+      <Empty className="max-w-4xl border">
         <EmptyHeader>
           <EmptyMedia variant="icon">
             <Icon icon={Clock01Icon} />
@@ -53,7 +53,7 @@ export default function AuditPage() {
   const first = page * PAGE_SIZE + 1
 
   return (
-    <Card>
+    <Card className="max-w-4xl">
       <CardContent>
         <Table>
           <TableHeader>

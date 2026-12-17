@@ -43,7 +43,7 @@ async function askAndSend(
 ) {
   const modalId = `feedback:${interaction.id}`;
   const notice = options.quoted
-    ? `${NOTICE} The message's text and its author's name are included too.`
+    ? `${NOTICE} The message, its author's name and a few messages before it are included too.`
     : NOTICE;
   await interaction.showModal(
     new ModalBuilder()
@@ -84,11 +84,28 @@ async function askAndSend(
         content: quotedText(quoted),
         url: quoted.url,
       },
+      context: quoted && (await contextBefore(quoted)),
     });
     await submitted.reply({ content: THANKS, flags: MessageFlags.Ephemeral });
   } catch (error) {
     await submitted.reply({ content: errorMessage(error), flags: MessageFlags.Ephemeral });
   }
+}
+
+/**
+ * The few messages before a quoted one, oldest first, so Claude can tell what
+ * it's about when it writes the issue up. Skipped if they can't be read.
+ */
+async function contextBefore(message: Message, count = 8) {
+  const before = await message.channel.messages.fetch({ before: message.id, limit: count }).catch(() => null);
+  if (!before) return undefined;
+  return [...before.values()]
+    .reverse()
+    .filter((m) => !m.system)
+    .map((m) => ({
+      authorName: m.member?.displayName ?? m.author.displayName,
+      content: quotedText(m).slice(0, 400),
+    }));
 }
 
 /** The message's text, with notes for what text can't carry. */
@@ -122,7 +139,8 @@ const sendAsFeedback: MessageMenuCommand = {
     }),
 };
 
-const KIND_WORDS = String.raw`bug(?:\s+report)?|feature(?:\s+request)?|idea|suggestion|feedback`;
+// Ideas go by many names: "feature", "feat", "feature-request", "request", "suggestion".
+const KIND_WORDS = String.raw`bug(?:[\s-]+report)?|feat(?:ure)?(?:[\s-]+request)?|request|idea|suggestion|feedback`;
 
 /**
  * "@Otto bug: …", "@Otto idea: …", "@Otto I found a bug when …", or a reply saying
@@ -135,7 +153,7 @@ const FEEDBACK_PATTERN = new RegExp(
     String.raw`(?<ask>(?:please\s+)?(?:file|log|send|report|submit|add|save)\s+(?:this|that|it)\s+(?:as|to)\s+)?` +
     // "I found a …", "this is a …": a sentence worth keeping whole.
     String.raw`(?<leadIn>(?:i\s+(?:have|found|got|think\s+i\s+found)|i've\s+(?:got|found)|here'?s|there'?s|this\s+is|that'?s|it'?s)\s+)?` +
-    String.raw`(?:an?\s+|another\s+|some\s+|my\s+)?(?<word>${KIND_WORDS})\b\s*(?<separator>[:.,!\-–—]?)\s*(?<rest>[\s\S]*)$`,
+    String.raw`(?:an?\s+|another\s+|some\s+|my\s+)?(?:new\s+|quick\s+|small\s+)?(?<word>${KIND_WORDS})\b\s*(?<separator>[:.,!\-–—]?)\s*(?<rest>[\s\S]*)$`,
   "i",
 );
 
@@ -193,8 +211,11 @@ const feedbackMention: MentionCommand = {
               url: replied.url,
             }
           : undefined,
+        context: replied ? await contextBefore(replied) : undefined,
       });
-      const included = replied ? "your Discord name, this server's name and the message you replied to" : "your Discord name and this server's name";
+      const included = replied
+        ? "your Discord name, this server's name, and the message you replied to with a few before it"
+        : "your Discord name and this server's name";
       return reply(`Thanks! I sent your ${KIND_NAME[kind]} to the people who make Otto.\n-# It includes ${included}.`);
     } catch (error) {
       return reply(errorMessage(error));

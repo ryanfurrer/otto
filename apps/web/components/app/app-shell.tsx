@@ -8,6 +8,7 @@ import { useConvexAuth } from "convex/react"
 import { Icon } from "@/components/ui/icon"
 import { ArrowUpRight01Icon } from "@hugeicons/core-free-icons"
 
+import { CommandPalette } from "@/components/app/command-palette"
 import { useMode, type Mode } from "@/components/app/mode"
 import { ModeTabs } from "@/components/app/mode-tabs"
 import { SignInMenu } from "@/components/app/sign-in-menu"
@@ -43,7 +44,7 @@ export type NavGroup = { label: string | null; items: NavItem[] }
 /**
  * The frame every dashboard page shares: the sidebar (Admin / Member tabs and
  * the server switcher on top, the page's links, Otto's logo at the bottom
- * linking home) and the top bar (page title, account). `mode` sets the colors
+ * linking home) and the top bar (page title, search, account). `mode` sets the colors
  * and which tab is on; `guildId` is the server the page is about, so switching
  * mode can stay on it.
  */
@@ -108,6 +109,7 @@ export function AppShell({
             <h1 className="truncate text-sm font-medium">{title}</h1>
             <div className="ms-auto flex items-center gap-2">
               {actions}
+              <CommandPalette mode={mode} guildId={guildId} groups={groups} />
               {isAuthenticated ? <UserMenu /> : !isLoading && <SignInMenu here />}
             </div>
           </header>

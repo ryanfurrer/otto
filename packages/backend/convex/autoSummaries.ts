@@ -10,12 +10,13 @@
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalAction, internalMutation, internalQuery } from "./_generated/server";
+import { type ActionCtx, internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { audit } from "./lib/audit";
 import { claudeConfigured } from "./lib/claude";
 import { DiscordApiError, discordRequest, postMessage } from "./lib/discord";
 import { fail, getGuild, managerAction, managerMutation, managerQuery } from "./lib/functions";
 import { isOwner, limit, LIMITS } from "./lib/limits";
+import { RATING_EMOJI, reactionPath } from "./lib/ratings";
 import { countUse } from "./lib/usage";
 import { describeSchedule, firstWindow, nextRun, type Schedule } from "./lib/schedule";
 import { summaryEmbed, summaryLinkRow } from "./lib/summaryEmbed";
@@ -362,7 +363,8 @@ export const run = internalAction({
       const failed: string[] = [];
       for (const channelId of targets(schedule)) {
         try {
-          await postMessage(channelId, message);
+          const posted = await postMessage(channelId, message);
+          await makeRateable(ctx, { messageId: posted.id, guildId: schedule.guildId, channelId });
         } catch (error) {
           failed.push(`<#${channelId}>`);
           console.warn(`Scheduled summary ${scheduleId} couldn't post in ${channelId}`, error);
@@ -390,6 +392,24 @@ export const run = internalAction({
     }
   },
 });
+
+/**
+ * Let people rate a summary Otto posted: register it and add 👍 and 👎. If
+ * Otto can't add reactions there, the summary still counts as posted.
+ */
+async function makeRateable(ctx: ActionCtx, reply: { messageId: string; guildId: string; channelId: string }) {
+  try {
+    await ctx.runMutation(internal.ratings.registerPosted, { ...reply, feature: "scheduled summary" });
+    for (const emoji of [RATING_EMOJI.up, RATING_EMOJI.down]) {
+      await discordRequest(
+        `/channels/${reply.channelId}/messages/${reply.messageId}/reactions/${reactionPath(emoji)}/@me`,
+        { method: "PUT" },
+      );
+    }
+  } catch (error) {
+    console.warn(`Couldn't add rating reactions to ${reply.messageId}`, error);
+  }
+}
 
 function errorText(error: unknown) {
   if (error instanceof ConvexError) {

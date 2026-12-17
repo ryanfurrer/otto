@@ -5,7 +5,7 @@ import { useMutation, useQuery } from "convex/react"
 import type { FunctionReturnType } from "convex/server"
 import { api } from "@repo/backend/convex/_generated/api"
 import { Icon } from "@/components/ui/icon"
-import { Copy01Icon, PlusSignIcon } from "@hugeicons/core-free-icons"
+import { Copy01Icon, Add01Icon } from "@hugeicons/core-free-icons"
 
 import { UserAvatar } from "@/components/app/guild-avatar"
 import { StaffSetUpCard } from "@/components/app/staff-setup"
@@ -92,7 +92,9 @@ function PersonRow({
           <span className="truncate">{person.invited ? `@${person.name}` : person.name}</span>
           {person.isOwner && <Badge>Owner</Badge>}
           {!person.ready && (
-            <Badge variant="outline">{expired ? "Code expired" : person.invited ? "Invited" : "Not set up yet"}</Badge>
+            <Badge variant={expired ? "warning" : person.invited ? "info" : "outline"}>
+              {expired ? "Code expired" : person.invited ? "Invited" : "Not set up yet"}
+            </Badge>
           )}
         </span>
         <span className="truncate text-sm text-muted-foreground">
@@ -207,7 +209,7 @@ function AddStaff({ onCode }: { onCode: (code: { code: string; name: string }) =
               </Field>
             </div>
             <Button type="submit" className="w-fit" disabled={pending}>
-              {pending ? <Spinner data-icon="inline-start" /> : <Icon icon={PlusSignIcon} data-icon="inline-start" />}
+              {pending ? <Spinner data-icon="inline-start" /> : <Icon icon={Add01Icon} data-icon="inline-start" />}
               Add and make a setup code
             </Button>
           </FieldGroup>

@@ -14,7 +14,7 @@ import {
 } from "@hugeicons/core-free-icons"
 
 import { EmojiGlyph } from "@/components/app/emoji"
-import { MoreLink } from "@/components/app/links"
+import { MoreLink, TEXT_LINK } from "@/components/app/links"
 import { ManageTopReactions } from "@/components/app/top-reactions"
 import { UserAvatar } from "@/components/app/guild-avatar"
 import { useGuild } from "@/components/app/guild-context"
@@ -63,7 +63,7 @@ export default function OverviewPage() {
           <Card>
             <CardContent className="text-sm text-muted-foreground">
               No trackers are on.{" "}
-              <Link href={`${base}/trackers`} className="text-foreground underline underline-offset-4">
+              <Link href={`${base}/trackers`} className={TEXT_LINK}>
                 Set one up
               </Link>{" "}
               to start a leaderboard.

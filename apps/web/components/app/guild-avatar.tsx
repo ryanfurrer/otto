@@ -9,11 +9,22 @@ function initials(name: string) {
     .join("")
 }
 
-export function GuildAvatar({ name, iconUrl, className }: { name: string; iconUrl?: string; className?: string }) {
+export function GuildAvatar({
+  name,
+  iconUrl,
+  className,
+  fallbackClassName,
+}: {
+  name: string
+  iconUrl?: string
+  className?: string
+  /** For small avatars, a smaller size for the initials so they fit. */
+  fallbackClassName?: string
+}) {
   return (
     <Avatar className={className}>
       {iconUrl && <AvatarImage src={iconUrl} alt="" />}
-      <AvatarFallback>{initials(name)}</AvatarFallback>
+      <AvatarFallback className={fallbackClassName}>{initials(name)}</AvatarFallback>
     </Avatar>
   )
 }

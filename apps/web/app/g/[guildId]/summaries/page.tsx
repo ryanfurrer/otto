@@ -53,6 +53,7 @@ import { toast } from "@/components/ui/toast"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { errorMessage } from "@/lib/errors"
 import { timeAgo } from "@/lib/time"
+import { useNewFromUrl } from "@/lib/open-from-url"
 import { useControlledOpen } from "@/lib/use-controlled-open"
 
 type Schedule = FunctionReturnType<typeof api.autoSummaries.list>["schedules"][number]
@@ -63,9 +64,13 @@ export default function SummariesPage() {
   const { guildId } = useGuild()
   const data = useQuery(api.autoSummaries.list, { guildId })
   const full = (data?.schedules.length ?? 0) >= MAX_SCHEDULES
+  const [newOpen, setNewOpen] = useNewFromUrl()
+  // Asked for a new one (from the command palette) while the button is off: don't open it later by surprise.
+  if (newOpen && data && (!data.summariesOn || full)) setNewOpen(false)
 
-  const newButton = (label: string) => (
+  const newButton = (label: string, fromUrl = false) => (
     <ScheduleDialog
+      {...(fromUrl ? { open: newOpen && !!data, onOpenChange: setNewOpen } : {})}
       trigger={
         <Button disabled={!data?.summariesOn || full}>
           <Icon icon={Add01Icon} data-icon="inline-start" />
@@ -83,7 +88,7 @@ export default function SummariesPage() {
           stretches roll into the next one instead of posting.
           {data && <> Times are in the server&apos;s timezone ({data.timezone}).</>}
         </p>
-        {newButton("New summary")}
+        {newButton("New summary", true)}
       </div>
 
       {data && !data.summariesOn && (
@@ -103,7 +108,10 @@ export default function SummariesPage() {
       )}
 
       {data === undefined ? (
-        <Skeleton className="h-20" />
+        <>
+          <Skeleton className="h-20" />
+          <Skeleton className="h-20" />
+        </>
       ) : data.schedules.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
@@ -124,7 +132,7 @@ export default function SummariesPage() {
               <ScheduleItem key={schedule._id} schedule={schedule} />
             ))}
           </ItemGroup>
-          <p className="text-sm text-muted-foreground">
+          <p className="trim-y text-sm text-muted-foreground">
             {data.schedules.length} of {MAX_SCHEDULES} scheduled summaries. These don&apos;t count toward the
             server&apos;s 50 summaries a day.
           </p>
@@ -138,7 +146,7 @@ function LastRun({ run }: { run: NonNullable<Schedule["lastRun"]> }) {
   if (run.status === "failed") {
     return (
       <p className="flex items-start gap-1.5 text-sm text-warning">
-        <Icon icon={Alert02Icon} className="mt-0.5 size-4 shrink-0" />
+        <Icon icon={Alert02Icon} className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         <span>
           Failed {timeAgo(run.at)}: {run.error}
         </span>
@@ -190,7 +198,7 @@ function ScheduleItem({ schedule }: { schedule: Schedule }) {
         <ItemTitle>
           {channelName(schedule.channelId)}
           <Badge variant="outline">{schedule.frequency === "weekly" ? "Weekly" : "Daily"}</Badge>
-          {!schedule.enabled && <Badge variant="secondary">Paused</Badge>}
+          {!schedule.enabled && <Badge variant="outline">Off</Badge>}
           {schedule.running && (
             <Badge variant="secondary">
               <Spinner data-icon="inline-start" />
@@ -214,7 +222,7 @@ function ScheduleItem({ schedule }: { schedule: Schedule }) {
         <Switch
           checked={schedule.enabled}
           onCheckedChange={(enabled) => void toggle(enabled)}
-          aria-label={schedule.enabled ? "Pause" : "Resume"}
+          aria-label={`${channelName(schedule.channelId)} summary`}
           className="ms-2"
         />
       </RowActions>
@@ -453,7 +461,7 @@ function RemoveSchedule({
             onClick={async () => {
               try {
                 await remove({ guildId, scheduleId: schedule._id })
-                toast.add({ title: "Removed", type: "success" })
+                toast.add({ title: `Removed ${name}`, type: "success" })
               } catch (error) {
                 toast.add({ title: "Couldn't remove", description: errorMessage(error), type: "error" })
               }

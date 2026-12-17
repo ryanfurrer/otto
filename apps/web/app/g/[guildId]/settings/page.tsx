@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import { Icon } from "@/components/ui/icon"
+import { TEXT_LINK } from "@/components/app/links"
 import { LinkSquare02Icon } from "@hugeicons/core-free-icons"
 
 import { CopyLeaderboardLink, type LeaderboardVisibility } from "@/components/app/copy-leaderboard-link"
@@ -187,7 +188,7 @@ export default function SettingsPage() {
           </p>
           <p>
             To post a summary of a channel every day or week, set one up on the{" "}
-            <Link href={`/g/${guildId}/summaries`} className="text-foreground underline underline-offset-4">
+            <Link href={`/g/${guildId}/summaries`} className={TEXT_LINK}>
               Summaries
             </Link>{" "}
             page or with <code className="text-foreground">/auto-summary</code>.

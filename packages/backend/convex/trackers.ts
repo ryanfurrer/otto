@@ -541,6 +541,28 @@ export async function upsertProfile(
   }
 }
 
+/** Changes to a row's per-emoji counts, by emoji match key. */
+export type EmojiDeltas = Record<string, number>;
+
+/** `n` for each emoji: the deltas for one event's emoji. */
+export function eachEmoji(emojis: string[], n: number): EmojiDeltas {
+  return Object.fromEntries(emojis.map((e) => [e, n]));
+}
+
+type EmojiCount = { emoji: string; count: number };
+
+/** Apply deltas to a row's per-emoji counts, dropping any that reach zero. */
+export function applyEmojiDeltas(current: EmojiCount[], deltas: EmojiDeltas): EmojiCount[] {
+  const counts = new Map(current.map((e) => [e.emoji, e.count]));
+  for (const [emoji, delta] of Object.entries(deltas)) counts.set(emoji, (counts.get(emoji) ?? 0) + delta);
+  return [...counts].filter(([, count]) => count > 0).map(([emoji, count]) => ({ emoji, count }));
+}
+
+/**
+ * Change someone's leaderboard rows: `delta` to the count, and `emojis` to the
+ * per-emoji breakdown (reaction trackers). A delta of 0 changes just the
+ * breakdown, for an emoji added to or taken off an already counted reaction.
+ */
 export async function adjustTotals(
   ctx: MutationCtx,
   guildId: string,
@@ -548,7 +570,9 @@ export async function adjustTotals(
   userId: string,
   buckets: Bucket[],
   delta: number,
+  emojis: EmojiDeltas = {},
 ) {
+  const hasEmojis = Object.keys(emojis).length > 0;
   for (const { period, bucket } of buckets) {
     const row = await ctx.db
       .query("trackerTotals")
@@ -558,10 +582,26 @@ export async function adjustTotals(
       .unique();
     if (row) {
       const count = row.count + delta;
-      if (count <= 0) await ctx.db.delete(row._id);
-      else await ctx.db.patch(row._id, { count });
+      if (count <= 0) {
+        await ctx.db.delete(row._id);
+        continue;
+      }
+      const patch: Partial<Doc<"trackerTotals">> = {};
+      if (delta !== 0) patch.count = count;
+      // Rows from before breakdowns stay without one until fillEmojiBreakdowns
+      // runs, rather than show a breakdown of only the newest reactions.
+      if (hasEmojis && row.emojis) patch.emojis = applyEmojiDeltas(row.emojis, emojis);
+      if (Object.keys(patch).length > 0) await ctx.db.patch(row._id, patch);
     } else if (delta > 0) {
-      await ctx.db.insert("trackerTotals", { guildId, trackerId, period, bucket, userId, count: delta });
+      await ctx.db.insert("trackerTotals", {
+        guildId,
+        trackerId,
+        period,
+        bucket,
+        userId,
+        count: delta,
+        ...(hasEmojis ? { emojis: applyEmojiDeltas([], emojis) } : {}),
+      });
     }
   }
 }
@@ -575,7 +615,7 @@ async function reactionTrackersFor(ctx: { db: QueryCtx["db"] }, guildId: string,
 }
 
 /** Which of the tracker's emoji a reaction event stands for. Older events: just the first. */
-function eventEmojis(event: Doc<"trackerEvents">, tracker: Doc<"trackers">) {
+export function eventEmojis(event: Doc<"trackerEvents">, tracker: Doc<"trackers">) {
   return event.emojis ?? [tracker.emoji];
 }
 
@@ -591,12 +631,15 @@ async function dropEmoji(
   key: string,
 ) {
   const current = new Set(trackerEmojis(tracker).map((e) => e.emoji));
-  const left = eventEmojis(event, tracker).filter((e) => e !== key && current.has(e));
+  const had = eventEmojis(event, tracker);
+  const left = had.filter((e) => e !== key && current.has(e));
   if (left.length > 0) {
     await ctx.db.patch(event._id, { emojis: left });
+    const gone = had.filter((e) => !left.includes(e));
+    await adjustTotals(ctx, tracker.guildId, tracker._id, event.targetId, event.buckets, 0, eachEmoji(gone, -1));
     return false;
   }
-  await adjustTotals(ctx, tracker.guildId, tracker._id, event.targetId, event.buckets, -1);
+  await adjustTotals(ctx, tracker.guildId, tracker._id, event.targetId, event.buckets, -1, eachEmoji(had, -1));
   await ctx.db.delete(event._id);
   return true;
 }
@@ -655,7 +698,12 @@ export const recordReaction = botMutation({
       if (duplicate) {
         // Already counted: remember this emoji too, so removing just one doesn't uncount.
         const emojis = eventEmojis(duplicate, tracker);
-        if (!emojis.includes(key)) await ctx.db.patch(duplicate._id, { emojis: [...emojis, key] });
+        if (!emojis.includes(key)) {
+          await ctx.db.patch(duplicate._id, { emojis: [...emojis, key] });
+          await adjustTotals(ctx, args.guildId, tracker._id, duplicate.targetId, duplicate.buckets, 0, {
+            [key]: 1,
+          });
+        }
         continue;
       }
 
@@ -672,7 +720,7 @@ export const recordReaction = botMutation({
         emojis: [key],
         buckets,
       });
-      await adjustTotals(ctx, args.guildId, tracker._id, args.targetId, buckets, 1);
+      await adjustTotals(ctx, args.guildId, tracker._id, args.targetId, buckets, 1, { [key]: 1 });
       counted.push(tracker.name);
       if (tracker.announce) {
         await ctx.scheduler.runAfter(0, internal.announcements.send, {
@@ -870,16 +918,106 @@ export const rebuildTracker = internalMutation({
       .query("trackerEvents")
       .withIndex("by_tracker", (q) => q.eq("trackerId", trackerId))
       .paginate({ cursor: cursor ?? null, numItems: PAGE });
+    const isReaction = trackerKind(tracker) === "reaction";
     for (const event of page.page) {
       const buckets = bucketsFor(event.at, guild.timezone, guild.weekStart);
-      await ctx.db.patch(event._id, { buckets });
-      await adjustTotals(ctx, tracker.guildId, trackerId, event.targetId, buckets, 1);
+      const emojis = isReaction ? eventEmojis(event, tracker) : [];
+      await ctx.db.patch(event._id, { buckets, ...(isReaction ? { emojis } : {}) });
+      await adjustTotals(ctx, tracker.guildId, trackerId, event.targetId, buckets, 1, eachEmoji(emojis, 1));
     }
     if (!page.isDone) {
       await ctx.scheduler.runAfter(0, internal.trackers.rebuildTracker, {
         trackerId,
         phase: "count",
         cursor: page.continueCursor,
+      });
+    }
+  },
+});
+
+// ------------------------------------------------- emoji breakdowns
+
+const FILL_PAGE = 100;
+
+/**
+ * One-time job: give every reaction tracker's leaderboard rows their per-emoji
+ * breakdown, from the counted events. Leaves the counts alone, so boards keep
+ * working while it runs. Run once after deploying breakdowns:
+ * `npx convex run trackers:fillEmojiBreakdowns`. Safe to run again.
+ */
+export const fillEmojiBreakdowns = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    let started = 0;
+    for await (const tracker of ctx.db.query("trackers")) {
+      if (trackerKind(tracker) !== "reaction") continue;
+      await ctx.scheduler.runAfter(0, internal.trackers.fillTrackerBreakdown, {
+        trackerId: tracker._id,
+        phase: "clear",
+      });
+      started++;
+    }
+    return { started };
+  },
+});
+
+/**
+ * "clear" starts each row's breakdown from empty. "count" then adds every
+ * event from before the clear finished; reactions after that are counted live
+ * into the emptied rows, so nothing is counted twice.
+ */
+export const fillTrackerBreakdown = internalMutation({
+  args: {
+    trackerId: v.id("trackers"),
+    phase: v.union(v.literal("clear"), v.literal("count")),
+    cursor: v.optional(v.union(v.string(), v.null())),
+    /** Count events before this time. Set when the clear phase ends. */
+    before: v.optional(v.number()),
+  },
+  handler: async (ctx, { trackerId, phase, cursor, before }) => {
+    const tracker = await ctx.db.get(trackerId);
+    if (!tracker) return;
+    if (phase === "clear") {
+      const page = await ctx.db
+        .query("trackerTotals")
+        .withIndex("by_tracker", (q) => q.eq("trackerId", trackerId))
+        .paginate({ cursor: cursor ?? null, numItems: PAGE });
+      for (const row of page.page) await ctx.db.patch(row._id, { emojis: [] });
+      await ctx.scheduler.runAfter(0, internal.trackers.fillTrackerBreakdown, {
+        trackerId,
+        phase: page.isDone ? "count" : "clear",
+        cursor: page.isDone ? null : page.continueCursor,
+        ...(page.isDone ? { before: Date.now() } : {}),
+      });
+      return;
+    }
+    const cutoff = before ?? Date.now();
+    const page = await ctx.db
+      .query("trackerEvents")
+      .withIndex("by_tracker", (q) => q.eq("trackerId", trackerId).lt("at", cutoff))
+      .paginate({ cursor: cursor ?? null, numItems: FILL_PAGE });
+    // Add up each row's change first, then write each row once.
+    const rows = new Map<string, { userId: string; bucket: Bucket; emojis: EmojiDeltas }>();
+    for (const event of page.page) {
+      const emojis = eventEmojis(event, tracker);
+      // Pin down which emoji older events stand for, in case the first emoji changes.
+      if (!event.emojis) await ctx.db.patch(event._id, { emojis });
+      for (const bucket of event.buckets) {
+        const key = `${event.targetId}|${bucket.period}|${bucket.bucket}`;
+        const row = rows.get(key) ?? { userId: event.targetId, bucket, emojis: {} };
+        for (const emoji of emojis) row.emojis[emoji] = (row.emojis[emoji] ?? 0) + 1;
+        rows.set(key, row);
+      }
+    }
+    for (const { userId, bucket, emojis } of rows.values()) {
+      await adjustTotals(ctx, tracker.guildId, trackerId, userId, [bucket], 0, emojis);
+    }
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.trackers.fillTrackerBreakdown, {
+        trackerId,
+        phase: "count",
+        cursor: page.continueCursor,
+        before: cutoff,
       });
     }
   },

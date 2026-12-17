@@ -3,34 +3,55 @@
 import * as React from "react"
 import { useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
+import type { FunctionReturnType } from "convex/server"
 
 import { useGuild } from "@/components/app/guild-context"
 import { RolePicker } from "@/components/app/pickers"
+import { SaveFooter } from "@/components/app/save-footer"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
 import { errorMessage } from "@/lib/errors"
+import { useDraft } from "@/lib/use-draft"
+
+type Settings = NonNullable<FunctionReturnType<typeof api.guilds.getSettings>>
 
 export default function AccessPage() {
-  const { guildId, isAdmin } = useGuild()
+  const { guildId } = useGuild()
   const settings = useQuery(api.guilds.getSettings, { guildId })
+  if (!settings) return <Skeleton className="h-64 max-w-2xl" />
+  return (
+    <div className="flex max-w-2xl flex-col gap-10">
+      <ManagersCard settings={settings} />
+    </div>
+  )
+}
+
+function ManagersCard({ settings }: { settings: Settings }) {
+  const { guildId, isAdmin } = useGuild()
   const update = useMutation(api.guilds.updateSettings)
-  /** Unsaved edits; null means "showing what's saved". */
-  const [draft, setDraft] = React.useState<string[] | null>(null)
+  const { draft: roleIds, setDraft, dirty, reset } = useDraft(settings.managerRoleIds)
   const [pending, setPending] = React.useState(false)
 
-  if (!settings) return <Skeleton className="h-64 max-w-2xl" />
-  const roleIds = draft ?? settings.managerRoleIds
-
-  const dirty = JSON.stringify([...roleIds].sort()) !== JSON.stringify([...settings.managerRoleIds].sort())
-
   return (
-    <div className="flex max-w-2xl flex-col gap-6">
-      <Card>
+    <Card variant="plain">
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault()
+          setPending(true)
+          try {
+            await update({ guildId, managerRoleIds: roleIds })
+            toast.add({ title: "Saved", type: "success" })
+          } catch (error) {
+            toast.add({ title: "Couldn't save", description: errorMessage(error), type: "error" })
+          } finally {
+            setPending(false)
+          }
+        }}
+        className="flex flex-col gap-6"
+      >
         <CardHeader>
           <CardTitle>Bot managers</CardTitle>
           <CardDescription>
@@ -44,7 +65,7 @@ export default function AccessPage() {
               <AlertTitle>Always managers</AlertTitle>
               <AlertDescription>The server owner and anyone with Administrator or Manage Server.</AlertDescription>
             </Alert>
-            <Field data-disabled={!isAdmin || undefined}>
+            <Field data-disabled={!isAdmin}>
               <FieldLabel htmlFor="manager-roles">Also these roles</FieldLabel>
               <RolePicker id="manager-roles" value={roleIds} onChange={setDraft} disabled={!isAdmin} />
               <FieldDescription>
@@ -65,29 +86,8 @@ export default function AccessPage() {
             )}
           </FieldGroup>
         </CardContent>
-        {isAdmin && (
-          <CardFooter>
-            <Button
-              disabled={!dirty || pending}
-              onClick={async () => {
-                setPending(true)
-                try {
-                  await update({ guildId, managerRoleIds: roleIds })
-                  setDraft(null)
-                  toast.add({ title: "Manager roles saved", type: "success" })
-                } catch (error) {
-                  toast.add({ title: "Couldn't save", description: errorMessage(error), type: "error" })
-                } finally {
-                  setPending(false)
-                }
-              }}
-            >
-              {pending && <Spinner data-icon="inline-start" />}
-              Save
-            </Button>
-          </CardFooter>
-        )}
-      </Card>
-    </div>
+        {isAdmin && <SaveFooter dirty={dirty} pending={pending} onReset={reset} />}
+      </form>
+    </Card>
   )
 }

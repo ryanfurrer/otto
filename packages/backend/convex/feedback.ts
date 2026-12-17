@@ -6,8 +6,17 @@
  */
 import { v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
-import { internalAction, internalMutation, internalQuery, mutation, type MutationCtx } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
+import {
+  internalAction,
+  internalMutation,
+  internalQuery,
+  mutation,
+  type ActionCtx,
+  type MutationCtx,
+} from "./_generated/server";
+import { claudeConfigured, writeUpFeedback } from "./lib/claude";
+import { CONTEXT_LIMITS, issueBody, issueTitle, vFeedbackWriteUp } from "./lib/feedbackIssue";
 import { botMutation, fail, getDashboardDiscordId, getGuild } from "./lib/functions";
 import { optionalEnv } from "./lib/env";
 import { isOwner, limit } from "./lib/limits";
@@ -24,8 +33,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const vKind = v.union(v.literal("idea"), v.literal("bug"), v.literal("other"));
 type Kind = Infer<typeof vKind>;
 const vQuote = v.object({ authorName: v.string(), content: v.string(), url: v.string() });
-
-const KIND_LABEL: Record<Kind, string> = { idea: "Idea", bug: "Bug", other: "Feedback" };
+const vContext = v.array(v.object({ authorName: v.string(), content: v.string() }));
 
 async function submit(
   ctx: MutationCtx,
@@ -38,6 +46,7 @@ async function submit(
     note: string;
     messageId?: string;
     quote?: Infer<typeof vQuote>;
+    context?: Infer<typeof vContext>;
   },
 ) {
   const note = args.note.trim();
@@ -75,6 +84,13 @@ async function submit(
     note,
     messageId: args.messageId,
     quote,
+    // Only with a quoted message: it's what the context is for.
+    context: quote
+      ? args.context?.slice(-CONTEXT_LIMITS.messages).map((m) => ({
+          authorName: m.authorName.slice(0, CONTEXT_LIMITS.nameMax),
+          content: m.content.slice(0, CONTEXT_LIMITS.contentMax),
+        }))
+      : undefined,
     state: "waiting",
     createdAt: Date.now(),
   });
@@ -92,6 +108,8 @@ export const submitFromBot = botMutation({
     note: v.string(),
     messageId: v.optional(v.string()),
     quote: v.optional(vQuote),
+    /** Messages before the quoted one, oldest first, for Claude's write-up. */
+    context: v.optional(vContext),
   },
   handler: async (ctx, args) => {
     await submit(ctx, { ...args, source: "discord" });
@@ -135,7 +153,44 @@ export const get = internalQuery({
 export const markSent = internalMutation({
   args: { id: v.id("feedback"), linearUrl: v.string() },
   handler: async (ctx, { id, linearUrl }) => {
-    await ctx.db.patch(id, { state: "sent", linearUrl, note: "", quote: undefined, error: undefined });
+    await ctx.db.patch(id, {
+      state: "sent",
+      linearUrl,
+      note: "",
+      quote: undefined,
+      context: undefined,
+      writeUp: undefined,
+      error: undefined,
+    });
+  },
+});
+
+/**
+ * May Claude write this one up? Off while feedbackAiPerDay is 0 (the default),
+ * and at most that many across every server in any 24 hours. Counts it when yes.
+ */
+export const claimWriteUp = internalMutation({
+  args: { id: v.id("feedback") },
+  handler: async (ctx, { id }) => {
+    const feedback = await ctx.db.get(id);
+    if (!feedback || feedback.writeUp) return false;
+    const perDay = await limit(ctx, "feedbackAiPerDay");
+    if (perDay === 0) return false;
+    if (feedback.writeUpAt) return true; // Claimed before, but the write-up didn't come back.
+    const recent = await ctx.db
+      .query("feedback")
+      .withIndex("by_write_up", (q) => q.gt("writeUpAt", Date.now() - DAY))
+      .take(perDay);
+    if (recent.length >= perDay) return false;
+    await ctx.db.patch(id, { writeUpAt: Date.now() });
+    return true;
+  },
+});
+
+export const saveWriteUp = internalMutation({
+  args: { id: v.id("feedback"), writeUp: vFeedbackWriteUp },
+  handler: async (ctx, { id, writeUp }) => {
+    if (await ctx.db.get(id)) await ctx.db.patch(id, { writeUp });
   },
 });
 
@@ -145,27 +200,6 @@ export const markFailed = internalMutation({
     await ctx.db.patch(id, { error: error.slice(0, 500) });
   },
 });
-
-function issueTitle(kind: Kind, note: string, quote: string | undefined) {
-  const text = (note || quote || "").split("\n")[0].trim();
-  const short = text.length > 80 ? `${text.slice(0, 79)}…` : text;
-  return short || `${KIND_LABEL[kind]} from Discord`;
-}
-
-function issueBody(
-  f: { kind: Kind; note: string; quote?: Infer<typeof vQuote>; userName: string; userId: string; source: string },
-  guildName: string | undefined,
-) {
-  const where = guildName ? ` in **${guildName}**` : "";
-  const via = f.source === "dashboard" ? "the dashboard" : "Discord";
-  const lines = [`**${KIND_LABEL[f.kind]}** from ${f.userName} (Discord id ${f.userId})${where}, sent from ${via}.`, ""];
-  if (f.note) lines.push(f.note, "");
-  if (f.quote) {
-    lines.push(...f.quote.content.split("\n").map((l) => `> ${l}`));
-    lines.push(`> ${f.quote.authorName}, [open in Discord](${f.quote.url})`, "");
-  }
-  return lines.join("\n").trim();
-}
 
 type GraphQLResponse<T> = { data?: T; errors?: { message: string }[] };
 
@@ -200,6 +234,30 @@ async function labelsFor(apiKey: string, teamId: string, kind: Kind) {
   return [kindLabel?.id, extraLabel?.id].filter((id): id is string => !!id);
 }
 
+/** Claude's write-up, if it's on and under today's cap. Never stops the filing: null on any failure. */
+async function writeUp_(
+  ctx: ActionCtx,
+  id: Id<"feedback">,
+  feedback: Doc<"feedback">,
+  guildName: string | undefined,
+) {
+  if (!claudeConfigured() || !(await ctx.runMutation(internal.feedback.claimWriteUp, { id }))) return null;
+  try {
+    const writeUp = await writeUpFeedback({
+      kind: feedback.kind,
+      note: feedback.note,
+      quote: feedback.quote,
+      context: feedback.context,
+      server: guildName,
+    });
+    await ctx.runMutation(internal.feedback.saveWriteUp, { id, writeUp });
+    return writeUp;
+  } catch (error) {
+    console.warn(`Claude couldn't write up feedback ${id}; filing it as sent`, error);
+    return null;
+  }
+}
+
 /** File one feedback as a Linear issue. Leaves it waiting if Linear isn't set up. */
 export const send = internalAction({
   args: { id: v.id("feedback") },
@@ -212,6 +270,7 @@ export const send = internalAction({
     const found = await ctx.runQuery(internal.feedback.get, { id });
     if (!found || found.feedback.state === "sent") return;
     const { feedback, guildName } = found;
+    const writeUp = feedback.writeUp ?? (await writeUp_(ctx, id, feedback, guildName));
     try {
       const labelIds = await labelsFor(apiKey, teamId, feedback.kind).catch(() => []);
       const data = await linear<{ issueCreate: { success: boolean; issue: { url: string } | null } }>(
@@ -221,8 +280,8 @@ export const send = internalAction({
           input: {
             teamId,
             ...(projectId ? { projectId } : {}),
-            title: issueTitle(feedback.kind, feedback.note, feedback.quote?.content),
-            description: issueBody(feedback, guildName),
+            title: issueTitle(feedback, writeUp),
+            description: issueBody(feedback, guildName, writeUp),
             ...(labelIds.length ? { labelIds } : {}),
           },
         },

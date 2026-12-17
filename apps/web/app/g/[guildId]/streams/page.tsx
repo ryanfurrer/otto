@@ -55,6 +55,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import { errorMessage } from "@/lib/errors"
+import { useNewFromUrl } from "@/lib/open-from-url"
 import { useControlledOpen } from "@/lib/use-controlled-open"
 
 type Subscription = FunctionReturnType<typeof api.streams.list>[number]
@@ -72,6 +73,7 @@ function platformFor(input: string): Platform {
 export default function StreamsPage() {
   const { guildId } = useGuild()
   const subs = useQuery(api.streams.list, { guildId })
+  const [newOpen, setNewOpen] = useNewFromUrl()
 
   return (
     <div className="flex max-w-3xl flex-col gap-6">
@@ -81,6 +83,8 @@ export default function StreamsPage() {
           usually take a minute or two, and at most about five.
         </p>
         <StreamDialog
+          open={newOpen}
+          onOpenChange={setNewOpen}
           trigger={
             <Button>
               <Icon icon={Add01Icon} data-icon="inline-start" />
@@ -91,7 +95,10 @@ export default function StreamsPage() {
       </div>
 
       {subs === undefined ? (
-        <Skeleton className="h-20" />
+        <>
+          <Skeleton className="h-20" />
+          <Skeleton className="h-20" />
+        </>
       ) : subs.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
@@ -312,8 +319,10 @@ function RemoveStream({
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Stop alerts for {name}?</AlertDialogTitle>
-          <AlertDialogDescription>You can add the channel again at any time.</AlertDialogDescription>
+          <AlertDialogTitle>Remove {name}?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Otto stops posting when {name} goes live. You can add the channel again at any time.
+          </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
@@ -322,7 +331,7 @@ function RemoveStream({
             onClick={async () => {
               try {
                 await remove({ guildId, subscriptionId: subscription._id })
-                toast.add({ title: `Stopped alerts for ${name}`, type: "success" })
+                toast.add({ title: `Removed ${name}`, type: "success" })
               } catch (error) {
                 toast.add({ title: "Couldn't remove", description: errorMessage(error), type: "error" })
               }

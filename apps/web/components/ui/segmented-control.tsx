@@ -40,7 +40,7 @@ function SegmentedControl<T extends string>({
           disabled={option.disabled}
           data-slot="segmented-control-item"
           className={cn(
-            "inline-flex h-[calc(100%-1px)] min-w-0 flex-auto items-center justify-center gap-1.5 rounded-2xl border border-transparent px-1.5 py-0.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-all outline-none hover:text-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50",
+            "inline-flex h-[calc(100%-1px)] min-w-0 flex-auto items-center justify-center gap-1.5 rounded-2xl border border-transparent px-1.5 py-0.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-all outline-none hover:text-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none unavailable:text-muted-foreground/60 unavailable:data-checked:text-muted-foreground",
             // Same as the contained tabs: raised in light mode, the muted color in a pressed-in track in dark mode.
             "data-checked:border-border data-checked:bg-background data-checked:text-foreground data-checked:shadow-xs dark:data-checked:border-transparent dark:data-checked:bg-muted dark:data-checked:shadow-none"
           )}

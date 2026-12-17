@@ -143,6 +143,10 @@ details. Every feature works from Discord and the dashboard.
    - One way to move between servers (today: the dashboard switcher, the leaderboard
      switcher and /servers). Plan room for the member area in step 5.
    - Light mode colors, the unused badge variants, the rough edges the user noted.
+   - **Shared patterns** (asked for 2026-12-16): `docs/design/PATTERNS.md` says how pages
+     are built, so each feature feels the same. Check new designs against it, and add to
+     it when a feature needs something new. The first audit of every page against it is
+     `docs/design/audit-2026-12-16.md`; its "Still to decide" list needs the user.
 3. **Talk to Otto and the shared AI pieces.**
    - Replies a server sets up itself (a trigger and a reply), with a dashboard page.
    - AI replies, opt-in per server, with per-server and per-person limits.

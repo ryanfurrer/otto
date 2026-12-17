@@ -14,6 +14,7 @@ import { mutation, query, type MutationCtx } from "./_generated/server";
 import { botMutation, fail, getDashboardDiscordId, getGuild } from "./lib/functions";
 import { countUse } from "./lib/usage";
 import { optionalEnv } from "./lib/env";
+import { vSavedFile, vSavedMentions } from "./schema";
 
 /** The emoji that saves a message. */
 export const SAVE_EMOJI = "🔖";
@@ -21,6 +22,10 @@ export const SAVE_EMOJI = "🔖";
 export const SAVED_MAX = 1000;
 /** Longest text kept from one message. */
 const CONTENT_MAX = 4000;
+/** Most file names, and most names of each kind of mention, kept from one message. */
+const LIST_MAX = 50;
+/** Longest file, user, channel or role name kept. */
+const NAME_MAX = 100;
 const NUDGE_EVERY_MS = 24 * 60 * 60 * 1000;
 
 /** Keep the per-person count in step with inserts and deletes. */
@@ -34,6 +39,11 @@ async function adjustCount(ctx: MutationCtx, userId: string, delta: number) {
   else await ctx.db.insert("savedCounts", { userId, count });
 }
 
+/** At most LIST_MAX names, each at most NAME_MAX long. */
+function trimNames<T extends { name: string }>(list: T[]): T[] {
+  return list.slice(0, LIST_MAX).map((item) => ({ ...item, name: item.name.slice(0, NAME_MAX) }));
+}
+
 export const saveFromBot = botMutation({
   args: {
     guildId: v.string(),
@@ -45,6 +55,8 @@ export const saveFromBot = botMutation({
     author: v.object({ id: v.string(), name: v.string(), avatarUrl: v.optional(v.string()) }),
     content: v.string(),
     attachments: v.number(),
+    files: v.optional(v.array(vSavedFile)),
+    mentions: v.optional(vSavedMentions),
     postedAt: v.number(),
   },
   handler: async (ctx, args): Promise<{ status: "saved" | "already" | "off" | "full" }> => {
@@ -74,6 +86,12 @@ export const saveFromBot = botMutation({
       authorAvatarUrl: args.author.avatarUrl,
       content: args.content.slice(0, CONTENT_MAX),
       attachments: args.attachments,
+      files: args.files?.slice(0, LIST_MAX).map((file) => ({ ...file, name: file.name.slice(0, NAME_MAX) })),
+      mentions: args.mentions && {
+        users: trimNames(args.mentions.users),
+        channels: trimNames(args.mentions.channels),
+        roles: trimNames(args.mentions.roles),
+      },
       postedAt: args.postedAt,
       savedAt: Date.now(),
     });
@@ -158,6 +176,8 @@ export const list = query({
           authorAvatarUrl: row.authorAvatarUrl,
           content: row.content,
           attachments: row.attachments,
+          files: row.files ?? [],
+          mentions: row.mentions ?? { users: [], channels: [], roles: [] },
           postedAt: row.postedAt,
           savedAt: row.savedAt,
         };

@@ -605,6 +605,93 @@ export const usage = staffQuery({
   },
 });
 
+// ------------------------------------------------------------ ratings
+
+/**
+ * How people rate Otto's AI replies (👍 useful, 👎 not useful), per feature,
+ * prompt version and model: the last 30 days, this week against the week
+ * before, and the latest replies someone found not useful.
+ */
+export const ratings = staffQuery({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    const days = Array.from({ length: 30 }, (_, i) => usageDay(now - (29 - i) * DAY_MS));
+    const rows = await ctx.db
+      .query("ratingDaily")
+      .withIndex("by_day_feature_prompt", (q) => q.gte("day", days[0]))
+      .take(5000);
+    const groups = new Map<
+      string,
+      {
+        feature: string;
+        prompt: string;
+        model: string;
+        month: Tally;
+        week: Tally;
+        lastWeek: Tally;
+        lastDay: string;
+      }
+    >();
+    for (const row of rows) {
+      const i = days.indexOf(row.day);
+      if (i < 0) continue;
+      const key = `${row.feature}\u0000${row.prompt}\u0000${row.model}`;
+      const group = groups.get(key) ?? {
+        feature: row.feature,
+        prompt: row.prompt,
+        model: row.model,
+        month: emptyTally(),
+        week: emptyTally(),
+        lastWeek: emptyTally(),
+        lastDay: row.day,
+      };
+      addTally(group.month, row);
+      if (i >= 23) addTally(group.week, row);
+      else if (i >= 16) addTally(group.lastWeek, row);
+      if (row.day > group.lastDay) group.lastDay = row.day;
+      groups.set(key, group);
+    }
+
+    const down = await ctx.db
+      .query("ratedReplies")
+      .withIndex("by_last_down", (q) => q.gt("lastDownAt", 0))
+      .order("desc")
+      .take(15);
+    const guildNames = new Map<string, string>();
+    for (const reply of down) {
+      if (!guildNames.has(reply.guildId)) {
+        guildNames.set(reply.guildId, (await getGuild(ctx, reply.guildId))?.name ?? "A server Otto left");
+      }
+    }
+
+    return {
+      groups: [...groups.values()].sort(
+        (a, b) => a.feature.localeCompare(b.feature) || b.lastDay.localeCompare(a.lastDay),
+      ),
+      notUseful: down.map((reply) => ({
+        id: reply._id,
+        feature: reply.feature,
+        prompt: reply.prompt,
+        guildName: guildNames.get(reply.guildId)!,
+        url: `https://discord.com/channels/${reply.guildId}/${reply.channelId}/${reply.messageId}`,
+        postedAt: reply.postedAt,
+        lastDownAt: reply.lastDownAt!,
+        up: reply.up,
+        down: reply.down,
+      })),
+    };
+  },
+});
+
+type Tally = { replies: number; up: number; down: number };
+const emptyTally = (): Tally => ({ replies: 0, up: 0, down: 0 });
+function addTally(tally: Tally, row: Tally) {
+  tally.replies += row.replies;
+  tally.up += row.up;
+  tally.down += row.down;
+}
+
 /** The bot reports each command, app and @Otto mention it handles. */
 export const recordUse = botMutation({
   args: { feature: v.string() },

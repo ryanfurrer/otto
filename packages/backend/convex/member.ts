@@ -8,9 +8,10 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 import { mutation, query } from "./_generated/server";
 import { standingOn } from "./lib/boards";
 import { fail, getGuild } from "./lib/functions";
+import { favoritesFirst, FAVORITES_MAX } from "./lib/favorites";
 import { bucketForDate, bucketLabel, isValidTimezone, localDate, vPeriod } from "./lib/periods";
 import { leaderboardVisibility } from "./lib/visibility";
-import { vMode } from "./schema";
+import { vMode, vReminderDeliver, vTheme } from "./schema";
 import { trackerKind } from "./trackers";
 
 export const settings = query({
@@ -21,7 +22,11 @@ export const settings = query({
     if (!user) return null;
     return {
       timezone: user.timezone ?? null,
+      /** "device" when Otto filled it in from their browser, so the page can say so. */
+      timezoneSource: user.timezoneSource ?? (user.timezone ? "chosen" : null),
       hideFromLeaderboards: user.hideFromLeaderboards ?? false,
+      reminderDeliver: user.reminderDeliver ?? "dm",
+      privateReminders: user.privateReminders ?? false,
     };
   },
 });
@@ -31,17 +36,90 @@ export const updateSettings = mutation({
     /** An IANA timezone, or null to use each server's. */
     timezone: v.optional(v.union(v.string(), v.null())),
     hideFromLeaderboards: v.optional(v.boolean()),
+    reminderDeliver: v.optional(vReminderDeliver),
+    privateReminders: v.optional(v.boolean()),
   },
-  handler: async (ctx, { timezone, hideFromLeaderboards }) => {
+  handler: async (ctx, { timezone, hideFromLeaderboards, reminderDeliver, privateReminders }) => {
     const userId = await getAuthUserId(ctx);
     if (userId === null) fail("UNAUTHENTICATED", "Sign in first.");
     if (typeof timezone === "string" && !isValidTimezone(timezone)) {
       fail("INVALID", `"${timezone}" isn't a valid timezone, e.g. America/Chicago.`);
     }
     await ctx.db.patch(userId, {
-      ...(timezone !== undefined ? { timezone: timezone ?? undefined } : {}),
+      ...(timezone !== undefined
+        ? { timezone: timezone ?? undefined, timezoneSource: timezone === null ? "servers" : "chosen" }
+        : {}),
       ...(hideFromLeaderboards !== undefined ? { hideFromLeaderboards } : {}),
+      ...(reminderDeliver !== undefined ? { reminderDeliver } : {}),
+      ...(privateReminders !== undefined ? { privateReminders } : {}),
     });
+  },
+});
+
+/** The servers they starred, for lists the dashboard sorts itself (like /servers). */
+export const favorites = query({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx);
+    const user = userId === null ? null : await ctx.db.get(userId);
+    return user?.favoriteGuildIds ?? [];
+  },
+});
+
+/** Star or unstar a server. */
+export const setFavorite = mutation({
+  args: { guildId: v.string(), favorite: v.boolean() },
+  handler: async (ctx, { guildId, favorite }) => {
+    const userId = await getAuthUserId(ctx);
+    const user = userId === null ? null : await ctx.db.get(userId);
+    if (!user) fail("UNAUTHENTICATED", "Sign in first.");
+    const current = user.favoriteGuildIds ?? [];
+    if (favorite === current.includes(guildId)) return;
+    if (favorite && current.length >= FAVORITES_MAX) {
+      fail("LIMIT", `You can favorite up to ${FAVORITES_MAX} servers. Unstar one first.`);
+    }
+    await ctx.db.patch(user._id, {
+      favoriteGuildIds: favorite ? [...current, guildId] : current.filter((id) => id !== guildId),
+    });
+  },
+});
+
+/**
+ * Fill in their timezone from their browser, the first time they use the dashboard,
+ * so reminders don't fall back to each server's timezone. Does nothing once they've
+ * set one or chosen each server's. Returns the timezone when it filled it in.
+ */
+export const adoptDeviceTimezone = mutation({
+  args: { timezone: v.string() },
+  handler: async (ctx, { timezone }) => {
+    const userId = await getAuthUserId(ctx);
+    if (userId === null || !isValidTimezone(timezone)) return null;
+    const user = await ctx.db.get(userId);
+    if (!user || user.timezone !== undefined || user.timezoneSource !== undefined) return null;
+    await ctx.db.patch(userId, { timezone, timezoneSource: "device" });
+    return timezone;
+  },
+});
+
+/** Their saved theme. Null when signed out; `theme` is null when they've never picked one. */
+export const theme = query({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx);
+    const user = userId === null ? null : await ctx.db.get(userId);
+    if (!user) return null;
+    return { theme: user.theme ?? null };
+  },
+});
+
+/** Save their theme to their account, so it follows them to other devices. */
+export const setTheme = mutation({
+  args: { theme: vTheme },
+  handler: async (ctx, { theme }) => {
+    const userId = await getAuthUserId(ctx);
+    if (userId === null) return;
+    const user = await ctx.db.get(userId);
+    if (user && user.theme !== theme) await ctx.db.patch(userId, { theme });
   },
 });
 
@@ -126,9 +204,10 @@ export const home = query({
     );
     return {
       hidden: user.hideFromLeaderboards ?? false,
-      servers: servers
-        .filter((s) => s !== null)
-        .sort((a, b) => a!.name.localeCompare(b!.name)) as NonNullable<(typeof servers)[number]>[],
+      servers: favoritesFirst(
+        servers.filter((s) => s !== null) as NonNullable<(typeof servers)[number]>[],
+        user.favoriteGuildIds,
+      ),
     };
   },
 });

@@ -14,6 +14,7 @@ import {
   Clock01Icon,
   Home01Icon,
   SlidersHorizontalIcon,
+  ThumbsUpIcon,
   UserMultipleIcon,
 } from "@hugeicons/core-free-icons"
 
@@ -38,6 +39,7 @@ const TITLES: Record<string, string> = {
   "/staff/limits": "Limits",
   "/staff/people": "Staff",
   "/staff/usage": "Usage",
+  "/staff/ratings": "Ratings",
   "/staff/audit": "Audit log",
 }
 
@@ -51,6 +53,7 @@ const GROUPS: NavGroup[] = [
       { href: "/staff/limits", label: "Limits", icon: SlidersHorizontalIcon },
       { href: "/staff/people", label: "Staff", icon: UserMultipleIcon },
       { href: "/staff/usage", label: "Usage", icon: Analytics01Icon },
+      { href: "/staff/ratings", label: "Ratings", icon: ThumbsUpIcon },
       { href: "/staff/audit", label: "Audit log", icon: Clock01Icon },
     ],
   },

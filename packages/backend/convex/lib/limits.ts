@@ -182,6 +182,16 @@ export const LIMITS = {
     min: 0,
     max: 1000,
   },
+  feedbackAiPerDay: {
+    group: "Feedback",
+    label: "Feedback Claude writes up a day",
+    help: "Across every server, in any 24 hours. 0 turns it off.",
+    default: 0,
+    unit: "a day",
+    perServer: false,
+    min: 0,
+    max: 1000,
+  },
   remindersPerPerson: {
     group: "Reminders",
     label: "Reminders one person can have waiting",
