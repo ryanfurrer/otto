@@ -8,7 +8,14 @@ import { api } from "@repo/backend/convex/_generated/api"
 import { DEFAULT_ANNOUNCE_TEMPLATE, DEFAULT_RESCIND_TEMPLATE } from "@repo/backend/convex/lib/announce"
 import { DESCRIPTION_MAX, MAX_EMOJIS, MAX_PHRASES } from "@repo/backend/convex/lib/trackerLists"
 import { Icon } from "@/components/ui/icon"
-import { Add01Icon, AiMagicIcon, Alert02Icon, Cancel01Icon, Delete02Icon } from "@hugeicons/core-free-icons"
+import {
+  Add01Icon,
+  AiMagicIcon,
+  Alert02Icon,
+  Cancel01Icon,
+  Delete02Icon,
+  TallyFiveIcon,
+} from "@hugeicons/core-free-icons"
 
 import { CopyLeaderboardLink } from "@/components/app/copy-leaderboard-link"
 import { ScrollRow } from "@/components/app/scroll-row"
@@ -42,7 +49,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ChoiceCards } from "@/components/ui/choice-cards"
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -52,6 +59,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import { errorMessage } from "@/lib/errors"
 import { useDraft } from "@/lib/use-draft"
+import { SaveFooter } from "@/components/app/save-footer"
 import { cn } from "@/lib/utils"
 
 type Update = Omit<Parameters<ReturnType<typeof useMutation<typeof api.trackers.update>>>[0], "guildId" | "trackerId">
@@ -138,6 +146,9 @@ export default function TrackerPage() {
     return (
       <Empty className="max-w-3xl border">
         <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Icon icon={TallyFiveIcon} />
+          </EmptyMedia>
           <EmptyTitle>Tracker not found</EmptyTitle>
           <EmptyDescription>It may have been deleted.</EmptyDescription>
         </EmptyHeader>
@@ -361,7 +372,7 @@ function SectionNav({ sections }: { sections: { id: string; label: string }[] })
 }
 
 /** Saves a card's changes; shared by every card. */
-function useSave(tracker: Tracker, success: string) {
+function useSave(tracker: Tracker) {
   const { guildId } = useGuild()
   const update = useMutation(api.trackers.update)
   const [pending, setPending] = React.useState(false)
@@ -369,7 +380,7 @@ function useSave(tracker: Tracker, success: string) {
     setPending(true)
     try {
       await update({ guildId, trackerId: tracker._id, ...changes })
-      toast.add({ title: success, type: "success" })
+      toast.add({ title: "Saved", type: "success" })
     } catch (error) {
       toast.add({ title: "Couldn't save", description: errorMessage(error), type: "error" })
     } finally {
@@ -377,32 +388,6 @@ function useSave(tracker: Tracker, success: string) {
     }
   }
   return { save, pending }
-}
-
-function SaveFooter({
-  dirty,
-  pending,
-  onReset,
-  disabled,
-}: {
-  dirty: boolean
-  pending: boolean
-  onReset: () => void
-  disabled?: boolean
-}) {
-  return (
-    <CardFooter className="justify-end gap-2">
-      {dirty && (
-        <Button type="button" variant="ghost" onClick={onReset} disabled={pending}>
-          Discard
-        </Button>
-      )}
-      <Button type="submit" disabled={!dirty || pending || disabled}>
-        {pending && <Spinner data-icon="inline-start" />}
-        Save
-      </Button>
-    </CardFooter>
-  )
 }
 
 function BasicsCard({ tracker }: { tracker: Tracker }) {
@@ -415,7 +400,7 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
     phrases: tracker.phrases,
     matchCase: tracker.matchCase,
   })
-  const { save, pending } = useSave(tracker, "Saved")
+  const { save, pending } = useSave(tracker)
   const phrases = draft.phrases.map((p) => p.trim()).filter(Boolean)
   const invalid =
     !draft.name.trim() ||
@@ -447,7 +432,7 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
         <CardHeader>
           <CardTitle>Basics</CardTitle>
           <CardDescription>
-            Its name is also its slash command: renaming {tracker.name} changes /{tracker.key} too.
+            Its name is also its slash command: renaming {trackerLabel(tracker)} changes /{tracker.key} too.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -582,7 +567,7 @@ function AccessCard({ tracker }: { tracker: Tracker }) {
     roleIds: tracker.roleIds,
     allowSelf: tracker.allowSelf,
   })
-  const { save, pending } = useSave(tracker, "Saved who can react")
+  const { save, pending } = useSave(tracker)
 
   return (
     <Card variant="plain" id="access" className="scroll-mt-16 lg:scroll-mt-6">
@@ -646,7 +631,7 @@ function AccessCard({ tracker }: { tracker: Tracker }) {
 
 function ChannelsCard({ tracker }: { tracker: Tracker }) {
   const { draft, setDraft, dirty, reset } = useDraft({ mode: tracker.channelMode, ids: tracker.channelIds })
-  const { save, pending } = useSave(tracker, "Saved channels")
+  const { save, pending } = useSave(tracker)
 
   return (
     <Card variant="plain" id="channels" className="scroll-mt-16 lg:scroll-mt-6">
@@ -686,7 +671,7 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
     quote: tracker.announce?.quote ?? false,
   }
   const { draft, setDraft, dirty, reset } = useDraft(saved)
-  const { save, pending } = useSave(tracker, draft.on ? "Saved announcements" : "Announcements off")
+  const { save, pending } = useSave(tracker)
   const invalid = draft.on && (!draft.channelId || !draft.template.trim() || !draft.rescindTemplate.trim())
 
   return (

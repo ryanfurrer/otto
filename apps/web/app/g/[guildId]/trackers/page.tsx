@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation"
 import { useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import { Icon } from "@/components/ui/icon"
+import { TEXT_LINK } from "@/components/app/links"
 import { Add01Icon, Alert02Icon, ArrowRight01Icon, TallyFiveIcon } from "@hugeicons/core-free-icons"
 
 import { CopyLeaderboardLink } from "@/components/app/copy-leaderboard-link"
@@ -68,7 +69,7 @@ export default function TrackersPage() {
           </p>
           <p>
             See who&apos;s winning on{" "}
-            <Link href={`/g/${guildId}/leaderboards`} className="text-foreground underline underline-offset-4">
+            <Link href={`/g/${guildId}/leaderboards`} className={TEXT_LINK}>
               Leaderboards
             </Link>
             .
@@ -161,7 +162,7 @@ export default function TrackersPage() {
                   <Switch
                     checked={tracker.enabled}
                     onCheckedChange={(checked) => void toggle(tracker, checked)}
-                    aria-label={`${tracker.name} enabled`}
+                    aria-label={tracker.name}
                   />
                   <Button variant="outline" render={<Link href={href} />}>
                     Manage

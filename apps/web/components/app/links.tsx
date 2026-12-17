@@ -46,3 +46,9 @@ export function BackLink({ href, children }: { href: string; children: React.Rea
     </Link>
   )
 }
+
+/**
+ * A link inside a sentence of muted text, like "Set one up" in "No trackers
+ * are on. Set one up to start a leaderboard." Put it on a Link or a button.
+ */
+export const TEXT_LINK = "text-foreground underline underline-offset-4"

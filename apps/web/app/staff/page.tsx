@@ -6,6 +6,7 @@ import { useMutation, useQuery } from "convex/react"
 import type { FunctionReturnType } from "convex/server"
 import { api } from "@repo/backend/convex/_generated/api"
 import { Icon } from "@/components/ui/icon"
+import { TEXT_LINK } from "@/components/app/links"
 import { Tick02Icon } from "@hugeicons/core-free-icons"
 
 import { GuildAvatar } from "@/components/app/guild-avatar"
@@ -167,7 +168,7 @@ function LastWeek({ home }: { home: Home }) {
         <CardTitle>The last 7 days</CardTitle>
         <CardDescription>
           Across every server, by UTC day. More on{" "}
-          <Link href="/staff/usage" className="underline underline-offset-2">
+          <Link href="/staff/usage" className={TEXT_LINK}>
             Usage
           </Link>
           .

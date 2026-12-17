@@ -18,7 +18,7 @@ import { SignInCard } from "@/components/app/sign-in-card"
 import { HubTopReactions } from "@/components/app/top-reactions"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -154,9 +154,11 @@ function MembershipCheck({ guildId }: { guildId: string }) {
           <EmptyTitle>Couldn&apos;t check your access</EmptyTitle>
           <EmptyDescription>{error}</EmptyDescription>
         </EmptyHeader>
-        <Button variant="outline" onClick={() => window.location.reload()}>
-          Try again
-        </Button>
+        <EmptyContent>
+          <Button variant="outline" onClick={() => window.location.reload()}>
+            Try again
+          </Button>
+        </EmptyContent>
       </Empty>
     )
   }
