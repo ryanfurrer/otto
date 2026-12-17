@@ -236,16 +236,18 @@
  * It only applies to block containers (not flex containers), so titles trim
  * the text inside them instead. A trimmed box is shorter than its text, so
  * anything that clips (`truncate`, `line-clamp-*`) clips with `overflow: clip`
- * and a margin instead, or it would cut off descenders and accents. A quarter
- * of the line height covers them and stops short of the next line. (Chrome
- * won't take `calc()` there.) Unlike `overflow: hidden`, `clip` doesn't let a
- * flex item shrink past its text, so these set `min-width: 0` back.
+ * and a margin instead, or it would cut off descenders and accents. A fifth
+ * of the line height covers them and stops short of the next line, which
+ * Chrome pulls up by the trimmed space when it clamps (a quarter let its tops
+ * show). (Chrome won't take `calc()` there.) Unlike `overflow: hidden`,
+ * `clip` doesn't let a flex item shrink past its text, so these set
+ * `min-width: 0` back.
  */
 @utility trim-t {
   text-box: trim-start cap alphabetic;
   &:is(.truncate, [class*="line-clamp-"]) {
     overflow: clip;
-    overflow-clip-margin: 0.25lh;
+    overflow-clip-margin: 0.2lh;
     min-width: 0;
   }
 }
@@ -254,7 +256,7 @@
   text-box: trim-end cap alphabetic;
   &:is(.truncate, [class*="line-clamp-"]) {
     overflow: clip;
-    overflow-clip-margin: 0.25lh;
+    overflow-clip-margin: 0.2lh;
     min-width: 0;
   }
 }
@@ -263,7 +265,7 @@
   text-box: trim-both cap alphabetic;
   &:is(.truncate, [class*="line-clamp-"]) {
     overflow: clip;
-    overflow-clip-margin: 0.25lh;
+    overflow-clip-margin: 0.2lh;
     min-width: 0;
   }
 }

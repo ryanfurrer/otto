@@ -51,6 +51,12 @@ crons.daily(
   internal.aiHelpers.pruneUsage,
 );
 
+crons.daily(
+  "prune old ai answer usage",
+  { hourUTC: 10, minuteUTC: 50 },
+  internal.replies.pruneUsage,
+);
+
 crons.hourly(
   "file waiting feedback in linear",
   { minuteUTC: 15 },
