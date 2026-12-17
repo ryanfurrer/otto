@@ -4,6 +4,8 @@ import * as React from "react"
 import { useConvexAuth, useMutation } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 
+import { toast } from "@/components/ui/toast"
+
 /**
  * The dashboard's two modes. "manage" is a server's manage pages (admin mode,
  * today's colors). "member" is the member area and Server Hubs (Tailwind's
@@ -48,4 +50,34 @@ export function useMode(mode: Mode | "staff") {
   React.useEffect(() => {
     if (isAuthenticated && mode !== "staff") setMode({ mode }).catch(() => {})
   }, [isAuthenticated, mode, setMode])
+
+  useDeviceTimezone(isAuthenticated)
+}
+
+const TIMEZONE_CHECKED = "otto:timezone-checked"
+
+/**
+ * The first time someone uses the dashboard, fill in their timezone from this device,
+ * so reminders like "at 3pm" don't use each server's timezone. Asked once per browser
+ * session; the backend does nothing once they've set one.
+ */
+function useDeviceTimezone(isAuthenticated: boolean) {
+  const adopt = useMutation(api.member.adoptDeviceTimezone)
+
+  React.useEffect(() => {
+    if (!isAuthenticated || sessionStorage.getItem(TIMEZONE_CHECKED)) return
+    sessionStorage.setItem(TIMEZONE_CHECKED, "1")
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    if (!timezone) return
+    adopt({ timezone })
+      .then((set) => {
+        if (set) {
+          toast.add({
+            title: `Your timezone is ${set}`,
+            description: "Otto set it from this device, for reminders. You can change it in your settings.",
+          })
+        }
+      })
+      .catch(() => {})
+  }, [isAuthenticated, adopt])
 }

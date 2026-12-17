@@ -58,3 +58,67 @@ test("one user's settings never touch another's", async () => {
   await alice.as.mutation(api.member.updateSettings, { timezone: "Europe/Paris" });
   expect((await bob.as.query(api.member.settings, {}))?.timezone).toBeNull();
 });
+
+// ------------------------------------------------- timezone from the device
+
+test("a member's device fills in a missing timezone", async () => {
+  const t = newBackend();
+  const { as } = await signIn(t);
+  expect(await as.mutation(api.member.adoptDeviceTimezone, { timezone: "America/Chicago" })).toBe(
+    "America/Chicago",
+  );
+  expect(await as.query(api.member.settings, {})).toMatchObject({
+    timezone: "America/Chicago",
+    timezoneSource: "device",
+  });
+});
+
+test("the device only fills it in once", async () => {
+  const t = newBackend();
+  const { as } = await signIn(t);
+  await as.mutation(api.member.adoptDeviceTimezone, { timezone: "America/Chicago" });
+  // Travelling: a second device in another timezone changes nothing.
+  expect(await as.mutation(api.member.adoptDeviceTimezone, { timezone: "Asia/Tokyo" })).toBeNull();
+  expect((await as.query(api.member.settings, {}))?.timezone).toBe("America/Chicago");
+});
+
+test("the device never overwrites a timezone they chose", async () => {
+  const t = newBackend();
+  const { as } = await signIn(t);
+  await as.mutation(api.member.updateSettings, { timezone: "Europe/London" });
+  expect(await as.mutation(api.member.adoptDeviceTimezone, { timezone: "America/Chicago" })).toBeNull();
+  expect(await as.query(api.member.settings, {})).toMatchObject({
+    timezone: "Europe/London",
+    timezoneSource: "chosen",
+  });
+});
+
+test("the device respects choosing each server's timezone", async () => {
+  const t = newBackend();
+  const { as } = await signIn(t);
+  await as.mutation(api.member.updateSettings, { timezone: null });
+  expect(await as.mutation(api.member.adoptDeviceTimezone, { timezone: "America/Chicago" })).toBeNull();
+  expect(await as.query(api.member.settings, {})).toMatchObject({
+    timezone: null,
+    timezoneSource: "servers",
+  });
+});
+
+test("a timezone set before sources existed counts as chosen", async () => {
+  const t = newBackend();
+  const { as } = await signIn(t, { timezone: "Europe/Berlin" });
+  expect((await as.query(api.member.settings, {}))?.timezoneSource).toBe("chosen");
+  expect(await as.mutation(api.member.adoptDeviceTimezone, { timezone: "America/Chicago" })).toBeNull();
+});
+
+test("the device can't set a made-up timezone", async () => {
+  const t = newBackend();
+  const { as } = await signIn(t);
+  expect(await as.mutation(api.member.adoptDeviceTimezone, { timezone: "Mars/Olympus" })).toBeNull();
+  expect((await as.query(api.member.settings, {}))?.timezone).toBeNull();
+});
+
+test("signed out, the device does nothing", async () => {
+  const t = newBackend();
+  expect(await t.mutation(api.member.adoptDeviceTimezone, { timezone: "America/Chicago" })).toBeNull();
+});

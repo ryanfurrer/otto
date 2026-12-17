@@ -21,6 +21,8 @@ export const settings = query({
     if (!user) return null;
     return {
       timezone: user.timezone ?? null,
+      /** "device" when Otto filled it in from their browser, so the page can say so. */
+      timezoneSource: user.timezoneSource ?? (user.timezone ? "chosen" : null),
       hideFromLeaderboards: user.hideFromLeaderboards ?? false,
     };
   },
@@ -39,9 +41,28 @@ export const updateSettings = mutation({
       fail("INVALID", `"${timezone}" isn't a valid timezone, e.g. America/Chicago.`);
     }
     await ctx.db.patch(userId, {
-      ...(timezone !== undefined ? { timezone: timezone ?? undefined } : {}),
+      ...(timezone !== undefined
+        ? { timezone: timezone ?? undefined, timezoneSource: timezone === null ? "servers" : "chosen" }
+        : {}),
       ...(hideFromLeaderboards !== undefined ? { hideFromLeaderboards } : {}),
     });
+  },
+});
+
+/**
+ * Fill in their timezone from their browser, the first time they use the dashboard,
+ * so reminders don't fall back to each server's timezone. Does nothing once they've
+ * set one or chosen each server's. Returns the timezone when it filled it in.
+ */
+export const adoptDeviceTimezone = mutation({
+  args: { timezone: v.string() },
+  handler: async (ctx, { timezone }) => {
+    const userId = await getAuthUserId(ctx);
+    if (userId === null || !isValidTimezone(timezone)) return null;
+    const user = await ctx.db.get(userId);
+    if (!user || user.timezone !== undefined || user.timezoneSource !== undefined) return null;
+    await ctx.db.patch(userId, { timezone, timezoneSource: "device" });
+    return timezone;
   },
 });
 
