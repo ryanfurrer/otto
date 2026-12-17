@@ -139,7 +139,7 @@ const THEMES = [
 
 const noSubscribe = () => () => {}
 
-/** Light, dark, or whatever the device uses. Kept in this browser, like the D shortcut. */
+/** Light, dark, or whatever the device uses. Saved to their account by ThemeSync, like the D shortcut. */
 function AppearanceCard() {
   const { theme, setTheme } = useTheme()
   // The saved theme is only known in the browser, so the control waits for it.
@@ -155,7 +155,7 @@ function AppearanceCard() {
       <CardHeader>
         <CardTitle>Appearance</CardTitle>
         <CardDescription>
-          Saved on this device. Press{" "}
+          Saved to your account, so it follows you to other devices. Press{" "}
           <kbd className="inline-flex h-5 min-w-5 items-center justify-center border px-1 align-middle font-sans text-xs text-foreground">
             D
           </kbd>{" "}
