@@ -6,15 +6,15 @@
  */
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalAction, internalMutation, internalQuery } from "./_generated/server";
-import { DiscordApiError, postMessage, type DiscordMessage } from "./lib/discord";
+import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { DiscordApiError, discordRequest, postMessage, type DiscordMessage } from "./lib/discord";
 import { sendDm } from "./notify";
 import { isOwner, limit } from "./lib/limits";
 import { countUse } from "./lib/usage";
 import { botMutation, botQuery, fail, getGuild } from "./lib/functions";
 import { parseReminder, REMINDER_MAX_MS, REMINDER_MIN_MS } from "./lib/reminderTime";
 import { DEFAULT_TIMEZONE } from "./guilds";
-import { vReminderDeliver } from "./schema";
+import { vReminderConfirm, vReminderDeliver } from "./schema";
 
 export const REMINDER_LIMITS = {
   // Waiting reminders per person is remindersPerPerson in lib/limits.ts.
@@ -22,8 +22,50 @@ export const REMINDER_LIMITS = {
 };
 
 const RETRY_MS = 5 * 60 * 1000;
-/** How long a private reminder can still be opened after it goes off. */
-export const HELD_MS = 7 * 24 * 60 * 60 * 1000;
+/** How long a private reminder can still be opened after it goes off. Then the ping goes too. */
+export const HELD_MS = 3 * 24 * 60 * 60 * 1000;
+
+// ------------------------------------------------------------ settings
+
+export type ReminderPrefs = { deliver: "dm" | "channel"; confirm: "me" | "everyone"; private: boolean };
+
+/**
+ * Someone's reminder settings. Saved ones (dashboard or /remind settings) win,
+ * then the ones their account had before reminderPrefs existed, then the defaults.
+ */
+export async function reminderPrefsFor(ctx: { db: QueryCtx["db"] }, userId: string): Promise<ReminderPrefs> {
+  const saved = await ctx.db
+    .query("reminderPrefs")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .unique();
+  const user = saved
+    ? null
+    : await ctx.db
+        .query("users")
+        .withIndex("by_discordId", (q) => q.eq("discordId", userId))
+        .unique();
+  return {
+    deliver: saved?.deliver ?? user?.reminderDeliver ?? "dm",
+    confirm: saved?.confirm ?? "me",
+    private: saved?.private ?? user?.privateReminders ?? false,
+  };
+}
+
+/** Change some of someone's reminder settings. Returns all of them. */
+export async function saveReminderPrefs(
+  ctx: { db: MutationCtx["db"] },
+  userId: string,
+  changes: Partial<ReminderPrefs>,
+): Promise<ReminderPrefs> {
+  const next = { ...(await reminderPrefsFor(ctx, userId)), ...changes };
+  const saved = await ctx.db
+    .query("reminderPrefs")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .unique();
+  if (saved) await ctx.db.patch(saved._id, next);
+  else await ctx.db.insert("reminderPrefs", { userId, ...next });
+  return next;
+}
 
 function describeLimits() {
   return `Reminders can be set from 1 minute to 1 year ahead.`;
@@ -46,6 +88,8 @@ export const create = botMutation({
     /** A message to link back to, e.g. the one they replied to. */
     linkUrl: v.optional(v.string()),
     deliver: v.optional(vReminderDeliver),
+    /** Who sees Otto's reply. Missing = their setting. */
+    confirm: v.optional(vReminderConfirm),
   },
   handler: async (ctx, args) => {
     const guild = await getGuild(ctx, args.guildId);
@@ -53,8 +97,9 @@ export const create = botMutation({
       .query("users")
       .withIndex("by_discordId", (q) => q.eq("discordId", args.userId))
       .unique();
+    const prefs = await reminderPrefsFor(ctx, args.userId);
     const timeZone = user?.timezone ?? guild?.timezone ?? DEFAULT_TIMEZONE;
-    const deliver = args.deliver ?? user?.reminderDeliver ?? "dm";
+    const deliver = args.deliver ?? prefs.deliver;
     const now = Date.now();
 
     const input = args.text ?? args.when ?? "";
@@ -99,22 +144,34 @@ export const create = botMutation({
       dueAt: parsed.dueAt,
       what,
       deliver,
+      /** Whether the bot should post its reply for everyone, or just for them. */
+      confirm: args.confirm ?? prefs.confirm,
       /** Set when a clock time was read in a timezone, to show it. */
       timeZone: parsed.usedClock ? timeZone : undefined,
     };
   },
 });
 
-/** Where someone's reminders go when they don't say, for the bot's forms. */
+/** Someone's reminder settings, for the bot's forms and /remind settings. */
 export const preferences = botQuery({
   args: { userId: v.string() },
-  handler: async (ctx, { userId }) => {
-    const user = await ctx.db
-      .query("users")
-      .withIndex("by_discordId", (q) => q.eq("discordId", userId))
-      .unique();
-    return { deliver: user?.reminderDeliver ?? "dm" };
+  handler: async (ctx, { userId }) => reminderPrefsFor(ctx, userId),
+});
+
+/** /remind settings, for people who don't use the dashboard. */
+export const updatePreferences = botMutation({
+  args: {
+    userId: v.string(),
+    deliver: v.optional(vReminderDeliver),
+    confirm: v.optional(vReminderConfirm),
+    private: v.optional(v.boolean()),
   },
+  handler: async (ctx, { userId, ...changes }) =>
+    saveReminderPrefs(
+      ctx,
+      userId,
+      Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined)),
+    ),
 });
 
 /** Someone's waiting reminders, soonest first. */
@@ -156,11 +213,8 @@ export const get = internalQuery({
     const reminder = await ctx.db.get(id);
     if (!reminder) return null;
     const guild = await getGuild(ctx, reminder.guildId);
-    const user = await ctx.db
-      .query("users")
-      .withIndex("by_discordId", (q) => q.eq("discordId", reminder.userId))
-      .unique();
-    return { reminder, guildName: guild?.name, private: user?.privateReminders ?? false };
+    const prefs = await reminderPrefsFor(ctx, reminder.userId);
+    return { reminder, guildName: guild?.name, private: prefs.private };
   },
 });
 
@@ -181,21 +235,46 @@ export const finish = internalMutation({
 
 // ------------------------------------------------------------ private reminders
 
-/** Keep a private reminder for its Show button, for a week. */
+/** Keep a private reminder for its Show button, for 3 days. */
 export const hold = internalMutation({
   args: { userId: v.string(), what: v.string(), linkUrl: v.optional(v.string()), setAt: v.number() },
   handler: async (ctx, args) => {
     const expiresAt = Date.now() + HELD_MS;
     const id = await ctx.db.insert("heldReminders", { ...args, expiresAt });
-    await ctx.scheduler.runAt(expiresAt, internal.reminders.dropHeld, { id });
+    await ctx.scheduler.runAt(expiresAt, internal.reminders.expireHeld, { id });
     return id;
+  },
+});
+
+/** Remember the ping, so it can be deleted when the reminder expires. */
+export const pinged = internalMutation({
+  args: { id: v.id("heldReminders"), channelId: v.string(), messageId: v.string() },
+  handler: async (ctx, { id, ...ping }) => {
+    if (await ctx.db.get(id)) await ctx.db.patch(id, ping);
   },
 });
 
 export const dropHeld = internalMutation({
   args: { id: v.id("heldReminders") },
   handler: async (ctx, { id }) => {
-    if (await ctx.db.get(id)) await ctx.db.delete(id);
+    const held = await ctx.db.get(id);
+    if (held) await ctx.db.delete(id);
+    return held;
+  },
+});
+
+/** 3 days on: forget the note and take the ping out of the channel. */
+export const expireHeld = internalAction({
+  args: { id: v.id("heldReminders") },
+  handler: async (ctx, { id }) => {
+    const held = await ctx.runMutation(internal.reminders.dropHeld, { id });
+    if (!held?.channelId || !held.messageId) return;
+    await discordRequest(`/channels/${held.channelId}/messages/${held.messageId}`, { method: "DELETE" }).catch(
+      (error) => {
+        // Already deleted, or Otto lost access to the channel: nothing to clean up.
+        if (!(error instanceof DiscordApiError) || (error.status !== 403 && error.status !== 404)) throw error;
+      },
+    );
   },
 });
 
@@ -205,7 +284,7 @@ export const showHeld = botQuery({
   handler: async (ctx, { userId, id }) => {
     const heldId = ctx.db.normalizeId("heldReminders", id);
     const held = heldId ? await ctx.db.get(heldId) : null;
-    if (!held) fail("NOT_FOUND", "This reminder is more than a week old, so it's gone.");
+    if (!held) fail("NOT_FOUND", "This reminder is more than 3 days old, so it's gone.");
     if (held.userId !== userId) fail("FORBIDDEN", "This reminder isn't yours, so only the person it's for can open it.");
     return { what: held.what, linkUrl: held.linkUrl, setAt: held.setAt };
   },
@@ -253,12 +332,17 @@ export const deliver = internalAction({
         setAt: reminder.createdAt,
       });
       try {
-        await postMessage(reminder.channelId, {
-          content: `⏰ <@${reminder.userId}> You have a reminder.\n-# You set this ${setWhen}. Only you can open it.`,
+        const ping = await postMessage(reminder.channelId, {
+          content: `⏰ <@${reminder.userId}> You have a reminder.\n-# You set this ${setWhen}. Only you can open it, for 3 days.`,
           components: [
             { type: 1, components: [{ type: 2, style: 2, label: "Show reminder", custom_id: `reminder:show:${heldId}` }] },
           ],
           allowed_mentions: { users: [reminder.userId] },
+        });
+        await ctx.runMutation(internal.reminders.pinged, {
+          id: heldId,
+          channelId: reminder.channelId,
+          messageId: ping.id,
         });
       } catch (error) {
         await ctx.runMutation(internal.reminders.dropHeld, { id: heldId });
