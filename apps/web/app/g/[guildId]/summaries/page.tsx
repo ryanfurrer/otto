@@ -190,7 +190,7 @@ function ScheduleItem({ schedule }: { schedule: Schedule }) {
         <ItemTitle>
           {channelName(schedule.channelId)}
           <Badge variant="outline">{schedule.frequency === "weekly" ? "Weekly" : "Daily"}</Badge>
-          {!schedule.enabled && <Badge variant="warning">Paused</Badge>}
+          {!schedule.enabled && <Badge variant="outline">Paused</Badge>}
           {schedule.running && (
             <Badge variant="secondary">
               <Spinner data-icon="inline-start" />
