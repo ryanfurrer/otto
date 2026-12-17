@@ -109,6 +109,18 @@ Ghost, `size="xs"`, `AiMagicIcon`:
 - **"Write with AI"**, then **"Try another"**, fills in a text field.
 - **"Suggest with AI"** adds items to a list (like trigger phrases).
 
+**Chat (Ask Otto, not built yet).** Build it from shadcn's
+[AI Elements](https://ui.shadcn.com/docs/ai-elements), in their Base UI versions, added
+with the shadcn CLI so the code lives in the app:
+
+- Chat and Message for the conversation.
+- Prompt Input for typing.
+- Suggestion for Otto's clickable choices.
+- Spinner or `shimmer` while Otto thinks.
+
+They take plain props, so they work with Convex queries and don't need the Vercel AI SDK.
+The draft Otto proposes is the feature's normal form, filled in, not a chat bubble.
+
 ## Links and icons
 
 - A link inside a sentence uses `TEXT_LINK` (`components/app/links.tsx`).
