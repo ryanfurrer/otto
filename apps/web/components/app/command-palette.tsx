@@ -131,6 +131,93 @@ export function CommandPalette({
   const dark = resolvedTheme === "dark"
   const openPalette = React.useCallback(() => setOpen(true), [])
 
+  const icon = (glyph: IconType) => <Icon icon={glyph} />
+  const paletteGroups: PaletteGroup[] = [
+    ...groups.map((group) => ({
+      value: group.label ? (PALETTE_HEADINGS[group.label] ?? group.label) : "Pages",
+      items: group.items.map((item) => ({
+        id: item.href,
+        label: item.label,
+        search: `${group.label ?? ""} ${item.label}`,
+        icon: icon(item.icon),
+        trailing: item.newTab && <Icon icon={ArrowUpRight01Icon} className="ms-auto text-muted-foreground" />,
+        onSelect: go(item.href, item.newTab),
+      })),
+    })),
+    {
+      value: "Create",
+      items: create.map((item) => ({
+        id: item.href,
+        label: item.label,
+        search: item.label,
+        icon: icon(Add01Icon),
+        onSelect: go(item.href),
+      })),
+    },
+    {
+      value: "Your servers",
+      items: unlisted(serverItems).map((item) => ({
+        id: item.href,
+        label: item.label,
+        search: item.label,
+        icon: (
+          <GuildAvatar
+            name={item.server.name}
+            iconUrl={item.server.iconUrl}
+            className="size-4"
+            fallbackClassName="text-[0.5rem]"
+          />
+        ),
+        onSelect: go(item.href),
+      })),
+    },
+    {
+      value: isAuthenticated ? "Account" : "Appearance",
+      items: [
+        ...unlisted(yours).map((item) => ({
+          id: item.href,
+          label: item.label,
+          search: `your ${item.label}`,
+          icon: icon(item.icon),
+          onSelect: go(item.href),
+        })),
+        {
+          id: "theme",
+          label: dark ? "Switch to light mode" : "Switch to dark mode",
+          search: "theme appearance dark light mode",
+          icon: icon(dark ? Sun03Icon : Moon02Icon),
+          trailing: (
+            <CommandShortcut>
+              <Kbd>D</Kbd>
+            </CommandShortcut>
+          ),
+          onSelect: run(() => setTheme(dark ? "light" : "dark")),
+        },
+        ...(isAuthenticated
+          ? [
+              {
+                id: "feedback",
+                label: "Send feedback",
+                search: "send feedback idea bug",
+                icon: icon(BubbleChatAddIcon),
+                onSelect: run(() => setFeedbackOpen(true)),
+              },
+              {
+                id: "sign-out",
+                label: "Sign out",
+                search: "sign out log out",
+                icon: icon(Logout01Icon),
+                onSelect: run(async () => {
+                  await signOut()
+                  router.push("/")
+                }),
+              },
+            ]
+          : []),
+      ],
+    },
+  ].filter((group) => group.items.length > 0)
+
   return (
     <>
       <OpenPalette.Provider value={openPalette}>{children}</OpenPalette.Provider>
@@ -142,89 +229,21 @@ export function CommandPalette({
         description="Jump to a page or server, or start something new."
         className="sm:max-w-lg"
       >
-        <Command>
+        <Command items={paletteGroups} itemToStringValue={(item: PaletteItem) => item.search}>
           <CommandInput placeholder="Search pages, servers and actions" />
+          <CommandEmpty>Nothing matches that.</CommandEmpty>
           <CommandList className="max-h-[min(24rem,60svh)]">
-            <CommandEmpty>Nothing matches that.</CommandEmpty>
-
-            {groups.map((group, i) => (
-              <CommandGroup
-                key={group.label ?? i}
-                heading={group.label ? (PALETTE_HEADINGS[group.label] ?? group.label) : "Pages"}
-              >
-                {group.items.map((item) => (
-                  <CommandItem
-                    key={item.href}
-                    value={`${group.label ?? ""} ${item.label}`}
-                    onSelect={go(item.href, item.newTab)}
-                  >
-                    <Icon icon={item.icon} />
-                    {item.label}
-                    {item.newTab && <Icon icon={ArrowUpRight01Icon} className="ms-auto text-muted-foreground" />}
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            ))}
-
-            {create.length > 0 && (
-              <CommandGroup heading="Create">
-                {create.map((item) => (
-                  <CommandItem key={item.href} onSelect={go(item.href)}>
-                    <Icon icon={Add01Icon} />
-                    {item.label}
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            )}
-
-            {unlisted(serverItems).length > 0 && (
-              <CommandGroup heading="Your servers">
-                {unlisted(serverItems).map((item) => (
-                  <CommandItem key={item.href} onSelect={go(item.href)}>
-                    <GuildAvatar
-                      name={item.server.name}
-                      iconUrl={item.server.iconUrl}
-                      className="size-4"
-                      fallbackClassName="text-[0.5rem]"
-                    />
+            {(group: PaletteGroup) => (
+              <CommandGroup key={group.value} heading={group.value} items={group.items}>
+                {(item: PaletteItem) => (
+                  <CommandItem key={item.id} value={item} onClick={item.onSelect}>
+                    {item.icon}
                     <span className="truncate">{item.label}</span>
+                    {item.trailing}
                   </CommandItem>
-                ))}
+                )}
               </CommandGroup>
             )}
-
-            <CommandGroup heading={isAuthenticated ? "You" : "Appearance"}>
-              {unlisted(yours).map((item) => (
-                <CommandItem key={item.href} value={`your ${item.label}`} onSelect={go(item.href)}>
-                  <Icon icon={item.icon} />
-                  {item.label}
-                </CommandItem>
-              ))}
-              <CommandItem onSelect={run(() => setTheme(dark ? "light" : "dark"))}>
-                <Icon icon={dark ? Sun03Icon : Moon02Icon} />
-                {dark ? "Switch to light mode" : "Switch to dark mode"}
-                <CommandShortcut>
-                  <Kbd>D</Kbd>
-                </CommandShortcut>
-              </CommandItem>
-              {isAuthenticated && (
-                <>
-                  <CommandItem onSelect={run(() => setFeedbackOpen(true))}>
-                    <Icon icon={BubbleChatAddIcon} />
-                    Send feedback
-                  </CommandItem>
-                  <CommandItem
-                    onSelect={run(async () => {
-                      await signOut()
-                      router.push("/")
-                    })}
-                  >
-                    <Icon icon={Logout01Icon} />
-                    Sign out
-                  </CommandItem>
-                </>
-              )}
-            </CommandGroup>
           </CommandList>
         </Command>
       </CommandDialog>
@@ -232,6 +251,17 @@ export function CommandPalette({
     </>
   )
 }
+
+type PaletteItem = {
+  id: string
+  label: string
+  /** What typing matches against. */
+  search: string
+  icon: React.ReactNode
+  trailing?: React.ReactNode
+  onSelect: () => void
+}
+type PaletteGroup = { value: string; items: PaletteItem[] }
 
 /** Whether to show ⌘ instead of Ctrl. False on the server and until mounted, so the first render matches. */
 function useIsMac() {

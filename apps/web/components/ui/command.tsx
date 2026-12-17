@@ -1,24 +1,52 @@
 "use client"
 
 import * as React from "react"
-import { Command as CommandPrimitive } from "cmdk"
+import { Autocomplete } from "@base-ui/react/autocomplete"
 import { cn } from "cn"
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group"
 import { Icon } from "@/components/ui/icon"
-import { SearchIcon, Tick02Icon } from "@hugeicons/core-free-icons"
+import { SearchIcon } from "@hugeicons/core-free-icons"
 
-function Command({ className, ...props }: React.ComponentProps<typeof CommandPrimitive>) {
+/**
+ * A filterable list of actions, built on Base UI's Autocomplete (the shape of
+ * its command palette example) instead of cmdk, so the app has one primitives
+ * library. Pass the items as `items` (groups with an `items` array each) and
+ * render them through CommandList's function child.
+ */
+function Command<Item, Group extends { items: readonly Item[] }>({
+  items,
+  itemToStringValue,
+  className,
+  children,
+}: {
+  /** The groups, each with its `items`. */
+  items: readonly Group[]
+  /** The text typing is matched against. */
+  itemToStringValue: (item: Item) => string
+  className?: string
+  children: React.ReactNode
+}) {
   return (
-    <CommandPrimitive
-      data-slot="command"
-      className={cn(
-        "flex size-full flex-col overflow-hidden rounded-3xl bg-popover p-1 text-popover-foreground",
-        className
-      )}
-      {...props}
-    />
+    <Autocomplete.Root
+      open
+      inline
+      autoHighlight="always"
+      keepHighlight
+      items={items}
+      itemToStringValue={itemToStringValue}
+    >
+      <div
+        data-slot="command"
+        className={cn(
+          "flex size-full flex-col overflow-hidden rounded-3xl bg-popover p-1 text-popover-foreground",
+          className
+        )}
+      >
+        {children}
+      </div>
+    </Autocomplete.Root>
   )
 }
 
@@ -53,11 +81,11 @@ function CommandDialog({
   )
 }
 
-function CommandInput({ className, ...props }: React.ComponentProps<typeof CommandPrimitive.Input>) {
+function CommandInput({ className, ...props }: Autocomplete.Input.Props) {
   return (
     <div data-slot="command-input-wrapper" className="p-1 pb-0">
       <InputGroup className="h-8! bg-input/50">
-        <CommandPrimitive.Input
+        <Autocomplete.Input
           data-slot="command-input"
           className={cn("w-full text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50", className)}
           {...props}
@@ -70,32 +98,12 @@ function CommandInput({ className, ...props }: React.ComponentProps<typeof Comma
   )
 }
 
-function CommandList({ className, ...props }: React.ComponentProps<typeof CommandPrimitive.List>) {
+function CommandList({ className, ...props }: Autocomplete.List.Props) {
   return (
-    <CommandPrimitive.List
+    <Autocomplete.List
       data-slot="command-list"
-      className={cn("no-scrollbar max-h-72 scroll-py-1 overflow-x-hidden overflow-y-auto outline-none", className)}
-      {...props}
-    />
-  )
-}
-
-function CommandEmpty({ className, ...props }: React.ComponentProps<typeof CommandPrimitive.Empty>) {
-  return (
-    <CommandPrimitive.Empty
-      data-slot="command-empty"
-      className={cn("py-6 text-center text-sm", className)}
-      {...props}
-    />
-  )
-}
-
-function CommandGroup({ className, ...props }: React.ComponentProps<typeof CommandPrimitive.Group>) {
-  return (
-    <CommandPrimitive.Group
-      data-slot="command-group"
       className={cn(
-        "overflow-hidden p-1 text-foreground **:[[cmdk-group-heading]]:px-2 **:[[cmdk-group-heading]]:py-1.5 **:[[cmdk-group-heading]]:text-xs **:[[cmdk-group-heading]]:font-medium **:[[cmdk-group-heading]]:text-muted-foreground",
+        "no-scrollbar max-h-72 scroll-py-1 overflow-x-hidden overflow-y-auto outline-none empty:hidden",
         className
       )}
       {...props}
@@ -103,9 +111,47 @@ function CommandGroup({ className, ...props }: React.ComponentProps<typeof Comma
   )
 }
 
-function CommandSeparator({ className, ...props }: React.ComponentProps<typeof CommandPrimitive.Separator>) {
+/** Shown when nothing matches. Renders nothing otherwise. */
+function CommandEmpty({ className, children, ...props }: Autocomplete.Empty.Props) {
   return (
-    <CommandPrimitive.Separator
+    <Autocomplete.Empty {...props}>
+      <div data-slot="command-empty" className={cn("py-6 text-center text-sm", className)}>
+        {children}
+      </div>
+    </Autocomplete.Empty>
+  )
+}
+
+/** One group of items, with its heading and the items that still match. */
+function CommandGroup<Item>({
+  heading,
+  items,
+  className,
+  children,
+  ...props
+}: Omit<Autocomplete.Group.Props, "items" | "children"> & {
+  heading: React.ReactNode
+  items: Item[]
+  children: (item: Item, index: number) => React.ReactNode
+}) {
+  return (
+    <Autocomplete.Group
+      data-slot="command-group"
+      items={items}
+      className={cn("overflow-hidden p-1 text-foreground", className)}
+      {...props}
+    >
+      <Autocomplete.GroupLabel className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
+        {heading}
+      </Autocomplete.GroupLabel>
+      <Autocomplete.Collection>{children}</Autocomplete.Collection>
+    </Autocomplete.Group>
+  )
+}
+
+function CommandSeparator({ className, ...props }: Autocomplete.Separator.Props) {
+  return (
+    <Autocomplete.Separator
       data-slot="command-separator"
       className={cn("my-1 h-px bg-border/50", className)}
       {...props}
@@ -113,22 +159,16 @@ function CommandSeparator({ className, ...props }: React.ComponentProps<typeof C
   )
 }
 
-function CommandItem({ className, children, ...props }: React.ComponentProps<typeof CommandPrimitive.Item>) {
+function CommandItem({ className, ...props }: Autocomplete.Item.Props) {
   return (
-    <CommandPrimitive.Item
+    <Autocomplete.Item
       data-slot="command-item"
       className={cn(
-        "group/command-item relative flex min-h-7 cursor-default items-center gap-2 rounded-xl px-2 py-1.5 text-sm outline-hidden select-none in-data-[slot=dialog-content]:rounded-2xl data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-selected:bg-accent data-selected:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-selected:*:[svg]:text-accent-foreground",
+        "group/command-item relative flex min-h-7 cursor-default items-center gap-2 rounded-xl px-2 py-1.5 text-sm outline-hidden select-none in-data-[slot=dialog-content]:rounded-2xl data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:pointer-events-none data-disabled:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-highlighted:*:[svg]:text-accent-foreground",
         className
       )}
       {...props}
-    >
-      {children}
-      <Icon
-        icon={Tick02Icon}
-        className="ms-auto hidden group-has-data-[slot=command-shortcut]/command-item:hidden group-data-[checked=true]/command-item:block"
-      />
-    </CommandPrimitive.Item>
+    />
   )
 }
 
@@ -137,7 +177,7 @@ function CommandShortcut({ className, ...props }: React.ComponentProps<"span">) 
     <span
       data-slot="command-shortcut"
       className={cn(
-        "ms-auto text-xs tracking-widest text-muted-foreground group-data-selected/command-item:text-accent-foreground",
+        "ms-auto text-xs tracking-widest text-muted-foreground group-data-highlighted/command-item:text-accent-foreground",
         className
       )}
       {...props}
