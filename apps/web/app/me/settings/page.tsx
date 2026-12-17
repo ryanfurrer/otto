@@ -14,7 +14,8 @@ import {
   ComboboxItem,
   ComboboxList,
 } from "@/components/ui/combobox"
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
+import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "@/components/ui/toast"
@@ -120,6 +121,56 @@ export default function MemberSettingsPage() {
             />
           </CardAction>
         </CardHeader>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Reminders</CardTitle>
+          <CardDescription>For /remind, &quot;@Otto remind me&quot; and Remind me about this.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <FieldGroup>
+            <Field>
+              <FieldLabel>Send them</FieldLabel>
+              <SegmentedControl
+                aria-label="Send them"
+                value={settings.reminderDeliver}
+                onValueChange={(where) => {
+                  if (where !== settings.reminderDeliver) {
+                    void save(
+                      { reminderDeliver: where },
+                      where === "dm" ? "Reminders will come by DM" : "Reminders will go off in the channel"
+                    )
+                  }
+                }}
+                options={[
+                  { value: "dm", label: "By DM" },
+                  { value: "channel", label: "In the channel" },
+                ]}
+              />
+              <FieldDescription>Used when you don&apos;t say where. You can still choose each time.</FieldDescription>
+            </Field>
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel htmlFor="private-reminders">Keep them private</FieldLabel>
+                <FieldDescription>
+                  In a channel, Otto just pings you and a button shows the reminder to you alone. That includes DM
+                  reminders sent there because your DMs are closed.
+                </FieldDescription>
+              </FieldContent>
+              <Switch
+                id="private-reminders"
+                checked={settings.privateReminders}
+                onCheckedChange={(on) =>
+                  void save(
+                    { privateReminders: on },
+                    on ? "Your reminders are private" : "Reminders show in the channel again"
+                  )
+                }
+              />
+            </Field>
+          </FieldGroup>
+        </CardContent>
       </Card>
     </>
   )

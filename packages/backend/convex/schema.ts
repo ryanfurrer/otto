@@ -12,6 +12,8 @@ export const vLeaderboardVisibility = v.union(v.literal("public"), v.literal("me
 export const vFrequency = v.union(v.literal("daily"), v.literal("weekly"));
 /** Which side of the dashboard someone last used: managing servers, or their own member area. */
 export const vMode = v.union(v.literal("manage"), v.literal("member"));
+/** Where a reminder goes off: by DM, or in the channel it was set in. */
+export const vReminderDeliver = v.union(v.literal("dm"), v.literal("channel"));
 
 /** How the last scheduled summary went. */
 export const vSummaryRun = v.union(
@@ -63,6 +65,14 @@ export default defineSchema({
     timezone: v.optional(v.string()),
     /** Left off every leaderboard, in every server. */
     hideFromLeaderboards: v.optional(v.boolean()),
+    /** Where reminders go when they don't say. Missing = by DM. */
+    reminderDeliver: v.optional(vReminderDeliver),
+    /**
+     * In a channel, a reminder only says "You have a reminder" with a button
+     * that shows it to them alone. Covers DM reminders that fall back to the
+     * channel too.
+     */
+    privateReminders: v.optional(v.boolean()),
   })
     .index("by_discordId", ["discordId"])
     .index("by_username", ["username"]),
@@ -464,13 +474,27 @@ export default defineSchema({
     what: v.string(),
     /** A message to link back to, e.g. the one they replied to. */
     linkUrl: v.optional(v.string()),
-    deliver: v.union(v.literal("dm"), v.literal("channel")),
+    deliver: vReminderDeliver,
     dueAt: v.number(),
     createdAt: v.number(),
     scheduledId: v.optional(v.id("_scheduled_functions")),
     /** Already tried again once after Discord failed. */
     retried: v.optional(v.boolean()),
   }).index("by_user", ["userId", "dueAt"]),
+
+  /**
+   * A private reminder that went off in a channel. The channel message only
+   * pings them, and the Show button reads it from here, for them alone.
+   * Deleted a week after it went off.
+   */
+  heldReminders: defineTable({
+    userId: v.string(),
+    what: v.string(),
+    linkUrl: v.optional(v.string()),
+    /** When they set it. */
+    setAt: v.number(),
+    expiresAt: v.number(),
+  }),
 
   // -------------------------------------------------------- member area
 

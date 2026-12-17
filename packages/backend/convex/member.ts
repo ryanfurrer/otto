@@ -10,7 +10,7 @@ import { standingOn } from "./lib/boards";
 import { fail, getGuild } from "./lib/functions";
 import { bucketForDate, bucketLabel, isValidTimezone, localDate, vPeriod } from "./lib/periods";
 import { leaderboardVisibility } from "./lib/visibility";
-import { vMode } from "./schema";
+import { vMode, vReminderDeliver } from "./schema";
 import { trackerKind } from "./trackers";
 
 export const settings = query({
@@ -22,6 +22,8 @@ export const settings = query({
     return {
       timezone: user.timezone ?? null,
       hideFromLeaderboards: user.hideFromLeaderboards ?? false,
+      reminderDeliver: user.reminderDeliver ?? "dm",
+      privateReminders: user.privateReminders ?? false,
     };
   },
 });
@@ -31,8 +33,10 @@ export const updateSettings = mutation({
     /** An IANA timezone, or null to use each server's. */
     timezone: v.optional(v.union(v.string(), v.null())),
     hideFromLeaderboards: v.optional(v.boolean()),
+    reminderDeliver: v.optional(vReminderDeliver),
+    privateReminders: v.optional(v.boolean()),
   },
-  handler: async (ctx, { timezone, hideFromLeaderboards }) => {
+  handler: async (ctx, { timezone, hideFromLeaderboards, reminderDeliver, privateReminders }) => {
     const userId = await getAuthUserId(ctx);
     if (userId === null) fail("UNAUTHENTICATED", "Sign in first.");
     if (typeof timezone === "string" && !isValidTimezone(timezone)) {
@@ -41,6 +45,8 @@ export const updateSettings = mutation({
     await ctx.db.patch(userId, {
       ...(timezone !== undefined ? { timezone: timezone ?? undefined } : {}),
       ...(hideFromLeaderboards !== undefined ? { hideFromLeaderboards } : {}),
+      ...(reminderDeliver !== undefined ? { reminderDeliver } : {}),
+      ...(privateReminders !== undefined ? { privateReminders } : {}),
     });
   },
 });

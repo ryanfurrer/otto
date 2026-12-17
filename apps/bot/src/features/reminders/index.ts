@@ -1,6 +1,10 @@
 import {
+  ActionRowBuilder,
   ApplicationCommandType,
+  ButtonBuilder,
+  ButtonStyle,
   ContextMenuCommandBuilder,
+  Events,
   InteractionContextType,
   LabelBuilder,
   MessageFlags,
@@ -13,7 +17,7 @@ import {
 import type { FunctionReturnType } from "convex/server";
 import { api, convex, errorMessage, secret } from "../../core/convex";
 import { env } from "../../core/env";
-import type { Feature, MentionCommand, MessageMenuCommand, SlashCommand } from "../../core/types";
+import { on, type Feature, type MentionCommand, type MessageMenuCommand, type SlashCommand } from "../../core/types";
 
 type Created = FunctionReturnType<typeof api.reminders.create>;
 type Deliver = "dm" | "channel";
@@ -54,7 +58,7 @@ const remind: SlashCommand = {
         .addStringOption((o) =>
           o
             .setName("where")
-            .setDescription("Where to remind you (default: by DM)")
+            .setDescription("Where to remind you (default: your dashboard setting, or by DM)")
             .addChoices({ name: "By DM", value: "dm" }, { name: "In this channel", value: "channel" }),
         ),
     )
@@ -97,7 +101,7 @@ const remind: SlashCommand = {
         userId: interaction.user.id,
         when: interaction.options.getString("when", true),
         what: interaction.options.getString("what") ?? undefined,
-        deliver: (interaction.options.getString("where") ?? "dm") as Deliver,
+        deliver: (interaction.options.getString("where") ?? undefined) as Deliver | undefined,
       });
       return interaction.reply({ content: confirmation(created), flags: MessageFlags.Ephemeral });
     }
@@ -141,6 +145,11 @@ const remindAboutThis: MessageMenuCommand = {
 
   async execute(interaction) {
     const modalId = `remind:${interaction.id}`;
+    // Start on where they usually want reminders. A quick read, well inside Discord's 3 seconds.
+    const usual = await convex()
+      .query(api.reminders.preferences, { secret: secret(), userId: interaction.user.id })
+      .then((p) => p.deliver)
+      .catch((): Deliver => "dm");
     await interaction.showModal(
       new ModalBuilder()
         .setCustomId(modalId)
@@ -168,8 +177,8 @@ const remindAboutThis: MessageMenuCommand = {
               new StringSelectMenuBuilder()
                 .setCustomId("where")
                 .addOptions(
-                  { label: "By DM", value: "dm", default: true },
-                  { label: "In this channel", value: "channel" },
+                  { label: "By DM", value: "dm", default: usual === "dm" },
+                  { label: "In this channel", value: "channel", default: usual === "channel" },
                 ),
             ),
         ),
@@ -188,7 +197,7 @@ const remindAboutThis: MessageMenuCommand = {
         when: submitted.fields.getTextInputValue("when"),
         what: submitted.fields.getTextInputValue("what") || undefined,
         linkUrl: interaction.targetMessage.url,
-        deliver: (submitted.fields.getStringSelectValues("where")[0] ?? "dm") as Deliver,
+        deliver: (submitted.fields.getStringSelectValues("where")[0] ?? usual) as Deliver,
       });
       await submitted.reply({ content: confirmation(created), flags: MessageFlags.Ephemeral });
     } catch (error) {
@@ -202,17 +211,21 @@ const remindAboutThis: MessageMenuCommand = {
 /**
  * "@Otto remind me in 2 hours to stretch". As a reply to a message, the
  * reminder links to that message ("@Otto remind me about this tomorrow").
- * Reminds by DM unless they say "here" ("@Otto remind me here in 10 minutes").
+ * Goes where they chose on the dashboard (by DM if they haven't) unless they
+ * say "here" or "by DM" ("@Otto remind me here in 10 minutes").
  */
 const remindMention: MentionCommand = {
   name: "remind",
   pattern: /^remind\s+me\b\s*(.*)$/is,
   async handle(message, match) {
     let text = match[1].trim();
-    let deliver: Deliver = "dm";
+    let deliver: Deliver | undefined;
     if (/^here\b/i.test(text)) {
       deliver = "channel";
       text = text.replace(/^here\b\s*/i, "");
+    } else if (/^(?:by|in|over)\s+dms?\b/i.test(text)) {
+      deliver = "dm";
+      text = text.replace(/^(?:by|in|over)\s+dms?\b\s*/i, "");
     }
     const replyTo = message.reference?.messageId
       ? `https://discord.com/channels/${message.guildId}/${message.reference.channelId ?? message.channelId}/${message.reference.messageId}`
@@ -236,10 +249,43 @@ const remindMention: MentionCommand = {
   },
 };
 
+// ------------------------------------------------------------ Show reminder (private reminders)
+
+/**
+ * A private reminder posts in the channel as just a ping and this button. The
+ * reminder itself is only ever shown to them, as a reply nobody else sees.
+ */
+const showPrivateReminder = on(Events.InteractionCreate, async (interaction) => {
+  if (!interaction.isButton() || !interaction.customId.startsWith("reminder:show:")) return;
+  try {
+    const held = await convex().query(api.reminders.showHeld, {
+      secret: secret(),
+      userId: interaction.user.id,
+      id: interaction.customId.slice("reminder:show:".length),
+    });
+    const link = held.linkUrl
+      ? [
+          new ActionRowBuilder<ButtonBuilder>().addComponents(
+            new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel("Go to message").setURL(held.linkUrl),
+          ),
+        ]
+      : [];
+    await interaction.reply({
+      content: `⏰ ${held.what}\n-# You set this ${stamp(held.setAt, "R")}.`,
+      components: link,
+      flags: MessageFlags.Ephemeral,
+      allowedMentions: { parse: [] },
+    });
+  } catch (error) {
+    await interaction.reply({ content: errorMessage(error), flags: MessageFlags.Ephemeral }).catch(() => {});
+  }
+});
+
 /** Reminders: /remind, Apps → Remind me about this, and "@Otto remind me …". */
 export const reminders: Feature = {
   name: "reminders",
   commands: [remind],
   messageMenus: [remindAboutThis],
   mentions: [remindMention],
+  events: [showPrivateReminder],
 };
