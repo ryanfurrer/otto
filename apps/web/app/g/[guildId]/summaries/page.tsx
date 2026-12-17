@@ -456,7 +456,7 @@ function RemoveSchedule({
             onClick={async () => {
               try {
                 await remove({ guildId, scheduleId: schedule._id })
-                toast.add({ title: "Removed", type: "success" })
+                toast.add({ title: `Removed ${name}`, type: "success" })
               } catch (error) {
                 toast.add({ title: "Couldn't remove", description: errorMessage(error), type: "error" })
               }
