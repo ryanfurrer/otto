@@ -4,6 +4,12 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* A control that can't be used right now. Off controls turn muted rather than
+   see-through, and one that holds a value (a ticked box, a switch that's on)
+   still shows it. A disabled one showing a spinner is busy, not off, so it keeps
+   its normal look. */
+@custom-variant unavailable (&:is(:disabled, [aria-disabled="true"], [data-disabled]):not(:has([data-slot="spinner"])));
+
 @theme inline {
     --font-heading: var(--font-sans);
     --font-sans: var(--font-sans);
@@ -68,10 +74,10 @@
     /* Meaning colors, tuned to sit with the mauve neutrals: hues lean warm,
        chroma stays dusty, and each passes AA as text on the page and on its
        own tint. */
-    --destructive: oklch(0.55 0.2 20);
+    --destructive: oklch(0.53 0.2 20);
     --info: oklch(0.52 0.13 302);
-    --success: oklch(0.52 0.11 158);
-    --warning: oklch(0.55 0.13 58);
+    --success: oklch(0.5 0.11 158);
+    --warning: oklch(0.52 0.13 58);
     --border: oklch(0.922 0.005 325.62);
     --input: oklch(0.922 0.005 325.62);
     --ring: oklch(0.711 0.019 323.02);

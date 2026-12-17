@@ -1,6 +1,8 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { vFeedbackWriteUp } from "./lib/feedbackIssue";
 import { vBucket, vPeriod, vWeekStart } from "./lib/periods";
+import { vRatedFeature, vVote } from "./lib/ratings";
 
 export const vTrackerAccess = v.union(v.literal("everyone"), v.literal("roles"));
 export const vActorSource = v.union(v.literal("discord"), v.literal("dashboard"));
@@ -12,6 +14,10 @@ export const vLeaderboardVisibility = v.union(v.literal("public"), v.literal("me
 export const vFrequency = v.union(v.literal("daily"), v.literal("weekly"));
 /** Which side of the dashboard someone last used: managing servers, or their own member area. */
 export const vMode = v.union(v.literal("manage"), v.literal("member"));
+/** Where a reminder goes off: by DM, or in the channel it was set in. */
+export const vReminderDeliver = v.union(v.literal("dm"), v.literal("channel"));
+/** Light, dark, or whatever their device uses. */
+export const vTheme = v.union(v.literal("system"), v.literal("light"), v.literal("dark"));
 
 /** How the last scheduled summary went. */
 export const vSummaryRun = v.union(
@@ -46,6 +52,19 @@ export const vBackfillAlert = v.union(
   v.object({ type: v.literal("channel"), channelId: v.string() }),
 );
 
+/** A file on a saved message: its name and what it is. The URL isn't kept, since Discord's expire. */
+export const vSavedFile = v.object({
+  name: v.string(),
+  kind: v.union(v.literal("image"), v.literal("video"), v.literal("audio"), v.literal("file")),
+});
+
+/** Names for what a saved message mentions. */
+export const vSavedMentions = v.object({
+  users: v.array(v.object({ id: v.string(), name: v.string() })),
+  channels: v.array(v.object({ id: v.string(), name: v.string() })),
+  roles: v.array(v.object({ id: v.string(), name: v.string(), color: v.optional(v.string()) })),
+});
+
 export default defineSchema({
   // ---------------------------------------------------------------- core
 
@@ -61,8 +80,26 @@ export default defineSchema({
     lastGuildId: v.optional(v.string()),
     /** Their own timezone, for reminders. Missing = the server's. */
     timezone: v.optional(v.string()),
+    /**
+     * Where `timezone` came from: "device" (filled in from their browser the first time
+     * they used the dashboard), "chosen" (they picked it), or "servers" (they chose each
+     * server's timezone, so the dashboard mustn't fill it in). Missing = never set.
+     */
+    timezoneSource: v.optional(v.union(v.literal("device"), v.literal("chosen"), v.literal("servers"))),
     /** Left off every leaderboard, in every server. */
     hideFromLeaderboards: v.optional(v.boolean()),
+    /** Where reminders go when they don't say. Missing = by DM. */
+    reminderDeliver: v.optional(vReminderDeliver),
+    /**
+     * In a channel, a reminder only says "You have a reminder" with a button
+     * that shows it to them alone. Covers DM reminders that fall back to the
+     * channel too.
+     */
+    privateReminders: v.optional(v.boolean()),
+    /** Servers they starred. Listed first on /me, /servers and the server switcher. */
+    favoriteGuildIds: v.optional(v.array(v.string())),
+    /** Their theme, synced to every device they sign in on. Missing = never chosen, so each device keeps its own. */
+    theme: v.optional(vTheme),
   })
     .index("by_discordId", ["discordId"])
     .index("by_username", ["username"]),
@@ -304,6 +341,14 @@ export default defineSchema({
     bucket: v.string(),
     userId: v.string(),
     count: v.number(),
+    /**
+     * Reaction trackers: how many of `count` used each of the tracker's emoji.
+     * One person can react with several of them on one message, which counts
+     * once in `count` but once for each emoji here, so these can add up to
+     * more. Missing on rows from before breakdowns (see
+     * `trackers.fillEmojiBreakdowns`) and on phrase trackers.
+     */
+    emojis: v.optional(v.array(v.object({ emoji: v.string(), count: v.number() }))),
   })
     .index("by_board", ["trackerId", "period", "bucket", "count"])
     .index("by_board_user", ["trackerId", "period", "bucket", "userId"])
@@ -442,6 +487,12 @@ export default defineSchema({
     /** A Discord message sent as feedback (Apps menu). */
     messageId: v.optional(v.string()),
     quote: v.optional(v.object({ authorName: v.string(), content: v.string(), url: v.string() })),
+    /** A few messages before the quoted one, so Claude can tell what it's about. Cleared once filed. */
+    context: v.optional(v.array(v.object({ authorName: v.string(), content: v.string() }))),
+    /** When Claude was asked to write it up, for the daily cap (feedbackAiPerDay). */
+    writeUpAt: v.optional(v.number()),
+    /** Claude's write-up, kept until it's filed so a retry doesn't pay for another. */
+    writeUp: v.optional(vFeedbackWriteUp),
     /** waiting: Linear isn't set up yet, or it failed and will be retried. */
     state: v.union(v.literal("waiting"), v.literal("sent")),
     linearUrl: v.optional(v.string()),
@@ -450,7 +501,8 @@ export default defineSchema({
   })
     .index("by_user", ["userId", "createdAt"])
     .index("by_message", ["messageId"])
-    .index("by_state", ["state"]),
+    .index("by_state", ["state"])
+    .index("by_write_up", ["writeUpAt"]),
 
   /**
    * A reminder waiting to be sent (/remind, "@Otto remind me"). Deleted once
@@ -464,13 +516,27 @@ export default defineSchema({
     what: v.string(),
     /** A message to link back to, e.g. the one they replied to. */
     linkUrl: v.optional(v.string()),
-    deliver: v.union(v.literal("dm"), v.literal("channel")),
+    deliver: vReminderDeliver,
     dueAt: v.number(),
     createdAt: v.number(),
     scheduledId: v.optional(v.id("_scheduled_functions")),
     /** Already tried again once after Discord failed. */
     retried: v.optional(v.boolean()),
   }).index("by_user", ["userId", "dueAt"]),
+
+  /**
+   * A private reminder that went off in a channel. The channel message only
+   * pings them, and the Show button reads it from here, for them alone.
+   * Deleted a week after it went off.
+   */
+  heldReminders: defineTable({
+    userId: v.string(),
+    what: v.string(),
+    linkUrl: v.optional(v.string()),
+    /** When they set it. */
+    setAt: v.number(),
+    expiresAt: v.number(),
+  }),
 
   // -------------------------------------------------------- member area
 
@@ -491,6 +557,13 @@ export default defineSchema({
     content: v.string(),
     /** Files and images on the message, which the board doesn't copy. */
     attachments: v.number(),
+    /** Their names and kinds, so the board can list them (saves before 2026-12-17 only have the count). */
+    files: v.optional(v.array(vSavedFile)),
+    /**
+     * Names for the people, channels and roles the text mentions as `<@id>`,
+     * `<#id>` and `<@&id>`, as they were when it was saved.
+     */
+    mentions: v.optional(vSavedMentions),
     /** When the message was posted. */
     postedAt: v.number(),
     savedAt: v.number(),
@@ -609,4 +682,41 @@ export default defineSchema({
     feature: v.string(),
     count: v.number(),
   }).index("by_day_feature", ["day", "feature"]),
+
+  /** An AI reply people can rate with Otto's 👍 and 👎 (see lib/ratings.ts). */
+  ratedReplies: defineTable({
+    messageId: v.string(),
+    guildId: v.string(),
+    channelId: v.string(),
+    feature: vRatedFeature,
+    /** The prompt's version and the model, so changes to either can be compared. */
+    prompt: v.string(),
+    model: v.string(),
+    postedAt: v.number(),
+    up: v.number(),
+    down: v.number(),
+    /** When someone last voted it not useful, for the staff list of recent ones. */
+    lastDownAt: v.optional(v.number()),
+  })
+    .index("by_message", ["messageId"])
+    .index("by_last_down", ["lastDownAt"]),
+
+  /** One person's vote on one rated reply. Kept so a vote can change or come off. */
+  replyVotes: defineTable({
+    messageId: v.string(),
+    userId: v.string(),
+    vote: vVote,
+    at: v.number(),
+  }).index("by_message_user", ["messageId", "userId"]),
+
+  /** Ratings per UTC day (the day the reply was posted), feature and prompt, for the staff Ratings page. */
+  ratingDaily: defineTable({
+    day: v.string(),
+    feature: vRatedFeature,
+    prompt: v.string(),
+    model: v.string(),
+    replies: v.number(),
+    up: v.number(),
+    down: v.number(),
+  }).index("by_day_feature_prompt", ["day", "feature", "prompt", "model"]),
 });

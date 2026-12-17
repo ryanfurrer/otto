@@ -24,7 +24,7 @@ import {
   vPeriod,
   type Period,
 } from "./lib/periods";
-import { trackerKind } from "./trackers";
+import { trackerEmojis, trackerKind } from "./trackers";
 
 /**
  * What the signed-in web viewer knows about their place in a server, from the
@@ -132,6 +132,8 @@ function boardTracker(t: Doc<"trackers">) {
     kind: trackerKind(t),
     emojiDisplay: t.emojiDisplay,
     emojiImageUrl: t.emojiImageUrl,
+    /** Every emoji a reaction tracker counts, first one first. Just the shown one for phrases. */
+    emojis: trackerEmojis(t),
   };
 }
 
@@ -159,6 +161,8 @@ async function rankedEntries(
       displayName: profile?.displayName ?? "Unknown user",
       username: profile?.username,
       avatarUrl: profile?.avatarUrl,
+      /** Reaction trackers: uses of each emoji (can add up to more than `count`). Missing until filled in. */
+      emojis: row.emojis,
     };
   });
 }

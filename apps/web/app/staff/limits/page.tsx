@@ -5,9 +5,10 @@ import { useMutation, useQuery } from "convex/react"
 import type { FunctionReturnType } from "convex/server"
 import { api } from "@repo/backend/convex/_generated/api"
 import { Icon } from "@/components/ui/icon"
-import { Cancel01Icon, PlusSignIcon } from "@hugeicons/core-free-icons"
+import { Cancel01Icon, Add01Icon } from "@hugeicons/core-free-icons"
 
 import { GuildAvatar } from "@/components/app/guild-avatar"
+import { TEXT_LINK } from "@/components/app/links"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import {
@@ -106,7 +107,7 @@ function LimitRow({ limit }: { limit: Limit }) {
           {changed && (
             <span className="trim-y text-xs text-muted-foreground">
               Otto&apos;s default is {limit.builtIn}.{" "}
-              <button type="button" className="underline underline-offset-2" onClick={() => void save(null)}>
+              <button type="button" className={cn(TEXT_LINK, "cursor-pointer")} onClick={() => void save(null)}>
                 Go back to it
               </button>
             </span>
@@ -246,7 +247,7 @@ function AddServer({
     >
       {/* A text link lined up with the limit's label, not a padded button. */}
       <PopoverTrigger className="flex w-fit items-center gap-1.5 rounded-sm text-sm text-muted-foreground outline-offset-4 outline-ring transition-colors hover:text-foreground focus-visible:outline-2 data-popup-open:text-foreground">
-        <Icon icon={PlusSignIcon} className="size-4" />
+        <Icon icon={Add01Icon} className="size-4" />
         <span className="trim-y">Set for one server</span>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-72 gap-2">

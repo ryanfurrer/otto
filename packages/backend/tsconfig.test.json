@@ -1,0 +1,12 @@
+{
+  // Type-checks the tests. convex/tsconfig.json leaves them out, because
+  // `convex dev` and `convex deploy` type-check everything it includes.
+  "extends": "./convex/tsconfig.json",
+  "compilerOptions": {
+    // Convex Auth's test helpers ship as .ts source.
+    "allowImportingTsExtensions": true,
+    "types": ["vite/client"]
+  },
+  "include": ["convex/**/*"],
+  "exclude": ["convex/_generated"]
+}

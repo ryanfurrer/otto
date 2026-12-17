@@ -1,0 +1,74 @@
+/**
+ * How feedback reads as a Linear issue: the title, and the description with
+ * Claude's write-up (when there is one) above the person's own words.
+ * Nothing here touches the database or the network.
+ */
+import { v, type Infer } from "convex/values";
+
+export type FeedbackKind = "idea" | "bug" | "other";
+
+export const KIND_LABEL: Record<FeedbackKind, string> = { idea: "Idea", bug: "Bug", other: "Feedback" };
+
+/** The parts of Otto a write-up can point at. */
+export const FEEDBACK_AREAS = [
+  "Trackers and leaderboards",
+  "AI summaries",
+  "Live alerts",
+  "Reminders",
+  "Saved messages",
+  "Feedback",
+  "Dashboard",
+  "Staff area",
+  "Setup and permissions",
+  "Other",
+] as const;
+
+export const vFeedbackWriteUp = v.object({
+  title: v.string(),
+  summary: v.string(),
+  area: v.string(),
+  details: v.array(v.string()),
+  questions: v.array(v.string()),
+});
+export type FeedbackWriteUp = Infer<typeof vFeedbackWriteUp>;
+
+/** Caps on what the bot sends along for context. */
+export const CONTEXT_LIMITS = { messages: 8, contentMax: 400, nameMax: 100 };
+
+export type FeedbackForIssue = {
+  kind: FeedbackKind;
+  note: string;
+  quote?: { authorName: string; content: string; url: string };
+  userName: string;
+  userId: string;
+  source: string;
+};
+
+export function issueTitle(f: { kind: FeedbackKind; note: string; quote?: { content: string } }, writeUp?: FeedbackWriteUp | null) {
+  const text = (writeUp?.title || f.note || f.quote?.content || "").split("\n")[0].trim();
+  const short = text.length > 80 ? `${text.slice(0, 79)}…` : text;
+  return short || `${KIND_LABEL[f.kind]} from Discord`;
+}
+
+/** The issue description. Their own words are always kept, under Claude's write-up. */
+export function issueBody(f: FeedbackForIssue, guildName: string | undefined, writeUp?: FeedbackWriteUp | null) {
+  const where = guildName ? ` in **${guildName}**` : "";
+  const via = f.source === "dashboard" ? "the dashboard" : "Discord";
+  const lines = [`**${KIND_LABEL[f.kind]}** from ${f.userName} (Discord id ${f.userId})${where}, sent from ${via}.`, ""];
+
+  if (writeUp) {
+    lines.push(writeUp.summary, "", `**Area:** ${writeUp.area}`, "");
+    if (writeUp.details.length) lines.push("**Details**", ...writeUp.details.map((d) => `- ${d}`), "");
+    if (writeUp.questions.length) lines.push("**Open questions**", ...writeUp.questions.map((q) => `- ${q}`), "");
+    lines.push("**What they sent**", "");
+  }
+  if (f.note) lines.push(f.note, "");
+  if (f.quote) {
+    lines.push(...f.quote.content.split("\n").map((l) => `> ${l}`));
+    lines.push(`> ${f.quote.authorName}, [open in Discord](${f.quote.url})`, "");
+  }
+  if (writeUp) {
+    lines.push("_Claude wrote the summary, details and questions from what they sent. Check them against their own words above._");
+  }
+  return lines.join("\n").trim();
+}

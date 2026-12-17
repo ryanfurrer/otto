@@ -7,7 +7,8 @@
     "dev:bot": "pnpm --filter @repo/bot dev",
     "dev:web": "pnpm --filter web dev",
     "convex": "pnpm --filter @repo/backend exec convex",
-    "typecheck": "pnpm -r typecheck"
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm --filter @repo/backend test"
   },
   "engines": {
     "node": "24.x"

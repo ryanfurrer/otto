@@ -42,7 +42,24 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
     `${env.dashboardUrl}/hub/${interaction.guildId}` +
     `?tracker=${encodeURIComponent(board.tracker.key)}&period=${period}`;
 
-  const lines = board.entries.map((e) => `${medal(e.rank)} <@${e.userId}> (**${e.count}**)`);
+  // Trackers that count more than one emoji show which, and each person's breakdown.
+  const emojis = board.tracker.emojis;
+  const breakdown = emojis.length > 1;
+  const byEmoji = (counts: { emoji: string; count: number }[] | undefined) =>
+    emojis
+      .map((e) => ({ display: e.emojiDisplay, count: counts?.find((c) => c.emoji === e.emoji)?.count ?? 0 }))
+      .filter((e) => e.count > 0)
+      .map((e) => `${e.display} ${e.count}`)
+      .join("  ");
+  const rows = (withBreakdown: boolean) =>
+    board.entries.map((e) => {
+      const line = `${medal(e.rank)} <@${e.userId}> (**${e.count}**)`;
+      const parts = withBreakdown ? byEmoji(e.emojis) : "";
+      return parts ? `${line}\n-# ${parts}` : line;
+    });
+  // Lots of server emoji could pass Discord's 4096-character limit: drop the breakdowns then.
+  let lines = rows(breakdown);
+  if (lines.join("\n").length > 3500) lines = rows(false);
   if (lines.length === 0) {
     lines.push(
       tracker.kind === "phrase"
@@ -57,7 +74,14 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
     // The period sits in small text above the title, e.g. "Week of Dec 14, 2026".
     .setAuthor({ name: board.label })
     .setTitle(`${board.tracker.emojiDisplay} ${board.tracker.name}`)
-    .setDescription([...(board.tracker.description ? [`-# ${board.tracker.description}`, ""] : []), ...lines].join("\n"))
+    .setDescription(
+      [
+        ...(board.tracker.description ? [`-# ${board.tracker.description}`] : []),
+        ...(breakdown ? [`-# Counts ${emojis.map((e) => e.emojiDisplay).join(" ")}`] : []),
+        ...(board.tracker.description || breakdown ? [""] : []),
+        ...lines,
+      ].join("\n"),
+    )
     .setColor(0x5865f2);
 
   await interaction.editReply({ embeds: [embed], allowedMentions: { parse: [] } });

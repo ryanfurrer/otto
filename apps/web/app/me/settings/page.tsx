@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { useMutation, useQuery } from "convex/react"
+import { useTheme } from "next-themes"
 import { api } from "@repo/backend/convex/_generated/api"
 
 import { Button } from "@/components/ui/button"
@@ -14,7 +15,8 @@ import {
   ComboboxItem,
   ComboboxList,
 } from "@/components/ui/combobox"
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
+import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "@/components/ui/toast"
@@ -77,6 +79,7 @@ export default function MemberSettingsPage() {
               </ComboboxContent>
             </Combobox>
             <FieldDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {settings.timezoneSource === "device" && <span>Filled in from this device.</span>}
               {settings.timezone !== browserZone && (
                 <Button
                   variant="link"
@@ -121,6 +124,102 @@ export default function MemberSettingsPage() {
           </CardAction>
         </CardHeader>
       </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Reminders</CardTitle>
+          <CardDescription>For /remind, &quot;@Otto remind me&quot; and Remind me about this.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <FieldGroup>
+            <Field>
+              <FieldLabel>Send them</FieldLabel>
+              <SegmentedControl
+                aria-label="Send them"
+                value={settings.reminderDeliver}
+                onValueChange={(where) => {
+                  if (where !== settings.reminderDeliver) {
+                    void save(
+                      { reminderDeliver: where },
+                      where === "dm" ? "Reminders will come by DM" : "Reminders will go off in the channel"
+                    )
+                  }
+                }}
+                options={[
+                  { value: "dm", label: "By DM" },
+                  { value: "channel", label: "In the channel" },
+                ]}
+              />
+              <FieldDescription>Used when you don&apos;t say where. You can still choose each time.</FieldDescription>
+            </Field>
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel htmlFor="private-reminders">Keep them private</FieldLabel>
+                <FieldDescription>
+                  In a channel, Otto just pings you and a button shows the reminder to you alone. That includes DM
+                  reminders sent there because your DMs are closed.
+                </FieldDescription>
+              </FieldContent>
+              <Switch
+                id="private-reminders"
+                checked={settings.privateReminders}
+                onCheckedChange={(on) =>
+                  void save(
+                    { privateReminders: on },
+                    on ? "Your reminders are private" : "Reminders show in the channel again"
+                  )
+                }
+              />
+            </Field>
+          </FieldGroup>
+        </CardContent>
+      </Card>
+
+      <AppearanceCard />
     </>
+  )
+}
+
+type ThemeChoice = "system" | "light" | "dark"
+
+const THEMES = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+] as const
+
+const noSubscribe = () => () => {}
+
+/** Light, dark, or whatever the device uses. Saved to their account by ThemeSync, like the D shortcut. */
+function AppearanceCard() {
+  const { theme, setTheme } = useTheme()
+  // The saved theme is only known in the browser, so the control waits for it.
+  const mounted = React.useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false
+  )
+  const value: ThemeChoice = theme === "light" || theme === "dark" ? theme : "system"
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Appearance</CardTitle>
+        <CardDescription>
+          Saved to your account, so it follows you to other devices. Press{" "}
+          <kbd className="inline-flex h-5 min-w-5 items-center justify-center border px-1 align-middle font-sans text-xs text-foreground">
+            D
+          </kbd>{" "}
+          anywhere to switch between light and dark.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {mounted ? (
+          <SegmentedControl aria-label="Theme" value={value} onValueChange={setTheme} options={THEMES} />
+        ) : (
+          <Skeleton className="h-8 w-48" />
+        )}
+      </CardContent>
+    </Card>
   )
 }
