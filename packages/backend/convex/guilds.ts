@@ -132,6 +132,8 @@ export const getSettings = managerQuery({
       leaderboardVisibility: leaderboardVisibility(guild),
       summaries: guild.summaries ?? false,
       personalActions: guild.personalActions ?? true,
+      aiAnswers: guild.aiAnswers ?? false,
+      aiAnswersUseReplies: guild.aiAnswersUseReplies ?? false,
       viewer: { discordId: actor.discordId, isAdmin: actor.isAdmin },
     };
   },
@@ -149,6 +151,10 @@ export const updateSettings = managerMutation({
     summaries: v.optional(v.boolean()),
     /** Personal reaction actions (🔖 saves a message) on or off. */
     personalActions: v.optional(v.boolean()),
+    /** AI answers for "@Otto …" questions no saved reply covers. */
+    aiAnswers: v.optional(v.boolean()),
+    /** Whether AI answers may read the server's saved replies. */
+    aiAnswersUseReplies: v.optional(v.boolean()),
   },
   handler: async (ctx, { guildId, ...changes }) => {
     const { guild, actor } = ctx;
@@ -189,6 +195,17 @@ export const updateSettings = managerMutation({
     if (changes.personalActions !== undefined && changes.personalActions !== (guild.personalActions ?? true)) {
       patch.personalActions = changes.personalActions;
       notes.push(`personal actions → ${changes.personalActions ? "on" : "off"}`);
+    }
+    if (changes.aiAnswers !== undefined && changes.aiAnswers !== (guild.aiAnswers ?? false)) {
+      patch.aiAnswers = changes.aiAnswers;
+      notes.push(`AI answers → ${changes.aiAnswers ? "on" : "off"}`);
+    }
+    if (
+      changes.aiAnswersUseReplies !== undefined &&
+      changes.aiAnswersUseReplies !== (guild.aiAnswersUseReplies ?? false)
+    ) {
+      patch.aiAnswersUseReplies = changes.aiAnswersUseReplies;
+      notes.push(`AI answers use saved replies → ${changes.aiAnswersUseReplies ? "on" : "off"}`);
     }
     if (notes.length === 0) return { changed: false };
 

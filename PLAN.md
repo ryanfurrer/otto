@@ -146,8 +146,25 @@ details. Every feature works from Discord and the dashboard.
 3. **Talk to Otto and the shared AI pieces.**
    - Replies a server sets up itself (a trigger and a reply), with a dashboard page.
    - AI replies, opt-in per server, with per-server and per-person limits.
-   - AI buttons on the dashboard, starting with tracker descriptions.
-   Decide: how much channel history AI replies see, and the daily limits.
+   - AI buttons on the dashboard, starting with tracker descriptions (done: "Write with AI").
+   Decided 2026-12-16:
+   - **Saved replies (FAQ):** a manager writes a reply and a few trigger phrases. Otto
+     matches the phrases without AI, ignoring case and punctuation. Only when someone
+     `@Otto`s, never on other messages. A "Write with AI" button suggests trigger phrases.
+   - **AI replies:** off until a server turns them on. They run only when no saved reply
+     matched. They answer in the channel.
+   - **Saved replies in AI answers:** a separate setting, off until a manager turns it on.
+   - **Channel history:** the last 10 messages from the last 30 minutes in that channel,
+     plus a message someone replied to. Only the channel Otto was asked in.
+   - **Limits:** 10 a day and 20 seconds apart per person, 100 a day per server, all
+     editable on the staff limits page. No pool shared between servers, so one busy server
+     can't use up another's. Model Haiku, low effort, short replies (about $0.0007 each).
+   - **Cost safety:** a spend limit in the Anthropic Console as the hard stop, and a staff
+     Home "Needs a look" item when a day's estimated AI cost passes a threshold.
+   Built 2026-12-16 (branch `feat/saved-replies`): the Saved replies page, saved-reply
+   matching, AI answers with both settings, and the limits. AI answers also see the
+   server's trackers, so questions about them get real commands. Not built yet: the
+   staff cost alert, waiting on the user's OK.
 4. **The Otto agent.** Builds a tracker from a request on the dashboard or in Discord,
    asks follow-up questions, and the manager confirms the result. The user wants to
    flesh this out more before building. Decide how to host the agent when we get here.

@@ -16,6 +16,7 @@ import {
   TallyFiveIcon,
   AiMagicIcon,
   Globe02Icon,
+  Message01Icon,
 } from "@hugeicons/core-free-icons"
 
 import { AppShell, type NavGroup } from "@/components/app/app-shell"
@@ -44,6 +45,7 @@ const NAV_GROUPS = [
       { href: "/trackers", label: "Trackers", icon: TallyFiveIcon },
       { href: "/streams", label: "Live alerts", icon: LiveStreaming01Icon },
       { href: "/summaries", label: "Summaries", icon: AiMagicIcon },
+      { href: "/replies", label: "Saved replies", icon: Message01Icon },
     ],
   },
   {

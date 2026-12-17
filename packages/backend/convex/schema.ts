@@ -85,6 +85,10 @@ export default defineSchema({
     summaries: v.optional(v.boolean()),
     /** Personal reaction actions (🔖 saves a message). Missing = on. */
     personalActions: v.optional(v.boolean()),
+    /** "@Otto …" questions no saved reply covers get an AI answer. Off until a manager turns it on. */
+    aiAnswers: v.optional(v.boolean()),
+    /** AI answers may read the server's saved replies. Off until a manager agrees. */
+    aiAnswersUseReplies: v.optional(v.boolean()),
     joinedAt: v.number(),
   }).index("by_guildId", ["guildId"]),
 
@@ -110,8 +114,32 @@ export default defineSchema({
       publicLeaderboard: v.optional(v.boolean()),
       summaries: v.optional(v.boolean()),
       personalActions: v.optional(v.boolean()),
+      aiAnswers: v.optional(v.boolean()),
+      aiAnswersUseReplies: v.optional(v.boolean()),
     }),
   }).index("by_guild", ["guildId", "requestedAt"]),
+
+  /** Answers a server wrote for "@Otto …" questions, matched by phrase with no AI. */
+  savedReplies: defineTable({
+    guildId: v.string(),
+    /** For managers; members only see the reply. */
+    name: v.string(),
+    /** Phrases to listen for, matched as whole words ignoring case and punctuation. */
+    triggers: v.array(v.string()),
+    reply: v.string(),
+    enabled: v.boolean(),
+    updatedAt: v.number(),
+  }).index("by_guild", ["guildId"]),
+
+  /** One row per AI answer, for the per-person and per-server limits. Pruned after 2 days. */
+  aiAnswerUsage: defineTable({
+    guildId: v.string(),
+    userId: v.string(),
+    at: v.number(),
+  })
+    .index("by_guild_at", ["guildId", "at"])
+    .index("by_guild_user_at", ["guildId", "userId", "at"])
+    .index("by_at", ["at"]),
 
   /** Display info for people who show up on leaderboards. */
   discordUsers: defineTable({

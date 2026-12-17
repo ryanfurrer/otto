@@ -57,6 +57,13 @@ async function deleteTracker(ctx: MutationCtx, trackerId: Id<"trackers">) {
   await ctx.scheduler.runAfter(0, internal.trackers.purge, { trackerId });
 }
 
+async function repliesOf(ctx: MutationCtx, guildId: string) {
+  return await ctx.db
+    .query("savedReplies")
+    .withIndex("by_guild", (q) => q.eq("guildId", guildId))
+    .collect();
+}
+
 async function schedulesOf(ctx: MutationCtx, guildId: string) {
   return await ctx.db
     .query("summarySchedules")
@@ -82,6 +89,7 @@ async function moveData(ctx: MutationCtx, from: string, to: string) {
     .collect();
   for (const row of subs) await ctx.db.patch(row._id, { guildId: to });
   for (const row of await schedulesOf(ctx, from)) await ctx.db.patch(row._id, { guildId: to });
+  for (const row of await repliesOf(ctx, from)) await ctx.db.patch(row._id, { guildId: to });
   await ctx.scheduler.runAfter(0, internal.guildData.moveHistory, { from, to, before });
 }
 
@@ -159,6 +167,8 @@ async function archiveGuild(ctx: MutationCtx, guild: Doc<"guilds">, actorId: str
       leaderboardVisibility: leaderboardVisibility(guild),
       summaries: guild.summaries,
       personalActions: guild.personalActions,
+      aiAnswers: guild.aiAnswers,
+      aiAnswersUseReplies: guild.aiAnswersUseReplies,
     },
   });
   await moveData(ctx, guild.guildId, archiveKey);
@@ -172,6 +182,8 @@ async function archiveGuild(ctx: MutationCtx, guild: Doc<"guilds">, actorId: str
     publicLeaderboard: undefined,
     summaries: undefined,
     personalActions: undefined,
+    aiAnswers: undefined,
+    aiAnswersUseReplies: undefined,
   });
   await seedGuild(ctx, guild.guildId);
   return { purgeAt };
@@ -246,16 +258,20 @@ export const restoreData = managerMutation({
       await deleteSubscription(ctx, sub);
     }
     for (const row of await schedulesOf(ctx, guildId)) await ctx.db.delete(row._id);
+    for (const row of await repliesOf(ctx, guildId)) await ctx.db.delete(row._id);
 
     await moveData(ctx, deletion.archiveKey, guildId);
     // Totals were counted with these settings, so they come back together.
-    const { timezone, weekStart, managerRoleIds, summaries, personalActions } = deletion.settings;
+    const { timezone, weekStart, managerRoleIds, summaries, personalActions, aiAnswers, aiAnswersUseReplies } =
+      deletion.settings;
     await ctx.db.patch(ctx.guild._id, {
       timezone,
       weekStart,
       managerRoleIds,
       summaries,
       personalActions,
+      aiAnswers,
+      aiAnswersUseReplies,
       leaderboardVisibility: leaderboardVisibility(deletion.settings),
       publicLeaderboard: undefined,
     });
@@ -322,6 +338,7 @@ export const purge = internalMutation({
       .take(BATCH);
     for (const row of subs) await deleteSubscription(ctx, row);
     for (const row of await schedulesOf(ctx, key)) await ctx.db.delete(row._id);
+    for (const row of await repliesOf(ctx, key)) await ctx.db.delete(row._id);
     const audits = await ctx.db
       .query("auditLog")
       .withIndex("by_guild", (q) => q.eq("guildId", key))
@@ -364,6 +381,7 @@ export const purge = internalMutation({
         await deleteSubscription(ctx, sub);
       }
       for (const row of await schedulesOf(ctx, guild.guildId)) await ctx.db.delete(row._id);
+      for (const row of await repliesOf(ctx, guild.guildId)) await ctx.db.delete(row._id);
       for (const row of await ctx.db
         .query("permissionCache")
         .withIndex("by_guild_user", (q) => q.eq("guildId", guild.guildId))

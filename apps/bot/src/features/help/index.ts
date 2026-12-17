@@ -9,6 +9,7 @@ import type { FunctionReturnType } from "convex/server";
 import { api, convex, isAdmin, secret } from "../../core/convex";
 import { env } from "../../core/env";
 import type { Feature, MentionCommand } from "../../core/types";
+import { answerMention } from "./answer";
 
 type HelpInfo = NonNullable<FunctionReturnType<typeof api.help.forGuild>>;
 
@@ -129,7 +130,10 @@ const helpMention: MentionCommand = {
   handle: (message) => replyToMention(message),
 };
 
-/** /help, "@Otto help", and the reply when someone says "@Otto" with something Otto doesn't know. */
+/**
+ * /help, "@Otto help", and "@Otto <anything else>": a saved reply or AI answer
+ * when there is one, or help when there isn't.
+ */
 export const help: Feature = {
   name: "help",
   commands: [
@@ -153,6 +157,9 @@ export const help: Feature = {
     },
   ],
   mentions: [helpMention],
-  mentionFallback: (message, text) =>
-    replyToMention(message, text ? "I don't know how to do that yet. Here's what I can do:" : undefined),
+  async mentionFallback(message, text) {
+    if (!text) return replyToMention(message);
+    if (await answerMention(message, text)) return;
+    await replyToMention(message, "I don't know how to do that yet. Here's what I can do:");
+  },
 };

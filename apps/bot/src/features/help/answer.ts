@@ -1,0 +1,75 @@
+import type { Message } from "discord.js";
+import { api, convex, errorMessage, secret } from "../../core/convex";
+
+/** How much of the channel goes along with a question. Matches ANSWER_CONTEXT in the backend. */
+const RECENT = { messages: 10, minutes: 30 };
+
+type Line = { name: string; text: string; bot?: boolean };
+
+function lineOf(message: Message): Line | undefined {
+  const text = message.cleanContent.trim();
+  if (!text) return undefined;
+  return {
+    name: message.member?.displayName ?? message.author.displayName,
+    text,
+    ...(message.author.bot ? { bot: true } : {}),
+  };
+}
+
+/** Up to 10 messages from the last 30 minutes before `message`, oldest first. */
+async function recentLines(message: Message<true>) {
+  const after = Date.now() - RECENT.minutes * 60_000;
+  const fetched = await message.channel.messages
+    .fetch({ before: message.id, limit: RECENT.messages })
+    .catch(() => undefined);
+  if (!fetched) return [];
+  return [...fetched.values()]
+    .filter((m) => m.createdTimestamp >= after)
+    .reverse()
+    .map(lineOf)
+    .filter((l): l is Line => !!l);
+}
+
+/** "#general" in an answer becomes a clickable channel link when the server has that channel. */
+function linkChannels(message: Message<true>, text: string) {
+  return text.replace(/(^|[\s(])#([a-z0-9_-]{1,100})\b/g, (all, before: string, name: string) => {
+    const channel = message.guild.channels.cache.find((c) => c.name === name && !c.isThread());
+    return channel ? `${before}<#${channel.id}>` : all;
+  });
+}
+
+/**
+ * Answer "@Otto <something>" that no command matched: a saved reply first, then
+ * an AI answer if the server turned those on. Returns false when there's no
+ * answer, so the caller can show help instead.
+ */
+export async function answerMention(message: Message<true>, question: string): Promise<boolean> {
+  const reply = (content: string) =>
+    message.reply({ content, allowedMentions: { parse: [], repliedUser: false } });
+  try {
+    const referenced = message.reference?.messageId
+      ? await message.fetchReference().catch(() => undefined)
+      : undefined;
+    const [recent] = await Promise.all([
+      recentLines(message),
+      message.channel.sendTyping().catch(() => {}),
+    ]);
+    const replyingTo = referenced && lineOf(referenced);
+    const result = await convex().action(api.replies.answer, {
+      secret: secret(),
+      guildId: message.guildId,
+      channelName: "name" in message.channel ? message.channel.name : "a channel",
+      userId: message.author.id,
+      askerName: message.member?.displayName ?? message.author.displayName,
+      question,
+      recent,
+      ...(replyingTo ? { replyingTo } : {}),
+    });
+    if (result.kind === "none") return false;
+    await reply(result.kind === "ai" ? linkChannels(message, result.text) : result.text);
+    return true;
+  } catch (error) {
+    await reply(errorMessage(error)).catch(() => {});
+    return true;
+  }
+}

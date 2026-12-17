@@ -7,7 +7,8 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
-import { claudeConfigured, writeTrackerDescription } from "./lib/claude";
+import { claudeConfigured, suggestTriggers, writeTrackerDescription } from "./lib/claude";
+import { cleanTriggers, normalizeForMatch, REPLY_LIMITS } from "./lib/replies";
 import { fail, managerAction } from "./lib/functions";
 import { isOwner, limit } from "./lib/limits";
 import { countUse } from "./lib/usage";
@@ -75,5 +76,25 @@ export const trackerDescription = managerAction({
       current: args.current?.slice(0, 200) || undefined,
     });
     return { description };
+  },
+});
+
+/** Suggested phrases for a saved reply, leaving out ones it has. Nothing is saved. */
+export const replyTriggers = managerAction({
+  args: {
+    name: v.string(),
+    reply: v.string(),
+    current: v.array(v.string()),
+  },
+  handler: async (ctx, args): Promise<{ phrases: string[] }> => {
+    if (!claudeConfigured()) fail("NOT_CONFIGURED", "AI helpers aren't set up on this bot.");
+    const name = args.name.trim().slice(0, REPLY_LIMITS.name);
+    const reply = args.reply.trim().slice(0, REPLY_LIMITS.reply);
+    if (!name && !reply) fail("INVALID", "Write the reply first, so the AI knows what it's about.");
+    await ctx.runMutation(internal.aiHelpers.reserve, { guildId: args.guildId, userId: ctx.actor.discordId });
+    const current = cleanTriggers(args.current);
+    const have = new Set(current.map(normalizeForMatch));
+    const suggested = await suggestTriggers({ name, reply, current });
+    return { phrases: cleanTriggers(suggested).filter((p) => !have.has(normalizeForMatch(p))) };
   },
 });
