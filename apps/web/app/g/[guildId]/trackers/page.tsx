@@ -36,6 +36,8 @@ import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "@/components/ui/toast"
 import { errorMessage } from "@/lib/errors"
+import { useNewFromUrl } from "@/lib/open-from-url"
+import { useControlledOpen } from "@/lib/use-controlled-open"
 
 export default function TrackersPage() {
   const { guildId, roleName, channelName } = useGuild()
@@ -43,6 +45,7 @@ export default function TrackersPage() {
   const jobs = useQuery(api.backfill.latest, { guildId })
   const settings = useQuery(api.guilds.getSettings, { guildId })
   const update = useMutation(api.trackers.update)
+  const [newOpen, setNewOpen] = useNewFromUrl()
 
   const toggle = async (tracker: Tracker, enabled: boolean) => {
     try {
@@ -75,6 +78,8 @@ export default function TrackersPage() {
           </p>
         </div>
         <NewTrackerDialog
+          open={newOpen}
+          onOpenChange={setNewOpen}
           trigger={
             <Button>
               <Icon icon={Add01Icon} data-icon="inline-start" />
@@ -178,14 +183,28 @@ export default function TrackersPage() {
 }
 
 /** Just what a tracker needs to exist. Everything else is set up on its page. */
-function NewTrackerDialog({ trigger }: { trigger: React.ReactElement }) {
+function NewTrackerDialog({
+  trigger,
+  ...control
+}: {
+  trigger: React.ReactElement
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+}) {
   const { guildId } = useGuild()
   const router = useRouter()
   const create = useMutation(api.trackers.create)
-  const [open, setOpen] = React.useState(false)
+  const [open, setOpen] = useControlledOpen(control)
   const [pending, setPending] = React.useState(false)
   const empty = { kind: "reaction" as "reaction" | "phrase", name: "", emoji: "", phrase: "" }
   const [form, setForm] = React.useState(empty)
+
+  // Start blank each time the dialog opens, however it was opened.
+  const [filledFor, setFilledFor] = React.useState(false)
+  if (open !== filledFor) {
+    setFilledFor(open)
+    if (open) setForm(empty)
+  }
   const isPhrase = form.kind === "phrase"
 
   const submit = async (event: React.FormEvent) => {
@@ -210,13 +229,7 @@ function NewTrackerDialog({ trigger }: { trigger: React.ReactElement }) {
   }
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (next) setForm(empty)
-        setOpen(next)
-      }}
-    >
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={trigger} />
       <DialogContent>
         <form onSubmit={submit} className="flex flex-col gap-6">

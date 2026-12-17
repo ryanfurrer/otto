@@ -53,6 +53,7 @@ import { toast } from "@/components/ui/toast"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { errorMessage } from "@/lib/errors"
 import { timeAgo } from "@/lib/time"
+import { useNewFromUrl } from "@/lib/open-from-url"
 import { useControlledOpen } from "@/lib/use-controlled-open"
 
 type Schedule = FunctionReturnType<typeof api.autoSummaries.list>["schedules"][number]
@@ -63,9 +64,13 @@ export default function SummariesPage() {
   const { guildId } = useGuild()
   const data = useQuery(api.autoSummaries.list, { guildId })
   const full = (data?.schedules.length ?? 0) >= MAX_SCHEDULES
+  const [newOpen, setNewOpen] = useNewFromUrl()
+  // Asked for a new one (from the command palette) while the button is off: don't open it later by surprise.
+  if (newOpen && data && (!data.summariesOn || full)) setNewOpen(false)
 
-  const newButton = (label: string) => (
+  const newButton = (label: string, fromUrl = false) => (
     <ScheduleDialog
+      {...(fromUrl ? { open: newOpen && !!data, onOpenChange: setNewOpen } : {})}
       trigger={
         <Button disabled={!data?.summariesOn || full}>
           <Icon icon={Add01Icon} data-icon="inline-start" />
@@ -83,7 +88,7 @@ export default function SummariesPage() {
           stretches roll into the next one instead of posting.
           {data && <> Times are in the server&apos;s timezone ({data.timezone}).</>}
         </p>
-        {newButton("New summary")}
+        {newButton("New summary", true)}
       </div>
 
       {data && !data.summariesOn && (
