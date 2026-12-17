@@ -521,13 +521,16 @@ function followBackfill(
       lastEdit = Date.now();
       const found = `**${job.counted}** new from **${job.scanned.toLocaleString("en-US")}** messages`;
       const skipped = job.skipped.length ? `\nSkipped (no access): ${channelList(job.skipped)}` : "";
+      const limited = job.stoppedAtLimit
+        ? `\n-# Stopped at this server's limit of ${(job.maxMessages ?? job.scanned).toLocaleString("en-US")} messages, so it didn't read everything.`
+        : "";
       const content =
         job.status === "running"
           ? `Counting past messages for ${label}: ${found} so far` +
             (job.currentChannel ? ` (in #${job.currentChannel}, channel ${job.channelIndex + 1} of ${job.channelCount})` : "") +
             note
           : job.status === "done"
-            ? `Done counting past messages for ${label}: ${found}.${skipped}`
+            ? `Done counting past messages for ${label}: ${found}.${skipped}${limited}`
             : job.status === "cancelled"
               ? `Stopped counting past messages for ${label}: ${found}.`
               : `Counting past messages for ${label} failed: ${job.error ?? "unknown error"}`;

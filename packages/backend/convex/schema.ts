@@ -256,12 +256,21 @@ export default defineSchema({
     status: vBackfillStatus,
     /** Only messages at or after this time; undefined = all history. */
     since: v.optional(v.number()),
-    channels: v.array(v.object({ id: v.string(), name: v.string() })),
+    /** Old jobs only. Newer jobs keep the list in `backfillChannels`, so this row stays small. */
+    channels: v.optional(v.array(v.object({ id: v.string(), name: v.string() }))),
+    /** How many channels to read. Missing on old jobs (use `channels`). */
+    channelCount: v.optional(v.number()),
+    /** Name of the channel being read, for the dashboard. */
+    currentChannel: v.optional(v.string()),
     channelIndex: v.number(),
     /** Message id to continue before, within the current channel. */
     before: v.optional(v.string()),
     scanned: v.number(),
     counted: v.number(),
+    /** Stop after reading this many messages. Missing = no limit (Otto's owner, old jobs). */
+    maxMessages: v.optional(v.number()),
+    /** It reached `maxMessages` before the end. */
+    stoppedAtLimit: v.optional(v.boolean()),
     /** Channels the bot couldn't read. */
     skipped: v.array(v.string()),
     error: v.optional(v.string()),
@@ -278,6 +287,14 @@ export default defineSchema({
   })
     .index("by_tracker", ["trackerId", "startedAt"])
     .index("by_guild", ["guildId", "startedAt"]),
+
+  /** The channels a backfill reads, in order. Deleted when the job ends. */
+  backfillChannels: defineTable({
+    backfillId: v.id("backfills"),
+    index: v.number(),
+    channelId: v.string(),
+    name: v.string(),
+  }).index("by_backfill", ["backfillId", "index"]),
 
   /** Precomputed leaderboard rows: one per (tracker, period, bucket, user). */
   trackerTotals: defineTable({

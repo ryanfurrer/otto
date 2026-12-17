@@ -1,17 +1,25 @@
 /**
- * Count past messages: reads a server's message history one page at a time and
- * counts reactions or phrases that happened before the tracker existed (or
- * while the bot was offline).
+ * Count past messages: reads a server's message history and counts reactions
+ * or phrases that happened before the tracker existed (or while the bot was
+ * offline).
  *
- * Each step is a scheduled action that fetches one page of one channel, then a
- * mutation records what it found and schedules the next step. Progress lives
- * in the `backfills` row, so the dashboard shows it live. Events are deduped
- * the same way live ones are, so running it again never counts anything twice.
+ * Each run is a scheduled action that reads up to RUN_PAGES pages (100
+ * messages each), records what it found, then saves its progress once and
+ * schedules the next run. Saving once per run, and keeping the job's row small
+ * (the channel list lives in `backfillChannels`), keeps database traffic low:
+ * the dashboard re-reads the row every time it changes. Events are deduped the
+ * same way live ones are, so running it again never counts anything twice.
  */
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalAction, internalMutation, internalQuery } from "./_generated/server";
+import {
+  internalAction,
+  internalMutation,
+  internalQuery,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server";
 import { audit } from "./lib/audit";
 import {
   type ApiChannel,
@@ -30,11 +38,13 @@ import { countsInChannel } from "./lib/channels";
 import { emojiKey } from "./lib/emoji";
 import { optionalEnv } from "./lib/env";
 import { fail, managerMutation, managerQuery } from "./lib/functions";
-import { bucketsFor, type Bucket } from "./lib/periods";
+import { isOwner, limit } from "./lib/limits";
+import { bucketsFor, type Bucket, vWeekStart } from "./lib/periods";
 import { phraseRegex } from "./lib/phrase";
 import { adjustTotals, trackerEmojis, trackerKind, trackerPhrases, upsertProfile, vProfile } from "./trackers";
 
 const DAY = 24 * 60 * 60 * 1000;
+const WEEK = 7 * DAY;
 const RANGES = { "30d": 30 * DAY, "90d": 90 * DAY, "1y": 365 * DAY } as const;
 /** A running job that hasn't made progress in this long has died (deploy, crash). */
 const STALL_MS = 15 * 60 * 1000;
@@ -44,6 +54,14 @@ const STALL_MS = 15 * 60 * 1000;
  * (see `record`).
  */
 const CHUNK = 50;
+/** Most pages one run reads before saving progress. */
+const RUN_PAGES = 30;
+/** Save progress at least this often, so the dashboard keeps moving. */
+const RUN_MS = 15_000;
+/** Channels saved per mutation when a job starts. */
+const CHANNEL_BATCH = 500;
+/** Runs that read fewer messages than this are cheap, so they don't count toward the weekly limit. */
+const FREE_RUN_MESSAGES = 1_000;
 /** Wait this long before redoing a page whose counts couldn't be saved. */
 const CONFLICT_RETRY_MS = 5_000;
 /** Pages of archived threads to list per channel (100 each). */
@@ -55,18 +73,28 @@ const RANGE_LABELS = { "30d": "last 30 days", "90d": "last 90 days", "1y": "last
 /** When the job finishes: DM whoever started it (default), post in a channel, or say nothing. */
 export const vNotify = v.union(v.literal("dm"), v.literal("channel"), v.literal("off"));
 
+function channelCountOf(job: Doc<"backfills">) {
+  return job.channelCount ?? job.channels?.length ?? 0;
+}
+
+function isStalled(job: Doc<"backfills">) {
+  return job.status === "running" && Date.now() - job.updatedAt > STALL_MS;
+}
+
 function publicBackfill(job: Doc<"backfills">) {
-  const stalled = job.status === "running" && Date.now() - job.updatedAt > STALL_MS;
+  const stalled = isStalled(job);
   return {
     _id: job._id,
     trackerId: job.trackerId,
     status: stalled ? ("failed" as const) : job.status,
     since: job.since,
-    channelCount: job.channels.length,
+    channelCount: channelCountOf(job),
     channelIndex: job.channelIndex,
-    currentChannel: job.channels[job.channelIndex]?.name,
+    currentChannel: job.currentChannel ?? job.channels?.[job.channelIndex]?.name,
     scanned: job.scanned,
     counted: job.counted,
+    maxMessages: job.maxMessages,
+    stoppedAtLimit: job.stoppedAtLimit ?? false,
     skipped: job.skipped,
     error: stalled ? "Stopped making progress." : job.error,
     startedAt: job.startedAt,
@@ -77,6 +105,61 @@ function publicBackfill(job: Doc<"backfills">) {
 }
 
 export type PublicBackfill = ReturnType<typeof publicBackfill>;
+
+/**
+ * This server's runs in the last 7 days that count toward its weekly limit,
+ * newest first. The owner's runs, and small runs, are free. A running job
+ * starts counting once it has read FREE_RUN_MESSAGES.
+ */
+async function runsThisWeek(ctx: { db: QueryCtx["db"] }, guildId: string, now: number) {
+  const jobs = await ctx.db
+    .query("backfills")
+    .withIndex("by_guild", (q) => q.eq("guildId", guildId).gte("startedAt", now - WEEK))
+    .order("desc")
+    .take(200);
+  return jobs.filter((job) => !isOwner(job.startedBy) && job.scanned >= FREE_RUN_MESSAGES);
+}
+
+/** How many more runs this server has this week, and how much each can read. Null = no limits (Otto's owner). */
+async function allowanceFor(ctx: { db: QueryCtx["db"] }, guildId: string, actorId: string) {
+  if (isOwner(actorId)) return null;
+  const now = Date.now();
+  const [perWeek, maxMessages, runs] = await Promise.all([
+    limit(ctx, "backfillsPerWeek", guildId),
+    limit(ctx, "backfillMaxMessages", guildId),
+    runsThisWeek(ctx, guildId, now),
+  ]);
+  const left = Math.max(perWeek - runs.length, 0);
+  // A run frees up when the newest one past the limit is 7 days old.
+  const blocking = left === 0 ? runs[perWeek - 1] : undefined;
+  return { perWeek, left, maxMessages, nextAt: blocking ? blocking.startedAt + WEEK : null };
+}
+
+/** "once", "twice", "3 times" */
+function timesText(n: number) {
+  return n === 1 ? "once" : n === 2 ? "twice" : `${n} times`;
+}
+
+/** "in 3 hours", "in 2 days" */
+function waitText(ms: number) {
+  const hours = Math.max(1, Math.ceil(ms / (60 * 60 * 1000)));
+  if (hours < 24) return `in ${hours} hour${hours === 1 ? "" : "s"}`;
+  const days = Math.ceil(hours / 24);
+  return `in ${days} day${days === 1 ? "" : "s"}`;
+}
+
+/** Mark a job finished, tell whoever asked (if `notify`), and clear its channel list. */
+async function endJob(
+  ctx: MutationCtx,
+  job: Doc<"backfills">,
+  fields: { status: "done" | "failed" | "cancelled"; error?: string; stoppedAtLimit?: boolean },
+  notify: boolean,
+) {
+  const now = Date.now();
+  await ctx.db.patch(job._id, { ...fields, finishedAt: now, updatedAt: now });
+  if (notify && job.alert) await ctx.scheduler.runAfter(0, internal.backfill.sendAlert, { backfillId: job._id });
+  await ctx.scheduler.runAfter(0, internal.backfill.dropChannels, { backfillId: job._id });
+}
 
 /** Start counting past messages for a tracker. */
 export const start = managerMutation({
@@ -100,12 +183,8 @@ export const start = managerMutation({
       .take(20);
     for (const job of recent) {
       if (job.status !== "running") continue;
-      if (Date.now() - job.updatedAt > STALL_MS) {
-        await ctx.db.patch(job._id, {
-          status: "failed",
-          error: "Stopped making progress.",
-          finishedAt: Date.now(),
-        });
+      if (isStalled(job)) {
+        await endJob(ctx, job, { status: "failed", error: "Stopped making progress." }, false);
         continue;
       }
       // One at a time per server keeps us well inside Discord's rate limits.
@@ -114,15 +193,26 @@ export const start = managerMutation({
     }
 
     const now = Date.now();
+    const allowance = await allowanceFor(ctx, guildId, ctx.actor.discordId);
+    if (allowance && allowance.left === 0) {
+      fail(
+        "LIMIT",
+        allowance.perWeek === 0
+          ? "Counting past messages is turned off for this server."
+          : `This server has counted past messages ${timesText(allowance.perWeek)} this week. You can start another ${waitText((allowance.nextAt ?? now) - now)}.`,
+      );
+    }
+
     const id = await ctx.db.insert("backfills", {
       guildId,
       trackerId,
       status: "running",
       since: range === "all" ? undefined : now - RANGES[range],
-      channels: [],
+      channelCount: 0,
       channelIndex: 0,
       scanned: 0,
       counted: 0,
+      maxMessages: allowance?.maxMessages,
       skipped: [],
       startedAt: now,
       updatedAt: now,
@@ -146,7 +236,7 @@ export const cancel = managerMutation({
     const job = await ctx.db.get(backfillId);
     if (!job || job.guildId !== guildId) fail("NOT_FOUND", "That job doesn't exist.");
     if (job.status !== "running") return;
-    await ctx.db.patch(backfillId, { status: "cancelled", finishedAt: Date.now(), updatedAt: Date.now() });
+    await endJob(ctx, job, { status: "cancelled" }, false);
   },
 });
 
@@ -167,8 +257,15 @@ export const latest = managerQuery({
   },
 });
 
+/** Runs left this week and how much each can read, for the "Count past messages" dialog. Null = no limits. */
+export const allowance = managerQuery({
+  args: {},
+  handler: async (ctx, { guildId }) => allowanceFor(ctx, guildId, ctx.actor.discordId),
+});
+
 // ------------------------------------------------------------- internals
 
+/** What a run needs: the job, its tracker and server, and the next channels to read. */
 export const context = internalQuery({
   args: { backfillId: v.id("backfills") },
   handler: async (ctx, { backfillId }) => {
@@ -181,21 +278,57 @@ export const context = internalQuery({
       .withIndex("by_guildId", (q) => q.eq("guildId", job.guildId))
       .unique();
     if (!guild) return null;
-    return { job, tracker, managerRoleIds: guild.managerRoleIds };
+    // One run moves through at most RUN_PAGES channels.
+    const channels = job.channels
+      ? job.channels.slice(job.channelIndex, job.channelIndex + RUN_PAGES + 1)
+      : (
+          await ctx.db
+            .query("backfillChannels")
+            .withIndex("by_backfill", (q) => q.eq("backfillId", backfillId).gte("index", job.channelIndex))
+            .take(RUN_PAGES + 1)
+        ).map((c) => ({ id: c.channelId, name: c.name }));
+    return {
+      job,
+      tracker,
+      managerRoleIds: guild.managerRoleIds,
+      timezone: guild.timezone,
+      weekStart: guild.weekStart,
+      channelCount: channelCountOf(job),
+      channels,
+    };
   },
 });
 
+/** Save part of the channel list. False if the job was cancelled meanwhile. */
+export const addChannels = internalMutation({
+  args: {
+    backfillId: v.id("backfills"),
+    from: v.number(),
+    channels: v.array(v.object({ id: v.string(), name: v.string() })),
+  },
+  handler: async (ctx, { backfillId, from, channels }) => {
+    const job = await ctx.db.get(backfillId);
+    if (!job || job.status !== "running") return false;
+    for (const [i, channel] of channels.entries()) {
+      await ctx.db.insert("backfillChannels", { backfillId, index: from + i, channelId: channel.id, name: channel.name });
+    }
+    return true;
+  },
+});
+
+/** The channel list is saved: note its size and start reading. */
 export const setChannels = internalMutation({
   args: {
     backfillId: v.id("backfills"),
-    channels: v.array(v.object({ id: v.string(), name: v.string() })),
+    channelCount: v.number(),
+    firstChannel: v.optional(v.string()),
     /** Channels in the filter that Otto can't read. */
     skipped: v.array(v.string()),
   },
-  handler: async (ctx, { backfillId, channels, skipped }) => {
+  handler: async (ctx, { backfillId, channelCount, firstChannel, skipped }) => {
     const job = await ctx.db.get(backfillId);
     if (!job || job.status !== "running") return;
-    await ctx.db.patch(backfillId, { channels, skipped, updatedAt: Date.now() });
+    await ctx.db.patch(backfillId, { channelCount, currentChannel: firstChannel, skipped, updatedAt: Date.now() });
     await ctx.scheduler.runAfter(0, internal.backfill.step, { backfillId });
   },
 });
@@ -209,10 +342,21 @@ export const finish = internalMutation({
   handler: async (ctx, { backfillId, status, error }) => {
     const job = await ctx.db.get(backfillId);
     if (!job || job.status !== "running") return;
-    const now = Date.now();
-    await ctx.db.patch(backfillId, { status, error, finishedAt: now, updatedAt: now });
-    if (job.alert) {
-      await ctx.scheduler.runAfter(0, internal.backfill.sendAlert, { backfillId });
+    await endJob(ctx, job, { status, error }, true);
+  },
+});
+
+/** Delete a finished job's channel list, a batch at a time. */
+export const dropChannels = internalMutation({
+  args: { backfillId: v.id("backfills") },
+  handler: async (ctx, { backfillId }) => {
+    const rows = await ctx.db
+      .query("backfillChannels")
+      .withIndex("by_backfill", (q) => q.eq("backfillId", backfillId))
+      .take(CHANNEL_BATCH);
+    for (const row of rows) await ctx.db.delete(row._id);
+    if (rows.length === CHANNEL_BATCH) {
+      await ctx.scheduler.runAfter(0, internal.backfill.dropChannels, { backfillId });
     }
   },
 });
@@ -249,22 +393,24 @@ const vEvent = v.object({
   emojis: v.optional(v.array(v.string())),
 });
 
-/** Record found events. Returns how many were new, or null if the job was cancelled. */
+/**
+ * Record found events. Returns how many were new, or null if the job was
+ * cancelled. Progress is saved separately, once per run (see `save`).
+ */
 export const record = internalMutation({
   args: {
     backfillId: v.id("backfills"),
     events: v.array(vEvent),
     profiles: v.array(vProfile),
+    /** The server's, so each event lands in the right day, week and month. */
+    timezone: v.string(),
+    weekStart: vWeekStart,
   },
-  handler: async (ctx, { backfillId, events, profiles }) => {
+  handler: async (ctx, { backfillId, events, profiles, timezone, weekStart }) => {
     const job = await ctx.db.get(backfillId);
     if (!job || job.status !== "running") return null;
     const tracker = await ctx.db.get(job.trackerId);
-    const guild = await ctx.db
-      .query("guilds")
-      .withIndex("by_guildId", (q) => q.eq("guildId", job.guildId))
-      .unique();
-    if (!tracker || !guild) return null;
+    if (!tracker) return null;
 
     let added = 0;
     // Add up each leaderboard row's change first, then write each row once.
@@ -287,7 +433,7 @@ export const record = internalMutation({
         }
         continue;
       }
-      const buckets = bucketsFor(event.at, guild.timezone, guild.weekStart);
+      const buckets = bucketsFor(event.at, timezone, weekStart);
       await ctx.db.insert("trackerEvents", {
         guildId: job.guildId,
         trackerId: tracker._id,
@@ -307,39 +453,57 @@ export const record = internalMutation({
     }
     // Only fill in people we haven't seen: the bot's live profiles have server nicknames.
     for (const profile of profiles) await upsertProfile(ctx, profile, { overwrite: false });
-    await ctx.db.patch(backfillId, { counted: job.counted + added, updatedAt: Date.now() });
     return added;
   },
 });
 
-/** Move the cursor after a page and schedule the next step. */
-export const advance = internalMutation({
+/** Save a run's progress, then schedule the next run or end the job. */
+export const save = internalMutation({
   args: {
     backfillId: v.id("backfills"),
+    channelIndex: v.number(),
+    /** Message id to continue before, within the current channel. */
+    before: v.optional(v.string()),
+    /** Read and counted in this run. */
     scanned: v.number(),
-    /** Next page of this channel, or null when the channel is done. */
-    before: v.union(v.string(), v.null()),
-    skipChannel: v.optional(v.string()),
-    /** Retry the same page after this long (rate limited). */
+    counted: v.number(),
+    /** Channels this run couldn't read. */
+    skipped: v.array(v.string()),
+    /** Run again after this long (rate limited, or a write conflict). Default: right away. */
     retryInMs: v.optional(v.number()),
+    end: v.optional(v.union(v.literal("done"), v.literal("limit"), v.literal("failed"))),
+    error: v.optional(v.string()),
   },
-  handler: async (ctx, { backfillId, scanned, before, skipChannel, retryInMs }) => {
-    const job = await ctx.db.get(backfillId);
+  handler: async (ctx, args) => {
+    const job = await ctx.db.get(args.backfillId);
     if (!job || job.status !== "running") return;
-    if (retryInMs !== undefined) {
-      await ctx.db.patch(backfillId, { updatedAt: Date.now() });
-      await ctx.scheduler.runAfter(retryInMs, internal.backfill.step, { backfillId });
-      return;
+    let currentChannel = job.currentChannel;
+    if (args.channelIndex !== job.channelIndex) {
+      currentChannel = job.channels
+        ? job.channels[args.channelIndex]?.name
+        : (
+            await ctx.db
+              .query("backfillChannels")
+              .withIndex("by_backfill", (q) => q.eq("backfillId", job._id).eq("index", args.channelIndex))
+              .unique()
+          )?.name;
     }
-    const channelDone = before === null;
-    await ctx.db.patch(backfillId, {
-      scanned: job.scanned + scanned,
-      channelIndex: channelDone ? job.channelIndex + 1 : job.channelIndex,
-      before: channelDone ? undefined : before,
-      skipped: skipChannel ? [...job.skipped, skipChannel] : job.skipped,
+    await ctx.db.patch(job._id, {
+      channelIndex: args.channelIndex,
+      before: args.before,
+      currentChannel,
+      scanned: job.scanned + args.scanned,
+      counted: job.counted + args.counted,
+      skipped: args.skipped.length ? [...job.skipped, ...args.skipped] : job.skipped,
       updatedAt: Date.now(),
     });
-    await ctx.scheduler.runAfter(0, internal.backfill.step, { backfillId });
+    if (args.end === "failed") {
+      await endJob(ctx, job, { status: "failed", error: args.error }, true);
+    } else if (args.end) {
+      await endJob(ctx, job, { status: "done", stoppedAtLimit: args.end === "limit" || undefined }, true);
+    } else {
+      await ctx.scheduler.runAfter(args.retryInMs ?? 0, internal.backfill.step, { backfillId: job._id });
+    }
   },
 });
 
@@ -423,7 +587,20 @@ export const prepare = internalAction({
         channels.push({ id: thread.id, name: thread.name });
       }
 
-      await ctx.runMutation(internal.backfill.setChannels, { backfillId, channels, skipped });
+      for (let i = 0; i < channels.length; i += CHANNEL_BATCH) {
+        const saved = await ctx.runMutation(internal.backfill.addChannels, {
+          backfillId,
+          from: i,
+          channels: channels.slice(i, i + CHANNEL_BATCH),
+        });
+        if (!saved) return; // Cancelled.
+      }
+      await ctx.runMutation(internal.backfill.setChannels, {
+        backfillId,
+        channelCount: channels.length,
+        firstChannel: channels[0]?.name,
+        skipped,
+      });
     } catch (error) {
       await ctx.runMutation(internal.backfill.finish, {
         backfillId,
@@ -484,139 +661,148 @@ async function listThreads(guildId: string, parents: ApiChannel[], since: number
   return [...found.values()];
 }
 
-/** Scan one page (up to 100 messages) of the current channel. */
+
+/**
+ * One run: read up to RUN_PAGES pages (100 messages each) through the
+ * channels, recording what's found, then save progress once.
+ */
 export const step = internalAction({
   args: { backfillId: v.id("backfills") },
   handler: async (ctx, { backfillId }) => {
     const data = await ctx.runQuery(internal.backfill.context, { backfillId });
     if (!data) return;
-    const { job, tracker } = data;
-    const channel = job.channels[job.channelIndex];
-    if (!channel) {
-      await ctx.runMutation(internal.backfill.finish, { backfillId, status: "done" });
-      return;
-    }
+    const { job, tracker, channels, channelCount } = data;
+
+    const startedAt = Date.now();
+    let index = job.channelIndex;
+    let before = job.before;
+    let scanned = 0;
+    let counted = 0;
+    const skipped: string[] = [];
+    let access: ((userId: string) => Promise<boolean>) | undefined;
+    const save = (rest: { retryInMs?: number; end?: "done" | "limit" | "failed"; error?: string } = {}) =>
+      ctx.runMutation(internal.backfill.save, { backfillId, channelIndex: index, before, scanned, counted, skipped, ...rest });
 
     try {
-      let messages: ApiMessage[];
-      try {
-        messages = await discordRequest<ApiMessage[]>(
-          `/channels/${channel.id}/messages?limit=100${job.before ? `&before=${job.before}` : ""}`,
-        );
-      } catch (error) {
-        // No access to this channel: note it and move on.
-        if (error instanceof DiscordApiError && (error.status === 403 || error.status === 404)) {
-          await ctx.runMutation(internal.backfill.advance, {
-            backfillId,
-            scanned: 0,
-            before: null,
-            skipChannel: channel.name,
-          });
+      for (let page = 0; page < RUN_PAGES && Date.now() - startedAt < RUN_MS; page++) {
+        if (index >= channelCount) break;
+        if (job.maxMessages !== undefined && job.scanned + scanned >= job.maxMessages) {
+          await save({ end: "limit" });
           return;
         }
-        throw error;
-      }
+        const channel = channels[index - job.channelIndex];
+        if (!channel) break; // Past what this run loaded: the next run carries on.
 
-      // Newest first. Stop at the start of the range.
-      const inRange = messages.filter((m) => job.since === undefined || Date.parse(m.timestamp) >= job.since);
-      const reachedEnd = messages.length < 100 || inRange.length < messages.length;
-      const counted = inRange.filter(
-        (m) => COUNTED_TYPES.has(m.type) && !m.author.bot && !m.webhook_id,
-      );
-
-      const events: (typeof vEvent.type)[] = [];
-      const profiles = new Map<string, typeof vProfile.type>();
-
-      if (trackerKind(tracker) === "phrase") {
-        const patterns = trackerPhrases(tracker).map((p) => phraseRegex(p, tracker.matchCase ?? false));
-        for (const m of counted) {
-          if (!patterns.some((pattern) => pattern.test(m.content))) continue;
-          events.push({
-            messageId: m.id,
-            channelId: channel.id,
-            reactorId: m.author.id,
-            targetId: m.author.id,
-            at: Date.parse(m.timestamp),
-          });
-          profiles.set(m.author.id, profileOf(m.author));
-        }
-      } else {
-        const access = await accessChecker(job.guildId, tracker, data.managerRoleIds);
-        const keys = new Set(trackerEmojis(tracker).map((e) => e.emoji));
-        for (const m of counted) {
-          // Skin tones are separate reactions on Discord; they all count as one emoji here.
-          // Someone using two of the tracker's emoji still counts once.
-          const matching = (m.reactions ?? []).filter((r) => keys.has(emojiKey(r.emoji)));
-          const reactors = new Map<string, ApiUser>();
-          const used = new Map<string, Set<string>>();
-          for (const reaction of matching) {
-            for (const user of await reactionUsers(channel.id, m.id, reaction)) {
-              reactors.set(user.id, user);
-              const set = used.get(user.id) ?? new Set();
-              used.set(user.id, set.add(emojiKey(reaction.emoji)));
-            }
+        let messages: ApiMessage[];
+        try {
+          messages = await discordRequest<ApiMessage[]>(
+            `/channels/${channel.id}/messages?limit=100${before ? `&before=${before}` : ""}`,
+          );
+        } catch (error) {
+          // No access to this channel: note it and move on.
+          if (error instanceof DiscordApiError && (error.status === 403 || error.status === 404)) {
+            skipped.push(channel.name);
+            index++;
+            before = undefined;
+            continue;
           }
-          for (const user of reactors.values()) {
-            if (user.bot) continue;
-            if (!tracker.allowSelf && user.id === m.author.id) continue;
-            if (!(await access(user.id))) continue;
+          throw error;
+        }
+
+        // Newest first. Stop at the start of the range.
+        const inRange = messages.filter((m) => job.since === undefined || Date.parse(m.timestamp) >= job.since);
+        const reachedEnd = messages.length < 100 || inRange.length < messages.length;
+        const countable = inRange.filter((m) => COUNTED_TYPES.has(m.type) && !m.author.bot && !m.webhook_id);
+
+        const events: (typeof vEvent.type)[] = [];
+        const profiles = new Map<string, typeof vProfile.type>();
+
+        if (trackerKind(tracker) === "phrase") {
+          const patterns = trackerPhrases(tracker).map((p) => phraseRegex(p, tracker.matchCase ?? false));
+          for (const m of countable) {
+            if (!patterns.some((pattern) => pattern.test(m.content))) continue;
             events.push({
               messageId: m.id,
               channelId: channel.id,
-              reactorId: user.id,
+              reactorId: m.author.id,
               targetId: m.author.id,
               at: Date.parse(m.timestamp),
-              emojis: [...(used.get(user.id) ?? [])],
             });
-            profiles.set(user.id, profileOf(user));
             profiles.set(m.author.id, profileOf(m.author));
           }
+        } else {
+          const keys = new Set(trackerEmojis(tracker).map((e) => e.emoji));
+          for (const m of countable) {
+            // Skin tones are separate reactions on Discord; they all count as one emoji here.
+            // Someone using two of the tracker's emoji still counts once.
+            const matching = (m.reactions ?? []).filter((r) => keys.has(emojiKey(r.emoji)));
+            if (matching.length === 0) continue;
+            access ??= await accessChecker(job.guildId, tracker, data.managerRoleIds);
+            const reactors = new Map<string, ApiUser>();
+            const used = new Map<string, Set<string>>();
+            for (const reaction of matching) {
+              for (const user of await reactionUsers(channel.id, m.id, reaction)) {
+                reactors.set(user.id, user);
+                const set = used.get(user.id) ?? new Set();
+                used.set(user.id, set.add(emojiKey(reaction.emoji)));
+              }
+            }
+            for (const user of reactors.values()) {
+              if (user.bot) continue;
+              if (!tracker.allowSelf && user.id === m.author.id) continue;
+              if (!(await access(user.id))) continue;
+              events.push({
+                messageId: m.id,
+                channelId: channel.id,
+                reactorId: user.id,
+                targetId: m.author.id,
+                at: Date.parse(m.timestamp),
+                emojis: [...(used.get(user.id) ?? [])],
+              });
+              profiles.set(user.id, profileOf(user));
+              profiles.set(m.author.id, profileOf(m.author));
+            }
+          }
         }
-      }
 
-      for (let i = 0; i < Math.max(events.length, 1); i += CHUNK) {
-        let added: number | null;
-        try {
-          added = await ctx.runMutation(internal.backfill.record, {
-            backfillId,
-            events: events.slice(i, i + CHUNK),
-            profiles: i === 0 ? [...profiles.values()] : [],
-          });
-        } catch (error) {
-          if (!isWriteConflict(error)) throw error;
-          // Live counting kept writing the same rows. Redo this page shortly:
-          // what was already saved is skipped, so nothing counts twice.
-          await ctx.runMutation(internal.backfill.advance, {
-            backfillId,
-            scanned: 0,
-            before: job.before ?? null,
-            retryInMs: CONFLICT_RETRY_MS,
-          });
-          return;
+        // Most pages find nothing, so they skip the database entirely.
+        for (let i = 0; i < events.length; i += CHUNK) {
+          let added: number | null;
+          try {
+            added = await ctx.runMutation(internal.backfill.record, {
+              backfillId,
+              events: events.slice(i, i + CHUNK),
+              profiles: i === 0 ? [...profiles.values()] : [],
+              timezone: data.timezone,
+              weekStart: data.weekStart,
+            });
+          } catch (error) {
+            if (!isWriteConflict(error)) throw error;
+            // Live counting kept writing the same rows. Redo this page shortly:
+            // what was already saved is skipped, so nothing counts twice.
+            await save({ retryInMs: CONFLICT_RETRY_MS });
+            return;
+          }
+          if (added === null) return; // Cancelled.
+          counted += added;
         }
-        if (added === null) return; // cancelled
+
+        scanned += inRange.length;
+        if (reachedEnd) {
+          index++;
+          before = undefined;
+        } else {
+          before = messages[messages.length - 1].id;
+        }
       }
-      await ctx.runMutation(internal.backfill.advance, {
-        backfillId,
-        scanned: inRange.length,
-        before: reachedEnd ? null : messages[messages.length - 1].id,
-      });
+      await save(index >= channelCount ? { end: "done" } : {});
     } catch (error) {
       if (error instanceof DiscordApiError && error.status === 429) {
-        // Still rate limited after retries: wait a bit and redo this page.
-        await ctx.runMutation(internal.backfill.advance, {
-          backfillId,
-          scanned: 0,
-          before: job.before ?? null,
-          retryInMs: 30_000,
-        });
+        // Still rate limited after retries: keep what this run read and try again in a bit.
+        await save({ retryInMs: 30_000 });
         return;
       }
-      await ctx.runMutation(internal.backfill.finish, {
-        backfillId,
-        status: "failed",
-        error: describe(error),
-      });
+      await save({ end: "failed", error: describe(error) });
     }
   },
 });
@@ -666,12 +852,17 @@ function alertText(job: Doc<"backfills">, label: string, guildName: string) {
     ? `\n[Open trackers](<${optionalEnv("SITE_URL")!.replace(/\/$/, "")}/g/${job.guildId}/trackers>)`
     : "";
   if (job.status === "done") {
+    const channels = channelCountOf(job);
+    const limitNote = job.stoppedAtLimit
+      ? `\n-# Stopped at this server's limit of ${numberFormat.format(job.maxMessages ?? job.scanned)} messages, so it didn't read everything.`
+      : "";
     const skipped = job.skipped.length
       ? `\n-# Skipped ${channelList(job.skipped)} (Otto can't read them)`
       : "";
     return (
       `✅ Finished counting past messages for ${label} (${range}) in **${guildName}**.\n` +
-      `Found ${found} across ${job.channels.length} channel${job.channels.length === 1 ? "" : "s"} in ${duration((job.finishedAt ?? Date.now()) - job.startedAt)}.` +
+      `Found ${found} across ${channels} channel${channels === 1 ? "" : "s"} in ${duration((job.finishedAt ?? Date.now()) - job.startedAt)}.` +
+      limitNote +
       skipped +
       link
     );

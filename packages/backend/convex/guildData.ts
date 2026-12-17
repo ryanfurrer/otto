@@ -139,6 +139,7 @@ async function archiveGuild(ctx: MutationCtx, guild: Doc<"guilds">, actorId: str
   for (const job of running) {
     if (job.status === "running") {
       await ctx.db.patch(job._id, { status: "cancelled", finishedAt: now, updatedAt: now });
+      await ctx.scheduler.runAfter(0, internal.backfill.dropChannels, { backfillId: job._id });
     }
   }
 
@@ -330,7 +331,11 @@ export const purge = internalMutation({
       .query("backfills")
       .withIndex("by_guild", (q) => q.eq("guildId", key))
       .take(BATCH);
-    for (const row of jobs) await ctx.db.delete(row._id);
+    for (const row of jobs) {
+      await ctx.db.delete(row._id);
+      // Usually gone already: a job's channel list is deleted when it ends.
+      await ctx.scheduler.runAfter(0, internal.backfill.dropChannels, { backfillId: row._id });
+    }
     const reactions = await ctx.db
       .query("emojiTotals")
       .withIndex("by_board", (q) => q.eq("guildId", key))

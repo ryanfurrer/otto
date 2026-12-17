@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { useMutation } from "convex/react"
+import { useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import type { FunctionReturnType } from "convex/server"
 import { Icon } from "@/components/ui/icon"
@@ -37,6 +37,7 @@ import { errorMessage } from "@/lib/errors"
 
 export type Tracker = FunctionReturnType<typeof api.trackers.list>[number]
 export type Job = FunctionReturnType<typeof api.backfill.latest>[number]
+type Allowance = NonNullable<FunctionReturnType<typeof api.backfill.allowance>>
 export type Range = "30d" | "90d" | "1y" | "all"
 
 export const RANGES: { value: Range; label: string }[] = [
@@ -98,6 +99,9 @@ export function JobStatus({ job }: { job: Job | undefined }) {
       {job.status === "done" && <Icon icon={CheckmarkCircle02Icon} className="size-3.5 shrink-0 text-success" />}
       <span>
         {job.status === "cancelled" ? "Stopped counting past messages" : "Counted past messages"} ({found})
+        {job.stoppedAtLimit && (
+          <>. Stopped at this server&apos;s limit of {countFormat.format(job.maxMessages ?? job.scanned)} messages</>
+        )}
         {job.skipped.length > 0 && <>. Skipped {channelList(job.skipped)} (no access)</>}
         {job.alertError && <>. {job.alertError}</>}
       </span>
@@ -112,6 +116,21 @@ export function channelList(names: string[], max = 5) {
     .map((c) => `#${c}`)
     .join(", ")
   return names.length > max ? `${shown} and ${names.length - max} more` : shown
+}
+
+/** "in 3 hours", "in 2 days" */
+function waitText(ms: number) {
+  const hours = Math.max(1, Math.ceil(ms / (60 * 60 * 1000)))
+  if (hours < 24) return `in ${hours} hour${hours === 1 ? "" : "s"}`
+  const days = Math.ceil(hours / 24)
+  return `in ${days} day${days === 1 ? "" : "s"}`
+}
+
+/** Runs left this week, next to Start. */
+function allowanceText(allowance: Allowance, now: number) {
+  if (allowance.perWeek === 0) return "Turned off for this server"
+  if (allowance.left > 0) return `${allowance.left} of ${allowance.perWeek} left this week`
+  return `All ${allowance.perWeek} used this week. Next one ${waitText((allowance.nextAt ?? now) - now)}`
 }
 
 export type Notify = { notify: "dm" | "channel" | "off"; channelId: string | null }
@@ -167,6 +186,10 @@ export function BackfillDialog({
   const [range, setRange] = React.useState<Range>("90d")
   const [notify, setNotify] = React.useState(NOTIFY_DEFAULT)
   const [pending, setPending] = React.useState(false)
+  // Null when this person has no limits (Otto's owner).
+  const allowance = useQuery(api.backfill.allowance, open ? { guildId } : "skip")
+  const outOfRuns = !!allowance && allowance.left === 0
+  const [now, setNow] = React.useState(() => Date.now())
 
   const submit = async () => {
     setPending(true)
@@ -181,7 +204,13 @@ export function BackfillDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setNow(Date.now())
+        setOpen(next)
+      }}
+    >
       {variant === "button" ? (
         <DialogTrigger render={<Button variant="outline" disabled={running || !tracker.enabled} />}>
           <Icon icon={TimeQuarterPassIcon} data-icon="inline-start" />
@@ -223,12 +252,16 @@ export function BackfillDialog({
           <FieldDescription>
             Every channel, thread, forum post and voice chat this tracker counts in, if Otto can read it. You can leave
             this page while it runs.
+            {allowance && <> Each count reads up to {countFormat.format(allowance.maxMessages)} messages.</>}
           </FieldDescription>
           {range === "all" && <AllTimeNotice />}
         </Field>
         <NotifyField value={notify} onChange={setNotify} />
-        <DialogFooter>
-          <Button onClick={submit} disabled={pending || !notifyReady(notify)}>
+        <DialogFooter className="sm:items-center">
+          {allowance && (
+            <p className="trim-y text-sm text-muted-foreground sm:me-auto">{allowanceText(allowance, now)}</p>
+          )}
+          <Button onClick={submit} disabled={pending || !notifyReady(notify) || outOfRuns}>
             {pending && <Spinner data-icon="inline-start" />}
             Start counting
           </Button>
