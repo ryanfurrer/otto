@@ -14,11 +14,13 @@ import {
   Cancel01Icon,
   Delete02Icon,
   Message01Icon,
+  PencilEdit01Icon,
   Tick02Icon,
 } from "@hugeicons/core-free-icons"
 
 import { DiscordReplyPreview } from "@/components/app/discord-preview"
 import { useGuild } from "@/components/app/guild-context"
+import { RowActions } from "@/components/app/row-actions"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
   AlertDialog,
@@ -36,7 +38,7 @@ import { Card, CardDescription, CardHeader, CardTitle, CardContent } from "@/com
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldTitle } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item"
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
@@ -68,7 +70,7 @@ export default function SavedRepliesPage() {
   return (
     <div className="flex max-w-3xl flex-col gap-10">
       <div className="flex flex-col gap-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex flex-wrap items-end justify-between gap-4">
           <p className="max-w-prose text-sm text-muted-foreground">
             When someone @mentions Otto, it checks your saved replies first. Each one listens for a few phrases and
             always gives the same answer, with no AI.
@@ -194,6 +196,7 @@ function plainText(text: string) {
 function ReplyRow({ reply, onEdit }: { reply: Reply; onEdit: () => void }) {
   const { guildId } = useGuild()
   const setEnabled = useMutation(api.replies.setEnabled)
+  const [removing, setRemoving] = React.useState(false)
   const toggle = async (enabled: boolean) => {
     try {
       await setEnabled({ guildId, replyId: reply._id, enabled })
@@ -207,27 +210,31 @@ function ReplyRow({ reply, onEdit }: { reply: Reply; onEdit: () => void }) {
       <ItemContent className="min-w-0 gap-2">
         <ItemTitle>
           {reply.name}
-          {!reply.enabled && <Badge variant="secondary">Off</Badge>}
+          {!reply.enabled && <Badge variant="outline">Off</Badge>}
         </ItemTitle>
         <div className="flex flex-wrap gap-1.5">
           {reply.triggers.map((trigger) => (
-            <Badge key={trigger} variant="outline" className="font-normal">
+            <Badge key={trigger} variant="secondary" className="font-normal">
               {trigger}
             </Badge>
           ))}
         </div>
         <ItemDescription className="line-clamp-1">{plainText(reply.reply)}</ItemDescription>
       </ItemContent>
-      <ItemActions>
+      <RowActions
+        actions={[
+          { label: "Edit", icon: PencilEdit01Icon, onSelect: onEdit },
+          { label: "Delete", icon: Delete02Icon, onSelect: () => setRemoving(true), destructive: true },
+        ]}
+      >
         <Switch
           checked={reply.enabled}
           onCheckedChange={(enabled) => void toggle(enabled)}
-          aria-label={`${reply.name} is ${reply.enabled ? "on" : "off"}`}
+          aria-label={reply.enabled ? "Turn off" : "Turn on"}
+          className="ms-2"
         />
-        <Button variant="outline" size="sm" onClick={onEdit}>
-          Edit
-        </Button>
-      </ItemActions>
+      </RowActions>
+      <RemoveReply reply={reply} open={removing} onOpenChange={setRemoving} />
     </Item>
   )
 }
@@ -345,7 +352,6 @@ function ReplyEditor({ reply, onClose }: { reply?: Reply; onClose: () => void })
     enabled: reply?.enabled ?? true,
   })
   const [pending, setPending] = React.useState(false)
-  const [removing, setRemoving] = React.useState(false)
   const channelNames = React.useMemo(() => resources?.allChannels.map((c) => c.name) ?? [], [resources])
   const tooLong = draft.reply.length > REPLY_LIMITS.reply
   const ready = draft.name.trim() && draft.triggers.length > 0 && draft.reply.trim() && !tooLong
@@ -446,12 +452,6 @@ function ReplyEditor({ reply, onClose }: { reply?: Reply; onClose: () => void })
         </Field>
       </div>
       <div className="flex items-center gap-2">
-        {reply && (
-          <Button type="button" variant="ghost" className="text-destructive" onClick={() => setRemoving(true)}>
-            <Icon icon={Delete02Icon} data-icon="inline-start" />
-            Delete
-          </Button>
-        )}
         <span className="grow" />
         <Button type="button" variant="outline" onClick={onClose}>
           Cancel
@@ -461,7 +461,6 @@ function ReplyEditor({ reply, onClose }: { reply?: Reply; onClose: () => void })
           {reply ? "Save" : "Add reply"}
         </Button>
       </div>
-      {reply && <RemoveReply reply={reply} open={removing} onOpenChange={setRemoving} onRemoved={onClose} />}
     </form>
   )
 }
@@ -470,12 +469,10 @@ function RemoveReply({
   reply,
   open,
   onOpenChange,
-  onRemoved,
 }: {
   reply: Reply
   open: boolean
   onOpenChange: (open: boolean) => void
-  onRemoved: () => void
 }) {
   const { guildId } = useGuild()
   const remove = useMutation(api.replies.remove)
@@ -496,7 +493,6 @@ function RemoveReply({
               try {
                 await remove({ guildId, replyId: reply._id })
                 toast.add({ title: "Deleted", type: "success" })
-                onRemoved()
               } catch (error) {
                 toast.add({ title: "Couldn't delete", description: errorMessage(error), type: "error" })
               }
