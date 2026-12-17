@@ -1,0 +1,97 @@
+/**
+ * Who may manage a server. Every manager* function goes through the same
+ * check, so testing one of them covers the rule for all.
+ */
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { api } from "./_generated/api";
+import { addGuild, newBackend, signIn } from "./test.setup";
+
+const SECRET = "test-bot-secret";
+beforeEach(() => vi.stubEnv("BOT_SECRET", SECRET));
+afterEach(() => vi.unstubAllEnvs());
+
+const bot = (fields: { isAdmin?: boolean; roleIds?: string[] }) => ({
+  secret: SECRET,
+  userId: "42",
+  isAdmin: fields.isAdmin ?? false,
+  roleIds: fields.roleIds ?? [],
+});
+
+test("the bot can manage for a server admin", async () => {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const settings = await t.query(api.guilds.getSettings, { guildId, bot: bot({ isAdmin: true }) });
+  expect(settings.viewer).toEqual({ discordId: "42", isAdmin: true });
+});
+
+test("the bot can manage for someone with a manager role", async () => {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  await expect(
+    t.query(api.guilds.getSettings, { guildId, bot: bot({ roleIds: ["role-managers"] }) }),
+  ).resolves.toMatchObject({ guildId });
+});
+
+test("the bot is refused for a regular member", async () => {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  await expect(
+    t.query(api.guilds.getSettings, { guildId, bot: bot({ roleIds: ["role-other"] }) }),
+  ).rejects.toThrow(/don't have permission/);
+});
+
+test("a wrong bot secret is refused", async () => {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  await expect(
+    t.query(api.guilds.getSettings, {
+      guildId,
+      bot: { ...bot({ isAdmin: true }), secret: "guess" },
+    }),
+  ).rejects.toThrow(/Invalid bot secret/);
+});
+
+test("the dashboard needs a fresh permission check", async () => {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const { as, discordId } = await signIn(t);
+
+  // Never checked: the dashboard is told to refresh.
+  await expect(as.query(api.guilds.getSettings, { guildId })).rejects.toThrow(/expired/);
+
+  // Checked just now as a manager: allowed.
+  await t.run((ctx) =>
+    ctx.db.insert("permissionCache", {
+      guildId,
+      discordId,
+      isMember: true,
+      canManage: true,
+      isAdmin: false,
+      checkedAt: Date.now(),
+    }),
+  );
+  await expect(as.query(api.guilds.getSettings, { guildId })).resolves.toMatchObject({ guildId });
+});
+
+test("the dashboard refuses a member who can't manage", async () => {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const { as, discordId } = await signIn(t);
+  await t.run((ctx) =>
+    ctx.db.insert("permissionCache", {
+      guildId,
+      discordId,
+      isMember: true,
+      canManage: false,
+      isAdmin: false,
+      checkedAt: Date.now(),
+    }),
+  );
+  await expect(as.query(api.guilds.getSettings, { guildId })).rejects.toThrow(/don't have permission/);
+});
+
+test("signed-out visitors are refused", async () => {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  await expect(t.query(api.guilds.getSettings, { guildId })).rejects.toThrow(/Sign in first/);
+});
