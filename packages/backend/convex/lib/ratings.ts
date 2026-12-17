@@ -19,17 +19,34 @@ export type Vote = keyof typeof RATING_EMOJI;
 export const vVote = v.union(v.literal("up"), v.literal("down"));
 
 /** The AI replies people can rate. Same names as on the Usage page. */
-export const vRatedFeature = v.union(v.literal("summary"), v.literal("scheduled summary"));
-export type RatedFeature = "summary" | "scheduled summary";
+export const vRatedFeature = v.union(
+  v.literal("summary"),
+  v.literal("scheduled summary"),
+  v.literal("ai answer"),
+);
+export type RatedFeature = "summary" | "scheduled summary" | "ai answer";
+
+/** Votes and voters are kept this long after a reply is posted. After that only the counts stay. */
+export const VOTER_DAYS = 30;
 
 /**
- * The version of each feature's prompt. Change it whenever the prompt
- * changes, so the Ratings page can compare the new one with the old.
+ * A prompt's version: a short hash of its text, so any change to the prompt
+ * gets a new version on the Ratings page without anyone keeping a number up
+ * to date. cyrb53, as 8 hex characters.
  */
-export const PROMPT_VERSIONS: Record<RatedFeature, string> = {
-  summary: "summary-1",
-  "scheduled summary": "summary-1",
-};
+export function promptVersion(text: string) {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  const hash = 4294967296 * (2097151 & h2) + (h1 >>> 0);
+  return hash.toString(16).padStart(14, "0").slice(-8);
+}
 
 /** How the bot names an emoji on a reaction: a custom emoji's id, or the unicode emoji without U+FE0F. */
 export function emojiKeyOf(emoji: string) {

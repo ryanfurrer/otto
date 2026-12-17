@@ -63,6 +63,12 @@ crons.daily(
   internal.replies.pruneUsage,
 );
 
+crons.daily(
+  "clear voters on old ratings",
+  { hourUTC: 11, minuteUTC: 5 },
+  internal.ratings.clearOldVoters,
+);
+
 crons.hourly(
   "file waiting feedback in linear",
   { minuteUTC: 15 },

@@ -1,10 +1,13 @@
 /**
  * Ratings on Otto's AI replies: one vote per person per reply (their latest),
- * counts on the reply and per day, and the staff Ratings page.
+ * counts on the reply and per day, the per-server switch, prompt versions,
+ * forgetting voters, deleting a server's ratings, and the staff Ratings page.
  */
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
-import { PROMPT_VERSIONS, voteFor, reactionPath } from "./lib/ratings";
+import { ANSWER_SYSTEM, SUMMARY_SYSTEM } from "./lib/claude";
+import { promptVersion, voteFor, reactionPath } from "./lib/ratings";
+import { PROMPT_VERSIONS } from "./ratings";
 import { addGuild, newBackend, signIn } from "./test.setup";
 
 const SECRET = "test-bot-secret";
@@ -21,15 +24,23 @@ afterEach(() => {
 
 type Backend = ReturnType<typeof newBackend>;
 
-function register(t: Backend, messageId = "m1") {
+function register(
+  t: Backend,
+  messageId = "m1",
+  feature: "summary" | "scheduled summary" | "ai answer" = "summary",
+) {
   return t.mutation(api.ratings.register, {
     secret: SECRET,
     messageId,
     guildId: "g1",
     channelId: "c1",
-    feature: "summary",
+    feature,
   });
 }
+
+const DAY = 24 * 60 * 60 * 1000;
+
+const asAdmin = { secret: SECRET, userId: "42", isAdmin: true, roleIds: [] };
 
 function vote(t: Backend, userId: string, choice: "up" | "down", messageId = "m1") {
   return t.mutation(api.ratings.vote, { secret: SECRET, messageId, userId, vote: choice });
@@ -66,11 +77,12 @@ test("a registered reply counts votes, on the reply and for its day", async () =
 test("each person has one vote: their latest", async () => {
   const t = newBackend();
   await register(t);
-  await vote(t, "u1", "up");
-  await vote(t, "u1", "up");
+  expect(await vote(t, "u1", "up")).toEqual({ counted: true });
+  expect(await vote(t, "u1", "up")).toEqual({ counted: true });
   expect(await reply(t)).toMatchObject({ up: 1, down: 0 });
 
-  await vote(t, "u1", "down");
+  // The bot is told which vote was replaced, so it can take that reaction off.
+  expect(await vote(t, "u1", "down")).toEqual({ counted: true, replaced: "up" });
   const after = await reply(t);
   expect(after).toMatchObject({ up: 0, down: 1 });
   expect(after?.lastDownAt).toBeGreaterThanOrEqual(Date.parse("2026-12-17T15:00:00Z"));
@@ -89,6 +101,18 @@ test("taking a reaction off removes the vote only if it was that one", async () 
   await unvote(t, "u1", "down");
   expect(await reply(t)).toMatchObject({ up: 0, down: 0 });
   expect(await days(t)).toMatchObject([{ replies: 1, up: 0, down: 0 }]);
+});
+
+test("taking off a reaction the bot removed after a replacement keeps the new vote", async () => {
+  const t = newBackend();
+  await register(t);
+  await vote(t, "u1", "down");
+  const { replaced } = await vote(t, "u1", "up");
+  expect(replaced).toBe("down");
+  // The bot took the 👎 off, and Discord tells it the 👎 came off.
+  await unvote(t, "u1", replaced!);
+  expect(await reply(t)).toMatchObject({ up: 1, down: 0 });
+  expect(await t.run((ctx) => ctx.db.query("replyVotes").collect())).toMatchObject([{ userId: "u1", vote: "up" }]);
 });
 
 test("votes on messages that aren't rated replies don't count", async () => {
@@ -174,6 +198,153 @@ test("people who aren't staff can't see ratings", async () => {
   const t = newBackend();
   const someone = await signIn(t, { discordId: "1000" });
   await expect(someone.as.query(api.staff.ratings, {})).rejects.toThrow(/staff/);
+});
+
+// ------------------------------------------------------------ AI answers
+
+test("AI answers are rated under their own feature, with their own prompt version", async () => {
+  const t = newBackend();
+  await register(t, "m1", "summary");
+  await register(t, "m2", "ai answer");
+  await vote(t, "u1", "up", "m2");
+  expect(await reply(t, "m2")).toMatchObject({ feature: "ai answer", prompt: promptVersion(ANSWER_SYSTEM), up: 1 });
+  const rows = await days(t);
+  expect(rows.map((r) => r.feature).sort()).toEqual(["ai answer", "summary"]);
+});
+
+// ------------------------------------------------------------ the per-server switch
+
+test("rating reactions are on by default, and a server can turn them off", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  expect(await t.query(api.guilds.getSettings, { guildId: "g1", bot: asAdmin })).toMatchObject({
+    ratingReactions: true,
+  });
+  expect(await register(t, "m1")).toEqual({ rate: true });
+
+  await t.mutation(api.guilds.updateSettings, { guildId: "g1", bot: asAdmin, ratingReactions: false });
+  expect(await t.query(api.guilds.getSettings, { guildId: "g1", bot: asAdmin })).toMatchObject({
+    ratingReactions: false,
+  });
+  // Off: the bot adds no reactions and nothing is recorded.
+  expect(await register(t, "m2", "ai answer")).toEqual({ rate: false });
+  expect(
+    await t.mutation(internal.ratings.registerPosted, {
+      messageId: "m3",
+      guildId: "g1",
+      channelId: "c1",
+      feature: "scheduled summary",
+    }),
+  ).toEqual({ rate: false });
+  expect(await reply(t, "m2")).toBeNull();
+  expect(await reply(t, "m3")).toBeNull();
+  expect(await days(t)).toMatchObject([{ replies: 1 }]);
+
+  // Back on: every reply is rated again.
+  await t.mutation(api.guilds.updateSettings, { guildId: "g1", bot: asAdmin, ratingReactions: true });
+  expect(await register(t, "m4")).toEqual({ rate: true });
+  expect(await reply(t, "m4")).not.toBeNull();
+});
+
+// ------------------------------------------------------------ prompt versions
+
+test("a prompt's version is a short hash of its text", () => {
+  const version = promptVersion(SUMMARY_SYSTEM);
+  expect(version).toMatch(/^[0-9a-f]{8}$/);
+  expect(promptVersion(SUMMARY_SYSTEM)).toBe(version);
+  expect(promptVersion(`${SUMMARY_SYSTEM} `)).not.toBe(version);
+  expect(promptVersion(ANSWER_SYSTEM)).not.toBe(version);
+  expect(PROMPT_VERSIONS).toEqual({
+    summary: version,
+    "scheduled summary": version,
+    "ai answer": promptVersion(ANSWER_SYSTEM),
+  });
+});
+
+test("each rating keeps the prompt version it was posted with", async () => {
+  const t = newBackend();
+  await register(t, "m1");
+  expect(await reply(t, "m1")).toMatchObject({ prompt: promptVersion(SUMMARY_SYSTEM) });
+  expect(await days(t)).toMatchObject([{ prompt: promptVersion(SUMMARY_SYSTEM) }]);
+});
+
+// ------------------------------------------------------------ privacy
+
+test("after 30 days voters are forgotten and only the counts stay", async () => {
+  const t = newBackend();
+  await register(t, "old");
+  await vote(t, "u1", "up", "old");
+  await vote(t, "u2", "down", "old");
+  vi.setSystemTime(Date.now() + 20 * DAY);
+  await register(t, "new");
+  await vote(t, "u1", "up", "new");
+
+  vi.setSystemTime(Date.now() + 11 * DAY);
+  await t.mutation(internal.ratings.clearOldVoters, {});
+
+  const votes = await t.run((ctx) => ctx.db.query("replyVotes").collect());
+  expect(votes).toMatchObject([{ messageId: "new", userId: "u1" }]);
+  const old = await reply(t, "old");
+  expect(old).toMatchObject({ up: 1, down: 1 });
+  expect(old?.votersClearedAt).toBeDefined();
+  const recent = await reply(t, "new");
+  expect(recent).toMatchObject({ up: 1 });
+  expect(recent?.votersClearedAt).toBeUndefined();
+
+  // Too late to vote or take a vote back: the counts don't move.
+  expect(await vote(t, "u3", "up", "old")).toEqual({ counted: false });
+  await unvote(t, "u1", "up", "old");
+  expect(await reply(t, "old")).toMatchObject({ up: 1, down: 1 });
+  expect((await days(t)).find((d) => d.day === "2026-12-17")).toMatchObject({ replies: 1, up: 1, down: 1 });
+});
+
+/**
+ * Delete the server's data and run the archive step it schedules. Scheduled
+ * functions are run by hand: convex-test runs the 30-day purge right away,
+ * since that delay is too long for a timer.
+ */
+async function deleteServerData(t: Backend) {
+  await t.mutation(api.guildData.deleteData, { guildId: "g1", bot: asAdmin });
+  const deletion = (await t.run((ctx) => ctx.db.query("guildDeletions").first()))!;
+  await t.mutation(internal.guildData.moveHistory, {
+    from: "g1",
+    to: deletion.archiveKey,
+    before: deletion.requestedAt + 1,
+  });
+  return deletion;
+}
+
+test("deleting a server's data takes its ratings, and they're erased with the rest", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await register(t, "m1");
+  await vote(t, "u1", "up", "m1");
+
+  const deletion = await deleteServerData(t);
+  const archived = await reply(t, "m1");
+  expect(archived?.guildId).toMatch(/^archived:g1:/);
+  // The server's old replies take no more votes.
+  expect(await vote(t, "u2", "up", "m1")).toEqual({ counted: false });
+
+  await t.mutation(internal.guildData.purge, { deletionId: deletion._id });
+  expect(await reply(t, "m1")).toBeNull();
+  expect(await t.run((ctx) => ctx.db.query("replyVotes").collect())).toEqual([]);
+  // The anonymous daily counts have no server on them, so they stay.
+  expect(await days(t)).toMatchObject([{ replies: 1, up: 1 }]);
+});
+
+test("restoring a server's data brings its ratings back", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await register(t, "m1");
+  await vote(t, "u1", "up", "m1");
+
+  const deletion = await deleteServerData(t);
+  await t.mutation(api.guildData.restoreData, { guildId: "g1", bot: asAdmin, deletionId: deletion._id });
+  await t.mutation(internal.guildData.moveHistory, { from: deletion.archiveKey, to: "g1", before: Date.now() + 1 });
+
+  expect(await reply(t, "m1")).toMatchObject({ guildId: "g1", up: 1 });
+  expect(await vote(t, "u1", "down", "m1")).toEqual({ counted: true, replaced: "up" });
 });
 
 test("reactions map to votes, and emoji to Discord's reaction paths", () => {

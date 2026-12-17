@@ -22,7 +22,30 @@ type Tally = Group["month"]
 
 const number = new Intl.NumberFormat()
 
-const label = (feature: string) => feature.charAt(0).toUpperCase() + feature.slice(1)
+const FEATURE_LABELS: Record<string, string> = {
+  summary: "Summary",
+  "scheduled summary": "Scheduled summary",
+  "ai answer": "AI answer",
+}
+
+const label = (feature: string) => FEATURE_LABELS[feature] ?? feature.charAt(0).toUpperCase() + feature.slice(1)
+
+/** Each area gets its own table, so summaries and AI answers are read apart. */
+const AREAS = [
+  { title: "Summaries", features: ["summary", "scheduled summary"] },
+  { title: "AI answers", features: ["ai answer"] },
+]
+
+function areaGroups(groups: Group[]) {
+  const known = new Set(AREAS.flatMap((a) => a.features))
+  const areas = AREAS.map((area) => ({
+    title: area.title,
+    groups: groups.filter((g) => area.features.includes(g.feature)),
+  }))
+  const other = groups.filter((g) => !known.has(g.feature))
+  if (other.length > 0) areas.push({ title: "Other", groups: other })
+  return areas.filter((area) => area.groups.length > 0)
+}
 
 /** Share of votes that said useful, 0 to 100, or null with no votes. */
 function usefulShare(tally: Tally) {
@@ -55,7 +78,7 @@ export default function RatingsPage() {
           </EmptyMedia>
           <EmptyTitle>No ratings yet</EmptyTitle>
           <EmptyDescription>
-            Otto adds 👍 and 👎 to the summaries it posts. Votes show up here, by UTC day.
+            Otto adds 👍 and 👎 to the summaries and AI answers it posts. Votes show up here, by UTC day.
           </EmptyDescription>
         </EmptyHeader>
       </Empty>
@@ -82,19 +105,20 @@ export default function RatingsPage() {
         <Stat label="Votes, 30 days" value={number.format(total.up + total.down)} />
         <Stat label="Useful, 30 days" value={share === null ? "None yet" : `${share}%`} />
       </div>
-      {ratings.groups.length > 0 && (
-        <Card>
+      {areaGroups(ratings.groups).map((area) => (
+        <Card key={area.title}>
           <CardHeader>
-            <CardTitle>By prompt</CardTitle>
+            <CardTitle>{area.title}</CardTitle>
             <CardDescription>
-              A new prompt or model gets its own row, so it can be compared with the last one.
+              By prompt. The prompt&apos;s code changes whenever its text does, so a new prompt or model gets its own
+              row next to the last one.
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <PromptTable groups={ratings.groups} />
+            <PromptTable groups={area.groups} />
           </CardContent>
         </Card>
-      )}
+      ))}
       <Card>
         <CardHeader>
           <CardTitle>Recently not useful</CardTitle>

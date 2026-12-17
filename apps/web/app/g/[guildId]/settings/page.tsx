@@ -229,6 +229,35 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
+      <Card variant="plain">
+        <CardHeader>
+          <CardTitle>Rating reactions</CardTitle>
+          <CardDescription>
+            Otto adds 👍 and 👎 to its AI summaries and answers, so members can say whether they helped.
+          </CardDescription>
+          <CardAction>
+            <Switch
+              aria-label="Rating reactions"
+              checked={settings.ratingReactions}
+              onCheckedChange={(on) =>
+                void save({ ratingReactions: on }, on ? "Rating reactions are on" : "Rating reactions are off")
+              }
+            />
+          </CardAction>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3 text-sm text-muted-foreground">
+          <p>
+            Votes help Otto&apos;s developer make the AI replies better. They only see how many people voted each way,
+            never who. Otto forgets who voted after 30 days and keeps only the counts.
+          </p>
+          <p>
+            Each member has one vote per reply: their latest. If Otto has Manage Messages in the channel, it takes
+            their other reaction off.
+          </p>
+          <p>Turning this off stops reactions on new replies. Replies that already have them keep them.</p>
+        </CardContent>
+      </Card>
+
       <DangerZone guildName={settings.name} />
     </div>
   )

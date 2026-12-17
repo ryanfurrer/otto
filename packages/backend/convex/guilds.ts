@@ -134,6 +134,7 @@ export const getSettings = managerQuery({
       personalActions: guild.personalActions ?? true,
       aiAnswers: guild.aiAnswers ?? false,
       aiAnswersUseReplies: guild.aiAnswersUseReplies ?? false,
+      ratingReactions: guild.ratingReactions ?? true,
       viewer: { discordId: actor.discordId, isAdmin: actor.isAdmin },
     };
   },
@@ -155,6 +156,8 @@ export const updateSettings = managerMutation({
     aiAnswers: v.optional(v.boolean()),
     /** Whether AI answers may read the server's saved replies. */
     aiAnswersUseReplies: v.optional(v.boolean()),
+    /** 👍 and 👎 on Otto's AI replies so people can rate them. */
+    ratingReactions: v.optional(v.boolean()),
   },
   handler: async (ctx, { guildId, ...changes }) => {
     const { guild, actor } = ctx;
@@ -206,6 +209,10 @@ export const updateSettings = managerMutation({
     ) {
       patch.aiAnswersUseReplies = changes.aiAnswersUseReplies;
       notes.push(`AI answers use saved replies → ${changes.aiAnswersUseReplies ? "on" : "off"}`);
+    }
+    if (changes.ratingReactions !== undefined && changes.ratingReactions !== (guild.ratingReactions ?? true)) {
+      patch.ratingReactions = changes.ratingReactions;
+      notes.push(`rating reactions → ${changes.ratingReactions ? "on" : "off"}`);
     }
     if (notes.length === 0) return { changed: false };
 

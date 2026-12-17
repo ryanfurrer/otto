@@ -394,12 +394,14 @@ export const run = internalAction({
 });
 
 /**
- * Let people rate a summary Otto posted: register it and add 👍 and 👎. If
- * Otto can't add reactions there, the summary still counts as posted.
+ * Let people rate a summary Otto posted: register it and add 👍 and 👎,
+ * unless the server turned rating reactions off. If Otto can't add reactions
+ * there, the summary still counts as posted.
  */
 async function makeRateable(ctx: ActionCtx, reply: { messageId: string; guildId: string; channelId: string }) {
   try {
-    await ctx.runMutation(internal.ratings.registerPosted, { ...reply, feature: "scheduled summary" });
+    const { rate } = await ctx.runMutation(internal.ratings.registerPosted, { ...reply, feature: "scheduled summary" });
+    if (!rate) return;
     for (const emoji of [RATING_EMOJI.up, RATING_EMOJI.down]) {
       await discordRequest(
         `/channels/${reply.channelId}/messages/${reply.messageId}/reactions/${reactionPath(emoji)}/@me`,
