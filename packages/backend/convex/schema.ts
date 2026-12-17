@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { vFeedbackWriteUp } from "./lib/feedbackIssue";
 import { vBucket, vPeriod, vWeekStart } from "./lib/periods";
 
 export const vTrackerAccess = v.union(v.literal("everyone"), v.literal("roles"));
@@ -442,6 +443,12 @@ export default defineSchema({
     /** A Discord message sent as feedback (Apps menu). */
     messageId: v.optional(v.string()),
     quote: v.optional(v.object({ authorName: v.string(), content: v.string(), url: v.string() })),
+    /** A few messages before the quoted one, so Claude can tell what it's about. Cleared once filed. */
+    context: v.optional(v.array(v.object({ authorName: v.string(), content: v.string() }))),
+    /** When Claude was asked to write it up, for the daily cap (feedbackAiPerDay). */
+    writeUpAt: v.optional(v.number()),
+    /** Claude's write-up, kept until it's filed so a retry doesn't pay for another. */
+    writeUp: v.optional(vFeedbackWriteUp),
     /** waiting: Linear isn't set up yet, or it failed and will be retried. */
     state: v.union(v.literal("waiting"), v.literal("sent")),
     linearUrl: v.optional(v.string()),
@@ -450,7 +457,8 @@ export default defineSchema({
   })
     .index("by_user", ["userId", "createdAt"])
     .index("by_message", ["messageId"])
-    .index("by_state", ["state"]),
+    .index("by_state", ["state"])
+    .index("by_write_up", ["writeUpAt"]),
 
   /**
    * A reminder waiting to be sent (/remind, "@Otto remind me"). Deleted once
