@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { useMutation, useQuery } from "convex/react"
+import { useTheme } from "next-themes"
 import { api } from "@repo/backend/convex/_generated/api"
 
 import { Button } from "@/components/ui/button"
@@ -15,6 +16,7 @@ import {
   ComboboxList,
 } from "@/components/ui/combobox"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "@/components/ui/toast"
@@ -121,6 +123,52 @@ export default function MemberSettingsPage() {
           </CardAction>
         </CardHeader>
       </Card>
+
+      <AppearanceCard />
     </>
+  )
+}
+
+type ThemeChoice = "system" | "light" | "dark"
+
+const THEMES = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+] as const
+
+const noSubscribe = () => () => {}
+
+/** Light, dark, or whatever the device uses. Kept in this browser, like the D shortcut. */
+function AppearanceCard() {
+  const { theme, setTheme } = useTheme()
+  // The saved theme is only known in the browser, so the control waits for it.
+  const mounted = React.useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false
+  )
+  const value: ThemeChoice = theme === "light" || theme === "dark" ? theme : "system"
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Appearance</CardTitle>
+        <CardDescription>
+          Saved on this device. Press{" "}
+          <kbd className="inline-flex h-5 min-w-5 items-center justify-center border px-1 align-middle font-sans text-xs text-foreground">
+            D
+          </kbd>{" "}
+          anywhere to switch between light and dark.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {mounted ? (
+          <SegmentedControl aria-label="Theme" value={value} onValueChange={setTheme} options={THEMES} />
+        ) : (
+          <Skeleton className="h-8 w-48" />
+        )}
+      </CardContent>
+    </Card>
   )
 }
