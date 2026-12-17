@@ -71,6 +71,8 @@ export default defineSchema({
     timezoneSource: v.optional(v.union(v.literal("device"), v.literal("chosen"), v.literal("servers"))),
     /** Left off every leaderboard, in every server. */
     hideFromLeaderboards: v.optional(v.boolean()),
+    /** Servers they starred. Listed first on /me, /servers and the server switcher. */
+    favoriteGuildIds: v.optional(v.array(v.string())),
     /** Their theme, synced to every device they sign in on. Missing = never chosen, so each device keeps its own. */
     theme: v.optional(vTheme),
   })

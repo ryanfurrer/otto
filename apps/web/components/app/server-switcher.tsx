@@ -15,6 +15,7 @@ import {
   UnfoldMoreIcon,
 } from "@hugeicons/core-free-icons"
 
+import { StarGlyph } from "@/components/app/favorite"
 import { GuildAvatar } from "@/components/app/guild-avatar"
 import type { Mode } from "@/components/app/mode"
 import {
@@ -31,7 +32,15 @@ import {
 } from "@/components/ui/combobox"
 import { SidebarMenuButton } from "@/components/ui/sidebar"
 
-type Server = { guildId: string; name: string; iconUrl?: string; canManage: boolean; hubOpen: boolean }
+type Server = {
+  guildId: string
+  name: string
+  iconUrl?: string
+  canManage: boolean
+  hubOpen: boolean
+  /** Starred on /me or /servers. Favorites come first (the list arrives sorted). */
+  favorite?: boolean
+}
 type ServerGroup = { label: string; items: Server[] }
 
 /** The member home, listed first in Member mode's switcher. */
@@ -167,6 +176,7 @@ export function ServerSwitcher({
                       <GuildAvatar name={server.name} iconUrl={server.iconUrl} className="size-6" />
                     )}
                     <span className="flex-1 truncate">{server.name}</span>
+                    {server.favorite && <StarGlyph on className="size-3 text-muted-foreground" aria-label="Favorite" />}
                     {mode === "manage" && <HubLink guildId={server.guildId} name={server.name} />}
                   </ComboboxItem>
                 )}

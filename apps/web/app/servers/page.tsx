@@ -17,6 +17,7 @@ import {
 
 import { AddOttoButton } from "@/components/app/add-otto"
 import { BackLink } from "@/components/app/links"
+import { StarGlyph, useFavorite } from "@/components/app/favorite"
 import { useCopyHubLink } from "@/components/app/copy-leaderboard-link"
 import { GuildAvatar } from "@/components/app/guild-avatar"
 import { SignInCard } from "@/components/app/sign-in-card"
@@ -74,6 +75,7 @@ function ServerList() {
   const [error, setError] = React.useState<string | null>(null)
   const [search, setSearch] = React.useState("")
   const lastPlace = useLastPlace()
+  const favorites = useQuery(api.member.favorites)
 
   React.useEffect(() => {
     myGuilds({})
@@ -81,7 +83,11 @@ function ServerList() {
       .catch((e) => setError(errorMessage(e)))
   }, [myGuilds])
 
-  const shown = guilds?.filter((g) => g.name.toLowerCase().includes(search.trim().toLowerCase())) ?? []
+  // Favorites first, then the rest, each by name.
+  const starred = new Set(favorites ?? [])
+  const shown = (guilds ?? [])
+    .filter((g) => g.name.toLowerCase().includes(search.trim().toLowerCase()))
+    .sort((a, b) => Number(starred.has(b.guildId)) - Number(starred.has(a.guildId)) || a.name.localeCompare(b.name))
 
   return (
     // Your servers as a launcher, with adding Otto in a panel beside it (under it on smaller screens).
@@ -141,7 +147,7 @@ function ServerList() {
             <ul className={TILE_GRID}>
               {shown.map((guild) => (
                 <li key={guild.guildId} className="flex">
-                  <ServerTile guild={guild} />
+                  <ServerTile guild={guild} favorite={starred.has(guild.guildId)} />
                 </li>
               ))}
             </ul>
@@ -161,8 +167,10 @@ const TILE_GRID =
  * A server's tile: its icon, name and your role there. It has no buttons of its own; picking it opens what you
  * can do there, as a menu, or a sheet from the bottom on a phone.
  */
-function ServerTile({ guild }: { guild: ManagedGuild }) {
+function ServerTile({ guild, favorite }: { guild: ManagedGuild; favorite: boolean }) {
   const isMobile = useIsMobile()
+  const star = useFavorite(guild.guildId, favorite)
+  const starLabel = star.favorite ? "Remove from favorites" : "Add to favorites"
   const [open, setOpen] = React.useState(false)
   const { copied, copy } = useCopyHubLink(guild.guildId, guild.name)
   const actions = serverActions(guild)
@@ -170,8 +178,14 @@ function ServerTile({ guild }: { guild: ManagedGuild }) {
   const tile = (
     <button
       type="button"
-      className="flex w-full min-w-0 flex-col items-center gap-3.5 rounded-2xl border bg-card px-2 pt-5 pb-4 text-center transition-colors outline-none hover:bg-muted/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:border-ring sm:px-3"
+      className="relative flex w-full min-w-0 flex-col items-center gap-3.5 rounded-2xl border bg-card px-2 pt-5 pb-4 text-center transition-colors outline-none hover:bg-muted/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:border-ring sm:px-3"
     >
+      {star.favorite && (
+        <span className="absolute end-2.5 top-2.5 text-muted-foreground">
+          <StarGlyph on className="size-3.5" />
+          <span className="sr-only">Favorite</span>
+        </span>
+      )}
       <GuildAvatar name={guild.name} iconUrl={guild.iconUrl} className="size-13 text-base sm:size-16 sm:text-lg" />
       {/* The badge sits at the bottom, so badges line up across a row when a name takes two lines. */}
       <span className="flex w-full min-w-0 flex-1 flex-col items-center gap-3">
@@ -222,6 +236,10 @@ function ServerTile({ guild }: { guild: ManagedGuild }) {
             ) : (
               <p className="trim-y text-sm text-muted-foreground">{actions.hiddenHint}</p>
             )}
+            <Button size="lg" variant="outline" aria-pressed={star.favorite} onClick={star.toggle}>
+              {starLabel}
+              <StarGlyph on={star.favorite} data-icon="inline-end" />
+            </Button>
           </div>
         </SheetContent>
       </Sheet>
@@ -253,6 +271,10 @@ function ServerTile({ guild }: { guild: ManagedGuild }) {
         ) : (
           <p className="max-w-56 trim-y px-2 py-2 text-sm text-muted-foreground">{actions.hiddenHint}</p>
         )}
+        <DropdownMenuItem onClick={star.toggle}>
+          <StarGlyph on={star.favorite} />
+          {starLabel}
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )

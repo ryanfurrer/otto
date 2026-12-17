@@ -25,6 +25,16 @@ export const FIELD_ACTION_BELOW_ON_PHONES = [
   "max-sm:[&>:not([data-slot=field-content])]:justify-self-end",
 ].join(" ")
 
+/**
+ * For a CardHeader with a CardAction: on phones the action goes under the title and description, at the end, so
+ * a long title isn't cut short. Put `.header` on the CardHeader and `.action` on the CardAction.
+ */
+export const CARD_ACTION_BELOW_ON_PHONES = {
+  // Same `has-` selector as the header's grid, so it's as specific and wins on phones.
+  header: "max-sm:has-data-[slot=card-action]:grid-cols-1",
+  action: "max-sm:col-start-1 max-sm:row-start-3 max-sm:justify-self-end",
+}
+
 export type RowAction = {
   label: string
   icon: React.ComponentProps<typeof Icon>["icon"]

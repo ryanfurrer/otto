@@ -8,6 +8,7 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 import { mutation, query } from "./_generated/server";
 import { standingOn } from "./lib/boards";
 import { fail, getGuild } from "./lib/functions";
+import { favoritesFirst, FAVORITES_MAX } from "./lib/favorites";
 import { bucketForDate, bucketLabel, isValidTimezone, localDate, vPeriod } from "./lib/periods";
 import { leaderboardVisibility } from "./lib/visibility";
 import { vMode, vTheme } from "./schema";
@@ -45,6 +46,34 @@ export const updateSettings = mutation({
         ? { timezone: timezone ?? undefined, timezoneSource: timezone === null ? "servers" : "chosen" }
         : {}),
       ...(hideFromLeaderboards !== undefined ? { hideFromLeaderboards } : {}),
+    });
+  },
+});
+
+/** The servers they starred, for lists the dashboard sorts itself (like /servers). */
+export const favorites = query({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx);
+    const user = userId === null ? null : await ctx.db.get(userId);
+    return user?.favoriteGuildIds ?? [];
+  },
+});
+
+/** Star or unstar a server. */
+export const setFavorite = mutation({
+  args: { guildId: v.string(), favorite: v.boolean() },
+  handler: async (ctx, { guildId, favorite }) => {
+    const userId = await getAuthUserId(ctx);
+    const user = userId === null ? null : await ctx.db.get(userId);
+    if (!user) fail("UNAUTHENTICATED", "Sign in first.");
+    const current = user.favoriteGuildIds ?? [];
+    if (favorite === current.includes(guildId)) return;
+    if (favorite && current.length >= FAVORITES_MAX) {
+      fail("LIMIT", `You can favorite up to ${FAVORITES_MAX} servers. Unstar one first.`);
+    }
+    await ctx.db.patch(user._id, {
+      favoriteGuildIds: favorite ? [...current, guildId] : current.filter((id) => id !== guildId),
     });
   },
 });
@@ -169,9 +198,10 @@ export const home = query({
     );
     return {
       hidden: user.hideFromLeaderboards ?? false,
-      servers: servers
-        .filter((s) => s !== null)
-        .sort((a, b) => a!.name.localeCompare(b!.name)) as NonNullable<(typeof servers)[number]>[],
+      servers: favoritesFirst(
+        servers.filter((s) => s !== null) as NonNullable<(typeof servers)[number]>[],
+        user.favoriteGuildIds,
+      ),
     };
   },
 });
