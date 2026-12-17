@@ -10,7 +10,7 @@ import { standingOn } from "./lib/boards";
 import { fail, getGuild } from "./lib/functions";
 import { bucketForDate, bucketLabel, isValidTimezone, localDate, vPeriod } from "./lib/periods";
 import { leaderboardVisibility } from "./lib/visibility";
-import { vMode, vReminderDeliver } from "./schema";
+import { vMode, vReminderDeliver, vTheme } from "./schema";
 import { trackerKind } from "./trackers";
 
 export const settings = query({
@@ -48,6 +48,28 @@ export const updateSettings = mutation({
       ...(reminderDeliver !== undefined ? { reminderDeliver } : {}),
       ...(privateReminders !== undefined ? { privateReminders } : {}),
     });
+  },
+});
+
+/** Their saved theme. Null when signed out; `theme` is null when they've never picked one. */
+export const theme = query({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx);
+    const user = userId === null ? null : await ctx.db.get(userId);
+    if (!user) return null;
+    return { theme: user.theme ?? null };
+  },
+});
+
+/** Save their theme to their account, so it follows them to other devices. */
+export const setTheme = mutation({
+  args: { theme: vTheme },
+  handler: async (ctx, { theme }) => {
+    const userId = await getAuthUserId(ctx);
+    if (userId === null) return;
+    const user = await ctx.db.get(userId);
+    if (user && user.theme !== theme) await ctx.db.patch(userId, { theme });
   },
 });
 

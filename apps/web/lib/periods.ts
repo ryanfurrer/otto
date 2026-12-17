@@ -1,9 +1,9 @@
 export const PERIODS = [
-  { value: "day", label: "Daily" },
-  { value: "week", label: "Weekly" },
-  { value: "month", label: "Monthly" },
-  { value: "year", label: "Yearly" },
-  { value: "all", label: "All-time" },
+  { value: "day", label: "Day" },
+  { value: "week", label: "Week" },
+  { value: "month", label: "Month" },
+  { value: "year", label: "Year" },
+  { value: "all", label: "All time" },
 ] as const
 
 export type Period = (typeof PERIODS)[number]["value"]

@@ -14,6 +14,8 @@ export const vFrequency = v.union(v.literal("daily"), v.literal("weekly"));
 export const vMode = v.union(v.literal("manage"), v.literal("member"));
 /** Where a reminder goes off: by DM, or in the channel it was set in. */
 export const vReminderDeliver = v.union(v.literal("dm"), v.literal("channel"));
+/** Light, dark, or whatever their device uses. */
+export const vTheme = v.union(v.literal("system"), v.literal("light"), v.literal("dark"));
 
 /** How the last scheduled summary went. */
 export const vSummaryRun = v.union(
@@ -73,6 +75,8 @@ export default defineSchema({
      * channel too.
      */
     privateReminders: v.optional(v.boolean()),
+    /** Their theme, synced to every device they sign in on. Missing = never chosen, so each device keeps its own. */
+    theme: v.optional(vTheme),
   })
     .index("by_discordId", ["discordId"])
     .index("by_username", ["username"]),

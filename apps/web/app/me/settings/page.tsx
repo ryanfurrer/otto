@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { useMutation, useQuery } from "convex/react"
+import { useTheme } from "next-themes"
 import { api } from "@repo/backend/convex/_generated/api"
 
 import { Button } from "@/components/ui/button"
@@ -172,6 +173,52 @@ export default function MemberSettingsPage() {
           </FieldGroup>
         </CardContent>
       </Card>
+
+      <AppearanceCard />
     </>
+  )
+}
+
+type ThemeChoice = "system" | "light" | "dark"
+
+const THEMES = [
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+] as const
+
+const noSubscribe = () => () => {}
+
+/** Light, dark, or whatever the device uses. Saved to their account by ThemeSync, like the D shortcut. */
+function AppearanceCard() {
+  const { theme, setTheme } = useTheme()
+  // The saved theme is only known in the browser, so the control waits for it.
+  const mounted = React.useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false
+  )
+  const value: ThemeChoice = theme === "light" || theme === "dark" ? theme : "system"
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Appearance</CardTitle>
+        <CardDescription>
+          Saved to your account, so it follows you to other devices. Press{" "}
+          <kbd className="inline-flex h-5 min-w-5 items-center justify-center border px-1 align-middle font-sans text-xs text-foreground">
+            D
+          </kbd>{" "}
+          anywhere to switch between light and dark.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {mounted ? (
+          <SegmentedControl aria-label="Theme" value={value} onValueChange={setTheme} options={THEMES} />
+        ) : (
+          <Skeleton className="h-8 w-48" />
+        )}
+      </CardContent>
+    </Card>
   )
 }
