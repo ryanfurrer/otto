@@ -11,7 +11,7 @@ import { fail, getGuild } from "./lib/functions";
 import { favoritesFirst, FAVORITES_MAX } from "./lib/favorites";
 import { bucketForDate, bucketLabel, isValidTimezone, localDate, vPeriod } from "./lib/periods";
 import { leaderboardVisibility } from "./lib/visibility";
-import { vMode } from "./schema";
+import { vMode, vTheme } from "./schema";
 import { trackerKind } from "./trackers";
 
 export const settings = query({
@@ -71,6 +71,28 @@ export const setFavorite = mutation({
     await ctx.db.patch(user._id, {
       favoriteGuildIds: favorite ? [...current, guildId] : current.filter((id) => id !== guildId),
     });
+  },
+});
+
+/** Their saved theme. Null when signed out; `theme` is null when they've never picked one. */
+export const theme = query({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await getAuthUserId(ctx);
+    const user = userId === null ? null : await ctx.db.get(userId);
+    if (!user) return null;
+    return { theme: user.theme ?? null };
+  },
+});
+
+/** Save their theme to their account, so it follows them to other devices. */
+export const setTheme = mutation({
+  args: { theme: vTheme },
+  handler: async (ctx, { theme }) => {
+    const userId = await getAuthUserId(ctx);
+    if (userId === null) return;
+    const user = await ctx.db.get(userId);
+    if (user && user.theme !== theme) await ctx.db.patch(userId, { theme });
   },
 });
 

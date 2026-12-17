@@ -27,11 +27,11 @@ export const vBucket = v.object({ period: vPeriod, bucket: v.string() });
 export type Bucket = Infer<typeof vBucket>;
 
 export const PERIOD_LABELS: Record<Period, string> = {
-  day: "Daily",
-  week: "Weekly",
-  month: "Monthly",
-  year: "Yearly",
-  all: "All-time",
+  day: "Day",
+  week: "Week",
+  month: "Month",
+  year: "Year",
+  all: "All time",
 };
 
 const DAY_MS = 86_400_000;
@@ -145,7 +145,7 @@ const MONTHS = [
 /** A human label for a bucket, e.g. "Week of Dec 14, 2026". */
 export function bucketLabel(period: Period, bucket: string): string {
   const date = parseDate(bucket);
-  if (period === "all" || !date) return "All-time";
+  if (period === "all" || !date) return "All time";
   const short = `${MONTHS[date.month - 1].slice(0, 3)} ${date.day}, ${date.year}`;
   switch (period) {
     case "day":

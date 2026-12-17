@@ -28,7 +28,7 @@ function EmojiPickerSearch({ className, ...props }: React.ComponentProps<typeof 
     <div className={cn("flex h-9 items-center gap-2 border-b px-3", className)} data-slot="emoji-picker-search-wrapper">
       <Icon icon={Search01Icon} className="size-4 shrink-0 opacity-50" />
       <EmojiPickerPrimitive.Search
-        className="flex h-10 w-full bg-transparent py-3 text-sm outline-hidden placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
+        className="flex h-10 w-full bg-transparent py-3 text-sm outline-hidden placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:text-muted-foreground"
         data-slot="emoji-picker-search"
         {...props}
       />
