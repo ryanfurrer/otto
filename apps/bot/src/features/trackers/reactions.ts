@@ -13,6 +13,7 @@ import {
   type User,
 } from "discord.js";
 import { api, convex, memberAuth, secret } from "../../core/convex";
+import { inOrder } from "../../core/in-order";
 import { on } from "../../core/types";
 import { channelPath } from "./shared";
 
@@ -68,8 +69,19 @@ async function resolve(reaction: MessageReaction | PartialMessageReaction) {
   return { reaction, message };
 }
 
-const added = on(Events.MessageReactionAdd, async (rawReaction, rawUser) => {
+/** One person's reactions on one message are handled in the order Discord sent them. */
+const queue = inOrder();
+const queueKey = (messageId: string, userId: string) => `${messageId}:${userId}`;
+
+const added = on(Events.MessageReactionAdd, (rawReaction, rawUser) => {
   if (rawUser.bot || !rawReaction.message.guildId) return;
+  return queue(queueKey(rawReaction.message.id, rawUser.id), () => countReaction(rawReaction, rawUser));
+});
+
+async function countReaction(
+  rawReaction: MessageReaction | PartialMessageReaction,
+  rawUser: User | PartialUser,
+) {
   const { reaction, message } = await resolve(rawReaction);
   if (!message.inGuild() || message.system) return;
   const user = rawUser.partial ? await (rawUser as PartialUser).fetch() : (rawUser as User);
@@ -100,7 +112,7 @@ const added = on(Events.MessageReactionAdd, async (rawReaction, rawUser) => {
   if (result.counted.length > 0) {
     console.log(`${user.username} → ${message.author.username}: ${result.counted.join(", ")}`);
   }
-});
+}
 
 /** Whether the user still has another skin tone of the same emoji on the message. */
 async function hasOtherVariant(reaction: MessageReaction | PartialMessageReaction, userId: string) {
@@ -120,8 +132,17 @@ async function hasOtherVariant(reaction: MessageReaction | PartialMessageReactio
  * told apart. Clearing all reactions (or all of one emoji) is always a mod or
  * a bot, so there's no handler for those and the points stay.
  */
-const removed = on(Events.MessageReactionRemove, async (reaction, user) => {
-  if (user.bot || !reaction.message.guildId) return;
+const removed = on(Events.MessageReactionRemove, (reaction, user) => {
+  const guildId = reaction.message.guildId;
+  if (user.bot || !guildId) return;
+  return queue(queueKey(reaction.message.id, user.id), () => uncountReaction(reaction, user, guildId));
+});
+
+async function uncountReaction(
+  reaction: MessageReaction | PartialMessageReaction,
+  user: User | PartialUser,
+  guildId: string,
+) {
   if (!reaction.emoji.id && reaction.emoji.name === SAVE_EMOJI) {
     await convex()
       .mutation(api.saved.unsaveFromBot, { secret: secret(), userId: user.id, messageId: reaction.message.id })
@@ -130,11 +151,11 @@ const removed = on(Events.MessageReactionRemove, async (reaction, user) => {
   if (!reaction.emoji.id && (await hasOtherVariant(reaction, user.id))) return;
   await convex().mutation(api.trackers.removeReaction, {
     secret: secret(),
-    guildId: reaction.message.guildId,
+    guildId,
     emoji: emojiKey(reaction.emoji),
     messageId: reaction.message.id,
     reactorId: user.id,
   });
-});
+}
 
 export const reactionEvents = [added, removed];
