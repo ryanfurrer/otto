@@ -9,6 +9,7 @@ import {
   type MessageContextMenuCommandInteraction,
 } from "discord.js";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
+import { RATING_EMOJI } from "@repo/backend/convex/lib/ratings";
 import { summaryEmbed, summaryLinkRow } from "@repo/backend/convex/lib/summaryEmbed";
 import { api, convex, errorMessage, secret } from "../../core/convex";
 import type { Feature, MentionCommand, MessageMenuCommand, SlashCommand } from "../../core/types";
@@ -40,6 +41,26 @@ function embedFor(summary: Summary, channelId: string, mode: Mode) {
 // ------------------------------------------------------------ replies
 
 /**
+ * Let people rate a public summary: count it on the staff Ratings page and
+ * add the "useful" and "not useful" reactions. Fire and forget: a failure
+ * never gets in the way of the summary.
+ */
+function makeRateable(message: Message) {
+  if (!message.inGuild()) return;
+  void (async () => {
+    await convex().mutation(api.ratings.register, {
+      secret: secret(),
+      messageId: message.id,
+      guildId: message.guildId,
+      channelId: message.channelId,
+      feature: "summary",
+    });
+    await message.react(RATING_EMOJI.up);
+    await message.react(RATING_EMOJI.down);
+  })().catch((error) => console.warn("Couldn't make a summary rateable", error));
+}
+
+/**
  * Defer (publicly unless `private`), summarize, and post. Errors only go to the
  * person who asked, so "summaries are off" never lands in the channel.
  */
@@ -57,11 +78,13 @@ async function replyWithSummary(
       interaction.client.user.id,
       mode,
     );
-    return await interaction.editReply({
+    const reply = await interaction.editReply({
       embeds: [embedFor(summary, interaction.channelId, mode)],
       components: [summaryLinkRow(summary.firstUrl)],
       allowedMentions: { parse: [] },
     });
+    if (!isPrivate) makeRateable(reply);
+    return reply;
   } catch (error) {
     if (isPrivate) throw error; // The registry edits the private reply.
     await interaction.deleteReply().catch(() => {});
@@ -140,10 +163,11 @@ const summarizeMention: MentionCommand = {
     await message.channel.sendTyping().catch(() => {});
     try {
       const summary = await summarizeFor(message.channelId, message.guildId, message.author.id, me.id, mode);
-      await message.reply({
+      const reply = await message.reply({
         embeds: [embedFor(summary, message.channelId, mode)],
         allowedMentions: { parse: [], repliedUser: false },
       });
+      makeRateable(reply);
     } catch (error) {
       await message
         .reply({ content: errorMessage(error), allowedMentions: { parse: [], repliedUser: false } })

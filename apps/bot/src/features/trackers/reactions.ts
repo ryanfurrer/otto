@@ -12,6 +12,7 @@ import {
   type PartialUser,
   type User,
 } from "discord.js";
+import { voteFor } from "@repo/backend/convex/lib/ratings";
 import { api, convex, memberAuth, secret } from "../../core/convex";
 import { on } from "../../core/types";
 import { channelPath } from "./shared";
@@ -78,6 +79,14 @@ const added = on(Events.MessageReactionAdd, async (rawReaction, rawUser) => {
   if (!reaction.emoji.id && reaction.emoji.name === SAVE_EMOJI) {
     await save(message, user).catch((error) => console.error("Couldn't save a message", error));
   }
+  // 👍/👎 on Otto's own AI replies rate them (ratings.ts). Otto's own
+  // reactions never get here: bots are skipped above.
+  const vote = voteFor(emojiKey(reaction.emoji));
+  if (vote && message.author.id === message.client.user.id) {
+    await convex()
+      .mutation(api.ratings.vote, { secret: secret(), messageId: message.id, userId: user.id, vote })
+      .catch((error) => console.error("Couldn't count a rating", error));
+  }
   if (message.author.bot) return;
 
   const reactor = await message.guild.members.fetch(user.id);
@@ -128,6 +137,14 @@ const removed = on(Events.MessageReactionRemove, async (reaction, user) => {
       .catch((error) => console.error("Couldn't un-save a message", error));
   }
   if (!reaction.emoji.id && (await hasOtherVariant(reaction, user.id))) return;
+  // Taking a rating back. The message may not be cached, so the author can't
+  // always be checked; unvote ignores messages that aren't rated replies.
+  const vote = voteFor(emojiKey(reaction.emoji));
+  if (vote && (reaction.message.partial || reaction.message.author.id === reaction.client.user.id)) {
+    await convex()
+      .mutation(api.ratings.unvote, { secret: secret(), messageId: reaction.message.id, userId: user.id, vote })
+      .catch((error) => console.error("Couldn't take back a rating", error));
+  }
   await convex().mutation(api.trackers.removeReaction, {
     secret: secret(),
     guildId: reaction.message.guildId,

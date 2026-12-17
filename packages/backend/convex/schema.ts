@@ -1,6 +1,7 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { vBucket, vPeriod, vWeekStart } from "./lib/periods";
+import { vRatedFeature, vVote } from "./lib/ratings";
 
 export const vTrackerAccess = v.union(v.literal("everyone"), v.literal("roles"));
 export const vActorSource = v.union(v.literal("discord"), v.literal("dashboard"));
@@ -609,4 +610,41 @@ export default defineSchema({
     feature: v.string(),
     count: v.number(),
   }).index("by_day_feature", ["day", "feature"]),
+
+  /** An AI reply people can rate with Otto's 👍 and 👎 (see lib/ratings.ts). */
+  ratedReplies: defineTable({
+    messageId: v.string(),
+    guildId: v.string(),
+    channelId: v.string(),
+    feature: vRatedFeature,
+    /** The prompt's version and the model, so changes to either can be compared. */
+    prompt: v.string(),
+    model: v.string(),
+    postedAt: v.number(),
+    up: v.number(),
+    down: v.number(),
+    /** When someone last voted it not useful, for the staff list of recent ones. */
+    lastDownAt: v.optional(v.number()),
+  })
+    .index("by_message", ["messageId"])
+    .index("by_last_down", ["lastDownAt"]),
+
+  /** One person's vote on one rated reply. Kept so a vote can change or come off. */
+  replyVotes: defineTable({
+    messageId: v.string(),
+    userId: v.string(),
+    vote: vVote,
+    at: v.number(),
+  }).index("by_message_user", ["messageId", "userId"]),
+
+  /** Ratings per UTC day (the day the reply was posted), feature and prompt, for the staff Ratings page. */
+  ratingDaily: defineTable({
+    day: v.string(),
+    feature: vRatedFeature,
+    prompt: v.string(),
+    model: v.string(),
+    replies: v.number(),
+    up: v.number(),
+    down: v.number(),
+  }).index("by_day_feature_prompt", ["day", "feature", "prompt", "model"]),
 });
