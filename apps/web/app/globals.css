@@ -4,6 +4,12 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* A control that can't be used right now. Off controls turn muted rather than
+   see-through, and one that holds a value (a ticked box, a switch that's on)
+   still shows it. A disabled one showing a spinner is busy, not off, so it keeps
+   its normal look. */
+@custom-variant unavailable (&:is(:disabled, [aria-disabled="true"], [data-disabled]):not(:has([data-slot="spinner"])));
+
 @theme inline {
     --font-heading: var(--font-sans);
     --font-sans: var(--font-sans);
