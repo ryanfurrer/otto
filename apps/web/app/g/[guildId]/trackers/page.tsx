@@ -22,6 +22,7 @@ import { JobStatus, type Tracker } from "@/components/app/trackers/backfill"
 import { UnreadableChannels } from "@/components/app/trackers/fields"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { ChoiceCards } from "@/components/ui/choice-cards"
 import {
   Dialog,
   DialogContent,
@@ -54,7 +55,6 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "@/components/ui/toast"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { errorMessage } from "@/lib/errors"
 
 export default function TrackersPage() {
@@ -131,7 +131,7 @@ export default function TrackersPage() {
             return (
               <Item key={tracker._id} variant="outline">
                 <ItemMedia>
-                  <EmojiGlyph display={tracker.emojiDisplay} imageUrl={tracker.emojiImageUrl} />
+                  <EmojiGlyph display={tracker.emojiDisplay} imageUrl={tracker.emojiImageUrl} className="size-5" />
                 </ItemMedia>
                 <ItemContent>
                   <ItemTitle>
@@ -247,22 +247,19 @@ function NewTrackerDialog({ trigger }: { trigger: React.ReactElement }) {
           <FieldGroup>
             <Field>
               <FieldLabel>Count</FieldLabel>
-              <ToggleGroup
-                variant="outline"
-                value={[form.kind]}
-                onValueChange={(value) => {
-                  const kind = value[0] as "reaction" | "phrase" | undefined
-                  if (kind) setForm({ ...form, kind, emoji: form.emoji || (kind === "phrase" ? "💬" : "") })
-                }}
-              >
-                <ToggleGroupItem value="reaction">Emoji reactions</ToggleGroupItem>
-                <ToggleGroupItem value="phrase">A phrase</ToggleGroupItem>
-              </ToggleGroup>
-              <FieldDescription>
-                {isPhrase
-                  ? "Members earn a point for each message that says this phrase. You can add more phrases next."
-                  : "Members earn a point when someone reacts to their message with this emoji. You can add more emoji next."}
-              </FieldDescription>
+              <ChoiceCards
+                aria-label="Count"
+                value={form.kind}
+                onValueChange={(kind) => setForm({ ...form, kind, emoji: form.emoji || (kind === "phrase" ? "💬" : "") })}
+                options={[
+                  {
+                    value: "reaction",
+                    label: "Emoji reactions",
+                    description: "Members earn a point when someone reacts to their message with its emoji.",
+                  },
+                  { value: "phrase", label: "A phrase", description: "Members earn a point for each message that says it." },
+                ]}
+              />
             </Field>
             <div className="grid gap-4 sm:grid-cols-[1fr_9rem]">
               <Field>

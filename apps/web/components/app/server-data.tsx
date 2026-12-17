@@ -21,9 +21,10 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldSeparator } from "@/components/ui/field"
+import { DangerZone as FoldedDangerZone } from "@/components/app/danger-zone"
+import { FIELD_ACTION_BELOW_ON_PHONES } from "@/components/app/row-actions"
+import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
 import { errorMessage } from "@/lib/errors"
@@ -33,40 +34,33 @@ const RESTORE_DAYS = 30
 const dateFormat = new Intl.DateTimeFormat(undefined, { month: "long", day: "numeric" })
 const ADMIN_ONLY = "Only the server owner and members with Administrator or Manage Server can do this."
 
-/** Settings' last card: remove Otto, delete data. */
+/** Settings' last section: remove Otto, delete data. */
 export function DangerZone({ guildName }: { guildName: string }) {
   const { isAdmin } = useGuild()
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Danger zone</CardTitle>
-        <CardDescription>{isAdmin ? "Take Otto out of the server, or start over." : ADMIN_ONLY}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <FieldGroup>
-          <Field orientation="horizontal">
-            <FieldContent>
-              <FieldLabel>Remove Otto</FieldLabel>
-              <FieldDescription>
-                Otto leaves {guildName}. Its data stays unless you choose to delete it, so adding Otto back picks
-                up where you left off.
-              </FieldDescription>
-            </FieldContent>
-            <RemoveOttoDialog guildName={guildName} disabled={!isAdmin} />
-          </Field>
-          <FieldSeparator />
-          <Field orientation="horizontal">
-            <FieldContent>
-              <FieldLabel>Delete server data</FieldLabel>
-              <FieldDescription>
-                Otto stays and starts fresh. You can restore the old data for {RESTORE_DAYS} days.
-              </FieldDescription>
-            </FieldContent>
-            <DeleteDataDialog guildName={guildName} disabled={!isAdmin} />
-          </Field>
-        </FieldGroup>
-      </CardContent>
-    </Card>
+    <FoldedDangerZone description={isAdmin ? "Remove Otto from the server, or delete its data." : ADMIN_ONLY}>
+      <FieldGroup>
+        <Field orientation="horizontal" className={FIELD_ACTION_BELOW_ON_PHONES}>
+          <FieldContent>
+            <FieldLabel>Remove Otto</FieldLabel>
+            <FieldDescription>
+              Otto leaves {guildName}. Its data stays unless you choose to delete it, so adding Otto back picks up
+              where you left off.
+            </FieldDescription>
+          </FieldContent>
+          <RemoveOttoDialog guildName={guildName} disabled={!isAdmin} />
+        </Field>
+        <Field orientation="horizontal" className={FIELD_ACTION_BELOW_ON_PHONES}>
+          <FieldContent>
+            <FieldLabel>Delete server data</FieldLabel>
+            <FieldDescription>
+              Otto stays and starts fresh. You can restore the old data for {RESTORE_DAYS} days.
+            </FieldDescription>
+          </FieldContent>
+          <DeleteDataDialog guildName={guildName} disabled={!isAdmin} />
+        </Field>
+      </FieldGroup>
+    </FoldedDangerZone>
   )
 }
 
@@ -109,7 +103,7 @@ function RemoveOttoDialog({ guildName, disabled }: { guildName: string; disabled
     >
       <AlertDialogTrigger
         render={
-          <Button variant="outline" disabled={disabled}>
+          <Button variant="destructive" disabled={disabled}>
             <Icon icon={Logout03Icon} data-icon="inline-start" />
             Remove Otto
           </Button>
@@ -172,7 +166,7 @@ function DeleteDataDialog({ guildName, disabled }: { guildName: string; disabled
     <AlertDialog open={open} onOpenChange={(next) => !pending && setOpen(next)}>
       <AlertDialogTrigger
         render={
-          <Button variant="outline" disabled={disabled}>
+          <Button variant="destructive" disabled={disabled}>
             <Icon icon={Delete02Icon} data-icon="inline-start" />
             Delete data
           </Button>

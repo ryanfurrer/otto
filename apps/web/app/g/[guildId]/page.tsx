@@ -14,6 +14,7 @@ import {
 } from "@hugeicons/core-free-icons"
 
 import { EmojiGlyph } from "@/components/app/emoji"
+import { MoreLink } from "@/components/app/links"
 import { ManageTopReactions } from "@/components/app/top-reactions"
 import { UserAvatar } from "@/components/app/guild-avatar"
 import { useGuild } from "@/components/app/guild-context"
@@ -68,13 +69,10 @@ export default function OverviewPage() {
 
       <section className="flex flex-col gap-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="font-medium">
+          <h2 className="font-medium trim-y">
             This week <span className="text-sm font-normal text-muted-foreground">({data.weekLabel})</span>
           </h2>
-          <Button variant="ghost" size="sm" render={<Link href={`${base}/leaderboards`} />}>
-            All leaderboards
-            <Icon icon={ArrowRight01Icon} data-icon="inline-end" />
-          </Button>
+          <MoreLink href={`${base}/leaderboards`}>All leaderboards</MoreLink>
         </div>
         {data.boards.length === 0 ? (
           <Card>
@@ -92,13 +90,16 @@ export default function OverviewPage() {
               <Card key={tracker._id} size="sm">
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
-                    <EmojiGlyph display={tracker.emojiDisplay} imageUrl={tracker.emojiImageUrl} className="text-lg" />
+                    <EmojiGlyph display={tracker.emojiDisplay} imageUrl={tracker.emojiImageUrl} className="size-5" />
                     <span className="truncate">{tracker.name}</span>
                   </CardTitle>
                   <CardAction>
+                    {/* Pulled out like MoreLink: the chevron lines up with the counts below it,
+                        and sits centered on the title's emoji. */}
                     <Button
                       variant="ghost"
                       size="icon-sm"
+                      className="-my-1 -me-[calc(--spacing(1.5)+--spacing(4)/3)]"
                       aria-label={`${tracker.name} leaderboard`}
                       render={
                         <Link href={`${base}/leaderboards?tracker=${encodeURIComponent(tracker.key)}&period=week`} />
@@ -110,7 +111,7 @@ export default function OverviewPage() {
                 </CardHeader>
                 <CardContent>
                   {top.length === 0 ? (
-                    <p className="py-2 text-sm text-muted-foreground">
+                    <p className="text-sm text-muted-foreground">
                       {tracker.kind === "phrase"
                         ? `Nobody has said ${phraseList(tracker.phrases)} yet this week.`
                         : "Nobody yet this week."}
@@ -119,8 +120,8 @@ export default function OverviewPage() {
                     <ol className="flex flex-col gap-2">
                       {top.map((entry, i) => (
                         <li key={entry.userId} className="flex items-center gap-2 text-sm">
-                          <span className="w-5 text-center" aria-label={`Rank ${i + 1}`}>
-                            {MEDALS[i]}
+                          <span className="flex w-5 justify-center" aria-label={`Rank ${i + 1}`}>
+                            <EmojiGlyph display={MEDALS[i]} className="size-4" />
                           </span>
                           <UserAvatar name={entry.displayName} avatarUrl={entry.avatarUrl} className="size-6" />
                           <span className="min-w-0 flex-1 truncate">{entry.displayName}</span>
@@ -146,10 +147,7 @@ export default function OverviewPage() {
                 : `Watching ${data.alertCount} ${data.alertCount === 1 ? "streamer" : "streamers"}.`}
             </CardDescription>
             <CardAction>
-              <Button variant="ghost" size="sm" render={<Link href={`${base}/streams`} />}>
-                Live alerts
-                <Icon icon={ArrowRight01Icon} data-icon="inline-end" />
-              </Button>
+              <MoreLink href={`${base}/streams`}>Live alerts</MoreLink>
             </CardAction>
           </CardHeader>
           <CardContent>
@@ -181,10 +179,7 @@ export default function OverviewPage() {
             <CardTitle>Recent changes</CardTitle>
             <CardDescription>From Discord and this dashboard.</CardDescription>
             <CardAction>
-              <Button variant="ghost" size="sm" render={<Link href={`${base}/audit`} />}>
-                Audit log
-                <Icon icon={ArrowRight01Icon} data-icon="inline-end" />
-              </Button>
+              <MoreLink href={`${base}/audit`}>Audit log</MoreLink>
             </CardAction>
           </CardHeader>
           <CardContent>
@@ -256,7 +251,7 @@ function Suggestions({ data, base }: { data: Overview; base: string }) {
   if (tips.length === 0) return null
   return (
     <section className="flex flex-col gap-4">
-      <h2 className="font-medium">Try next</h2>
+      <h2 className="font-medium trim-y">Try next</h2>
       <ItemGroup className="grid gap-3 md:grid-cols-2">
         {tips.map((tip) => (
           <Item key={tip.title} variant="outline" render={<Link href={tip.href} />}>
@@ -268,7 +263,7 @@ function Suggestions({ data, base }: { data: Overview; base: string }) {
               <ItemDescription>{tip.description}</ItemDescription>
             </ItemContent>
             <ItemActions>
-              <Icon icon={ArrowRight01Icon} className="size-4 text-muted-foreground" />
+              <Icon icon={ArrowRight01Icon} className="size-4 chevron-bleed-e text-muted-foreground" />
             </ItemActions>
           </Item>
         ))}

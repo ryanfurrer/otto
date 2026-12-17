@@ -169,6 +169,7 @@ function ManageShell({ guildId, children }: { guildId: string; children: React.R
     <AppShell
       mode="manage"
       guildId={guildId}
+      place={settings?.name}
       switcher={
         <ServerSwitcher
           mode="manage"

@@ -19,7 +19,7 @@ import {
 import { AddOttoButton } from "@/components/app/add-otto"
 import { homeFor } from "@/components/app/mode"
 import { SignInMenu } from "@/components/app/sign-in-menu"
-import { BrandLink } from "@/components/app/brand-link"
+import { SiteHeader } from "@/components/app/site-header"
 import { UserMenu } from "@/components/app/user-menu"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -134,21 +134,18 @@ export default function Landing() {
   return (
     <div className="flex min-h-svh flex-col">
       <title>{SITE.title}</title>
-      <header className="flex h-14 items-center justify-between border-b px-4 md:px-8">
-        <BrandLink />
-        <nav className="flex items-center gap-2">
-          {isAuthenticated ? (
-            <>
-              <Button variant="ghost" render={<Link href={dashboard} />}>
-                Dashboard
-              </Button>
-              <UserMenu />
-            </>
-          ) : (
-            <SignInMenu />
-          )}
-        </nav>
-      </header>
+      <SiteHeader>
+        {isAuthenticated ? (
+          <>
+            <Button variant="ghost" render={<Link href={dashboard} />}>
+              Dashboard
+            </Button>
+            <UserMenu />
+          </>
+        ) : (
+          <SignInMenu />
+        )}
+      </SiteHeader>
 
       <main className="flex flex-1 flex-col">
         {/* Hero */}

@@ -6,6 +6,7 @@ import { cn } from "cn"
 
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
+import { wrapTextRuns } from "@/lib/text-runs"
 
 function FieldSet({ className, ...props }: React.ComponentProps<"fieldset">) {
   return (
@@ -30,7 +31,7 @@ function FieldLegend({
       data-slot="field-legend"
       data-variant={variant}
       className={cn(
-        "mb-3 font-medium data-[variant=label]:text-sm data-[variant=legend]:text-base",
+        "mb-3 font-medium trim-y data-[variant=label]:text-sm data-[variant=legend]:text-base",
         className
       )}
       {...props}
@@ -56,9 +57,19 @@ const fieldVariants = cva(
   {
     variants: {
       orientation: {
-        vertical: "flex-col *:w-full [&>.sr-only]:w-auto",
-        horizontal:
-          "flex-row items-center has-[>[data-slot=field-content]]:items-start *:data-[slot=field-label]:flex-auto has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px",
+        vertical: "flex-col *:w-full [&>.sr-only]:w-auto [&>[data-slot=segmented-control]]:w-fit",
+        horizontal: [
+          "flex-row items-center *:data-[slot=field-label]:flex-auto",
+          // With a label and a description it's a grid, and the description sits under the label. A switch,
+          // checkbox or radio is centered on the label's line; anything bigger (a button) is centered on the
+          // label and description together. Like a card title, the row is as tall as whichever is taller.
+          "has-[>[data-slot=field-content]]:grid has-[>[data-slot=field-content]]:grid-cols-[minmax(0,1fr)_auto] *:data-[slot=field-content]:contents",
+          "[&>[data-slot=field-content]>*]:col-start-1 [&>:not([data-slot=field-content])]:col-start-2",
+          "[&>:is([role=switch],[role=checkbox],[role=radio])]:row-start-1",
+          "has-[>[data-slot=field-content]]:[&>:not([data-slot=field-content],[role=switch],[role=checkbox],[role=radio])]:row-[1/span_2]",
+          // A checkbox before the text takes the first column instead.
+          "has-[>[role=checkbox]:first-child]:grid-cols-[auto_minmax(0,1fr)] [&>[role=checkbox]:first-child]:col-start-1 [&>[role=checkbox]:first-child~[data-slot=field-content]>*]:col-start-2",
+        ],
         responsive:
           "flex-col *:w-full @md/field-group:flex-row @md/field-group:items-center @md/field-group:*:w-auto @md/field-group:has-[>[data-slot=field-content]]:items-start @md/field-group:*:data-[slot=field-label]:flex-auto [&>.sr-only]:w-auto @md/field-group:has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px",
       },
@@ -90,7 +101,7 @@ function FieldContent({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="field-content"
       className={cn(
-        "group/field-content flex flex-1 flex-col gap-1 leading-snug",
+        "group/field-content flex flex-1 flex-col gap-3 leading-snug",
         className
       )}
       {...props}
@@ -100,31 +111,37 @@ function FieldContent({ className, ...props }: React.ComponentProps<"div">) {
 
 function FieldLabel({
   className,
+  children,
   ...props
 }: React.ComponentProps<typeof Label>) {
   return (
     <Label
       data-slot="field-label"
       className={cn(
-        "group/field-label peer/field-label flex w-fit gap-2 leading-snug group-data-[disabled=true]/field:opacity-50 has-data-checked:bg-input/30 has-[>[data-slot=field]]:rounded-2xl has-[>[data-slot=field]]:border has-[>[data-slot=field]]:not-has-[:disabled,[data-disabled]]:hover:bg-input/40 has-[>[data-slot=field]]:has-[:focus-visible]:border-ring has-[>[data-slot=field]]:has-[:focus-visible]:ring-3 has-[>[data-slot=field]]:has-[:focus-visible]:ring-ring/50 *:data-[slot=field]:p-4",
+        // Its text is trimmed to the capitals (see globals.css), so the gaps around it are the gaps you see.
+        "group/field-label peer/field-label flex w-fit gap-2 leading-snug [&>[data-slot=text]]:trim-y group-data-[disabled=true]/field:opacity-50 has-data-checked:bg-input/30 has-[>[data-slot=field]]:rounded-2xl has-[>[data-slot=field]]:border has-[>[data-slot=field]]:not-has-[:disabled,[data-disabled]]:hover:bg-input/40 has-[>[data-slot=field]]:has-[:focus-visible]:border-ring has-[>[data-slot=field]]:has-[:focus-visible]:ring-3 has-[>[data-slot=field]]:has-[:focus-visible]:ring-ring/50 *:data-[slot=field]:p-4",
         "has-[>[data-slot=field]]:w-full has-[>[data-slot=field]]:flex-col",
         className
       )}
       {...props}
-    />
+    >
+      {wrapTextRuns(children)}
+    </Label>
   )
 }
 
-function FieldTitle({ className, ...props }: React.ComponentProps<"div">) {
+function FieldTitle({ className, children, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="field-label"
       className={cn(
-        "flex w-fit items-center gap-2 text-sm font-medium group-data-[disabled=true]/field:opacity-50",
+        "flex w-fit items-center gap-2 text-sm font-medium group-data-[disabled=true]/field:opacity-50 [&>[data-slot=text]]:trim-y",
         className
       )}
       {...props}
-    />
+    >
+      {wrapTextRuns(children)}
+    </div>
   )
 }
 
@@ -133,8 +150,7 @@ function FieldDescription({ className, ...props }: React.ComponentProps<"p">) {
     <p
       data-slot="field-description"
       className={cn(
-        "text-start text-sm leading-normal font-normal text-muted-foreground group-has-data-horizontal/field:text-balance [[data-variant=legend]+&]:-mt-1.5",
-        "last:mt-0 nth-last-2:-mt-1",
+        "text-start text-sm leading-normal font-normal text-muted-foreground trim-y group-has-data-horizontal/field:text-balance",
         "[&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
         className
       )}
@@ -216,7 +232,7 @@ function FieldError({
     <div
       role="alert"
       data-slot="field-error"
-      className={cn("text-sm font-normal text-destructive", className)}
+      className={cn("text-sm font-normal text-destructive trim-y", className)}
       {...props}
     >
       {content}

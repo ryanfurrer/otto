@@ -64,6 +64,7 @@ export function HubClient() {
     <AppShell
       mode="member"
       guildId={guildId}
+      place={named ? `${named.name} Server Hub` : undefined}
       switcher={<ServerSwitcher mode="member" guildId={guildId} current={named} />}
       groups={memberGroups({
         signedIn: isAuthenticated,
@@ -265,7 +266,7 @@ function YourStats({
                 <TableRow key={tracker.key}>
                   <TableCell>
                     <div className="flex items-center gap-2">
-                      <EmojiGlyph display={tracker.emojiDisplay} imageUrl={tracker.emojiImageUrl} className="size-4 text-base" />
+                      <EmojiGlyph display={tracker.emojiDisplay} imageUrl={tracker.emojiImageUrl} className="size-4" />
                       <span className="truncate">{tracker.name}</span>
                     </div>
                   </TableCell>

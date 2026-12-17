@@ -126,7 +126,7 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <EmojiGlyph display={tracker.emojiDisplay} imageUrl={tracker.emojiImageUrl} className="text-xl" />
+            <EmojiGlyph display={tracker.emojiDisplay} imageUrl={tracker.emojiImageUrl} className="size-5" />
             {tracker.name}
           </CardTitle>
           <CardDescription className="flex flex-col gap-1">
@@ -183,7 +183,7 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
                 {board.entries.map((entry) => (
                   <TableRow key={entry.userId}>
                     <TableCell className="font-medium tabular-nums">
-                      {MEDALS[entry.rank - 1] ?? entry.rank}
+                      {MEDALS[entry.rank - 1] ? <EmojiGlyph display={MEDALS[entry.rank - 1]} className="size-5" /> : entry.rank}
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
@@ -219,10 +219,10 @@ function TrackerTabs({
   return (
     <Tabs value={value} onValueChange={(v) => onChange(v as string)} className="border-b">
       <ScrollRow activeKey={value} className="pb-[5px]">
-        <TabsList variant="line" aria-label="Tracker" className="gap-4">
+        <TabsList variant="line" aria-label="Tracker" className="gap-4 px-0">
           {trackers.map((t) => (
-            <TabsTrigger key={t.key} value={t.key} className="flex-none px-0">
-              <EmojiGlyph display={t.emojiDisplay} imageUrl={t.emojiImageUrl} className="size-4 text-base" />
+            <TabsTrigger key={t.key} value={t.key} className="flex-none border-x-0 px-0">
+              <EmojiGlyph display={t.emojiDisplay} imageUrl={t.emojiImageUrl} className="size-4" />
               {t.name}
             </TabsTrigger>
           ))}

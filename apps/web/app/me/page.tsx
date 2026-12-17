@@ -23,7 +23,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { Period } from "@/lib/periods"
 
 /** Short labels, so all five fit on a phone. */
@@ -57,21 +57,15 @@ export default function MemberHome() {
           <h2 className="text-xl font-medium">Your servers</h2>
           <p className="text-sm text-muted-foreground">Where you rank on each server&apos;s leaderboards.</p>
         </div>
-        <ToggleGroup
-          variant="outline"
-          size="sm"
-          value={[period]}
-          onValueChange={(value) => {
-            const next = value[0] as Period | undefined
-            if (next) setPeriod(next)
-          }}
-        >
-          {PERIODS.map((p) => (
-            <ToggleGroupItem key={p.value} value={p.value}>
-              {p.label}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+        <Tabs value={period} onValueChange={(value) => setPeriod(value as Period)}>
+          <TabsList aria-label="Period">
+            {PERIODS.map((p) => (
+              <TabsTrigger key={p.value} value={p.value}>
+                {p.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
       </div>
 
       {home?.hidden && (
@@ -124,7 +118,7 @@ function ServerCard({ server }: { server: Server }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex min-w-0 items-center gap-2">
-          <GuildAvatar name={server.name} iconUrl={server.iconUrl} className="size-6" />
+          <GuildAvatar name={server.name} iconUrl={server.iconUrl} className="size-7" />
           <span className="truncate">{server.name}</span>
           {server.canManage && <Badge variant="secondary">Manager</Badge>}
         </CardTitle>
@@ -153,7 +147,7 @@ function ServerCard({ server }: { server: Server }) {
                   <EmojiGlyph
                     display={board.tracker.emojiDisplay}
                     imageUrl={board.tracker.emojiImageUrl}
-                    className="size-5 text-lg"
+                    className="size-5"
                   />
                   <span className="min-w-0 flex-1 truncate">{board.tracker.name}</span>
                   <span className="text-muted-foreground tabular-nums">{board.count.toLocaleString()}</span>

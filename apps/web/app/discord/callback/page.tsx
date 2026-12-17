@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { useAction, useConvexAuth, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 
-import { BrandLink } from "@/components/app/brand-link"
+import { SiteHeader } from "@/components/app/site-header"
 import { Button } from "@/components/ui/button"
 import {
   Empty,
@@ -28,9 +28,7 @@ export default function DiscordCallbackPage() {
   return (
     <div className="flex min-h-svh flex-col">
       <title>Back from Discord</title>
-      <header className="flex h-14 items-center border-b px-4">
-        <BrandLink />
-      </header>
+      <SiteHeader />
       <main className="flex flex-1 items-center justify-center px-4">
         <React.Suspense fallback={<Spinner />}>
           <Callback />

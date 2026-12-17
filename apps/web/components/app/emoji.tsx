@@ -16,7 +16,26 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { cn } from "@/lib/utils"
 
-/** Shows a tracker's emoji: the custom emoji image, or the unicode character. */
+/** Twemoji, the emoji art Discord uses. Pinned so a release can't change it under us. */
+const TWEMOJI_BASE = "https://cdn.jsdelivr.net/gh/jdecked/twemoji@17.0.3/assets/svg/"
+
+/**
+ * Twemoji's file for a unicode emoji: its code points in hex, joined by "-".
+ * The U+FE0F variation selector is left out, except in sequences joined with
+ * U+200D (like 🧑‍💻), which is how Twemoji names its files.
+ */
+export function twemojiUrl(emoji: string) {
+  const text = emoji.includes("‍") ? emoji : emoji.replace(/️/g, "")
+  const codePoints = [...text].map((c) => c.codePointAt(0)!.toString(16))
+  return `${TWEMOJI_BASE}${codePoints.join("-")}.svg`
+}
+
+/**
+ * Shows an emoji as an image: a custom emoji's own image, or Twemoji for a
+ * unicode one. Images, not text, because every OS draws emoji text with its
+ * own font, sitting at its own height, so it never lines up the same way
+ * twice. Size it with `size-*`. If there's no Twemoji for it, the text shows.
+ */
 export function EmojiGlyph({
   display,
   imageUrl,
@@ -26,11 +45,27 @@ export function EmojiGlyph({
   imageUrl?: string
   className?: string
 }) {
-  if (imageUrl) {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={imageUrl} alt={display} className={cn("inline-block size-6 object-contain", className)} />
+  const src = imageUrl ?? twemojiUrl(display)
+  // Remembers which image failed, so a different emoji gets a fresh try.
+  const [failedSrc, setFailedSrc] = React.useState<string | null>(null)
+
+  if (failedSrc === src) {
+    return (
+      <span className={cn("inline-flex size-6 shrink-0 items-center justify-center leading-none", className)}>
+        {display}
+      </span>
+    )
   }
-  return <span className={cn("text-2xl leading-none", className)}>{display}</span>
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt={display}
+      draggable={false}
+      onError={() => setFailedSrc(src)}
+      className={cn("inline-block size-6 shrink-0 object-contain", className)}
+    />
+  )
 }
 
 /** The CDN image for a custom emoji like `<:kudos:123>`, if it is one. */
@@ -58,7 +93,7 @@ export function EmojiListField({
     <div className="flex flex-wrap items-center gap-2">
       {value.map((display, i) => (
         <span key={display} className="flex h-9 items-center gap-1 border ps-2">
-          <EmojiGlyph display={display} imageUrl={customEmojiImage(display)} className="size-5 text-lg" />
+          <EmojiGlyph display={display} imageUrl={customEmojiImage(display)} className="size-5" />
           {i === 0 && value.length > 1 && <span className="text-xs text-muted-foreground">(shown)</span>}
           <Button
             type="button"
@@ -133,7 +168,7 @@ export function EmojiField({
         }
       >
         {value ? (
-          <EmojiGlyph display={value} imageUrl={selectedCustom?.imageUrl} className="size-5 text-lg" />
+          <EmojiGlyph display={value} imageUrl={selectedCustom?.imageUrl} className="size-5" />
         ) : (
           <Icon icon={placeholderIcon} data-icon="inline-start" />
         )}

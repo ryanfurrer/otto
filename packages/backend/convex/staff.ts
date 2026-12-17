@@ -9,12 +9,14 @@
  * auth.ts, where the email is the username).
  */
 import { customMutation, customQuery } from "convex-helpers/server/customFunctions";
+import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
-import { components } from "./_generated/api";
+import { components, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { audit } from "./lib/audit";
+import { optionalEnv } from "./lib/env";
 import { botMutation, fail, getGuild } from "./lib/functions";
 import { isLimitKey, isOwner, LIMIT_KEYS, LIMITS, limit } from "./lib/limits";
 import { countUse, usageDay } from "./lib/usage";
@@ -360,9 +362,12 @@ export const limits = staffQuery({
   args: {},
   handler: async (ctx) => {
     const overrides = await ctx.db.query("limitOverrides").take(2000);
-    const names = new Map<string, string>();
+    const guilds = new Map<string, { name: string; iconUrl?: string }>();
     for (const o of overrides) {
-      if (o.guildId && !names.has(o.guildId)) names.set(o.guildId, (await getGuild(ctx, o.guildId))?.name ?? o.guildId);
+      if (o.guildId && !guilds.has(o.guildId)) {
+        const guild = await getGuild(ctx, o.guildId);
+        guilds.set(o.guildId, { name: guild?.name ?? o.guildId, iconUrl: guild?.iconUrl });
+      }
     }
     return LIMIT_KEYS.map((key) => {
       const def = LIMITS[key];
@@ -380,7 +385,7 @@ export const limits = staffQuery({
         value: mine.find((o) => !o.guildId)?.value ?? def.default,
         servers: mine
           .filter((o) => o.guildId)
-          .map((o) => ({ guildId: o.guildId!, name: names.get(o.guildId!) ?? o.guildId!, value: o.value }))
+          .map((o) => ({ guildId: o.guildId!, ...guilds.get(o.guildId!)!, value: o.value }))
           .sort((a, b) => a.name.localeCompare(b.name)),
       };
     });
@@ -442,14 +447,125 @@ export const setLimit = staffMutation({
   },
 });
 
-/** The newest changes made in the staff area. */
-export const recentChanges = staffQuery({
+/** Everything changed in the staff area, newest first, a page at a time. */
+export const auditLog = staffQuery({
+  args: { paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { paginationOpts }) => {
+    const result = await ctx.db
+      .query("staffAudit")
+      .withIndex("by_at")
+      .order("desc")
+      .paginate({ ...paginationOpts, numItems: Math.min(paginationOpts.numItems, 100) });
+    const actors = new Map(
+      await Promise.all(
+        [...new Set(result.page.map((r) => r.actorId))].map(async (id) => [id, await profileFor(ctx, id)] as const),
+      ),
+    );
+    return {
+      ...result,
+      page: result.page.map((r) => ({ id: r._id, action: r.action, details: r.details, at: r.at, actor: actors.get(r.actorId)! })),
+    };
+  },
+});
+
+// ------------------------------------------------------------ home
+
+const DAY_MS = 86_400_000;
+/** Per-server daily caps worth flagging on Home when a server reaches them. */
+const DAILY_CAPS = [
+  { key: "summariesPerDay", table: "summaryUsage", what: "AI summary" },
+  { key: "aiSuggestionsPerDay", table: "aiHelperUsage", what: "AI suggestion" },
+] as const;
+
+/**
+ * The staff Home page: what needs someone (feedback stuck on its way to
+ * Linear, servers at a daily cap, staff who haven't set up sign-in), the last
+ * 7 days in numbers, and the servers that added Otto most recently.
+ */
+export const home = staffQuery({
   args: {},
   handler: async (ctx) => {
-    const rows = await ctx.db.query("staffAudit").withIndex("by_at").order("desc").take(50);
-    return await Promise.all(
-      rows.map(async (r) => ({ id: r._id, action: r.action, details: r.details, at: r.at, actor: await profileFor(ctx, r.actorId) })),
+    const now = Date.now();
+
+    const waiting = await ctx.db
+      .query("feedback")
+      .withIndex("by_state", (q) => q.eq("state", "waiting"))
+      .take(100);
+    const linearReady = !!optionalEnv("LINEAR_API_KEY") && !!optionalEnv("LINEAR_TEAM_ID");
+    const feedback =
+      waiting.length === 0
+        ? null
+        : {
+            count: waiting.length,
+            oldestAt: Math.min(...waiting.map((f) => f.createdAt)),
+            error: linearReady ? (waiting.find((f) => f.error)?.error ?? null) : "Linear isn't set up yet.",
+            canRetry: linearReady,
+          };
+
+    // Servers that reached a daily cap in the last 24 hours.
+    const atCap: { guildId: string; name: string; iconUrl?: string; what: string; limitKey: string; used: number; cap: number }[] = [];
+    for (const cap of DAILY_CAPS) {
+      const rows = await ctx.db
+        .query(cap.table)
+        .withIndex("by_at", (q) => q.gt("at", now - DAY_MS))
+        .take(20_000);
+      const perGuild = new Map<string, number>();
+      for (const row of rows) perGuild.set(row.guildId, (perGuild.get(row.guildId) ?? 0) + 1);
+      for (const [guildId, used] of perGuild) {
+        const max = await limit(ctx, cap.key, guildId);
+        if (used < max) continue;
+        const guild = await getGuild(ctx, guildId);
+        atCap.push({ guildId, name: guild?.name ?? guildId, iconUrl: guild?.iconUrl, what: cap.what, limitKey: cap.key, used, cap: max });
+      }
+    }
+
+    const staffRows = await ctx.db.query("staff").take(200);
+    const notSetUp = await Promise.all(
+      staffRows
+        .filter((row) => !row.passwordSet)
+        .map(async (row) => ({
+          staffId: row._id,
+          name: row.discordId ? (await profileFor(ctx, row.discordId)).name : (row.invite ?? row.email),
+          codeExpiresAt: row.setupCodeHash && row.setupExpiresAt ? row.setupExpiresAt : null,
+        })),
     );
+
+    // The last 7 UTC days, oldest first, like the Usage page.
+    const days = Array.from({ length: 7 }, (_, i) => usageDay(now - (6 - i) * DAY_MS));
+    const usage = await ctx.db
+      .query("usageDaily")
+      .withIndex("by_day_feature", (q) => q.gte("day", days[0]))
+      .take(5000);
+    const series = (match: (feature: string) => boolean) =>
+      days.map((day) => usage.filter((u) => u.day === day && match(u.feature)).reduce((a, u) => a + u.count, 0));
+
+    const guilds = (await ctx.db.query("guilds").take(10_000)).filter((g) => g.active);
+    const newest = [...guilds].sort((a, b) => b._creationTime - a._creationTime);
+
+    return {
+      now,
+      feedback,
+      atCap,
+      notSetUp,
+      days,
+      servers: { count: guilds.length, addedThisWeek: guilds.filter((g) => g._creationTime > now - 7 * DAY_MS).length },
+      // Features are what Otto did; commands, apps and mentions are how people asked (see the Usage page).
+      did: series((f) => !/^(command|app|mention):/.test(f)),
+      summaries: series((f) => f === "summary" || f === "scheduled summary"),
+      suggestions: series((f) => f === "ai suggestion"),
+      newestServers: newest.slice(0, 5).map((g) => ({ guildId: g.guildId, name: g.name, iconUrl: g.iconUrl, addedAt: g._creationTime })),
+    };
+  },
+});
+
+/** Send feedback that's waiting for Linear now, instead of at the next hourly try. */
+export const retryFeedback = staffMutation({
+  args: {},
+  handler: async (ctx) => {
+    if (!optionalEnv("LINEAR_API_KEY") || !optionalEnv("LINEAR_TEAM_ID")) {
+      fail("LINEAR", "Linear isn't set up. Set LINEAR_API_KEY and LINEAR_TEAM_ID on the deployment.");
+    }
+    await ctx.scheduler.runAfter(0, internal.feedback.sendWaiting, {});
   },
 });
 

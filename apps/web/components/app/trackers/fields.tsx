@@ -14,10 +14,10 @@ import { useGuild } from "@/components/app/guild-context"
 import { ChannelPicker, ChannelSelect } from "@/components/app/pickers"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { ChoiceCards } from "@/components/ui/choice-cards"
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
 export type ChannelMode = "all" | "only" | "except"
@@ -32,29 +32,33 @@ export function ChannelFilterField({
   ids: string[]
   onChange: (mode: ChannelMode, ids: string[]) => void
 }) {
+  const picker = (
+    <>
+      <ChannelPicker id="tracker-channels" aria-label="Channels" value={ids} onChange={(next) => onChange(mode, next)} />
+      <FieldDescription>
+        A category covers every channel in it, including new ones. Threads and forum posts follow their channel.
+      </FieldDescription>
+    </>
+  )
   return (
     <Field>
-      <ToggleGroup
-        variant="outline"
-        value={[mode]}
-        onValueChange={(value) => {
-          const next = value[0] as ChannelMode | undefined
-          if (next) onChange(next, ids)
-        }}
-        className="flex-wrap"
-      >
-        <ToggleGroupItem value="all">All channels</ToggleGroupItem>
-        <ToggleGroupItem value="only">Only these</ToggleGroupItem>
-        <ToggleGroupItem value="except">All except these</ToggleGroupItem>
-      </ToggleGroup>
-      {mode !== "all" && (
-        <ChannelPicker id="tracker-channels" value={ids} onChange={(next) => onChange(mode, next)} />
-      )}
+      <ChoiceCards
+        aria-label="Channels"
+        value={mode}
+        onValueChange={(next) => onChange(next, ids)}
+        options={[
+          { value: "all", label: "All channels", description: "Counts everywhere Otto can read." },
+          { value: "only", label: "Only these", description: "Counts only in the channels you pick.", reveal: picker },
+          {
+            value: "except",
+            label: "All except these",
+            description: "Counts everywhere but the channels you pick.",
+            reveal: picker,
+          },
+        ]}
+      />
       <FieldDescription>
-        {mode === "all"
-          ? "Counts everywhere Otto can read."
-          : "A category covers every channel in it, including new ones. Threads and forum posts follow their channel. Changing this keeps counts already made."}{" "}
-        Channels hidden from Otto don&apos;t show up here, and nothing in them is counted.
+        Channels hidden from Otto aren&apos;t counted, whichever you pick. Changing this keeps counts already made.
       </FieldDescription>
     </Field>
   )

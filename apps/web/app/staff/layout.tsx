@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useConvexAuth, useQuery } from "convex/react"
@@ -9,7 +10,9 @@ import { api } from "@repo/backend/convex/_generated/api"
 import { Icon } from "@/components/ui/icon"
 import {
   Analytics01Icon,
-  ShieldUserIcon,
+  ArrowLeft01Icon,
+  Clock01Icon,
+  Home01Icon,
   SlidersHorizontalIcon,
   UserMultipleIcon,
 } from "@hugeicons/core-free-icons"
@@ -25,22 +28,30 @@ import { Card, CardContent, CardFooter } from "@/components/ui/card"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { SidebarMenuButton } from "@/components/ui/sidebar"
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar"
 import { Spinner } from "@/components/ui/spinner"
+import { useLastPlace } from "@/lib/last-place"
+import { BRAND, SITE } from "@/lib/site"
 
 const TITLES: Record<string, string> = {
-  "/staff": "Limits",
+  "/staff": "Home",
+  "/staff/limits": "Limits",
   "/staff/people": "Staff",
   "/staff/usage": "Usage",
+  "/staff/audit": "Audit log",
 }
+
+const PLACE = "Otto staff"
 
 const GROUPS: NavGroup[] = [
   {
     label: null,
     items: [
-      { href: "/staff", label: "Limits", icon: SlidersHorizontalIcon },
+      { href: "/staff", label: "Home", icon: Home01Icon },
+      { href: "/staff/limits", label: "Limits", icon: SlidersHorizontalIcon },
       { href: "/staff/people", label: "Staff", icon: UserMultipleIcon },
       { href: "/staff/usage", label: "Usage", icon: Analytics01Icon },
+      { href: "/staff/audit", label: "Audit log", icon: Clock01Icon },
     ],
   },
 ]
@@ -75,14 +86,9 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
   return (
     <AppShell
       mode="staff"
-      switcher={
-        <SidebarMenuButton size="lg" render={<div />} className="pointer-events-none">
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground">
-            <Icon icon={ShieldUserIcon} />
-          </span>
-          <span className="truncate font-medium">Otto staff</span>
-        </SidebarMenuButton>
-      }
+      place={PLACE}
+      switcher={<StaffBrand />}
+      footer={<BackToLastPlace />}
       groups={GROUPS}
       active={pathname}
       title={title}
@@ -90,6 +96,46 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
       <title>{`${title} (Otto staff)`}</title>
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">{children}</div>
     </AppShell>
+  )
+}
+
+/**
+ * The top of the sidebar: Otto's logo and name, linking to the staff Home, with "Staff" after it as a plain
+ * label. It's one line of text so "Staff", which is smaller, sits on Otto's baseline; the logo is lifted so
+ * its middle is on the middle of Otto's capitals.
+ */
+function StaffBrand() {
+  return (
+    <div className="flex h-12 items-center px-2">
+      <p className="text-sm leading-none">
+        <Link href="/staff" aria-label={`${SITE.name} staff home`} className="font-medium">
+          <Image
+            src={BRAND.logo}
+            alt=""
+            width={28}
+            height={28}
+            className="me-2.5 inline-block [vertical-align:calc(0.5cap-14px)]"
+          />
+          {SITE.name}
+        </Link>
+        <span className="ms-2 text-xs text-muted-foreground">Staff</span>
+      </p>
+    </div>
+  )
+}
+
+/** The way out, at the bottom of the sidebar: wherever you came from, or your servers. */
+function BackToLastPlace() {
+  const last = useLastPlace(PLACE)
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <SidebarMenuButton className="text-muted-foreground" render={<Link href={last?.href ?? "/servers"} />}>
+          <Icon icon={ArrowLeft01Icon} />
+          <span className="truncate">{last ? `Back to ${last.label}` : "Your servers"}</span>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    </SidebarMenu>
   )
 }
 

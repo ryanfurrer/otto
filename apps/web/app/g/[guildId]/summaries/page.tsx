@@ -64,7 +64,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "@/components/ui/toast"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { errorMessage } from "@/lib/errors"
 import { timeAgo } from "@/lib/time"
 import { useControlledOpen } from "@/lib/use-controlled-open"
@@ -236,7 +236,7 @@ function ScheduleItem({ schedule }: { schedule: Schedule }) {
   )
 }
 
-const FREQUENCY_ITEMS = [
+const FREQUENCY_ITEMS: { label: string; value: Frequency }[] = [
   { label: "Every day", value: "daily" },
   { label: "Every week", value: "weekly" },
 ]
@@ -365,20 +365,12 @@ function ScheduleDialog({
             </Field>
             <Field>
               <FieldLabel>How often</FieldLabel>
-              <ToggleGroup
-                variant="outline"
-                value={[form.frequency]}
-                onValueChange={(value) => {
-                  const frequency = value[0] as Frequency | undefined
-                  if (frequency) setForm({ ...form, frequency })
-                }}
-              >
-                {FREQUENCY_ITEMS.map((item) => (
-                  <ToggleGroupItem key={item.value} value={item.value}>
-                    {item.label}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
+              <SegmentedControl
+                aria-label="How often"
+                value={form.frequency}
+                onValueChange={(frequency) => setForm({ ...form, frequency })}
+                options={FREQUENCY_ITEMS}
+              />
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
               {form.frequency === "weekly" && (

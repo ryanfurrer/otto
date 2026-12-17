@@ -29,31 +29,28 @@ import {
 } from "@/components/ui/combobox"
 import {
   Field,
-  FieldContent,
-  FieldDescription,
   FieldGroup,
   FieldLabel,
-  FieldTitle,
 } from "@/components/ui/field"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { ChoiceCards } from "@/components/ui/choice-cards"
 import { toast } from "@/components/ui/toast"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { errorMessage } from "@/lib/errors"
 
 const TIMEZONES = Intl.supportedValuesOf("timeZone")
 
-const VISIBILITY_OPTIONS: { value: LeaderboardVisibility; title: string; description: string }[] = [
-  { value: "public", title: "Public", description: "Anyone with the link, no sign-in needed." },
+const VISIBILITY_OPTIONS: { value: LeaderboardVisibility; label: string; description: string }[] = [
+  { value: "public", label: "Public", description: "Anyone with the link, no sign-in needed." },
   {
     value: "members",
-    title: "Members only",
+    label: "Members only",
     description: "People in this server, after signing in with Discord.",
   },
   {
     value: "managers",
-    title: "Managers only",
+    label: "Managers only",
     description: "Bot managers on this dashboard. No link in /kudos and friends.",
   },
 ]
@@ -81,9 +78,9 @@ export default function SettingsPage() {
   if (!settings) return <Skeleton className="h-80 max-w-2xl" />
 
   return (
-    <div className="flex max-w-2xl flex-col gap-6">
+    <div className="flex max-w-2xl flex-col gap-10">
       <RestoreDataNotice />
-      <Card>
+      <Card variant="plain">
         <CardHeader>
           <CardTitle>Leaderboard periods</CardTitle>
           <CardDescription>
@@ -119,25 +116,25 @@ export default function SettingsPage() {
             </Field>
             <Field>
               <FieldLabel>Weeks start on</FieldLabel>
-              <ToggleGroup
-                variant="outline"
-                value={[settings.weekStart]}
-                onValueChange={(value) => {
-                  const day = value[0] as "monday" | "sunday" | undefined
-                  if (day && day !== settings.weekStart) {
+              <SegmentedControl
+                aria-label="Weeks start on"
+                value={settings.weekStart}
+                onValueChange={(day) => {
+                  if (day !== settings.weekStart) {
                     void save({ weekStart: day }, `Weeks now start on ${day === "monday" ? "Monday" : "Sunday"}`)
                   }
                 }}
-              >
-                <ToggleGroupItem value="monday">Monday</ToggleGroupItem>
-                <ToggleGroupItem value="sunday">Sunday</ToggleGroupItem>
-              </ToggleGroup>
+                options={[
+                  { value: "monday", label: "Monday" },
+                  { value: "sunday", label: "Sunday" },
+                ]}
+              />
             </Field>
           </FieldGroup>
         </CardContent>
       </Card>
 
-      <Card>
+      <Card variant="plain">
         <CardHeader>
           <CardTitle>Who can see the Server Hub</CardTitle>
           <CardDescription>
@@ -148,27 +145,16 @@ export default function SettingsPage() {
         </CardHeader>
         <CardContent>
           <FieldGroup>
-            <RadioGroup
+            <ChoiceCards
+              aria-label="Who can see the Server Hub"
               value={settings.leaderboardVisibility}
-              onValueChange={(value) => {
-                const visibility = value as LeaderboardVisibility
+              onValueChange={(visibility) => {
                 if (visibility !== settings.leaderboardVisibility) {
                   void save({ leaderboardVisibility: visibility }, VISIBILITY_SAVED[visibility])
                 }
               }}
-            >
-              {VISIBILITY_OPTIONS.map((option) => (
-                <FieldLabel key={option.value} htmlFor={`visibility-${option.value}`}>
-                  <Field orientation="horizontal">
-                    <FieldContent>
-                      <FieldTitle>{option.title}</FieldTitle>
-                      <FieldDescription>{option.description}</FieldDescription>
-                    </FieldContent>
-                    <RadioGroupItem value={option.value} id={`visibility-${option.value}`} />
-                  </Field>
-                </FieldLabel>
-              ))}
-            </RadioGroup>
+              options={VISIBILITY_OPTIONS}
+            />
             {settings.leaderboardVisibility !== "managers" && (
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -191,7 +177,7 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card variant="plain">
         <CardHeader>
           <CardTitle>AI summaries</CardTitle>
           <CardDescription>
@@ -234,7 +220,7 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card variant="plain">
         <CardHeader>
           <CardTitle>Personal actions</CardTitle>
           <CardDescription>

@@ -23,7 +23,7 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { errorMessage } from "@/lib/errors"
 
 type Kind = "idea" | "bug" | "other"
@@ -90,20 +90,7 @@ export function FeedbackDialog({
           <FieldGroup>
             <Field>
               <FieldLabel>What is it?</FieldLabel>
-              <ToggleGroup
-                variant="outline"
-                value={[kind]}
-                onValueChange={(value) => {
-                  const next = value[0] as Kind | undefined
-                  if (next) setKind(next)
-                }}
-              >
-                {KINDS.map((item) => (
-                  <ToggleGroupItem key={item.value} value={item.value}>
-                    {item.label}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
+              <SegmentedControl aria-label="What is it?" value={kind} onValueChange={setKind} options={KINDS} />
             </Field>
             <Field>
               <FieldLabel htmlFor="feedback-note">Tell us about it</FieldLabel>

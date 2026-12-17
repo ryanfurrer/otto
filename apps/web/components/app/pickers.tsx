@@ -23,11 +23,13 @@ export function RolePicker({
   onChange,
   disabled,
   id,
+  "aria-label": ariaLabel,
 }: {
   value: string[]
   onChange: (value: string[]) => void
   disabled?: boolean
   id?: string
+  "aria-label"?: string
 }) {
   const { resources, roleName, guildId } = useGuild()
   const anchor = useComboboxAnchor()
@@ -53,7 +55,7 @@ export function RolePicker({
               {values.map((roleId) => (
                 <ComboboxChip key={roleId}>{roleName(roleId)}</ComboboxChip>
               ))}
-              <ComboboxChipsInput id={id} placeholder={values.length ? "" : "Add roles…"} />
+              <ComboboxChipsInput id={id} aria-label={ariaLabel} placeholder={values.length ? "" : "Add roles…"} />
             </React.Fragment>
           )}
         </ComboboxValue>
@@ -83,10 +85,12 @@ export function ChannelPicker({
   value,
   onChange,
   id,
+  "aria-label": ariaLabel,
 }: {
   value: string[]
   onChange: (value: string[]) => void
   id?: string
+  "aria-label"?: string
 }) {
   const { resources } = useGuild()
   const anchor = useComboboxAnchor()
@@ -122,7 +126,7 @@ export function ChannelPicker({
               {values.map((channelId) => (
                 <ComboboxChip key={channelId}>{label(channelId)}</ComboboxChip>
               ))}
-              <ComboboxChipsInput id={id} placeholder={values.length ? "" : "Add channels or categories…"} />
+              <ComboboxChipsInput id={id} aria-label={ariaLabel} placeholder={values.length ? "" : "Add channels or categories…"} />
             </React.Fragment>
           )}
         </ComboboxValue>

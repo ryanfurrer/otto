@@ -28,20 +28,9 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { actionLabel, auditDetails } from "@/lib/audit"
+import { fullTime as formatter, shortTime } from "@/lib/time"
 
-const formatter = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" })
 const PAGE_SIZE = 25
-const timeOnly = new Intl.DateTimeFormat(undefined, { timeStyle: "short" })
-const dayOnly = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" })
-const dayAndYear = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" })
-
-/** "4:24 PM" today, "Dec 14" this year, "Dec 14, 2025" before that. */
-function shortTime(at: number) {
-  const date = new Date(at)
-  const now = new Date()
-  if (date.toDateString() === now.toDateString()) return timeOnly.format(date)
-  return date.getFullYear() === now.getFullYear() ? dayOnly.format(date) : dayAndYear.format(date)
-}
 
 export default function AuditPage() {
   const { guildId, channelName, roleName } = useGuild()

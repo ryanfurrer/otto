@@ -7,7 +7,7 @@ import { api } from "@repo/backend/convex/_generated/api"
 
 import { MODE_HOME, MODE_LABEL, type Mode } from "@/components/app/mode"
 import { hubHref, manageHref } from "@/components/app/server-switcher"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 const MODES: Mode[] = ["manage", "member"]
 
@@ -32,22 +32,20 @@ export function ModeTabs({ mode, guildId }: { mode: Mode | null; guildId?: strin
   }
 
   return (
-    <ToggleGroup
-      variant="outline"
-      size="sm"
-      className="w-full"
-      aria-label="Mode"
-      value={mode ? [mode] : []}
+    <Tabs
+      value={mode}
       onValueChange={(value) => {
-        const next = value[0] as Mode | undefined
-        if (next && next !== mode) router.push(target(next))
+        const next = value as Mode
+        if (next !== mode) router.push(target(next))
       }}
     >
-      {MODES.map((m) => (
-        <ToggleGroupItem key={m} value={m} className="flex-1">
-          {MODE_LABEL[m]}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
+      <TabsList aria-label="Mode" className="w-full">
+        {MODES.map((m) => (
+          <TabsTrigger key={m} value={m}>
+            {MODE_LABEL[m]}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
   )
 }
