@@ -103,7 +103,10 @@ export default function SummariesPage() {
       )}
 
       {data === undefined ? (
-        <Skeleton className="h-20" />
+        <>
+          <Skeleton className="h-20" />
+          <Skeleton className="h-20" />
+        </>
       ) : data.schedules.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
@@ -124,7 +127,7 @@ export default function SummariesPage() {
               <ScheduleItem key={schedule._id} schedule={schedule} />
             ))}
           </ItemGroup>
-          <p className="text-sm text-muted-foreground">
+          <p className="trim-y text-sm text-muted-foreground">
             {data.schedules.length} of {MAX_SCHEDULES} scheduled summaries. These don&apos;t count toward the
             server&apos;s 50 summaries a day.
           </p>
@@ -138,7 +141,7 @@ function LastRun({ run }: { run: NonNullable<Schedule["lastRun"]> }) {
   if (run.status === "failed") {
     return (
       <p className="flex items-start gap-1.5 text-sm text-warning">
-        <Icon icon={Alert02Icon} className="mt-0.5 size-4 shrink-0" />
+        <Icon icon={Alert02Icon} className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         <span>
           Failed {timeAgo(run.at)}: {run.error}
         </span>
@@ -190,7 +193,7 @@ function ScheduleItem({ schedule }: { schedule: Schedule }) {
         <ItemTitle>
           {channelName(schedule.channelId)}
           <Badge variant="outline">{schedule.frequency === "weekly" ? "Weekly" : "Daily"}</Badge>
-          {!schedule.enabled && <Badge variant="outline">Paused</Badge>}
+          {!schedule.enabled && <Badge variant="outline">Off</Badge>}
           {schedule.running && (
             <Badge variant="secondary">
               <Spinner data-icon="inline-start" />
@@ -214,7 +217,7 @@ function ScheduleItem({ schedule }: { schedule: Schedule }) {
         <Switch
           checked={schedule.enabled}
           onCheckedChange={(enabled) => void toggle(enabled)}
-          aria-label={schedule.enabled ? "Pause" : "Resume"}
+          aria-label={`${channelName(schedule.channelId)} summary`}
           className="ms-2"
         />
       </RowActions>
@@ -453,7 +456,7 @@ function RemoveSchedule({
             onClick={async () => {
               try {
                 await remove({ guildId, scheduleId: schedule._id })
-                toast.add({ title: "Removed", type: "success" })
+                toast.add({ title: `Removed ${name}`, type: "success" })
               } catch (error) {
                 toast.add({ title: "Couldn't remove", description: errorMessage(error), type: "error" })
               }

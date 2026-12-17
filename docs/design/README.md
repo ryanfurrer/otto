@@ -1,4 +1,10 @@
-# Design mockups
+# Design
+
+[PATTERNS.md](PATTERNS.md) is how Otto's pages are built: page layout, lists, forms,
+removing things, toasts, AI buttons and writing. Read it before designing a feature.
+[audit-2026-12-16.md](audit-2026-12-16.md) is the first check of every page against it.
+
+## Mockups
 
 Static HTML pictures of design options, for deciding before building. Open a file in a
 browser. Nothing here is used by the app.

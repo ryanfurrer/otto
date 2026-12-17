@@ -63,6 +63,12 @@ export default defineSchema({
     lastGuildId: v.optional(v.string()),
     /** Their own timezone, for reminders. Missing = the server's. */
     timezone: v.optional(v.string()),
+    /**
+     * Where `timezone` came from: "device" (filled in from their browser the first time
+     * they used the dashboard), "chosen" (they picked it), or "servers" (they chose each
+     * server's timezone, so the dashboard mustn't fill it in). Missing = never set.
+     */
+    timezoneSource: v.optional(v.union(v.literal("device"), v.literal("chosen"), v.literal("servers"))),
     /** Left off every leaderboard, in every server. */
     hideFromLeaderboards: v.optional(v.boolean()),
     /** Servers they starred. Listed first on /me, /servers and the server switcher. */
