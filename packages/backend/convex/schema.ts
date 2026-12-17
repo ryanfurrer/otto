@@ -46,6 +46,19 @@ export const vBackfillAlert = v.union(
   v.object({ type: v.literal("channel"), channelId: v.string() }),
 );
 
+/** A file on a saved message: its name and what it is. The URL isn't kept, since Discord's expire. */
+export const vSavedFile = v.object({
+  name: v.string(),
+  kind: v.union(v.literal("image"), v.literal("video"), v.literal("audio"), v.literal("file")),
+});
+
+/** Names for what a saved message mentions. */
+export const vSavedMentions = v.object({
+  users: v.array(v.object({ id: v.string(), name: v.string() })),
+  channels: v.array(v.object({ id: v.string(), name: v.string() })),
+  roles: v.array(v.object({ id: v.string(), name: v.string(), color: v.optional(v.string()) })),
+});
+
 export default defineSchema({
   // ---------------------------------------------------------------- core
 
@@ -491,6 +504,13 @@ export default defineSchema({
     content: v.string(),
     /** Files and images on the message, which the board doesn't copy. */
     attachments: v.number(),
+    /** Their names and kinds, so the board can list them (saves before 2026-12-17 only have the count). */
+    files: v.optional(v.array(vSavedFile)),
+    /**
+     * Names for the people, channels and roles the text mentions as `<@id>`,
+     * `<#id>` and `<@&id>`, as they were when it was saved.
+     */
+    mentions: v.optional(vSavedMentions),
     /** When the message was posted. */
     postedAt: v.number(),
     savedAt: v.number(),

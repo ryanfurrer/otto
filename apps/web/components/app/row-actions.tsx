@@ -8,6 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Icon } from "@/components/ui/icon"
 import { ItemActions } from "@/components/ui/item"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { cn } from "@/lib/utils"
 
 /** Puts a row's buttons on their own line under the text on phones, at the end. */
 export const ROW_ACTIONS_BELOW_ON_PHONES = "max-sm:basis-full max-sm:justify-end"
@@ -38,9 +39,17 @@ export type RowAction = {
  * text; phones get one ⋯ menu on its own line under the text, so the text
  * keeps the full width. `children` (like an on/off switch) shows on every screen.
  */
-export function RowActions({ actions, children }: { actions: RowAction[]; children?: React.ReactNode }) {
+export function RowActions({
+  actions,
+  className,
+  children,
+}: {
+  actions: RowAction[]
+  className?: string
+  children?: React.ReactNode
+}) {
   return (
-    <ItemActions className={ROW_ACTIONS_BELOW_ON_PHONES}>
+    <ItemActions className={cn(ROW_ACTIONS_BELOW_ON_PHONES, className)}>
       <div className="hidden items-center gap-1 sm:flex">
         {actions.map((action) => (
           <Tooltip key={action.label}>
