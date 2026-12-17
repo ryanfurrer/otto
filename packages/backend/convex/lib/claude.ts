@@ -49,7 +49,7 @@ If the conversation is just small talk or greetings, say so in the overview and 
 Stay factual: don't guess at things the messages don't say, and don't add opinions. Don't use @mentions or Discord markup. Write in the language most of the messages use.`;
 
 /** Turn Claude API errors into messages for whoever asked. `feature` names what's broken. */
-function apiError(error: unknown, feature: string): never {
+export function apiError(error: unknown, feature: string): never {
   if (error instanceof Anthropic.RateLimitError) {
     fail("BUSY", "The AI is busy right now. Try again in a minute.");
   }

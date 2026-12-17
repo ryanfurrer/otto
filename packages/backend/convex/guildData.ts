@@ -57,6 +57,13 @@ async function deleteTracker(ctx: MutationCtx, trackerId: Id<"trackers">) {
   await ctx.scheduler.runAfter(0, internal.trackers.purge, { trackerId });
 }
 
+async function conversationsOf(ctx: MutationCtx, guildId: string) {
+  return await ctx.db
+    .query("agentConversations")
+    .withIndex("by_guild_created", (q) => q.eq("guildId", guildId))
+    .collect();
+}
+
 async function repliesOf(ctx: MutationCtx, guildId: string) {
   return await ctx.db
     .query("savedReplies")
@@ -339,6 +346,7 @@ export const purge = internalMutation({
     for (const row of subs) await deleteSubscription(ctx, row);
     for (const row of await schedulesOf(ctx, key)) await ctx.db.delete(row._id);
     for (const row of await repliesOf(ctx, key)) await ctx.db.delete(row._id);
+    for (const row of await conversationsOf(ctx, key)) await ctx.db.delete(row._id);
     const audits = await ctx.db
       .query("auditLog")
       .withIndex("by_guild", (q) => q.eq("guildId", key))
@@ -382,6 +390,7 @@ export const purge = internalMutation({
       }
       for (const row of await schedulesOf(ctx, guild.guildId)) await ctx.db.delete(row._id);
       for (const row of await repliesOf(ctx, guild.guildId)) await ctx.db.delete(row._id);
+      for (const row of await conversationsOf(ctx, guild.guildId)) await ctx.db.delete(row._id);
       for (const row of await ctx.db
         .query("permissionCache")
         .withIndex("by_guild_user", (q) => q.eq("guildId", guild.guildId))

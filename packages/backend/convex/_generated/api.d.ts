@@ -9,6 +9,7 @@
  */
 
 import type * as access from "../access.js";
+import type * as agent from "../agent.js";
 import type * as aiHelpers from "../aiHelpers.js";
 import type * as announcements from "../announcements.js";
 import type * as auth from "../auth.js";
@@ -22,6 +23,7 @@ import type * as guilds from "../guilds.js";
 import type * as help from "../help.js";
 import type * as http from "../http.js";
 import type * as leaderboards from "../leaderboards.js";
+import type * as lib_agent from "../lib/agent.js";
 import type * as lib_announce from "../lib/announce.js";
 import type * as lib_audit from "../lib/audit.js";
 import type * as lib_boards from "../lib/boards.js";
@@ -71,6 +73,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   access: typeof access;
+  agent: typeof agent;
   aiHelpers: typeof aiHelpers;
   announcements: typeof announcements;
   auth: typeof auth;
@@ -84,6 +87,7 @@ declare const fullApi: ApiFromModules<{
   help: typeof help;
   http: typeof http;
   leaderboards: typeof leaderboards;
+  "lib/agent": typeof lib_agent;
   "lib/announce": typeof lib_announce;
   "lib/audit": typeof lib_audit;
   "lib/boards": typeof lib_boards;

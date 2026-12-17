@@ -122,6 +122,16 @@ export const LIMITS = {
     min: 0,
     max: 500,
   },
+  agentConversationsPerDay: {
+    group: "Ask Otto",
+    label: "Ask Otto conversations a server can start a day",
+    help: "In any 24 hours. Each conversation sets up one tracker, live alert or scheduled summary.",
+    default: 20,
+    unit: "a day",
+    perServer: true,
+    min: 0,
+    max: 500,
+  },
   aiAnswersPerDay: {
     group: "AI answers",
     label: "AI answers a server can get a day",
