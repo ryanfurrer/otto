@@ -62,7 +62,7 @@ export function ScrollRow({
     <div
       ref={scroller}
       onScroll={measure}
-      className={cn("overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", className)}
+      className={cn("[scrollbar-width:none] overflow-x-auto [&::-webkit-scrollbar]:hidden", className)}
       style={{ maskImage: fade, WebkitMaskImage: fade }}
     >
       {children}

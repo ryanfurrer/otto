@@ -4,18 +4,26 @@ import type * as React from "react"
 import { MoreHorizontalIcon } from "@hugeicons/core-free-icons"
 
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Icon } from "@/components/ui/icon"
 import { ItemActions } from "@/components/ui/item"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
-/** Puts a row's buttons on their own line under the text on phones. */
-export const ROW_ACTIONS_BELOW_ON_PHONES = "max-sm:basis-full max-sm:justify-end max-sm:border-t max-sm:pt-3"
+/** Puts a row's buttons on their own line under the text on phones, at the end. */
+export const ROW_ACTIONS_BELOW_ON_PHONES = "max-sm:basis-full max-sm:justify-end"
+
+/**
+ * For a horizontal Field with a button (like the Danger zone's): on phones the button goes under the text, at
+ * the end, so the text keeps the full width.
+ */
+export const FIELD_ACTION_BELOW_ON_PHONES = [
+  // Same `has-` selectors as the Field's grid, so these are as specific and win on phones.
+  "max-sm:has-[>[data-slot=field-content]]:grid-cols-1",
+  "max-sm:has-[>[data-slot=field-content]]:[&>:not([data-slot=field-content])]:col-start-1",
+  // The grid places a button across both text rows; its rule sorts after this one, so this needs the `!`.
+  "max-sm:[&>:not([data-slot=field-content])]:row-auto!",
+  "max-sm:[&>:not([data-slot=field-content])]:justify-self-end",
+].join(" ")
 
 export type RowAction = {
   label: string

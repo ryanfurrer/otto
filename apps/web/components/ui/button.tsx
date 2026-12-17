@@ -22,8 +22,7 @@ const buttonVariants = cva(
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
-        default:
-          "h-8 gap-1.5 px-3 has-data-[icon=inline-end]:pe-2.5 has-data-[icon=inline-start]:ps-2.5",
+        default: "h-8 gap-1.5 px-3 has-data-[icon=inline-end]:pe-2.5 has-data-[icon=inline-start]:ps-2.5",
         xs: "h-6 gap-1 px-2.5 text-xs has-data-[icon=inline-end]:pe-2 has-data-[icon=inline-start]:ps-2 [&_svg:not([class*='size-'])]:size-3",
         sm: "h-7 gap-1 px-3 has-data-[icon=inline-end]:pe-2 has-data-[icon=inline-start]:ps-2",
         lg: "h-9 gap-1.5 px-4 has-data-[icon=inline-end]:pe-3 has-data-[icon=inline-start]:ps-3",
@@ -50,13 +49,7 @@ function Button({ className, variant = "default", size = "default", render, nati
     return <ButtonLink render={render} className={classes} {...props} />
   }
   return (
-    <ButtonPrimitive
-      data-slot="button"
-      className={classes}
-      render={render}
-      nativeButton={nativeButton}
-      {...props}
-    />
+    <ButtonPrimitive data-slot="button" className={classes} render={render} nativeButton={nativeButton} {...props} />
   )
 }
 
@@ -70,7 +63,10 @@ function ButtonLink({
 }) {
   return useRender({
     render,
-    props: mergeProps<"a">({ className, "data-slot": "button" } as React.ComponentProps<"a">, props as React.ComponentProps<"a">),
+    props: mergeProps<"a">(
+      { className, "data-slot": "button" } as React.ComponentProps<"a">,
+      props as React.ComponentProps<"a">
+    ),
   })
 }
 

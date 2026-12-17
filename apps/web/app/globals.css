@@ -209,10 +209,70 @@
   body {
     @apply bg-background text-foreground;
     }
-  button:not(:disabled), [role="button"]:not(:disabled) {
+  /* Everything you click to choose gets the hand, including Base UI's radios, switches, checkboxes and tabs,
+     which aren't always <button>s. Their text isn't selectable, so a click doesn't start a selection. */
+  :is(button, [role="button"], [role="radio"], [role="switch"], [role="checkbox"], [role="tab"]):not(:disabled, [data-disabled], [aria-disabled="true"]) {
     cursor: pointer;
+    }
+  :is([role="radio"], [role="switch"], [role="checkbox"], [role="tab"]) {
+    user-select: none;
     }
   html {
     @apply font-sans;
     }
+}
+/*
+ * Text trim. A line of text has empty space above its capitals and below its
+ * baseline, so padding around text looks bigger than the same padding beside
+ * it. `text-box` trims a block's first and last lines to the capitals and the
+ * baseline, so a card's 20px reads as 20px on every side.
+ *
+ * It only applies to block containers (not flex containers), so titles trim
+ * the text inside them instead. A trimmed box is shorter than its text, so
+ * anything that clips (`truncate`, `line-clamp-*`) clips with `overflow: clip`
+ * and a margin instead, or it would cut off descenders and accents. A quarter
+ * of the line height covers them and stops short of the next line. (Chrome
+ * won't take `calc()` there.) Unlike `overflow: hidden`, `clip` doesn't let a
+ * flex item shrink past its text, so these set `min-width: 0` back.
+ */
+@utility trim-t {
+  text-box: trim-start cap alphabetic;
+  &:is(.truncate, [class*="line-clamp-"]) {
+    overflow: clip;
+    overflow-clip-margin: 0.25lh;
+    min-width: 0;
+  }
+}
+
+@utility trim-b {
+  text-box: trim-end cap alphabetic;
+  &:is(.truncate, [class*="line-clamp-"]) {
+    overflow: clip;
+    overflow-clip-margin: 0.25lh;
+    min-width: 0;
+  }
+}
+
+@utility trim-y {
+  text-box: trim-both cap alphabetic;
+  &:is(.truncate, [class*="line-clamp-"]) {
+    overflow: clip;
+    overflow-clip-margin: 0.25lh;
+    min-width: 0;
+  }
+}
+
+/*
+ * Lining up borderless controls. A ghost button has no edge you can see, so
+ * at the start or end of a row it's pulled out by its padding, and what you
+ * see (its text or icon) lines up with the content around it. Hugeicons'
+ * chevrons also sit a third of the way in from each side of their box, so
+ * rows that end in a chevron pull that out too.
+ */
+@utility chevron-bleed-s {
+  margin-inline-start: calc(-1 * var(--spacing) * 4 / 3);
+}
+
+@utility chevron-bleed-e {
+  margin-inline-end: calc(-1 * var(--spacing) * 4 / 3);
 }

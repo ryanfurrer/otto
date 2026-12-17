@@ -41,30 +41,16 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty"
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import {
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemMedia,
-  ItemTitle,
-} from "@/components/ui/item"
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "@/components/ui/toast"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { errorMessage } from "@/lib/errors"
 import { timeAgo } from "@/lib/time"
 import { useControlledOpen } from "@/lib/use-controlled-open"
@@ -93,8 +79,8 @@ export default function SummariesPage() {
     <div className="flex max-w-3xl flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <p className="max-w-prose text-sm text-muted-foreground">
-          Post an AI summary of a channel every day or week. Each one covers everything since the last, and
-          quiet stretches roll into the next one instead of posting.
+          Post an AI summary of a channel every day or week. Each one covers everything since the last, and quiet
+          stretches roll into the next one instead of posting.
           {data && <> Times are in the server&apos;s timezone ({data.timezone}).</>}
         </p>
         {newButton("New summary")}
@@ -173,7 +159,9 @@ function ScheduleItem({ schedule }: { schedule: Schedule }) {
   const { guildId, channelName } = useGuild()
   const setEnabled = useMutation(api.autoSummaries.setEnabled)
   const runNow = useMutation(api.autoSummaries.runNow)
-  const posts = schedule.postChannelIds.length ? schedule.postChannelIds.map(channelName).join(", ") : "the same channel"
+  const posts = schedule.postChannelIds.length
+    ? schedule.postChannelIds.map(channelName).join(", ")
+    : "the same channel"
 
   const toggle = async (enabled: boolean) => {
     try {
@@ -236,7 +224,7 @@ function ScheduleItem({ schedule }: { schedule: Schedule }) {
   )
 }
 
-const FREQUENCY_ITEMS = [
+const FREQUENCY_ITEMS: { label: string; value: Frequency }[] = [
   { label: "Every day", value: "daily" },
   { label: "Every week", value: "weekly" },
 ]
@@ -311,7 +299,7 @@ function ScheduleDialog({
               weekday: schedule.weekday ?? 1,
               minMessages: String(schedule.minMessages),
             }
-          : blank,
+          : blank
       )
     }
   }
@@ -365,20 +353,12 @@ function ScheduleDialog({
             </Field>
             <Field>
               <FieldLabel>How often</FieldLabel>
-              <ToggleGroup
-                variant="outline"
-                value={[form.frequency]}
-                onValueChange={(value) => {
-                  const frequency = value[0] as Frequency | undefined
-                  if (frequency) setForm({ ...form, frequency })
-                }}
-              >
-                {FREQUENCY_ITEMS.map((item) => (
-                  <ToggleGroupItem key={item.value} value={item.value}>
-                    {item.label}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
+              <SegmentedControl
+                aria-label="How often"
+                value={form.frequency}
+                onValueChange={(frequency) => setForm({ ...form, frequency })}
+                options={FREQUENCY_ITEMS}
+              />
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
               {form.frequency === "weekly" && (
@@ -413,8 +393,8 @@ function ScheduleDialog({
                 placeholder="The summarized channel"
               />
               <FieldDescription>
-                Up to 5 channels. Leave it empty to post in the channel being summarized. Otto needs Send
-                Messages and Embed Links wherever it posts.
+                Up to 5 channels. Leave it empty to post in the channel being summarized. Otto needs Send Messages and
+                Embed Links wherever it posts.
               </FieldDescription>
             </Field>
             <Field>

@@ -13,31 +13,19 @@ import { Icon } from "@/components/ui/icon"
 import { Loading03Icon, Search01Icon } from "@hugeicons/core-free-icons"
 import { cn } from "@/lib/utils"
 
-function EmojiPicker({
-  className,
-  ...props
-}: React.ComponentProps<typeof EmojiPickerPrimitive.Root>) {
+function EmojiPicker({ className, ...props }: React.ComponentProps<typeof EmojiPickerPrimitive.Root>) {
   return (
     <EmojiPickerPrimitive.Root
-      className={cn(
-        "isolate flex h-full w-fit flex-col overflow-hidden bg-popover text-popover-foreground",
-        className
-      )}
+      className={cn("isolate flex h-full w-fit flex-col overflow-hidden bg-popover text-popover-foreground", className)}
       data-slot="emoji-picker"
       {...props}
     />
   )
 }
 
-function EmojiPickerSearch({
-  className,
-  ...props
-}: React.ComponentProps<typeof EmojiPickerPrimitive.Search>) {
+function EmojiPickerSearch({ className, ...props }: React.ComponentProps<typeof EmojiPickerPrimitive.Search>) {
   return (
-    <div
-      className={cn("flex h-9 items-center gap-2 border-b px-3", className)}
-      data-slot="emoji-picker-search-wrapper"
-    >
+    <div className={cn("flex h-9 items-center gap-2 border-b px-3", className)} data-slot="emoji-picker-search-wrapper">
       <Icon icon={Search01Icon} className="size-4 shrink-0 opacity-50" />
       <EmojiPickerPrimitive.Search
         className="flex h-10 w-full bg-transparent py-3 text-sm outline-hidden placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
@@ -60,10 +48,7 @@ function EmojiPickerEmoji({ emoji, className, ...props }: EmojiPickerListEmojiPr
   return (
     <button
       {...props}
-      className={cn(
-        "flex size-8 items-center justify-center text-lg data-active:bg-accent",
-        className
-      )}
+      className={cn("flex size-8 items-center justify-center text-lg data-active:bg-accent", className)}
       data-slot="emoji-picker-emoji"
     >
       {emoji.emoji}
@@ -83,10 +68,7 @@ function EmojiPickerCategoryHeader({ category, ...props }: EmojiPickerListCatego
   )
 }
 
-function EmojiPickerContent({
-  className,
-  ...props
-}: React.ComponentProps<typeof EmojiPickerPrimitive.Viewport>) {
+function EmojiPickerContent({ className, ...props }: React.ComponentProps<typeof EmojiPickerPrimitive.Viewport>) {
   return (
     <EmojiPickerPrimitive.Viewport
       className={cn("relative flex-1 outline-hidden", className)}
@@ -132,9 +114,7 @@ function EmojiPickerFooter({ className, ...props }: React.ComponentProps<"div">)
         {({ emoji }) =>
           emoji ? (
             <>
-              <div className="flex size-7 flex-none items-center justify-center text-lg">
-                {emoji.emoji}
-              </div>
+              <div className="flex size-7 flex-none items-center justify-center text-lg">{emoji.emoji}</div>
               <span className="truncate text-xs text-secondary-foreground">{emoji.label}</span>
             </>
           ) : (

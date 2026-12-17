@@ -31,9 +31,12 @@ export default function SavedPage() {
   const { results, status, loadMore } = usePaginatedQuery(
     api.saved.list,
     { guildId: guildId === ALL ? undefined : guildId },
-    { initialNumItems: PAGE_SIZE },
+    { initialNumItems: PAGE_SIZE }
   )
-  const items = [{ value: ALL, label: "All servers" }, ...(servers ?? []).map((s) => ({ value: s.guildId, label: s.name }))]
+  const items = [
+    { value: ALL, label: "All servers" },
+    ...(servers ?? []).map((s) => ({ value: s.guildId, label: s.name })),
+  ]
 
   return (
     <>
@@ -41,8 +44,8 @@ export default function SavedPage() {
         <div className="flex flex-col gap-1">
           <h2 className="text-xl font-medium">Saved messages</h2>
           <p className="text-sm text-muted-foreground">
-            React 🔖 to a message in any server with Otto to save it here. The text is copied when
-            you save, so later edits in Discord don&apos;t show here.
+            React 🔖 to a message in any server with Otto to save it here. The text is copied when you save, so later
+            edits in Discord don&apos;t show here.
           </p>
         </div>
         <Select items={items} value={guildId} onValueChange={(value) => setGuildId((value as string) ?? ALL)}>

@@ -8,11 +8,14 @@ import { api } from "@repo/backend/convex/_generated/api"
 import { DEFAULT_ANNOUNCE_TEMPLATE, DEFAULT_RESCIND_TEMPLATE } from "@repo/backend/convex/lib/announce"
 import { DESCRIPTION_MAX, MAX_EMOJIS, MAX_PHRASES } from "@repo/backend/convex/lib/trackerLists"
 import { Icon } from "@/components/ui/icon"
-import { Add01Icon, AiMagicIcon, Alert02Icon, ArrowLeft01Icon, Cancel01Icon, Delete02Icon } from "@hugeicons/core-free-icons"
+import { Add01Icon, AiMagicIcon, Alert02Icon, Cancel01Icon, Delete02Icon } from "@hugeicons/core-free-icons"
 
 import { CopyLeaderboardLink } from "@/components/app/copy-leaderboard-link"
 import { ScrollRow } from "@/components/app/scroll-row"
+import { FIELD_ACTION_BELOW_ON_PHONES } from "@/components/app/row-actions"
 import { EmojiField, EmojiGlyph, EmojiListField } from "@/components/app/emoji"
+import { BackLink } from "@/components/app/links"
+import { DangerZone } from "@/components/app/danger-zone"
 import { useGuild } from "@/components/app/guild-context"
 import { phraseList, reactionsText, trackerLabel } from "@/components/app/leaderboard-view"
 import { RolePicker } from "@/components/app/pickers"
@@ -37,22 +40,9 @@ import {
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty"
+import { ChoiceCards } from "@/components/ui/choice-cards"
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -60,7 +50,6 @@ import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { errorMessage } from "@/lib/errors"
 import { useDraft } from "@/lib/use-draft"
 import { cn } from "@/lib/utils"
@@ -179,7 +168,7 @@ export default function TrackerPage() {
       <TrackerHeader tracker={tracker} running={running} />
       <div className="grid gap-6 lg:grid-cols-[10rem_1fr]">
         <SectionNav sections={sections} />
-        <div className="flex min-w-0 flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-10">
           <BasicsCard tracker={tracker} />
           {!isPhrase && <AccessCard tracker={tracker} />}
           <ChannelsCard tracker={tracker} />
@@ -209,17 +198,16 @@ function TrackerHeader({ tracker, running }: { tracker: Tracker; running: boolea
 
   return (
     <div className="flex flex-col gap-4">
-      <Button variant="link" className="h-auto self-start p-0 text-muted-foreground" render={<Link href={`/g/${guildId}/trackers`} />}>
-        <Icon icon={ArrowLeft01Icon} data-icon="inline-start" />
-        Trackers
-      </Button>
+      <BackLink href={`/g/${guildId}/trackers`}>Trackers</BackLink>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3">
-          <EmojiGlyph display={tracker.emojiDisplay} imageUrl={tracker.emojiImageUrl} className="size-9 text-3xl" />
+          <EmojiGlyph display={tracker.emojiDisplay} imageUrl={tracker.emojiImageUrl} className="size-9" />
           <div className="flex min-w-0 flex-col gap-1">
             <h2 className="flex flex-wrap items-center gap-2 text-xl font-medium">
               {tracker.name}
-              <Badge variant="secondary" className="font-mono">/{tracker.key}</Badge>
+              <Badge variant="secondary" className="font-mono">
+                /{tracker.key}
+              </Badge>
               <Badge variant="outline">{tracker.kind === "phrase" ? "Phrase" : "Emoji reactions"}</Badge>
             </h2>
             <p className="text-sm text-muted-foreground">
@@ -264,7 +252,7 @@ function flash(id: string) {
       { outline: "2px solid transparent", outlineOffset: "4px" },
     ],
     // Starts once the jump has scrolled it into view.
-    { duration: 1200, delay: 150, easing: "ease-out" },
+    { duration: 1200, delay: 150, easing: "ease-out" }
   )
 }
 
@@ -325,7 +313,10 @@ function SectionNav({ sections }: { sections: { id: string; label: string }[] })
 
   return (
     <>
-      <nav aria-label="Sections" className="sticky top-0 z-10 -mx-4 min-w-0 border-b bg-background px-4 md:-mx-6 md:px-6 lg:hidden">
+      <nav
+        aria-label="Sections"
+        className="sticky top-0 z-10 -mx-4 min-w-0 border-b bg-background px-4 md:-mx-6 md:px-6 lg:hidden"
+      >
         <ScrollRow activeKey={active}>
           <ul className="flex gap-5">
             {sections.map((s) => (
@@ -336,7 +327,7 @@ function SectionNav({ sections }: { sections: { id: string; label: string }[] })
                   onClick={() => go(s.id)}
                   className={cn(
                     "block py-3 text-sm whitespace-nowrap text-muted-foreground hover:text-foreground",
-                    active === s.id && "text-foreground shadow-[inset_0_-2px_0_var(--primary)]",
+                    active === s.id && "text-foreground shadow-[inset_0_-2px_0_var(--primary)]"
                   )}
                 >
                   {s.label}
@@ -356,7 +347,7 @@ function SectionNav({ sections }: { sections: { id: string; label: string }[] })
                 onClick={() => go(s.id)}
                 className={cn(
                   "block border-s-2 px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground",
-                  active === s.id ? "border-primary bg-muted/50 text-foreground" : "border-transparent",
+                  active === s.id ? "border-primary bg-muted/50 text-foreground" : "border-transparent"
                 )}
               >
                 {s.label}
@@ -368,10 +359,6 @@ function SectionNav({ sections }: { sections: { id: string; label: string }[] })
     </>
   )
 }
-
-/** On phones a card header's button moves under the description, so the text keeps its width. */
-const STACK_ON_PHONES = "max-sm:has-data-[slot=card-action]:grid-cols-1"
-const BELOW_ON_PHONES = "max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-3 max-sm:mt-2 max-sm:justify-self-start"
 
 /** Saves a card's changes; shared by every card. */
 function useSave(tracker: Tracker, success: string) {
@@ -392,9 +379,19 @@ function useSave(tracker: Tracker, success: string) {
   return { save, pending }
 }
 
-function SaveFooter({ dirty, pending, onReset, disabled }: { dirty: boolean; pending: boolean; onReset: () => void; disabled?: boolean }) {
+function SaveFooter({
+  dirty,
+  pending,
+  onReset,
+  disabled,
+}: {
+  dirty: boolean
+  pending: boolean
+  onReset: () => void
+  disabled?: boolean
+}) {
   return (
-    <CardFooter className="justify-end gap-2 border-t">
+    <CardFooter className="justify-end gap-2">
       {dirty && (
         <Button type="button" variant="ghost" onClick={onReset} disabled={pending}>
           Discard
@@ -422,19 +419,27 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
   const phrases = draft.phrases.map((p) => p.trim()).filter(Boolean)
   const invalid =
     !draft.name.trim() ||
-    (isPhrase ? !draft.emoji.trim() || phrases.length === 0 || phrases.some((p) => p.length < 2) : draft.emojis.length === 0)
+    (isPhrase
+      ? !draft.emoji.trim() || phrases.length === 0 || phrases.some((p) => p.length < 2)
+      : draft.emojis.length === 0)
   const setPhrase = (i: number, phrase: string) =>
     setDraft({ ...draft, phrases: draft.phrases.map((p, j) => (j === i ? phrase : p)) })
 
   return (
-    <Card id="basics" className="scroll-mt-16 lg:scroll-mt-6">
+    <Card variant="plain" id="basics" className="scroll-mt-16 lg:scroll-mt-6">
       <form
         onSubmit={(e) => {
           e.preventDefault()
           void save(
             isPhrase
-              ? { name: draft.name, description: draft.description, emoji: draft.emoji, phrases, matchCase: draft.matchCase }
-              : { name: draft.name, description: draft.description, emojis: draft.emojis },
+              ? {
+                  name: draft.name,
+                  description: draft.description,
+                  emoji: draft.emoji,
+                  phrases,
+                  matchCase: draft.matchCase,
+                }
+              : { name: draft.name, description: draft.description, emojis: draft.emojis }
           )
         }}
         className="flex flex-col gap-6"
@@ -461,7 +466,11 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
               {isPhrase && (
                 <Field>
                   <FieldLabel htmlFor="tracker-emoji">Emoji</FieldLabel>
-                  <EmojiField id="tracker-emoji" value={draft.emoji} onChange={(emoji) => setDraft({ ...draft, emoji })} />
+                  <EmojiField
+                    id="tracker-emoji"
+                    value={draft.emoji}
+                    onChange={(emoji) => setDraft({ ...draft, emoji })}
+                  />
                 </Field>
               )}
             </div>
@@ -481,11 +490,11 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
                 maxLength={DESCRIPTION_MAX}
                 value={draft.description}
                 onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-                placeholder={isPhrase ? "Every time someone can't believe what they just read." : "Thank someone for helping out."}
+                placeholder={
+                  isPhrase ? "Every time someone can't believe what they just read." : "Thank someone for helping out."
+                }
               />
-              <FieldDescription>
-                What it&apos;s for. Shown on its leaderboard, here and in Discord.
-              </FieldDescription>
+              <FieldDescription>What it&apos;s for. Shown on its leaderboard, here and in Discord.</FieldDescription>
             </Field>
             {!isPhrase && (
               <Field>
@@ -497,8 +506,8 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
                   onChange={(emojis) => setDraft({ ...draft, emojis })}
                 />
                 <FieldDescription>
-                  Reacting with any of these counts. Someone who uses two of them on the same message still
-                  counts once. The first is shown next to its name.
+                  Reacting with any of these counts. Someone who uses two of them on the same message still counts once.
+                  The first is shown next to its name.
                 </FieldDescription>
               </Field>
             )}
@@ -542,8 +551,8 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
                     )}
                   </div>
                   <FieldDescription>
-                    Matches whole words anywhere in a message, once per message, even if it says several of
-                    them. &quot;ayo wtf&quot; matches &quot;bro ayo wtf?!&quot; but not &quot;kayo wtf&quot;.
+                    Matches whole words anywhere in a message, once per message, even if it says several of them.
+                    &quot;ayo wtf&quot; matches &quot;bro ayo wtf?!&quot; but not &quot;kayo wtf&quot;.
                   </FieldDescription>
                 </Field>
                 <Field orientation="horizontal">
@@ -576,7 +585,7 @@ function AccessCard({ tracker }: { tracker: Tracker }) {
   const { save, pending } = useSave(tracker, "Saved who can react")
 
   return (
-    <Card id="access" className="scroll-mt-16 lg:scroll-mt-6">
+    <Card variant="plain" id="access" className="scroll-mt-16 lg:scroll-mt-6">
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -591,25 +600,31 @@ function AccessCard({ tracker }: { tracker: Tracker }) {
         <CardContent>
           <FieldGroup>
             <Field>
-              <ToggleGroup
-                variant="outline"
-                value={[draft.access]}
-                onValueChange={(value) => {
-                  const access = value[0] as "everyone" | "roles" | undefined
-                  if (access) setDraft({ ...draft, access })
-                }}
-              >
-                <ToggleGroupItem value="everyone">Everyone</ToggleGroupItem>
-                <ToggleGroupItem value="roles">Managers + roles</ToggleGroupItem>
-              </ToggleGroup>
+              <ChoiceCards
+                aria-label="Who can react"
+                value={draft.access}
+                onValueChange={(access) => setDraft({ ...draft, access })}
+                options={[
+                  { value: "everyone", label: "Everyone", description: "Anyone in the server." },
+                  {
+                    value: "roles",
+                    label: "Managers + roles",
+                    description: "Bot managers, plus the roles you pick.",
+                    reveal: (
+                      <>
+                        <RolePicker
+                          id="tracker-roles"
+                          aria-label="Allowed roles"
+                          value={draft.roleIds}
+                          onChange={(roleIds) => setDraft({ ...draft, roleIds })}
+                        />
+                        <FieldDescription>Leave it empty for bot managers only.</FieldDescription>
+                      </>
+                    ),
+                  },
+                ]}
+              />
             </Field>
-            {draft.access === "roles" && (
-              <Field>
-                <FieldLabel htmlFor="tracker-roles">Allowed roles</FieldLabel>
-                <RolePicker id="tracker-roles" value={draft.roleIds} onChange={(roleIds) => setDraft({ ...draft, roleIds })} />
-                <FieldDescription>Bot managers can always use it. Leave empty for managers only.</FieldDescription>
-              </Field>
-            )}
             <Field orientation="horizontal">
               <FieldContent>
                 <FieldLabel htmlFor="tracker-self">Count self-reactions</FieldLabel>
@@ -634,7 +649,7 @@ function ChannelsCard({ tracker }: { tracker: Tracker }) {
   const { save, pending } = useSave(tracker, "Saved channels")
 
   return (
-    <Card id="channels" className="scroll-mt-16 lg:scroll-mt-6">
+    <Card variant="plain" id="channels" className="scroll-mt-16 lg:scroll-mt-6">
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -675,7 +690,7 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
   const invalid = draft.on && (!draft.channelId || !draft.template.trim() || !draft.rescindTemplate.trim())
 
   return (
-    <Card id="announcements" className="scroll-mt-16 lg:scroll-mt-6">
+    <Card variant="plain" id="announcements" className="scroll-mt-16 lg:scroll-mt-6">
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -718,12 +733,7 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
                 </Alert>
               )}
               {draft.on && (
-                <AnnounceEditor
-                  value={draft}
-                  onChange={setDraft}
-                  emoji={tracker.emojiDisplay}
-                  name={tracker.name}
-                />
+                <AnnounceEditor value={draft} onChange={setDraft} emoji={tracker.emojiDisplay} name={tracker.name} />
               )}
             </FieldGroup>
           </CardContent>
@@ -744,23 +754,24 @@ function PastMessagesCard({
   job: Parameters<typeof JobStatus>[0]["job"]
 }) {
   return (
-    <Card id="past-messages" className="scroll-mt-16 lg:scroll-mt-6">
-      <CardHeader className={STACK_ON_PHONES}>
+    <Card variant="plain" id="past-messages" className="scroll-mt-16 lg:scroll-mt-6">
+      <CardHeader>
         <CardTitle>Past messages</CardTitle>
         <CardDescription>
           Count {tracker.kind === "phrase" ? `every ${phraseList(tracker.phrases)}` : reactionsText(tracker)} from
           before Otto was watching. Nothing is counted twice, so it&apos;s safe to run again, and it never posts
           announcements.
         </CardDescription>
-        <CardAction className={BELOW_ON_PHONES}>
-          <BackfillDialog tracker={tracker} running={running} variant="button" />
-        </CardAction>
       </CardHeader>
       {job && (
-        <CardContent>
+        // JobStatus renders nothing for some finished jobs; hiding the empty box keeps the gap single.
+        <CardContent className="empty:hidden">
           <JobStatus job={job} />
         </CardContent>
       )}
+      <CardFooter className="justify-end">
+        <BackfillDialog tracker={tracker} running={running} variant="button" />
+      </CardFooter>
     </Card>
   )
 }
@@ -770,51 +781,51 @@ function DangerCard({ tracker }: { tracker: Tracker }) {
   const router = useRouter()
   const remove = useMutation(api.trackers.remove)
   return (
-    <Card id="danger" className="scroll-mt-16 lg:scroll-mt-6 border-destructive/40">
-      <CardHeader className={STACK_ON_PHONES}>
-        <CardTitle>Danger zone</CardTitle>
-        <CardDescription>
-          Deleting removes the tracker, its /{tracker.key} command and every count on its leaderboards. To pause
-          counting instead, turn off Counting at the top.
-        </CardDescription>
-        <CardAction className={BELOW_ON_PHONES}>
-          <AlertDialog>
-            <AlertDialogTrigger
-              render={
-                <Button variant="destructive">
-                  <Icon icon={Delete02Icon} data-icon="inline-start" />
-                  Delete
-                </Button>
-              }
-            />
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Delete {trackerLabel(tracker)}?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  This deletes the tracker and every count on its leaderboards. It can&apos;t be undone.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction
-                  variant="destructive"
-                  onClick={async () => {
-                    try {
-                      await remove({ guildId, trackerId: tracker._id })
-                      toast.add({ title: `Deleted ${trackerLabel(tracker)}`, type: "success" })
-                      router.push(`/g/${guildId}/trackers`)
-                    } catch (error) {
-                      toast.add({ title: "Couldn't delete", description: errorMessage(error), type: "error" })
-                    }
-                  }}
-                >
-                  Delete
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        </CardAction>
-      </CardHeader>
-    </Card>
+    <DangerZone id="danger" className="scroll-mt-16 lg:scroll-mt-6" description="Delete this tracker and its counts.">
+      <Field orientation="horizontal" className={FIELD_ACTION_BELOW_ON_PHONES}>
+        <FieldContent>
+          <FieldLabel>Delete this tracker</FieldLabel>
+          <FieldDescription>
+            Deleting removes the tracker, its /{tracker.key} command and every count on its leaderboards. To pause
+            counting instead, turn off Counting at the top.
+          </FieldDescription>
+        </FieldContent>
+        <AlertDialog>
+          <AlertDialogTrigger
+            render={
+              <Button variant="destructive">
+                <Icon icon={Delete02Icon} data-icon="inline-start" />
+                Delete
+              </Button>
+            }
+          />
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete {trackerLabel(tracker)}?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This deletes the tracker and every count on its leaderboards. It can&apos;t be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                onClick={async () => {
+                  try {
+                    await remove({ guildId, trackerId: tracker._id })
+                    toast.add({ title: `Deleted ${trackerLabel(tracker)}`, type: "success" })
+                    router.push(`/g/${guildId}/trackers`)
+                  } catch (error) {
+                    toast.add({ title: "Couldn't delete", description: errorMessage(error), type: "error" })
+                  }
+                }}
+              >
+                Delete
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </Field>
+    </DangerZone>
   )
 }

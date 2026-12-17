@@ -1,0 +1,5 @@
+# Formatting-only commits, skipped by `git blame` (GitHub reads this file too).
+# Locally: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Format the web app with Prettier at 120 columns
+2104f6a4374ca523a70ed3da2b328aa03690d7e0

@@ -13,7 +13,7 @@ const MEDALS = ["🥇", "🥈", "🥉"]
 export async function getLeaderboardPreview(
   guildId: string,
   tracker?: string,
-  period?: string,
+  period?: string
 ): Promise<LeaderboardPreview | null> {
   try {
     return await fetchQuery(api.leaderboards.preview, { guildId, tracker, period })

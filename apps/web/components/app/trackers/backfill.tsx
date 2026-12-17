@@ -29,7 +29,7 @@ import {
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { errorMessage } from "@/lib/errors"
 
@@ -107,7 +107,10 @@ export function JobStatus({ job }: { job: Job | undefined }) {
 
 /** "#a, #b, #c and 4 more" */
 export function channelList(names: string[], max = 5) {
-  const shown = names.slice(0, max).map((c) => `#${c}`).join(", ")
+  const shown = names
+    .slice(0, max)
+    .map((c) => `#${c}`)
+    .join(", ")
   return names.length > max ? `${shown} and ${names.length - max} more` : shown
 }
 
@@ -120,21 +123,23 @@ function notifyArgs(n: Notify) {
   return { notify: n.notify, notifyChannelId: n.notify === "channel" ? (n.channelId ?? undefined) : undefined }
 }
 
+const NOTIFY_OPTIONS: { value: Notify["notify"]; label: string }[] = [
+  { value: "dm", label: "DM me" },
+  { value: "channel", label: "Post in a channel" },
+  { value: "off", label: "Don't notify" },
+]
+
 /** How to say a "count past messages" job is done. */
 export function NotifyField({ value, onChange }: { value: Notify; onChange: (value: Notify) => void }) {
   return (
     <Field>
       <FieldLabel>When it&apos;s done</FieldLabel>
-      <ToggleGroup
-        variant="outline"
-        value={[value.notify]}
-        onValueChange={(next) => next[0] && onChange({ ...value, notify: next[0] as Notify["notify"] })}
-        className="flex-wrap"
-      >
-        <ToggleGroupItem value="dm">DM me</ToggleGroupItem>
-        <ToggleGroupItem value="channel">Post in a channel</ToggleGroupItem>
-        <ToggleGroupItem value="off">Don&apos;t notify</ToggleGroupItem>
-      </ToggleGroup>
+      <SegmentedControl
+        aria-label="When it's done"
+        value={value.notify}
+        onValueChange={(notify) => onChange({ ...value, notify })}
+        options={NOTIFY_OPTIONS}
+      />
       {value.notify === "channel" && (
         <ChannelSelect
           id="notify-channel"
@@ -178,9 +183,7 @@ export function BackfillDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       {variant === "button" ? (
-        <DialogTrigger
-          render={<Button variant="outline" disabled={running || !tracker.enabled} />}
-        >
+        <DialogTrigger render={<Button variant="outline" disabled={running || !tracker.enabled} />}>
           <Icon icon={TimeQuarterPassIcon} data-icon="inline-start" />
           Count past messages
         </DialogTrigger>
@@ -210,27 +213,16 @@ export function BackfillDialog({
           <DialogTitle>Count past messages for {trackerLabel(tracker)}</DialogTitle>
           <DialogDescription>
             Otto reads the server&apos;s message history and counts{" "}
-            {tracker.kind === "phrase" ? `every ${phraseList(tracker.phrases)}` : reactionsText(tracker)} it
-            finds. Nothing is counted twice, so it&apos;s safe to run again.
+            {tracker.kind === "phrase" ? `every ${phraseList(tracker.phrases)}` : reactionsText(tracker)} it finds.
+            Nothing is counted twice, so it&apos;s safe to run again.
           </DialogDescription>
         </DialogHeader>
         <Field>
           <FieldLabel>How far back</FieldLabel>
-          <ToggleGroup
-            variant="outline"
-            value={[range]}
-            onValueChange={(value) => value[0] && setRange(value[0] as Range)}
-            className="flex-wrap"
-          >
-            {RANGES.map((r) => (
-              <ToggleGroupItem key={r.value} value={r.value}>
-                {r.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+          <SegmentedControl aria-label="How far back" value={range} onValueChange={setRange} options={RANGES} />
           <FieldDescription>
-            Every channel, thread, forum post and voice chat this tracker counts in, if Otto can read it. You can
-            leave this page while it runs.
+            Every channel, thread, forum post and voice chat this tracker counts in, if Otto can read it. You can leave
+            this page while it runs.
           </FieldDescription>
           {range === "all" && <AllTimeNotice />}
         </Field>
@@ -253,9 +245,8 @@ export function AllTimeNotice() {
       <Icon icon={InformationCircleIcon} />
       <AlertTitle>All time can take a while</AlertTitle>
       <AlertDescription>
-        Otto reads every message the server has ever sent, about 100 at a time. A few thousand messages take a
-        minute or two; years of history can take an hour or more. Progress shows on the tracker, and you can
-        cancel any time.
+        Otto reads every message the server has ever sent, about 100 at a time. A few thousand messages take a minute or
+        two; years of history can take an hour or more. Progress shows on the tracker, and you can cancel any time.
       </AlertDescription>
     </Alert>
   )

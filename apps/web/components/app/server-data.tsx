@@ -21,9 +21,10 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldSeparator } from "@/components/ui/field"
+import { DangerZone as FoldedDangerZone } from "@/components/app/danger-zone"
+import { FIELD_ACTION_BELOW_ON_PHONES } from "@/components/app/row-actions"
+import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
 import { errorMessage } from "@/lib/errors"
@@ -33,40 +34,33 @@ const RESTORE_DAYS = 30
 const dateFormat = new Intl.DateTimeFormat(undefined, { month: "long", day: "numeric" })
 const ADMIN_ONLY = "Only the server owner and members with Administrator or Manage Server can do this."
 
-/** Settings' last card: remove Otto, delete data. */
+/** Settings' last section: remove Otto, delete data. */
 export function DangerZone({ guildName }: { guildName: string }) {
   const { isAdmin } = useGuild()
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Danger zone</CardTitle>
-        <CardDescription>{isAdmin ? "Take Otto out of the server, or start over." : ADMIN_ONLY}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <FieldGroup>
-          <Field orientation="horizontal">
-            <FieldContent>
-              <FieldLabel>Remove Otto</FieldLabel>
-              <FieldDescription>
-                Otto leaves {guildName}. Its data stays unless you choose to delete it, so adding Otto back picks
-                up where you left off.
-              </FieldDescription>
-            </FieldContent>
-            <RemoveOttoDialog guildName={guildName} disabled={!isAdmin} />
-          </Field>
-          <FieldSeparator />
-          <Field orientation="horizontal">
-            <FieldContent>
-              <FieldLabel>Delete server data</FieldLabel>
-              <FieldDescription>
-                Otto stays and starts fresh. You can restore the old data for {RESTORE_DAYS} days.
-              </FieldDescription>
-            </FieldContent>
-            <DeleteDataDialog guildName={guildName} disabled={!isAdmin} />
-          </Field>
-        </FieldGroup>
-      </CardContent>
-    </Card>
+    <FoldedDangerZone description={isAdmin ? "Remove Otto from the server, or delete its data." : ADMIN_ONLY}>
+      <FieldGroup>
+        <Field orientation="horizontal" className={FIELD_ACTION_BELOW_ON_PHONES}>
+          <FieldContent>
+            <FieldLabel>Remove Otto</FieldLabel>
+            <FieldDescription>
+              Otto leaves {guildName}. Its data stays unless you choose to delete it, so adding Otto back picks up where
+              you left off.
+            </FieldDescription>
+          </FieldContent>
+          <RemoveOttoDialog guildName={guildName} disabled={!isAdmin} />
+        </Field>
+        <Field orientation="horizontal" className={FIELD_ACTION_BELOW_ON_PHONES}>
+          <FieldContent>
+            <FieldLabel>Delete server data</FieldLabel>
+            <FieldDescription>
+              Otto stays and starts fresh. You can restore the old data for {RESTORE_DAYS} days.
+            </FieldDescription>
+          </FieldContent>
+          <DeleteDataDialog guildName={guildName} disabled={!isAdmin} />
+        </Field>
+      </FieldGroup>
+    </FoldedDangerZone>
   )
 }
 
@@ -109,7 +103,7 @@ function RemoveOttoDialog({ guildName, disabled }: { guildName: string; disabled
     >
       <AlertDialogTrigger
         render={
-          <Button variant="outline" disabled={disabled}>
+          <Button variant="destructive" disabled={disabled}>
             <Icon icon={Logout03Icon} data-icon="inline-start" />
             Remove Otto
           </Button>
@@ -132,8 +126,8 @@ function RemoveOttoDialog({ guildName, disabled }: { guildName: string; disabled
           <FieldContent>
             <FieldLabel htmlFor="remove-delete-data">Also delete this server&apos;s data</FieldLabel>
             <FieldDescription>
-              Trackers, counts, live alerts and the audit log. If you add Otto back before {purgeDate()}, you
-              can restore them.
+              Trackers, counts, live alerts and the audit log. If you add Otto back before {purgeDate()}, you can
+              restore them.
             </FieldDescription>
           </FieldContent>
         </Field>
@@ -159,7 +153,11 @@ function DeleteDataDialog({ guildName, disabled }: { guildName: string; disabled
     setPending(true)
     try {
       await deleteData({ guildId })
-      toast.add({ title: "Deleted server data", description: `You can restore it until ${purgeDate()}.`, type: "success" })
+      toast.add({
+        title: "Deleted server data",
+        description: `You can restore it until ${purgeDate()}.`,
+        type: "success",
+      })
       setOpen(false)
     } catch (error) {
       toast.add({ title: "Couldn't delete data", description: errorMessage(error), type: "error" })
@@ -172,7 +170,7 @@ function DeleteDataDialog({ guildName, disabled }: { guildName: string; disabled
     <AlertDialog open={open} onOpenChange={(next) => !pending && setOpen(next)}>
       <AlertDialogTrigger
         render={
-          <Button variant="outline" disabled={disabled}>
+          <Button variant="destructive" disabled={disabled}>
             <Icon icon={Delete02Icon} data-icon="inline-start" />
             Delete data
           </Button>
@@ -182,9 +180,8 @@ function DeleteDataDialog({ guildName, disabled }: { guildName: string; disabled
         <AlertDialogHeader>
           <AlertDialogTitle>Delete {guildName}&apos;s data?</AlertDialogTitle>
           <AlertDialogDescription>
-            Trackers, counts, live alerts, settings and the audit log are cleared, and Otto starts over with the
-            default trackers. The old data is erased on {purgeDate()}. Until then you can restore it from
-            Settings.
+            Trackers, counts, live alerts, settings and the audit log are cleared, and Otto starts over with the default
+            trackers. The old data is erased on {purgeDate()}. Until then you can restore it from Settings.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -234,19 +231,27 @@ export function RestoreDataNotice() {
       <Icon icon={RotateClockwiseIcon} />
       <AlertTitle>Deleted data can be restored until {dateFormat.format(pending.purgeAt)}</AlertTitle>
       <AlertDescription>
-        {what.length > 0 ? `Includes ${what.join(" and ")}, with their counts and settings.` : "Includes settings and the audit log."}
+        {what.length > 0
+          ? `Includes ${what.join(" and ")}, with their counts and settings.`
+          : "Includes settings and the audit log."}
         {!isAdmin && " Ask the server owner or an admin to restore it."}
       </AlertDescription>
       {isAdmin && (
         <AlertAction>
           <AlertDialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
-            <AlertDialogTrigger render={<Button size="sm" variant="outline">Restore</Button>} />
+            <AlertDialogTrigger
+              render={
+                <Button size="sm" variant="outline">
+                  Restore
+                </Button>
+              }
+            />
             <AlertDialogContent>
               <AlertDialogHeader>
                 <AlertDialogTitle>Restore the earlier data?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Trackers, counts, live alerts and settings go back to how they were before the deletion.
-                  Trackers and alerts set up since then are deleted. Audit log entries from both are kept.
+                  Trackers, counts, live alerts and settings go back to how they were before the deletion. Trackers and
+                  alerts set up since then are deleted. Audit log entries from both are kept.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

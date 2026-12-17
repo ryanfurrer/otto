@@ -10,33 +10,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 
 export type LeaderboardVisibility = "public" | "members" | "managers"
 
-/**
- * Copies a link to a server's Server Hub (its page with the leaderboards), swapping to a checkmark for a
- * moment after it works. Disabled while only managers can see the
- * leaderboard, with a tooltip that says how to share it.
- */
-export function CopyLeaderboardLink({
-  guildId,
-  guildName,
-  visibility,
-  canManage,
-  label,
-  tracker,
-}: {
-  guildId: string
-  guildName: string
-  visibility: LeaderboardVisibility
-  canManage: boolean
-  /** Open on this tracker's board (its key). Default: the server's first one. */
-  tracker?: string
-  /** Show a text label next to the icon; otherwise it's an icon button. */
-  label?: string
-}) {
+/** Copies a server's Server Hub link and says so in a toast. `copied` is true for a moment after. */
+export function useCopyHubLink(guildId: string, guildName: string, tracker?: string) {
   const [copied, setCopied] = React.useState(false)
   const reset = React.useRef<ReturnType<typeof setTimeout>>(undefined)
   React.useEffect(() => () => clearTimeout(reset.current), [])
-
-  const shareable = visibility !== "managers"
 
   const copy = async () => {
     try {
@@ -50,6 +28,37 @@ export function CopyLeaderboardLink({
       toast.add({ title: "Couldn't copy the link", type: "error" })
     }
   }
+
+  return { copied, copy }
+}
+
+/**
+ * Copies a link to a server's Server Hub (its page with the leaderboards), swapping to a checkmark for a
+ * moment after it works. Disabled while only managers can see the
+ * leaderboard, with a tooltip that says how to share it.
+ */
+export function CopyLeaderboardLink({
+  guildId,
+  guildName,
+  visibility,
+  canManage,
+  label,
+  tracker,
+  size = "default",
+}: {
+  guildId: string
+  guildName: string
+  visibility: LeaderboardVisibility
+  canManage: boolean
+  /** Open on this tracker's board (its key). Default: the server's first one. */
+  tracker?: string
+  /** Show a text label next to the icon; otherwise it's an icon button. */
+  label?: string
+  /** "sm" to sit with small buttons, like in compact list rows. */
+  size?: "default" | "sm"
+}) {
+  const { copied, copy } = useCopyHubLink(guildId, guildName, tracker)
+  const shareable = visibility !== "managers"
 
   const hint = copied
     ? "Copied"
@@ -67,12 +76,18 @@ export function CopyLeaderboardLink({
       {/* A disabled button doesn't get hover events, so the wrapper carries the tooltip. */}
       <TooltipTrigger render={<span tabIndex={shareable ? -1 : 0} className="inline-flex" />}>
         {label ? (
-          <Button variant="outline" disabled={!shareable} onClick={copy}>
+          <Button variant="outline" size={size} disabled={!shareable} onClick={copy}>
             {icon}
             {copied ? "Copied" : label}
           </Button>
         ) : (
-          <Button variant="ghost" size="icon" aria-label={hint} disabled={!shareable} onClick={copy}>
+          <Button
+            variant="ghost"
+            size={size === "sm" ? "icon-sm" : "icon"}
+            aria-label={hint}
+            disabled={!shareable}
+            onClick={copy}
+          >
             {icon}
           </Button>
         )}

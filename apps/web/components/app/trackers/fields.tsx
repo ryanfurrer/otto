@@ -14,10 +14,10 @@ import { useGuild } from "@/components/app/guild-context"
 import { ChannelPicker, ChannelSelect } from "@/components/app/pickers"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { ChoiceCards } from "@/components/ui/choice-cards"
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
 export type ChannelMode = "all" | "only" | "except"
@@ -32,29 +32,38 @@ export function ChannelFilterField({
   ids: string[]
   onChange: (mode: ChannelMode, ids: string[]) => void
 }) {
+  const picker = (
+    <>
+      <ChannelPicker
+        id="tracker-channels"
+        aria-label="Channels"
+        value={ids}
+        onChange={(next) => onChange(mode, next)}
+      />
+      <FieldDescription>
+        A category covers every channel in it, including new ones. Threads and forum posts follow their channel.
+      </FieldDescription>
+    </>
+  )
   return (
     <Field>
-      <ToggleGroup
-        variant="outline"
-        value={[mode]}
-        onValueChange={(value) => {
-          const next = value[0] as ChannelMode | undefined
-          if (next) onChange(next, ids)
-        }}
-        className="flex-wrap"
-      >
-        <ToggleGroupItem value="all">All channels</ToggleGroupItem>
-        <ToggleGroupItem value="only">Only these</ToggleGroupItem>
-        <ToggleGroupItem value="except">All except these</ToggleGroupItem>
-      </ToggleGroup>
-      {mode !== "all" && (
-        <ChannelPicker id="tracker-channels" value={ids} onChange={(next) => onChange(mode, next)} />
-      )}
+      <ChoiceCards
+        aria-label="Channels"
+        value={mode}
+        onValueChange={(next) => onChange(next, ids)}
+        options={[
+          { value: "all", label: "All channels", description: "Counts everywhere Otto can read." },
+          { value: "only", label: "Only these", description: "Counts only in the channels you pick.", reveal: picker },
+          {
+            value: "except",
+            label: "All except these",
+            description: "Counts everywhere but the channels you pick.",
+            reveal: picker,
+          },
+        ]}
+      />
       <FieldDescription>
-        {mode === "all"
-          ? "Counts everywhere Otto can read."
-          : "A category covers every channel in it, including new ones. Threads and forum posts follow their channel. Changing this keeps counts already made."}{" "}
-        Channels hidden from Otto don&apos;t show up here, and nothing in them is counted.
+        Channels hidden from Otto aren&apos;t counted, whichever you pick. Changing this keeps counts already made.
       </FieldDescription>
     </Field>
   )
@@ -131,9 +140,9 @@ export function AnnounceEditor({
         <FieldContent>
           <FieldLabel htmlFor="tracker-announce-quote">Quote the message</FieldLabel>
           <FieldDescription>
-            Show the message that got the reaction under the announcement, with who wrote it. Messages from channels
-            not everyone can see aren&apos;t quoted, so private text stays private. Every announcement has a button
-            that jumps to the message either way.
+            Show the message that got the reaction under the announcement, with who wrote it. Messages from channels not
+            everyone can see aren&apos;t quoted, so private text stays private. Every announcement has a button that
+            jumps to the message either way.
           </FieldDescription>
         </FieldContent>
         <Switch
@@ -217,7 +226,7 @@ function withBold(text: string) {
       </strong>
     ) : (
       part
-    ),
+    )
   )
 }
 
@@ -230,7 +239,8 @@ export function UnreadableChannels() {
   const hidden = (resources?.allChannels ?? []).filter((c) => !c.readable && c.type !== 4)
   if (hidden.length === 0) return null
   const shown = hidden.slice(0, 6).map((c) => `#${c.name}`)
-  const list = hidden.length > shown.length ? `${shown.join(", ")} and ${hidden.length - shown.length} more` : shown.join(", ")
+  const list =
+    hidden.length > shown.length ? `${shown.join(", ")} and ${hidden.length - shown.length} more` : shown.join(", ")
   return (
     <Alert variant="warning">
       <Icon icon={ViewOffSlashIcon} />
@@ -238,8 +248,8 @@ export function UnreadableChannels() {
         Otto can&apos;t read {hidden.length} channel{hidden.length === 1 ? "" : "s"}
       </AlertTitle>
       <AlertDescription>
-        Reactions and phrases in {list} aren&apos;t counted. To count them, give Otto&apos;s role View Channel and
-        Read Message History there. If they&apos;re private on purpose, you can ignore this.
+        Reactions and phrases in {list} aren&apos;t counted. To count them, give Otto&apos;s role View Channel and Read
+        Message History there. If they&apos;re private on purpose, you can ignore this.
       </AlertDescription>
     </Alert>
   )

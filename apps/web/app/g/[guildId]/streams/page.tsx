@@ -46,24 +46,10 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty"
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import {
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemMedia,
-  ItemTitle,
-} from "@/components/ui/item"
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
@@ -91,8 +77,8 @@ export default function StreamsPage() {
     <div className="flex max-w-3xl flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <p className="max-w-prose text-sm text-muted-foreground">
-          Post an alert when a Twitch or YouTube channel goes live. Twitch alerts arrive within
-          seconds. YouTube alerts usually take a minute or two, and at most about five.
+          Post an alert when a Twitch or YouTube channel goes live. Twitch alerts arrive within seconds. YouTube alerts
+          usually take a minute or two, and at most about five.
         </p>
         <StreamDialog
           trigger={
@@ -137,11 +123,7 @@ function StreamItem({ sub }: { sub: Subscription }) {
   return (
     <Item variant="outline">
       <ItemMedia>
-        <UserAvatar
-          name={sub.source?.displayName ?? "?"}
-          avatarUrl={sub.source?.avatarUrl}
-          className="size-10"
-        />
+        <UserAvatar name={sub.source?.displayName ?? "?"} avatarUrl={sub.source?.avatarUrl} className="size-10" />
       </ItemMedia>
       <ItemContent>
         <ItemTitle>
@@ -160,15 +142,11 @@ function StreamItem({ sub }: { sub: Subscription }) {
             </Badge>
           )}
           {sub.pingRoleIds.length > 0 && (
-            <Badge variant="outline">
-              Pings {sub.pingRoleIds.map(roleName).join(", ")}
-            </Badge>
+            <Badge variant="outline">Pings {sub.pingRoleIds.map(roleName).join(", ")}</Badge>
           )}
           {sub.template && <Badge variant="outline">Custom message</Badge>}
         </ItemTitle>
-        <ItemDescription>
-          Posts in {channelName(sub.channelId)}
-        </ItemDescription>
+        <ItemDescription>Posts in {channelName(sub.channelId)}</ItemDescription>
       </ItemContent>
       <RowActions
         actions={[
@@ -227,8 +205,7 @@ function StreamDialog({
   const platform = subscription?.source?.platform ?? platformFor(url)
   const defaultTemplate = DEFAULT_TEMPLATES[platform]
   const streamerName =
-    subscription?.source?.displayName ??
-    (url.split(/[/?#]/).filter(Boolean).pop()?.replace(/^@/, "") || "Streamer")
+    subscription?.source?.displayName ?? (url.split(/[/?#]/).filter(Boolean).pop()?.replace(/^@/, "") || "Streamer")
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()

@@ -34,6 +34,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
   return (
     <AppShell
       mode="member"
+      place={title === "Home" ? "your home" : title === "Saved" ? "your saved board" : "your settings"}
       switcher={<ServerSwitcher mode="member" />}
       groups={memberGroups({ signedIn: true })}
       active={pathname}

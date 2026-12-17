@@ -8,7 +8,7 @@ import type { FunctionReturnType } from "convex/server"
 import { EmojiGlyph } from "@/components/app/emoji"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 type Period = "week" | "month" | "all"
 type Top = NonNullable<FunctionReturnType<typeof api.emojiStats.top>>
@@ -56,32 +56,25 @@ function TopReactionsCard({
         <CardDescription>{top ? `${top.label}, every reaction counted` : "Every reaction counted"}</CardDescription>
       </CardHeader>
       <CardContent>
-        <ToggleGroup
-          className="mb-4"
-          variant="outline"
-          size="sm"
-          value={[period]}
-          onValueChange={(value) => {
-            const next = value[0] as Period | undefined
-            if (next) onPeriodChange(next)
-          }}
-        >
-          {PERIODS.map((p) => (
-            <ToggleGroupItem key={p.value} value={p.value}>
-              {p.label}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+        <Tabs className="mb-4" value={period} onValueChange={(value) => onPeriodChange(value as Period)}>
+          <TabsList aria-label="Period">
+            {PERIODS.map((p) => (
+              <TabsTrigger key={p.value} value={p.value}>
+                {p.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
         {top === undefined ? (
           <Skeleton className="h-40" />
         ) : top.emojis.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">No reactions counted yet.</p>
+          <p className="text-sm text-muted-foreground">No reactions counted yet.</p>
         ) : (
           <ol className="flex flex-col gap-2">
             {top.emojis.map((emoji, i) => (
               <li key={emoji.emoji} className="grid grid-cols-[1.25rem_1.75rem_1fr_auto] items-center gap-2 text-sm">
                 <span className="text-muted-foreground tabular-nums">{i + 1}</span>
-                <EmojiGlyph display={emoji.display} imageUrl={emoji.imageUrl} className="size-6 text-xl" />
+                <EmojiGlyph display={emoji.display} imageUrl={emoji.imageUrl} className="size-5" />
                 <span className="h-2 bg-muted" aria-hidden>
                   <span
                     className="block h-full rounded-e-sm bg-chart-2"

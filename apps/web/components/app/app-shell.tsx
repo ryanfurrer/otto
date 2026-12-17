@@ -12,6 +12,7 @@ import { useMode, type Mode } from "@/components/app/mode"
 import { ModeTabs } from "@/components/app/mode-tabs"
 import { SignInMenu } from "@/components/app/sign-in-menu"
 import { UserMenu } from "@/components/app/user-menu"
+import { useRememberPlace } from "@/lib/last-place"
 import {
   Sidebar,
   SidebarContent,
@@ -53,10 +54,12 @@ export function AppShell({
   groups,
   active,
   title,
+  place,
+  footer,
   actions,
   children,
 }: {
-  /** "staff" is the Otto staff area: member grays, and neither tab is on. */
+  /** "staff" is the Otto staff area: member grays, and no Admin / Member tabs. */
   mode: Mode | "staff"
   guildId?: string
   switcher: React.ReactNode
@@ -64,24 +67,40 @@ export function AppShell({
   /** The href of the nav item for this page. */
   active?: string
   title: string
+  /** What to call this area in "Back to …" links elsewhere, like the server's name. Omit to not be remembered. */
+  place?: string
+  /** The bottom of the sidebar. Defaults to Otto's logo, linking to this mode's home. */
+  footer?: React.ReactNode
   /** Extra buttons in the top bar, before the account menu. */
   actions?: React.ReactNode
   children: React.ReactNode
 }) {
   useMode(mode)
+  useRememberPlace(place)
   const { isAuthenticated, isLoading } = useConvexAuth()
+  // The logo goes to the home of the mode you're in, not the landing page. Signed out (a public Server
+  // Hub), there's no home of your own, so it goes to the landing page.
+  const home =
+    mode === "staff"
+      ? "/staff"
+      : mode === "manage"
+        ? guildId
+          ? `/g/${guildId}`
+          : "/servers"
+        : isAuthenticated
+          ? "/me"
+          : "/"
 
   return (
-    <div
-      data-mode={mode === "manage" ? undefined : "member"}
-      className="contents"
-    >
+    <div data-mode={mode === "manage" ? undefined : "member"} className="contents">
       <SidebarProvider>
         <AppSidebar
-          tabs={<ModeTabs mode={mode === "staff" ? null : mode} guildId={guildId} />}
+          tabs={mode === "staff" ? undefined : <ModeTabs mode={mode} guildId={guildId} />}
           switcher={switcher}
           groups={groups}
           active={active}
+          footer={footer}
+          home={home}
         />
         <SidebarInset>
           <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
@@ -104,11 +123,15 @@ function AppSidebar({
   switcher,
   groups,
   active,
+  footer,
+  home,
 }: {
   tabs?: React.ReactNode
   switcher: React.ReactNode
   groups: NavGroup[]
   active?: string
+  footer?: React.ReactNode
+  home: string
 }) {
   const pathname = usePathname()
   const { setOpenMobile } = useSidebar()
@@ -147,9 +170,11 @@ function AppSidebar({
         ))}
       </SidebarContent>
       <SidebarFooter>
-        <Link href="/" aria-label={`${SITE.name} home`} className="w-fit p-1">
-          <Image src={BRAND.logo} alt="" width={32} height={32} />
-        </Link>
+        {footer ?? (
+          <Link href={home} aria-label={`${SITE.name} home`} className="w-fit p-1">
+            <Image src={BRAND.logo} alt="" width={32} height={32} />
+          </Link>
+        )}
       </SidebarFooter>
     </Sidebar>
   )

@@ -1,0 +1,48 @@
+import type * as React from "react"
+import Link from "next/link"
+import { ArrowLeft01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons"
+
+import { Button } from "@/components/ui/button"
+import { Icon } from "@/components/ui/icon"
+import { cn } from "@/lib/utils"
+
+/**
+ * A borderless link ending in a chevron, like "All leaderboards ›", at the end
+ * of a heading row or a card's header. Its box is invisible until hovered, so
+ * it's pulled out by its padding (and the chevron by the space Hugeicons
+ * leaves around it): the chevron lines up with the content's edge below, and
+ * the text sits on the heading's line instead of hanging below it.
+ */
+export function MoreLink({
+  href,
+  className,
+  children,
+}: {
+  href: string
+  className?: string
+  children: React.ReactNode
+}) {
+  return (
+    <Button variant="ghost" size="sm" className={cn("-my-2 -me-2", className)} render={<Link href={href} />}>
+      {children}
+      <Icon icon={ArrowRight01Icon} data-icon="inline-end" className="chevron-bleed-e" />
+    </Button>
+  )
+}
+
+/**
+ * "‹ Trackers" above a page's heading. A plain link, not a button, so nothing
+ * pads it; the chevron is pulled out by its built-in space, so its stroke
+ * lines up with the heading's left edge.
+ */
+export function BackLink({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link
+      href={href}
+      className="flex w-fit items-center gap-1 text-sm text-muted-foreground transition-colors hover:text-foreground"
+    >
+      <Icon icon={ArrowLeft01Icon} className="chevron-bleed-s size-4" />
+      {children}
+    </Link>
+  )
+}

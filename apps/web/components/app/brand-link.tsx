@@ -9,7 +9,11 @@ import { BRAND, SITE } from "@/lib/site"
  */
 export function BrandLink({ compact = false }: { compact?: boolean }) {
   return (
-    <Link href="/" className="flex shrink-0 items-center gap-2 font-medium" aria-label={compact ? SITE.name : undefined}>
+    <Link
+      href="/"
+      className="flex shrink-0 items-center gap-2 font-medium"
+      aria-label={compact ? SITE.name : undefined}
+    >
       <Image src={BRAND.logo} alt="" width={28} height={28} priority />
       <span className={compact ? "hidden sm:inline" : undefined}>{SITE.name}</span>
     </Link>
