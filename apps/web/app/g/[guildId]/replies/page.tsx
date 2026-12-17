@@ -38,7 +38,7 @@ import { Card, CardDescription, CardHeader, CardTitle, CardContent } from "@/com
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldTitle } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item"
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
@@ -81,7 +81,10 @@ export default function SavedRepliesPage() {
         {data && data.replies.length > 0 && <TryQuestion data={data} />}
 
         {data === undefined ? (
-          <Skeleton className="h-24" />
+          <>
+            <Skeleton className="h-20" />
+            <Skeleton className="h-20" />
+          </>
         ) : data.replies.length === 0 && editing !== "new" ? (
           <Empty className="border">
             <EmptyHeader>
@@ -97,7 +100,7 @@ export default function SavedRepliesPage() {
           </Empty>
         ) : (
           <>
-            <ItemGroup className="gap-3">
+            <ItemGroup>
               {editing === "new" && <ReplyEditor onClose={() => setEditing(null)} />}
               {data.replies.map((reply) =>
                 editing === reply._id ? (
@@ -207,6 +210,9 @@ function ReplyRow({ reply, onEdit }: { reply: Reply; onEdit: () => void }) {
 
   return (
     <Item variant="outline">
+      <ItemMedia variant="icon">
+        <Icon icon={Message01Icon} />
+      </ItemMedia>
       <ItemContent className="min-w-0 gap-2">
         <ItemTitle>
           {reply.name}
@@ -230,7 +236,7 @@ function ReplyRow({ reply, onEdit }: { reply: Reply; onEdit: () => void }) {
         <Switch
           checked={reply.enabled}
           onCheckedChange={(enabled) => void toggle(enabled)}
-          aria-label={reply.enabled ? "Turn off" : "Turn on"}
+          aria-label={reply.name}
           className="ms-2"
         />
       </RowActions>
@@ -480,7 +486,7 @@ function RemoveReply({
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete &quot;{reply.name}&quot;?</AlertDialogTitle>
+          <AlertDialogTitle>Delete {reply.name}?</AlertDialogTitle>
           <AlertDialogDescription>
             Otto stops answering its phrases. Replies it already sent stay in Discord.
           </AlertDialogDescription>
@@ -492,7 +498,7 @@ function RemoveReply({
             onClick={async () => {
               try {
                 await remove({ guildId, replyId: reply._id })
-                toast.add({ title: "Deleted", type: "success" })
+                toast.add({ title: `Deleted ${reply.name}`, type: "success" })
               } catch (error) {
                 toast.add({ title: "Couldn't delete", description: errorMessage(error), type: "error" })
               }
