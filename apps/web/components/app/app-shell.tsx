@@ -8,6 +8,7 @@ import { useConvexAuth } from "convex/react"
 import { Icon } from "@/components/ui/icon"
 import { ArrowUpRight01Icon } from "@hugeicons/core-free-icons"
 
+import { BrandMenu } from "@/components/app/brand-menu"
 import { CommandPalette } from "@/components/app/command-palette"
 import { useMode, type Mode } from "@/components/app/mode"
 import { ModeTabs } from "@/components/app/mode-tabs"
@@ -173,9 +174,11 @@ function AppSidebar({
       </SidebarContent>
       <SidebarFooter>
         {footer ?? (
-          <Link href={home} aria-label={`${SITE.name} home`} className="w-fit p-1">
-            <Image src={BRAND.logo} alt="" width={32} height={32} />
-          </Link>
+          <BrandMenu>
+            <Link href={home} aria-label={`${SITE.name} home`} className="w-fit p-1">
+              <Image src={BRAND.logo} alt="" width={32} height={32} />
+            </Link>
+          </BrandMenu>
         )}
       </SidebarFooter>
     </Sidebar>

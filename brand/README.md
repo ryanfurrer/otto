@@ -29,6 +29,7 @@ files at the root of `apps/web/public/`, and `next dev` uses the Otto Test Bot a
 - `apps/web/public/favicon.ico`, `icon.png` (the 64px PNG) and `apple-icon.png` (the Apple touch icon): browser icons, linked from `apps/web/app/layout.tsx`.
 - `apps/web/public/otto-logo.png`: the logo in page headers and the landing page, and in the link-preview image (`apps/web/app/opengraph-image.tsx`).
 - `otto-discord-avatar.png`: set by hand in the Discord Developer Portal (App Icon and Bot icon).
+- `apps/web/public/brand/`: the downloads on the public Assets page (`/brand/assets`). The logo there is served from `apps/web/public/otto-logo.png`, so it isn't copied twice.
 
 ## Dev artwork (`dev/`)
 
