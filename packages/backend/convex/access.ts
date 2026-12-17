@@ -27,6 +27,7 @@ import {
   vBotAuth,
   type Actor,
 } from "./lib/functions";
+import { favoritesFirst } from "./lib/favorites";
 import { leaderboardVisibility, type LeaderboardVisibility } from "./lib/visibility";
 
 /** A shared server list this recent narrows down which servers to check. */
@@ -239,8 +240,10 @@ export const managedGuilds = query({
 export const myServers = query({
   args: {},
   handler: async (ctx) => {
-    const discordId = await getDashboardDiscordId(ctx);
-    if (!discordId) return [];
+    const userId = await getAuthUserId(ctx);
+    const user = userId === null ? null : await ctx.db.get(userId);
+    if (!user) return [];
+    const discordId = user.discordId;
     const rows = await ctx.db
       .query("permissionCache")
       .withIndex("by_user", (q) => q.eq("discordId", discordId))
@@ -261,9 +264,10 @@ export const myServers = query({
           };
         }),
     );
-    return servers
-      .filter((s) => s !== null)
-      .sort((a, b) => a.name.localeCompare(b.name));
+    return favoritesFirst(
+      servers.filter((s) => s !== null),
+      user.favoriteGuildIds,
+    );
   },
 });
 

@@ -79,6 +79,7 @@ export default function MemberSettingsPage() {
               </ComboboxContent>
             </Combobox>
             <FieldDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {settings.timezoneSource === "device" && <span>Filled in from this device.</span>}
               {settings.timezone !== browserZone && (
                 <Button
                   variant="link"
