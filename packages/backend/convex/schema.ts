@@ -304,6 +304,14 @@ export default defineSchema({
     bucket: v.string(),
     userId: v.string(),
     count: v.number(),
+    /**
+     * Reaction trackers: how many of `count` used each of the tracker's emoji.
+     * One person can react with several of them on one message, which counts
+     * once in `count` but once for each emoji here, so these can add up to
+     * more. Missing on rows from before breakdowns (see
+     * `trackers.fillEmojiBreakdowns`) and on phrase trackers.
+     */
+    emojis: v.optional(v.array(v.object({ emoji: v.string(), count: v.number() }))),
   })
     .index("by_board", ["trackerId", "period", "bucket", "count"])
     .index("by_board_user", ["trackerId", "period", "bucket", "userId"])
