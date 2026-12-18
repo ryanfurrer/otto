@@ -47,6 +47,10 @@ page scrolls. The tracker page's tabs on phones use it.
 looks the same as padding beside it. Clamped and truncated text clips with a margin, so
 descenders show and the next line doesn't. Never use negative margins to line text up.
 
+**Text wrap.** Descriptions (`CardDescription`, `DialogDescription`, `FieldDescription`,
+`ItemDescription` and the rest in `components/ui`) use `text-pretty`, so a short last line
+isn't left stranded. Use it on any other paragraph of muted help text too.
+
 **Negative margins** are only for ghost buttons whose box shows only on hover, pulled out
 so their text or icon lines up with the content around them. Use `GHOST_BLEED`
 (`components/app/ghost-bleed.ts`); `MoreLink` and Overview's leaderboard chevrons do.
