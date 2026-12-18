@@ -68,17 +68,22 @@ export async function standingOn(
 }
 
 /**
- * A whole board's uses of each emoji, from its per-person rows: "🚩 412, 🟨 98
- * across everyone". Hidden people count here (they aren't named). Null when a
- * counted row has no breakdown yet (from before breakdowns; see
- * `trackers.fillEmojiBreakdowns`), since the sum would come up short.
+ * A whole board's uses of each emoji: "🚩 412, 🟨 98 across everyone". One
+ * read: the totals are kept as reactions are counted (see
+ * `trackers.adjustTotals`). Hidden people count here (they aren't named).
+ * Null when the board has no totals yet, or while a counted row has no
+ * breakdown (from before breakdowns), since the sum would come up short.
  */
-export function boardEmojiTotals(rows: { count: number; emojis?: { emoji: string; count: number }[] }[]) {
-  const totals = new Map<string, number>();
-  for (const row of rows) {
-    if (row.count <= 0) continue;
-    if (!row.emojis) return null;
-    for (const { emoji, count } of row.emojis) totals.set(emoji, (totals.get(emoji) ?? 0) + count);
-  }
-  return [...totals].filter(([, count]) => count > 0).map(([emoji, count]) => ({ emoji, count }));
+export async function boardEmojiTotals(
+  ctx: QueryCtx,
+  trackerId: Id<"trackers">,
+  period: Period,
+  bucket: string,
+) {
+  const row = await ctx.db
+    .query("trackerEmojiTotals")
+    .withIndex("by_board", (q) => q.eq("trackerId", trackerId).eq("period", period).eq("bucket", bucket))
+    .unique();
+  if (!row?.complete) return null;
+  return row.emojis.filter((e) => e.count > 0);
 }

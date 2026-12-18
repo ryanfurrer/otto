@@ -43,7 +43,9 @@ import { bucketsFor, type Bucket, vWeekStart } from "./lib/periods";
 import { phraseRegex } from "./lib/phrase";
 import {
   adjustTotals,
+  boardChanges,
   eachEmoji,
+  flushBoardChanges,
   trackerEmojis,
   trackerKind,
   trackerPhrases,
@@ -422,6 +424,8 @@ export const record = internalMutation({
     if (!tracker) return null;
 
     let added = 0;
+    // Emoji totals change with the rows; each board's is written once, at the end.
+    const boards = boardChanges(job.guildId, tracker._id);
     // Add up each leaderboard row's change first, then write each row once.
     // Live counting touches the same rows (an active member's all-time total),
     // so fewer, quicker writes mean fewer write conflicts with it.
@@ -441,7 +445,16 @@ export const record = internalMutation({
           if (merged.length > have.length) {
             await ctx.db.patch(duplicate._id, { emojis: merged });
             const added = merged.filter((e) => !have.includes(e));
-            await adjustTotals(ctx, job.guildId, tracker._id, duplicate.targetId, duplicate.buckets, 0, eachEmoji(added, 1));
+            await adjustTotals(
+              ctx,
+              job.guildId,
+              tracker._id,
+              duplicate.targetId,
+              duplicate.buckets,
+              0,
+              eachEmoji(added, 1),
+              boards,
+            );
           }
         }
         continue;
@@ -465,8 +478,9 @@ export const record = internalMutation({
       added++;
     }
     for (const { userId, bucket, count, emojis } of deltas.values()) {
-      await adjustTotals(ctx, job.guildId, tracker._id, userId, [bucket], count, emojis);
+      await adjustTotals(ctx, job.guildId, tracker._id, userId, [bucket], count, emojis, boards);
     }
+    await flushBoardChanges(ctx, boards);
     // Only fill in people we haven't seen: the bot's live profiles have server nicknames.
     for (const profile of profiles) await upsertProfile(ctx, profile, { overwrite: false });
     return added;

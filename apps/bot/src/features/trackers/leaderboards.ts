@@ -36,8 +36,6 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
     tracker: tracker.key,
     period,
     limit: 10,
-    // One read of the whole board per command; live pages don't ask for it.
-    emojiTotals: true,
   });
   // Opens the web leaderboard on this same tracker and period.
   const url =

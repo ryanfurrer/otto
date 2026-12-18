@@ -280,12 +280,6 @@ export const get = query({
     /** Any date inside the wanted period: "2025", "2025-11" or "2025-11-03". Defaults to today. */
     date: v.optional(v.string()),
     limit: v.optional(v.number()),
-    /**
-     * Also add up each emoji's uses across the whole board (`emojiTotals`).
-     * That reads every row of the board, so only one-off reads (the bot's
-     * command) ask for it, not live pages. Multi-emoji reaction trackers only.
-     */
-    emojiTotals: v.optional(v.boolean()),
     botSecret: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
@@ -297,16 +291,10 @@ export const get = query({
 
     const entries = await rankedEntries(ctx, tracker._id, args.period, bucket, limit);
     const board = boardTracker(tracker);
+    // One read: the totals are kept as reactions are counted.
     const emojiTotals =
-      args.emojiTotals && board.kind === "reaction" && board.emojis.length > 1
-        ? boardEmojiTotals(
-            await ctx.db
-              .query("trackerTotals")
-              .withIndex("by_board", (q) =>
-                q.eq("trackerId", tracker._id).eq("period", args.period).eq("bucket", bucket),
-              )
-              .collect(),
-          )
+      board.kind === "reaction" && board.emojis.length > 1
+        ? await boardEmojiTotals(ctx, tracker._id, args.period, bucket)
         : null;
 
     return {
@@ -316,7 +304,7 @@ export const get = query({
       label: bucketLabel(args.period, bucket),
       leaderboardVisibility: leaderboardVisibility(guild),
       entries,
-      /** Each emoji's uses across everyone on this board, when asked for. Null if not asked or not complete. */
+      /** Multi-emoji reaction trackers: each emoji's uses across everyone on this board. Null until complete. */
       emojiTotals,
     };
   },
