@@ -3,6 +3,9 @@
 [PATTERNS.md](PATTERNS.md) is how Otto's pages are built: page layout, lists, forms,
 removing things, toasts, AI buttons and writing. Read it before designing a feature.
 [audit-2026-12-16.md](audit-2026-12-16.md) is the first check of every page against it.
+[list-rows.md](list-rows.md) proposes one row pattern for every list (FB-85), with a
+preview page at `/brand/design-system/list-rows` and screenshots in
+[mockups/list-rows/](mockups/list-rows/).
 
 ## Mockups
 

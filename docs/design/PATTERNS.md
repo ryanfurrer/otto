@@ -166,6 +166,26 @@ Both ask first with an AlertDialog titled "Delete *name*?" or "Remove *name*?", 
 The description says what happens and what stays ("Replies it already sent stay in
 Discord.").
 
+## List rows (proposed)
+
+**Proposed, not in use yet** ([list-rows.md](list-rows.md), FB-85). Until it's picked,
+lists keep `RowActions` as described under Lists. The components are in
+`app/brand/design-system/list-rows/patterns.tsx` and move to `components/app/` when adopted.
+
+- **One ⋯ menu at the end of the row, on every screen** (`RowMenu`). It never wraps under
+  the text: put `ROW` (`flex-nowrap`) on the `Item`. It's top-aligned, so it sits in the
+  same corner however tall the row gets.
+- **The menu's order:** the main action first (Edit, Manage, Open in Discord), then the
+  others (Post one now, New setup code, Copy leaderboard link), then a line and the
+  destructive one (Remove or Delete).
+- **Controls that show a state stay out of the menu,** just before the ⋯: the on/off
+  switch, a role picker. They're labelled with the item's name.
+- **The ⋯ is labelled** "More for *name*". A row with nothing to do has no ⋯.
+- **An item with its own page** (a tracker) links its name there, and Manage is also the
+  menu's first item.
+- **Badges wrap under a long name** instead of squeezing it: put `TITLE`
+  (`flex-wrap gap-y-1.5`) on the `ItemTitle`.
+
 ## Feedback
 
 Toasts (`toast.add`):

@@ -29,7 +29,9 @@ export default function BrandLayout({ children }: { children: React.ReactNode })
   const router = useRouter()
   const { isAuthenticated } = useConvexAuth()
   const me = useQuery(api.users.me, isAuthenticated ? {} : "skip")
-  const current = PAGES.find((page) => page.href === pathname)?.href ?? PAGES[0].href
+  // A page under a tab (like /brand/design-system/list-rows) keeps that tab picked.
+  const current =
+    PAGES.findLast((page) => pathname === page.href || pathname.startsWith(`${page.href}/`))?.href ?? PAGES[0].href
 
   return (
     <div className="flex min-h-svh flex-col">
