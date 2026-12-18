@@ -17,6 +17,10 @@ browser. Nothing here is used by the app.
   logo bottom-left (picture only), the switcher's Manage and Member groups with Server Hub
   links, and the mode colors (Server Hubs in Tailwind neutral, manager pages as today, staff
   teal) in dark and light.
+- [opposing-trackers.md](opposing-trackers.md): FB-64, making 🙌 Kudos and 🔨 Bans cancel
+  out. Three options and a recommendation (a "balance" that links two trackers), with
+  mockups in [mockups/opposing-trackers/](mockups/opposing-trackers/): setting it up, the
+  leaderboard as a spectrum, and the Discord text.
 
 ## Proposals
 
