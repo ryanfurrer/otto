@@ -41,7 +41,7 @@ export default function LeaderboardsPage() {
       <LeaderboardView
         guildId={guildId}
         trackers={trackers.filter((t) => t.enabled)}
-        settingsHref={(key) => `/g/${guildId}/trackers/${encodeURIComponent(key)}#givers`}
+        settingsHref={(key) => `/g/${guildId}/trackers/${encodeURIComponent(key)}#top-reactors`}
       />
     </div>
   )

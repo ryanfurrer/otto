@@ -504,7 +504,7 @@ export const update = managerMutation({
       notes.push(changes.enabled ? "enabled" : "disabled");
     }
     const givers = changes.showGivers !== undefined && changes.showGivers !== (tracker.showGivers ?? false);
-    if (givers) notes.push(changes.showGivers ? "shows who gives them" : "stopped showing who gives them");
+    if (givers) notes.push(changes.showGivers ? "shows top reactors" : "stopped showing top reactors");
     if (notes.length === 0) return publicTracker(tracker);
 
     await ctx.db.patch(trackerId, patch);

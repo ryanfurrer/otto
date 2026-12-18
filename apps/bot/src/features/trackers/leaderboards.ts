@@ -10,11 +10,11 @@ import type { GuildCommandSource, SlashCommand } from "../../core/types";
 import { watchTrackers, type LiveTracker } from "./live";
 import { PERIOD_CHOICES, medal, trackerLabel, type PeriodValue } from "./shared";
 
-type View = "received" | "given";
+type View = "top" | "reactors";
 
 /**
  * One leaderboard command per enabled tracker: /kudos, /bans, ... Reaction
- * trackers that show who gives them get a `view` option too.
+ * trackers that show top reactors get a `view` option too.
  */
 function leaderboardCommand(tracker: LiveTracker): SlashCommand {
   const data = new SlashCommandBuilder()
@@ -31,8 +31,8 @@ function leaderboardCommand(tracker: LiveTracker): SlashCommand {
     data.addStringOption((o) =>
       o
         .setName("view")
-        .setDescription("Who got the most, or who gave the most (default: received)")
-        .addChoices({ name: "Received", value: "received" }, { name: "Given", value: "given" }),
+        .setDescription("Who got the most, or who reacted the most (default: top)")
+        .addChoices({ name: "Top", value: "top" }, { name: "Top reactors", value: "reactors" }),
     );
   }
   return { data, execute: (interaction) => showLeaderboard(interaction, tracker) };
@@ -47,13 +47,13 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
     tracker: tracker.key,
     period,
     limit: 10,
-    view: (interaction.options.getString("view") ?? "received") as View,
+    view: (interaction.options.getString("view") ?? "top") as View,
   });
-  const given = board.view === "given";
+  const reactors = board.view === "reactors";
   // Opens the web leaderboard on this same tracker, period and view.
   const url =
     `${env.dashboardUrl}/hub/${interaction.guildId}` +
-    `?tracker=${encodeURIComponent(board.tracker.key)}&period=${period}${given ? "&view=given" : ""}`;
+    `?tracker=${encodeURIComponent(board.tracker.key)}&period=${period}${reactors ? "&view=reactors" : ""}`;
 
   // Trackers that count more than one emoji show which, and each person's breakdown.
   const emojis = board.tracker.emojis;
@@ -75,8 +75,8 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
   if (lines.join("\n").length > 3500) lines = rows(false);
   if (lines.length === 0) {
     lines.push(
-      given
-        ? `Nobody has given any ${board.tracker.emojiDisplay} yet.`
+      reactors
+        ? `Nobody has reacted with ${board.tracker.emojiDisplay} yet.`
         : tracker.kind === "phrase"
         ? `Nobody has said ${tracker.phrases.map((p) => `"${p}"`).join(" or ")} yet.`
         : `Nobody yet. React to a message with ${board.tracker.emojiDisplay} to get started!`,
@@ -91,11 +91,11 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
     .setTitle(`${board.tracker.emojiDisplay} ${board.tracker.name}`)
     .setDescription(
       [
-        ...(given ? ["-# Who gave the most"] : []),
+        ...(reactors ? ["-# Top reactors: who reacted the most"] : []),
         ...(board.catchingUp ? ["-# Still counting reactions from before this was turned on."] : []),
         ...(board.tracker.description ? [`-# ${board.tracker.description}`] : []),
         ...(breakdown ? [`-# Counts ${emojis.map((e) => e.emojiDisplay).join(" ")}`] : []),
-        ...(given || board.tracker.description || breakdown ? [""] : []),
+        ...(reactors || board.tracker.description || breakdown ? [""] : []),
         ...lines,
       ].join("\n"),
     )

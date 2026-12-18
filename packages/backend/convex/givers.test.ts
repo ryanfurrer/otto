@@ -66,7 +66,7 @@ const setGivers = (t: Backend, guildId: string, trackerId: Id<"trackers">, showG
 
 const runJobs = (t: Backend) => t.finishAllScheduledFunctions(vi.runAllTimers);
 
-const board = (t: Backend, guildId: string, view: "received" | "given", period: Period = "all", date?: string) =>
+const board = (t: Backend, guildId: string, view: "top" | "reactors", period: Period = "all", date?: string) =>
   t.query(api.leaderboards.get, { botSecret: SECRET, guildId, tracker: "kudos", period, date, view });
 
 /** "id: count" for each row, for short asserts. Ties (in any order on the board) sort by id. */
@@ -93,8 +93,8 @@ test("it's off by default: no Given rows, and asking for them shows who got them
   await react(t, guildId, "🙌", "fan");
 
   expect(await giverRows(t, kudos)).toEqual([]);
-  const b = await board(t, guildId, "given");
-  expect(b.view).toBe("received");
+  const b = await board(t, guildId, "reactors");
+  expect(b.view).toBe("top");
   expect(b.tracker.showGivers).toBe(false);
   expect(counts(b)).toEqual(["author: 1"]);
 });
@@ -108,24 +108,24 @@ test("turning it on counts past reactions, then new ones as they happen", async 
   await react(t, guildId, "🙌", "fan2", "m1");
 
   await setGivers(t, guildId, kudos, true);
-  expect((await board(t, guildId, "given")).catchingUp).toBe(true);
+  expect((await board(t, guildId, "reactors")).catchingUp).toBe(true);
   await runJobs(t);
 
-  let b = await board(t, guildId, "given");
-  expect(b.view).toBe("given");
+  let b = await board(t, guildId, "reactors");
+  expect(b.view).toBe("reactors");
   expect(b.catchingUp).toBe(false);
   expect(counts(b)).toEqual(["fan1: 2", "fan2: 1"]);
   // Who got them is unchanged.
-  expect(counts(await board(t, guildId, "received"))).toEqual(["author: 3"]);
+  expect(counts(await board(t, guildId, "top"))).toEqual(["author: 3"]);
 
   await react(t, guildId, "🙌", "fan2", "m3");
   await react(t, guildId, "🙌", "fan2", "m4");
-  b = await board(t, guildId, "given");
+  b = await board(t, guildId, "reactors");
   expect(counts(b)).toEqual(["fan2: 3", "fan1: 2"]);
 
   await unreact(t, guildId, "🙌", "fan2", "m4");
   await unreact(t, guildId, "🙌", "fan1", "m1");
-  expect(counts(await board(t, guildId, "given"))).toEqual(["fan2: 2", "fan1: 1"]);
+  expect(counts(await board(t, guildId, "reactors"))).toEqual(["fan2: 2", "fan1: 1"]);
 });
 
 test("each giver's breakdown shows which emoji they used", async () => {
@@ -141,7 +141,7 @@ test("each giver's breakdown shows which emoji they used", async () => {
   await react(t, guildId, "👏", "fan", "m2");
   await react(t, guildId, "🙌", "fan", "m2");
 
-  let [entry] = (await board(t, guildId, "given")).entries;
+  let [entry] = (await board(t, guildId, "reactors")).entries;
   expect(entry.count).toBe(2);
   expect(sorted(entry.emojis)).toEqual([
     { emoji: "👏", count: 2 },
@@ -150,14 +150,14 @@ test("each giver's breakdown shows which emoji they used", async () => {
 
   // Taking one emoji off keeps the count; taking both off uncounts it.
   await unreact(t, guildId, "🙌", "fan", "m2");
-  [entry] = (await board(t, guildId, "given")).entries;
+  [entry] = (await board(t, guildId, "reactors")).entries;
   expect(entry.count).toBe(2);
   expect(sorted(entry.emojis)).toEqual([
     { emoji: "👏", count: 2 },
     { emoji: "🙌", count: 1 },
   ]);
   await unreact(t, guildId, "👏", "fan", "m2");
-  [entry] = (await board(t, guildId, "given")).entries;
+  [entry] = (await board(t, guildId, "reactors")).entries;
   expect(entry.count).toBe(1);
   expect(sorted(entry.emojis)).toEqual([
     { emoji: "👏", count: 1 },
@@ -181,13 +181,13 @@ test("Given counts land in the same days, weeks and months as the rest", async (
   await react(t, guildId, "🙌", "fan2", "m3");
   await react(t, guildId, "🙌", "fan2", "m4");
 
-  expect(counts(await board(t, guildId, "given", "day", "2026-12-09"))).toEqual(["fan1: 1", "fan2: 1"]);
-  expect(counts(await board(t, guildId, "given", "day", "2026-12-14"))).toEqual(["fan2: 2", "fan1: 1"]);
+  expect(counts(await board(t, guildId, "reactors", "day", "2026-12-09"))).toEqual(["fan1: 1", "fan2: 1"]);
+  expect(counts(await board(t, guildId, "reactors", "day", "2026-12-14"))).toEqual(["fan2: 2", "fan1: 1"]);
   // Weeks start Monday.
-  expect(counts(await board(t, guildId, "given", "week", "2026-12-13"))).toEqual(["fan1: 1", "fan2: 1"]);
-  expect(counts(await board(t, guildId, "given", "week"))).toEqual(["fan2: 2", "fan1: 1"]);
-  expect(counts(await board(t, guildId, "given", "month"))).toEqual(["fan2: 3", "fan1: 2"]);
-  expect(counts(await board(t, guildId, "given", "year", "2025"))).toEqual([]);
+  expect(counts(await board(t, guildId, "reactors", "week", "2026-12-13"))).toEqual(["fan1: 1", "fan2: 1"]);
+  expect(counts(await board(t, guildId, "reactors", "week"))).toEqual(["fan2: 2", "fan1: 1"]);
+  expect(counts(await board(t, guildId, "reactors", "month"))).toEqual(["fan2: 3", "fan1: 2"]);
+  expect(counts(await board(t, guildId, "reactors", "year", "2025"))).toEqual([]);
 });
 
 test("people hidden from leaderboards are left off Given too", async () => {
@@ -209,7 +209,7 @@ test("people hidden from leaderboards are left off Given too", async () => {
   await react(t, guildId, "🙌", "shy", "m2");
   await react(t, guildId, "🙌", "fan", "m1");
 
-  const b = await board(t, guildId, "given");
+  const b = await board(t, guildId, "reactors");
   expect(counts(b)).toEqual(["fan: 1"]);
   expect(b.entries[0].rank).toBe(1);
 });
@@ -236,7 +236,7 @@ test("reactions while it's catching up are counted once", async () => {
   await unreact(t, guildId, "🙌", "fan2", "m3");
   await runJobs(t);
 
-  expect(counts(await board(t, guildId, "given"))).toEqual(["fan1: 3"]);
+  expect(counts(await board(t, guildId, "reactors"))).toEqual(["fan1: 3"]);
 });
 
 test("turning it off deletes the rows; turning it back on counts again", async () => {
@@ -257,7 +257,7 @@ test("turning it off deletes the rows; turning it back on counts again", async (
 
   await setGivers(t, guildId, kudos, true);
   await runJobs(t);
-  expect(counts(await board(t, guildId, "given"))).toEqual(["fan: 2"]);
+  expect(counts(await board(t, guildId, "reactors"))).toEqual(["fan: 2"]);
 });
 
 test("phrase trackers can't show givers", async () => {
@@ -295,7 +295,7 @@ test("recounting after a timezone change counts Given again", async () => {
   await t.mutation(internal.trackers.rebuildTracker, { trackerId: kudos, phase: "clear" });
   await runJobs(t);
 
-  const b = await board(t, guildId, "given");
+  const b = await board(t, guildId, "reactors");
   expect(b.catchingUp).toBe(false);
   expect(counts(b)).toEqual(["fan: 2"]);
 });
@@ -335,11 +335,11 @@ test("past messages counted while it's on count toward Given", async () => {
     ],
   });
 
-  const b = await board(t, guildId, "given");
+  const b = await board(t, guildId, "reactors");
   expect(counts(b)).toEqual(["fan1: 2", "fan2: 1"]);
   expect(sorted(b.entries[0].emojis)).toEqual([
     { emoji: "👏", count: 1 },
     { emoji: "🙌", count: 2 },
   ]);
-  expect(counts(await board(t, guildId, "given", "month", "2026-11"))).toEqual(["fan1: 1", "fan2: 1"]);
+  expect(counts(await board(t, guildId, "reactors", "month", "2026-11"))).toEqual(["fan1: 1", "fan2: 1"]);
 });

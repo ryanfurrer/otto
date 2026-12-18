@@ -30,12 +30,12 @@ type Tracker = {
   /** Every emoji a reaction tracker counts. */
   emojis?: TrackerEmoji[]
   kind?: "reaction" | "phrase"
-  /** Reaction trackers: there's also a "Given" view, ranking who gives them. */
+  /** Reaction trackers: there's also a "Top reactors" view, ranking who reacts the most. */
   showGivers?: boolean
 }
 
-/** Who got the most, or (reaction trackers that show it) who gave the most. */
-type View = "received" | "given"
+/** Who got the most ("Top"), or (reaction trackers that show it) who reacted the most ("Top reactors"). */
+type View = "top" | "reactors"
 
 const MEDALS = ["🥇", "🥈", "🥉"]
 
@@ -57,11 +57,11 @@ export function reactionsText(t: { emojis: { emojiDisplay: string }[] }) {
 
 /**
  * Tracker picker + period tabs + ranked table. Used by the dashboard and the public page.
- * The tracker, period and view live in the URL (`?tracker=kudos&period=week&view=given`),
+ * The tracker, period and view live in the URL (`?tracker=kudos&period=week&view=reactors`),
  * so links from Discord open the right board and the page can be shared as-is.
  *
  * `settingsHref` (the dashboard) links a reaction tracker's board to its settings
- * while "Who gives them" is off there.
+ * while "Show top reactors" is off there.
  */
 export function LeaderboardView(props: {
   guildId: string
@@ -101,8 +101,8 @@ function LeaderboardViewInner({
   }
 
   const tracker = trackers.find((t) => t.key === trackerKey) ?? trackers[0]
-  // An old link can ask for "given" after it's turned off: show who got them then.
-  const view: View = tracker?.showGivers && searchParams.get("view") === "given" ? "given" : "received"
+  // An old link can ask for "reactors" after it's turned off: show the usual board then.
+  const view: View = tracker?.showGivers && searchParams.get("view") === "reactors" ? "reactors" : "top"
   const board = useQuery(
     api.leaderboards.get,
     tracker ? { guildId, tracker: tracker.key, period, date, limit: 25, view } : "skip"
@@ -148,8 +148,8 @@ function LeaderboardViewInner({
         {tracker.showGivers && (
           <Tabs value={view} onValueChange={(v) => setParams({ view: v as View })}>
             <TabsList aria-label="Ranking">
-              <TabsTrigger value="received">Received</TabsTrigger>
-              <TabsTrigger value="given">Given</TabsTrigger>
+              <TabsTrigger value="top">Top</TabsTrigger>
+              <TabsTrigger value="reactors">Top reactors</TabsTrigger>
             </TabsList>
           </Tabs>
         )}
@@ -163,7 +163,7 @@ function LeaderboardViewInner({
           </CardTitle>
           <CardDescription className="flex flex-col gap-1">
             {tracker.description && <span className="text-foreground">{tracker.description}</span>}
-            {view === "given" && <span>Who gave the most.</span>}
+            {view === "reactors" && <span>Who reacted the most.</span>}
             {breakdown && (
               <span className="flex flex-wrap items-center gap-1.5">
                 Counts
@@ -218,7 +218,7 @@ function LeaderboardViewInner({
                   <TableHead className="w-12">#</TableHead>
                   <TableHead>Member</TableHead>
                   <TableHead className="text-end">
-                    {breakdown ? "Total" : view === "given" ? "Given" : "Count"}
+                    {breakdown ? "Total" : view === "reactors" ? "Reactions" : "Count"}
                   </TableHead>
                 </TableRow>
               </TableHeader>
@@ -268,7 +268,7 @@ function LeaderboardViewInner({
       </Card>
       {settingsHref && tracker.kind === "reaction" && !tracker.showGivers && (
         <p className="max-w-prose text-sm text-pretty text-muted-foreground">
-          {trackerLabel(tracker)} doesn&apos;t show who gives them.{" "}
+          {trackerLabel(tracker)} doesn&apos;t show top reactors.{" "}
           <Link href={settingsHref(tracker.key)} className={TEXT_LINK}>
             Turn it on in its settings
           </Link>

@@ -134,7 +134,7 @@ export default function TrackerPage() {
   React.useEffect(() => {
     if (renamedTo) router.replace(`${base}/${encodeURIComponent(renamedTo)}`, { scroll: false })
   }, [renamedTo, base, router])
-  // Leaderboards links to #givers.
+  // Leaderboards links to #top-reactors.
   useScrollToHash(trackers !== undefined)
 
   if (trackers === undefined) {
@@ -170,7 +170,7 @@ export default function TrackerPage() {
     ...(isPhrase ? [] : [{ id: "access", label: "Who can react" }]),
     { id: "channels", label: "Channels" },
     ...(isPhrase ? [] : [{ id: "announcements", label: "Announcements" }]),
-    ...(isPhrase ? [] : [{ id: "givers", label: "Who gives them" }]),
+    ...(isPhrase ? [] : [{ id: "top-reactors", label: "Top reactors" }]),
     { id: "past-messages", label: "Past messages" },
     { id: "danger", label: "Danger zone" },
   ]
@@ -613,30 +613,30 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
   )
 }
 
-/** "Show who gives them": a Given tab on its leaderboard. Saves the moment it's switched. */
+/** "Show top reactors": a Top reactors tab on its leaderboard. Saves the moment it's switched. */
 function GiversCard({ tracker }: { tracker: Tracker }) {
   const { guildId } = useGuild()
   const update = useMutation(api.trackers.update)
   const toggle = async (showGivers: boolean) => {
     try {
       await update({ guildId, trackerId: tracker._id, showGivers })
-      toast.add({ title: showGivers ? "Showing who gives them" : "Not showing who gives them", type: "success" })
+      toast.add({ title: showGivers ? "Showing top reactors" : "Not showing top reactors", type: "success" })
     } catch (error) {
       toast.add({ title: "Couldn't update", description: errorMessage(error), type: "error" })
     }
   }
-  const leaderboard = `/g/${guildId}/leaderboards?tracker=${encodeURIComponent(tracker.key)}&view=given`
+  const leaderboard = `/g/${guildId}/leaderboards?tracker=${encodeURIComponent(tracker.key)}&view=reactors`
 
   return (
-    <Card variant="plain" id="givers" className={SECTION_SCROLL_MARGIN}>
+    <Card variant="plain" id="top-reactors" className={SECTION_SCROLL_MARGIN}>
       <CardHeader>
-        <CardTitle>Who gives them</CardTitle>
+        <CardTitle>Show top reactors</CardTitle>
         <CardDescription>
-          Add a Given tab to its leaderboard, ranking who gives the most {reactionsText(tracker)}.
+          Add a Top reactors tab to its leaderboard. It ranks who reacts with {reactionsText(tracker)} the most.
         </CardDescription>
         <CardAction>
           <Switch
-            aria-label="Show who gives them"
+            aria-label="Show top reactors"
             checked={tracker.showGivers}
             onCheckedChange={(on) => void toggle(on)}
           />
@@ -652,7 +652,7 @@ function GiversCard({ tracker }: { tracker: Tracker }) {
             {tracker.giversCatchingUp ? (
               <span className="inline-flex items-center gap-2">
                 <Spinner />
-                Counting past reactions. The Given tab fills in as it goes.
+                Counting past reactions. The Top reactors tab fills in as it goes.
               </span>
             ) : (
               <>

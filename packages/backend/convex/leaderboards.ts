@@ -135,13 +135,13 @@ function boardTracker(t: Doc<"trackers">) {
     emojiImageUrl: t.emojiImageUrl,
     /** Every emoji a reaction tracker counts, first one first. Just the shown one for phrases. */
     emojis: trackerEmojis(t),
-    /** Reaction trackers: there's also a "Given" view, ranking who gives them. */
+    /** Reaction trackers: there's also a "Top reactors" view, ranking who reacts the most. */
     showGivers: trackerKind(t) === "reaction" && t.showGivers === true,
   };
 }
 
-/** Who got the most (`received`), or who gave the most (`given`, reaction trackers with it on). */
-const vView = v.union(v.literal("received"), v.literal("given"));
+/** Who got the most (`top`), or who reacted the most (`reactors`, reaction trackers with it on). */
+const vView = v.union(v.literal("top"), v.literal("reactors"));
 
 /** The top `limit` members of one board, with shared ranks for ties. Hidden people are left out. */
 async function rankedEntries(
@@ -287,7 +287,7 @@ export const get = query({
     /** Any date inside the wanted period: "2025", "2025-11" or "2025-11-03". Defaults to today. */
     date: v.optional(v.string()),
     limit: v.optional(v.number()),
-    /** Default: received. "given" falls back to received when the tracker doesn't show givers. */
+    /** Default: top. "reactors" falls back to top when the tracker doesn't show top reactors. */
     view: v.optional(vView),
     botSecret: v.optional(v.string()),
   },
@@ -297,8 +297,8 @@ export const get = query({
     if (!tracker) fail("NOT_FOUND", `No tracker called "${args.tracker}".`);
     const bucket = resolveBucket(guild, args.period, args.date);
     const limit = Math.min(Math.max(args.limit ?? 10, 1), 100);
-    // An old link or command can ask for "given" after it's turned off: show who got them instead.
-    const view = args.view === "given" && boardTracker(tracker).showGivers ? "given" : "received";
+    // An old link or command can ask for "reactors" after it's turned off: show the usual board instead.
+    const view = args.view === "reactors" && boardTracker(tracker).showGivers ? "reactors" : "top";
 
     const entries = await rankedEntries(
       ctx,
@@ -306,14 +306,14 @@ export const get = query({
       args.period,
       bucket,
       limit,
-      view === "given" ? "trackerGiverTotals" : "trackerTotals",
+      view === "reactors" ? "trackerGiverTotals" : "trackerTotals",
     );
 
     return {
       tracker: boardTracker(tracker),
       view,
-      /** "Given" is still counting reactions from before it was turned on, so it may be low. */
-      catchingUp: view === "given" && giversCatchingUp(tracker),
+      /** "Top reactors" is still counting reactions from before it was turned on, so it may be low. */
+      catchingUp: view === "reactors" && giversCatchingUp(tracker),
       period: args.period,
       bucket,
       label: bucketLabel(args.period, bucket),
