@@ -7,6 +7,7 @@ import { Link04Icon, Tick02Icon } from "@hugeicons/core-free-icons"
 import { Button } from "@/components/ui/button"
 import { toast } from "@/components/ui/toast"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { track } from "@/lib/analytics"
 
 export type LeaderboardVisibility = "public" | "members" | "managers"
 
@@ -20,6 +21,7 @@ export function useCopyHubLink(guildId: string, guildName: string, tracker?: str
     try {
       const query = tracker ? `?tracker=${encodeURIComponent(tracker)}` : ""
       await navigator.clipboard.writeText(`${window.location.origin}/hub/${guildId}${query}`)
+      track("server_hub_link_copied", { with_tracker: !!tracker })
       toast.add({ title: "Copied the Server Hub link", description: guildName, type: "success" })
       setCopied(true)
       clearTimeout(reset.current)

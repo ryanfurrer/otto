@@ -29,6 +29,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
+import { track } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
 import { fullTime, timeAgo } from "@/lib/time"
 import { cn } from "@/lib/utils"
@@ -308,6 +309,7 @@ function RemoveSaved({
             onClick={async () => {
               try {
                 await remove({ id: item._id })
+                track("saved_message_removed")
                 toast.add({ title: `Removed ${name}`, type: "success" })
               } catch (error) {
                 toast.add({ title: "Couldn't remove it", description: errorMessage(error), type: "error" })

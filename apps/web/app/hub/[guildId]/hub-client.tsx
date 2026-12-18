@@ -23,6 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { toast } from "@/components/ui/toast"
+import { track } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
 import { PERIODS } from "@/lib/periods"
 
@@ -181,6 +182,7 @@ function CheckAgain({ guildId }: { guildId: string }) {
       onClick={async () => {
         setPending(true)
         try {
+          track("server_hub_access_checked")
           const { isMember } = await refresh({ guildId })
           if (!isMember) toast.add({ title: "Still not in this server", type: "error" })
         } catch (error) {
@@ -281,6 +283,7 @@ function SignInForStats() {
         disabled={pending}
         onClick={async () => {
           setPending(true)
+          track("sign_in_started", { from: "hub" })
           const result = await signIn()
           if (result.status !== "redirect") setPending(false)
         }}

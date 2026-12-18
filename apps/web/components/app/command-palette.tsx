@@ -39,6 +39,7 @@ import { Icon } from "@/components/ui/icon"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import { SidebarMenuButton } from "@/components/ui/sidebar"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { track } from "@/lib/analytics"
 import { cn } from "@/lib/utils"
 import { newHref } from "@/lib/open-from-url"
 
@@ -209,6 +210,7 @@ export function CommandPalette({
                 icon: icon(Logout01Icon),
                 onSelect: run(async () => {
                   await signOut()
+                  track("sign_out_completed", { from: "palette" })
                   router.push("/")
                 }),
               },
@@ -236,7 +238,14 @@ export function CommandPalette({
             {(group: PaletteGroup) => (
               <CommandGroup key={group.value} heading={group.value} items={group.items}>
                 {(item: PaletteItem) => (
-                  <CommandItem key={item.id} value={item} onClick={item.onSelect}>
+                  <CommandItem
+                    key={item.id}
+                    value={item}
+                    onClick={() => {
+                      track("command_palette_used", { group: group.value })
+                      item.onSelect()
+                    }}
+                  >
                     {item.icon}
                     <span className="truncate">{item.label}</span>
                     {item.trailing}

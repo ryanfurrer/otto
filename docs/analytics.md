@@ -54,21 +54,69 @@ PostHog's servers count unique visitors with a hash that changes daily. There
 are no person profiles, so no consent banner is needed. Browsers that send Do
 Not Track or Global Privacy Control don't load PostHog at all.
 
-**Events.**
+**Events.** Every feature use on the dashboard sends one event. They're typed
+in `apps/web/lib/analytics/events.ts`, named snake_case `noun_verb`. A test
+checks that this table lists every one.
 
 | Event | When | Properties |
 | --- | --- | --- |
 | `add_otto_clicked` | The Add Otto button sends someone to Discord | `for_server`: a server was picked first |
+| `otto_added` | Otto finishes joining a server it was just added to | none |
+| `server_list_shared` | Someone shares their server list from Discord | none |
+| `sign_in_started` | Someone starts Discord sign-in | `from`: `card`, `menu` or `hub` |
+| `sign_in_completed` | Someone signs in with email and password (staff) | `method`: `password` |
+| `sign_out_completed` | Someone signs out | `from`: `menu` or `palette` |
+| `command_palette_used` | Something is picked in the command palette | `group`: its heading, like `Pages` |
+| `theme_changed` | A signed-in person changes the theme | `theme`: `system`, `light` or `dark` |
+| `feedback_sent` | Someone sends feedback from the account menu | `kind`: `idea`, `improvement`, `bug` or `other` |
+| `setting_changed` | A switch or choice on Settings, Access or account settings is saved | `area`: `server` or `account`; `setting`: its key; `on` for switches; `choice` for fixed choices |
+| `server_hub_link_copied` | A Server Hub link is copied | `with_tracker`: it opens on one tracker |
+| `server_hub_access_checked` | Someone asks the Server Hub to check their membership again | none |
+| `server_favorite_toggled` | A server is starred or unstarred | `on` |
 | `tracker_created` | A manager creates a tracker | `kind`: `reaction` or `phrase` |
-| `live_alert_added` | A manager adds a live alert (not an edit) | `platform`: `twitch` or `youtube`; `ping_roles`: how many roles it pings |
-| `summary_scheduled` | A manager adds a scheduled summary (not an edit) | `frequency`: `daily` or `weekly`; `post_channels`: how many channels it posts to |
-| `feedback_sent` | Someone sends feedback from the account menu | `kind`: `idea`, `bug` or `other` |
+| `tracker_edited` | A manager saves a tracker's settings | `fields`: the changed setting keys |
+| `tracker_toggled` | A manager turns a tracker on or off | `on` |
+| `tracker_deleted` | A manager deletes a tracker | none |
+| `tracker_description_generated` | Claude writes a tracker's description | none |
+| `backfill_started` | A manager counts a tracker's past messages | `range`: `30d`, `90d`, `1y` or `all` |
+| `backfill_cancelled` | A manager stops a backfill | none |
+| `saved_reply_created` | A manager adds a saved reply | `triggers`: how many trigger phrases |
+| `saved_reply_edited` | A manager saves a saved reply | `triggers`: how many trigger phrases |
+| `saved_reply_toggled` | A manager turns a saved reply on or off | `on` |
+| `saved_reply_deleted` | A manager deletes a saved reply | none |
+| `saved_reply_triggers_suggested` | Claude suggests trigger phrases | `suggested`: how many |
+| `live_alert_added` | A manager adds a live alert | `platform`: `twitch` or `youtube`; `ping_roles`: how many roles it pings |
+| `live_alert_edited` | A manager saves a live alert | `ping_roles`: how many roles it pings |
+| `live_alert_deleted` | A manager deletes a live alert | none |
+| `summary_created` | A manager adds a scheduled summary | `frequency`: `daily` or `weekly`; `post_channels`: how many channels it posts to |
+| `summary_edited` | A manager saves a scheduled summary | as above |
+| `summary_toggled` | A manager turns a scheduled summary on or off | `on` |
+| `summary_run_started` | A manager runs a summary now | none |
+| `summary_deleted` | A manager deletes a scheduled summary | none |
+| `server_data_deleted` | A manager deletes a server's data | none |
+| `server_data_restored` | A manager restores a server's data | none |
+| `otto_removed` | A manager removes Otto from a server | `data_deleted`: its data was deleted too |
+| `saved_message_removed` | Someone takes a message off their saved board | none |
+| `staff_limit_changed` | Staff change a limit | `limit`: its key; `scope`: `all` or `server`; `reset`: back to the default |
+| `staff_ai_model_changed` | Staff change an AI feature's model or effort | `feature`, `model`, `effort` |
+| `staff_ai_budget_changed` | Staff set or remove the monthly AI budget | `removed` |
+| `staff_member_added` | Staff add a person | none |
+| `staff_member_removed` | Staff remove a person | none |
+| `staff_setup_code_created` | Staff make a new setup code | none |
+| `staff_setup_code_copied` | Staff copy a setup code | none |
+| `staff_feedback_retried` | Staff send a feedback note to Linear again | none |
+| `staff_sign_in_saved` | A staff member saves their email and password | `change`: they already had one |
 | `ask_otto_started` | (Not sent yet) An Ask Otto conversation starts | none |
 | `ask_otto_saved` | (Not sent yet) A draft from Ask Otto is saved | `result`: what it made |
 
-Never in properties: server names or ids, channel or role names, message text,
-tracker names or phrases, Discord usernames. PostHog also adds the browser,
-OS, screen size and (unless IP data is discarded) a rough location.
+`setting_changed` sends `on` for switches and `choice` only for fixed,
+lowercase choices like `monday`. Timezones, role lists and text send only the
+setting's key (`lib/analytics/settings.ts`).
+
+Never in properties: server, channel, role, user or tracker ids or names,
+message or reply text, phrases, Discord usernames, emails. PostHog also adds
+the browser, OS, screen size and (unless IP data is discarded) a rough
+location.
 
 The home page footer says analytics is on, only when it is.
 

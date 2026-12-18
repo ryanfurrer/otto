@@ -231,6 +231,7 @@ function StreamDialog({
     try {
       if (subscription) {
         await update({ guildId, subscriptionId: subscription._id, channelId, pingRoleIds, template: template || null })
+        track("live_alert_edited", { ping_roles: pingRoleIds.length })
         toast.add({ title: "Saved", type: "success" })
       } else {
         const result = await add({
@@ -346,6 +347,7 @@ function RemoveStream({
             onClick={async () => {
               try {
                 await remove({ guildId, subscriptionId: subscription._id })
+                track("live_alert_deleted")
                 toast.add({ title: `Removed ${name}`, type: "success" })
               } catch (error) {
                 toast.add({ title: "Couldn't remove", description: errorMessage(error), type: "error" })

@@ -27,6 +27,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { track } from "@/lib/analytics"
 
 /**
  * The account menu at the top right: the theme, send feedback, sign out, and
@@ -81,6 +82,7 @@ export function UserMenu() {
             <DropdownMenuItem
               onClick={async () => {
                 await signOut()
+                track("sign_out_completed", { from: "menu" })
                 router.push("/")
               }}
             >

@@ -10,8 +10,9 @@
 import type { PostHog } from "posthog-js"
 
 import { ANALYTICS_ENABLED } from "./config"
-import type { AnalyticsEvent, AnalyticsEvents } from "./events"
+import type { AnalyticsEvent, AnalyticsEvents, EventArgs } from "./events"
 import { sanitizePath } from "./sanitize"
+import { settingEvents } from "./settings"
 
 export { ANALYTICS_ENABLED } from "./config"
 export type { AnalyticsEvent, AnalyticsEvents } from "./events"
@@ -43,9 +44,14 @@ export function initAnalytics() {
   void load()
 }
 
-/** Send one of the events in events.ts. */
-export function track<E extends AnalyticsEvent>(event: E, properties: AnalyticsEvents[E]) {
-  withPostHog((posthog) => posthog.capture(event, properties))
+/** Send one of the events in events.ts. Events with no properties take none. */
+export function track<E extends AnalyticsEvent>(event: E, ...[properties]: EventArgs<E>) {
+  withPostHog((posthog) => posthog.capture(event, properties ?? {}))
+}
+
+/** A settings page saved some changes: one `setting_changed` for each key. Values are filtered in settings.ts. */
+export function trackSettings(area: AnalyticsEvents["setting_changed"]["area"], changes: Record<string, unknown>) {
+  for (const properties of settingEvents(area, changes)) track("setting_changed", properties)
 }
 
 /** A page was shown. The path is sent as its route ("/g/[guildId]/trackers"). */

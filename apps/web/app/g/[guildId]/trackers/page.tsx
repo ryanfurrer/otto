@@ -57,6 +57,7 @@ export default function TrackersPage() {
   const toggle = async (tracker: Tracker, enabled: boolean) => {
     try {
       await update({ guildId, trackerId: tracker._id, enabled })
+      track("tracker_toggled", { on: enabled })
     } catch (error) {
       toast.add({ title: "Couldn't update", description: errorMessage(error), type: "error" })
     }
