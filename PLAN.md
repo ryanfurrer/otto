@@ -178,6 +178,22 @@ details. Every feature works from Discord and the dashboard.
    - **Where:** an "Ask Otto" page with a link in the sidebar, plus a floating button at
      the bottom right of the dashboard. In Discord, `@Otto` starts a thread and the
      conversation continues there.
+     Decided 2026-12-17 and built (branch `feat/ask-otto-page`):
+     - The page is `/g/[guildId]/ask`, first in the sidebar, above Overview.
+     - One responsive page. At `lg` and wider, the chat is on the left and the draft fills
+       in live on the right as the feature's normal form. Narrower, it's one column and the
+       draft is Otto's last message (the same form, not a text bubble).
+     - Otto's choices are clickable chips (AI Elements Suggestion), and typing works too.
+       An unfinished conversation picks up where it left off (`agent.current`).
+     - Saving calls the normal create function, then `agent.markSaved`, then links to what
+       it made.
+     - The page shows the server's daily count ("2 of 20 conversations today.") and plain
+       states for errors, requests Otto can't do (with "Send it as an idea"), and Ask Otto
+       being off or unavailable.
+     - The floating button only links to the page: no panel or popover. It hides on the
+       page itself and leaves room at the end of every page so it covers nothing.
+     - Built with shadcn's AI Elements (Base UI): Message Scroller, Message, Bubble, Input
+       Group and Suggestion, driven by Convex queries, without the Vercel AI SDK.
    - **Follow-ups:** clickable choices, with typing allowed too. At most 4 questions
      before it shows the draft.
    - **Draft:** the normal form (tracker, alert or summary), filled in. The person
