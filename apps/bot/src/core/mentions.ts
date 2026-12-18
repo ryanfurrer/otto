@@ -7,11 +7,13 @@ import type { Feature } from "./types";
  * in order on the text with Otto's mention removed. If none match and the
  * message starts with the mention (or is only the mention), the fallback runs.
  * Mentions in the middle of other talk that match nothing are left alone.
+ * Before any of that, `mentionFirst` (member replies) gets a turn.
  */
 export function registerMentions(client: Client, features: Feature[]) {
   const commands = features.flatMap((f) => f.mentions ?? []);
   const fallback = features.find((f) => f.mentionFallback)?.mentionFallback;
-  if (commands.length === 0 && !fallback) return;
+  const first = features.find((f) => f.mentionFirst)?.mentionFirst;
+  if (commands.length === 0 && !fallback && !first) return;
 
   client.on(Events.MessageCreate, async (message: Message) => {
     if (!message.inGuild() || message.author.bot || !client.user) return;
@@ -24,6 +26,8 @@ export function registerMentions(client: Client, features: Feature[]) {
 
     const text = message.content.replace(mention, " ").replace(/\s+/g, " ").trim();
     try {
+      // Member replies win when they fire; otherwise the message goes on as usual.
+      if (first && (await first(message, text))) return;
       for (const command of commands) {
         command.pattern.lastIndex = 0;
         const match = command.pattern.exec(text);

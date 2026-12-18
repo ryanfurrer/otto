@@ -1,5 +1,6 @@
 import {
   EmbedBuilder,
+  Events,
   InteractionContextType,
   MessageFlags,
   SlashCommandBuilder,
@@ -8,8 +9,9 @@ import {
 import type { FunctionReturnType } from "convex/server";
 import { api, convex, isAdmin, secret } from "../../core/convex";
 import { env } from "../../core/env";
-import type { Feature, MentionCommand } from "../../core/types";
+import { on, type Feature, type MentionCommand } from "../../core/types";
 import { answerMention } from "./answer";
+import { memberReply, watchMemberReplies } from "./member-replies";
 
 type HelpInfo = NonNullable<FunctionReturnType<typeof api.help.forGuild>>;
 
@@ -133,7 +135,8 @@ const helpMention: MentionCommand = {
 
 /**
  * /help, "@Otto help", and "@Otto <anything else>": a saved reply or AI answer
- * when there is one, or help when there isn't.
+ * when there is one, or help when there isn't. Member replies get first say on
+ * every @Otto message.
  */
 export const help: Feature = {
   name: "help",
@@ -158,6 +161,8 @@ export const help: Feature = {
     },
   ],
   mentions: [helpMention],
+  mentionFirst: memberReply,
+  events: [on(Events.ClientReady, () => watchMemberReplies(), true)],
   async mentionFallback(message, text) {
     if (!text) return replyToMention(message);
     if (await answerMention(message, text)) return;
