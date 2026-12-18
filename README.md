@@ -61,6 +61,15 @@ in `apps/bot/.env` and add `devOnly: true` to the command. Remove the flag to re
 Invite it with the landing page's **Add to Discord** button, or with
 `https://discord.com/oauth2/authorize?client_id=<id>&scope=bot+applications.commands&permissions=309237869632`.
 
+The permissions it asks for are listed in one place,
+`packages/backend/convex/lib/permissions.ts`; the number above is their sum, and the
+landing page and the bot's own links build from the list. When a feature needs a new
+permission, add it there (with the feature it's for and when a server needs it) and
+update the number in this link. Discord only gives a new permission to servers that
+authorize Otto again, so managers see an "Otto needs more permissions" banner on the
+dashboard with an **Update permissions** button, and Otto's "can't do that here" replies
+carry the same button. Someone with Manage Server has to approve it.
+
 ### 4. Dashboard
 
 ```sh

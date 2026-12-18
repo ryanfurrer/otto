@@ -364,6 +364,20 @@ every problem, each with a link to the page that fixes it; a feature's page pass
 Only channels a manager picks count: reminders go where members set them, so a refused
 one falls back to a DM instead of showing here.
 
+**When Otto needs a permission.** The Discord permissions Otto asks for live in one list,
+`packages/backend/convex/lib/permissions.ts`. When a feature needs a new one, add an
+entry there with the feature it's for and when a server needs it (`relevant`), and
+nothing else. The invite link, the README link, the bot's own links, the "Update
+permissions" button on Otto's "can't do that here" replies and the dashboard's "Otto
+needs more permissions" banner (`PermissionNotice`, at the top of every server page) all
+read that list. The banner only lists what Otto's role is missing and the server needs,
+and goes away once the bot reports the new permissions. A new `relevant` rule is one
+case in `ruleApplies` (`convex/guilds.ts`), from data the backend already has. Where Otto
+says it's missing a permission, use `missingPermissionReply` (`apps/bot/src/core/permissions.ts`)
+so the reply says who can approve it and carries the button. That's only for permissions
+on Otto's role; a channel's own settings (like Send Messages in one channel) can't be
+fixed by re-authorizing, so those keep their "fix it in Discord" text.
+
 ## Feature switches
 
 A feature a server turns on or off is a `Card variant="plain"` with a `CardTitle`, a
