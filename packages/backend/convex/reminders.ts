@@ -146,6 +146,8 @@ export const create = botMutation({
       deliver,
       /** Whether the bot should post its reply for everyone, or just for them. */
       confirm: args.confirm ?? prefs.confirm,
+      /** Their "Hide the note" setting. It doesn't cover a reply for everyone, so the bot says so. */
+      hideNote: prefs.private,
       /** Set when a clock time was read in a timezone, to show it. */
       timeZone: parsed.usedClock ? timeZone : undefined,
     };

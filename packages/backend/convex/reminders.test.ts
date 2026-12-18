@@ -255,6 +255,16 @@ test("the dashboard can make Otto's reply public by default, and picking in Disc
   expect((await remind(t, { confirm: "me" })).confirm).toBe("me");
 });
 
+test("Otto's reply says whether they hide the note, so the bot can say a reply for everyone still shows it", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  expect(await remind(t, { confirm: "everyone" })).toMatchObject({ confirm: "everyone", hideNote: false });
+  await setPrefs(t, { privateReminders: true });
+  expect(await remind(t, { confirm: "everyone" })).toMatchObject({ confirm: "everyone", hideNote: true });
+  await t.mutation(api.reminders.updatePreferences, { secret: SECRET, userId: "1000", private: false });
+  expect(await remind(t, { confirm: "everyone" })).toMatchObject({ hideNote: false });
+});
+
 // ------------------------------------------------------------ /remind settings
 
 test("people without a dashboard account can set reminder settings in Discord", async () => {
