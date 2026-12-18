@@ -59,13 +59,14 @@ function describePrefs(prefs: Prefs, changed: boolean) {
     changed ? "**Saved your reminder settings**" : "**Your reminder settings**",
     `Where they go off: ${prefs.deliver === "dm" ? "by DM" : "in the channel you set them in"}`,
     `Who sees Otto's reply when you set one: ${prefs.confirm === "me" ? "only you" : "everyone in the channel"}`,
-    `Hide the note when it goes off: ${prefs.private ? "on, so in a channel Otto only pings you" : "off"}`,
-    ...(prefs.private && prefs.confirm === "everyone"
-      ? [
-          `-# Hiding only applies when the reminder goes off. When Otto's reply is for everyone, the channel still sees your note.`,
-        ]
-      : []),
-    `-# Change them with \`/remind settings\`, or on the [dashboard](<${env.dashboardUrl}/me/settings>). "@Otto remind me" always replies in the channel.`,
+    `Hide the note when it goes off (channel reminders only): ${
+      prefs.confirm === "everyone"
+        ? "off while Otto's reply is for everyone, since it already shows your note"
+        : prefs.private
+          ? "on, so Otto only pings you"
+          : "off"
+    }`,
+    `-# Change them with \`/remind settings\`, or on the [dashboard](<${env.dashboardUrl}/me/settings>). "@Otto remind me" always replies for everyone.`,
   ].join("\n");
 }
 
@@ -97,7 +98,7 @@ const remind: SlashCommand = {
         .addStringOption((o) =>
           o
             .setName("reply")
-            .setDescription("Who sees Otto's reply, which shows your note (default: your setting, or only you)")
+            .setDescription("Who sees Otto's reply. Everyone also shows your note when it goes off (default: your setting)")
             .addChoices(...CONFIRM_CHOICES),
         ),
     )
@@ -112,13 +113,13 @@ const remind: SlashCommand = {
         .addStringOption((o) =>
           o
             .setName("reply")
-            .setDescription("Who sees Otto's reply, which shows your note, when you set a reminder")
+            .setDescription("Who sees Otto's reply when you set one. Everyone also shows your note when it goes off")
             .addChoices(...CONFIRM_CHOICES),
         )
         .addBooleanOption((o) =>
           o
             .setName("private")
-            .setDescription("Hide your note when a reminder goes off in a channel. A reply for everyone still shows it."),
+            .setDescription("Hide your note when a reminder goes off in a channel. Off while Otto's reply is for everyone."),
         ),
     )
     .addSubcommand((s) =>
@@ -257,7 +258,7 @@ const remindAboutThis: MessageMenuCommand = {
             ),
           new LabelBuilder()
             .setLabel("Who sees Otto's reply")
-            .setDescription("Otto's reply says when it'll remind you and shows your note, even with Hide the note on.")
+            .setDescription("Otto's reply shows your note. If it's for everyone, so does the reminder when it goes off.")
             .setStringSelectMenuComponent(
               new StringSelectMenuBuilder()
                 .setCustomId("reply")
@@ -297,7 +298,8 @@ const remindAboutThis: MessageMenuCommand = {
  * "@Otto remind me in 2 hours to stretch". As a reply to a message, the
  * reminder links to that message ("@Otto remind me about this tomorrow").
  * Goes where they chose on the dashboard (by DM if they haven't) unless they
- * say "here" or "by DM" ("@Otto remind me here in 10 minutes").
+ * say "here" or "by DM" ("@Otto remind me here in 10 minutes"). Otto replies
+ * for everyone, so the note isn't hidden when it goes off either.
  */
 const remindMention: MentionCommand = {
   name: "remind",
@@ -324,6 +326,8 @@ const remindMention: MentionCommand = {
         text,
         linkUrl: replyTo,
         deliver,
+        // The reply below is for everyone, so the note shows when it goes off too.
+        confirm: "everyone",
       });
       await message.reply({ content: confirmation(created), allowedMentions: { parse: [], repliedUser: false } });
     } catch (error) {
