@@ -75,22 +75,26 @@ export function RolePicker({
 }
 
 const CATEGORY = 4
+const VOICE = 2
 const KIND_LABELS: Record<number, string> = { 2: "voice", 13: "stage", 15: "forum", 16: "media" }
 
 /**
  * Pick any number of channels and categories, for channel filters. Listed in
- * Discord's order, and marked when Otto can't read them.
+ * Discord's order, and marked when Otto can't read them. With `voice`, only
+ * voice channels and the categories that hold them, for soundboard trackers.
  */
 export function ChannelPicker({
   value,
   onChange,
   id,
   "aria-label": ariaLabel,
+  voice = false,
 }: {
   value: string[]
   onChange: (value: string[]) => void
   id?: string
   "aria-label"?: string
+  voice?: boolean
 }) {
   const { resources } = useGuild()
   const anchor = useComboboxAnchor()
@@ -101,10 +105,18 @@ export function ChannelPicker({
       Number(a.type === 2 || a.type === 13) - Number(b.type === 2 || b.type === 13) || a.position - b.position
     const categories = all.filter((c) => c.type === CATEGORY).sort((a, b) => a.position - b.position)
     const inside = (parentId: string | null) =>
-      all.filter((c) => c.type !== CATEGORY && c.parentId === parentId).sort(byPosition)
-    return [...inside(null), ...categories.flatMap((c) => [c, ...inside(c.id)])]
-  }, [resources])
-  const byId = React.useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels])
+      all.filter((c) => c.type !== CATEGORY && c.parentId === parentId && (!voice || c.type === VOICE)).sort(byPosition)
+    return [
+      ...inside(null),
+      ...categories.flatMap((c) => {
+        const children = inside(c.id)
+        // A category with no voice channels in it has nothing to count sounds in.
+        return voice && children.length === 0 ? [] : [c, ...children]
+      }),
+    ]
+  }, [resources, voice])
+  // Every channel, so ones picked before (or of another type) still show their name.
+  const byId = React.useMemo(() => new Map((resources?.allChannels ?? []).map((c) => [c.id, c])), [resources])
   const label = (channelId: string) => {
     const c = byId.get(channelId)
     if (!c) return "#unknown channel"
@@ -130,20 +142,25 @@ export function ChannelPicker({
               <ComboboxChipsInput
                 id={id}
                 aria-label={ariaLabel}
-                placeholder={values.length ? "" : "Add channels or categories…"}
+                placeholder={
+                  values.length ? "" : voice ? "Add voice channels or categories…" : "Add channels or categories…"
+                }
               />
             </React.Fragment>
           )}
         </ComboboxValue>
       </ComboboxChips>
       <ComboboxContent anchor={anchor}>
-        <ComboboxEmpty>{resources ? "No channels found." : "Loading channels…"}</ComboboxEmpty>
+        <ComboboxEmpty>
+          {!resources ? "Loading channels…" : voice ? "No voice channels found." : "No channels found."}
+        </ComboboxEmpty>
         <ComboboxList>
           {(channelId: string) => {
             const c = byId.get(channelId)!
             const notes = [
-              c.type === CATEGORY ? "category" : KIND_LABELS[c.type],
-              c.readable ? undefined : "Otto can't read it",
+              c.type === CATEGORY ? "category" : voice ? undefined : KIND_LABELS[c.type],
+              // Readable means reading message history. Joining voice needs Connect, which this doesn't know.
+              c.readable || voice ? undefined : "Otto can't read it",
             ].filter(Boolean)
             return (
               <ComboboxItem key={channelId} value={channelId} className={c.parentId ? "pl-6" : undefined}>
@@ -293,6 +310,138 @@ export function PingRolesPicker({
               {label(roleId)}
             </ComboboxItem>
           )}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
+  )
+}
+
+/** A soundboard sound to pick: the server's own, or one of Discord's. */
+export type SoundOption = { id: string; name: string; emoji?: string; server?: boolean }
+
+/** Pick any number of soundboard sounds. Values are sound ids; `sounds` names them. */
+export function SoundPicker({
+  sounds,
+  loading,
+  value,
+  onChange,
+  id,
+  "aria-label": ariaLabel,
+}: {
+  sounds: SoundOption[]
+  loading: boolean
+  value: string[]
+  onChange: (value: string[]) => void
+  id?: string
+  "aria-label"?: string
+}) {
+  const anchor = useComboboxAnchor()
+  const byId = React.useMemo(() => new Map(sounds.map((s) => [s.id, s])), [sounds])
+  const label = (soundId: string) => {
+    const sound = byId.get(soundId)
+    if (!sound) return "Unknown sound"
+    return sound.emoji ? `${sound.emoji} ${sound.name}` : sound.name
+  }
+
+  return (
+    <Combobox
+      multiple
+      autoHighlight
+      items={sounds.map((s) => s.id)}
+      value={value}
+      onValueChange={(next) => onChange(next as string[])}
+      itemToStringLabel={label}
+    >
+      <ComboboxChips ref={anchor}>
+        <ComboboxValue>
+          {(values: string[]) => (
+            <React.Fragment>
+              {values.map((soundId) => (
+                <ComboboxChip key={soundId}>{label(soundId)}</ComboboxChip>
+              ))}
+              <ComboboxChipsInput id={id} aria-label={ariaLabel} placeholder={values.length ? "" : "Add sounds…"} />
+            </React.Fragment>
+          )}
+        </ComboboxValue>
+      </ComboboxChips>
+      <ComboboxContent anchor={anchor}>
+        <ComboboxEmpty>{loading ? "Loading sounds…" : "No sounds found."}</ComboboxEmpty>
+        <ComboboxList>
+          {(soundId: string) => {
+            const sound = byId.get(soundId)
+            return (
+              <ComboboxItem key={soundId} value={soundId}>
+                <span>{label(soundId)}</span>
+                {sound?.server === false && <span className="text-muted-foreground">(Discord)</span>}
+              </ComboboxItem>
+            )
+          }}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
+  )
+}
+
+/** Where Otto sits in voice for a soundboard tracker: one voice channel, or the busiest one it counts in. */
+export type VoiceSeat = "busiest" | { channelId: string }
+
+const BUSIEST = "busiest"
+
+/**
+ * Pick the voice channel Otto sits in, or "Follow the busiest channel". Voice
+ * channels only, in Discord's order, with their category in muted text.
+ */
+export function VoiceSeatPicker({
+  value,
+  onChange,
+  id,
+  "aria-label": ariaLabel,
+}: {
+  value: VoiceSeat | null
+  onChange: (value: VoiceSeat | null) => void
+  id?: string
+  "aria-label"?: string
+}) {
+  const { resources } = useGuild()
+  const byId = React.useMemo(() => new Map((resources?.allChannels ?? []).map((c) => [c.id, c])), [resources])
+  const items = React.useMemo(() => {
+    const all = resources?.allChannels ?? []
+    const categoryPosition = (parentId: string | null) => (parentId ? (byId.get(parentId)?.position ?? 0) : -1)
+    const voice = all
+      .filter((c) => c.type === VOICE)
+      .sort((a, b) => categoryPosition(a.parentId) - categoryPosition(b.parentId) || a.position - b.position)
+    return [BUSIEST, ...voice.map((c) => c.id)]
+  }, [resources, byId])
+  const label = (item: string) => {
+    if (item === BUSIEST) return "Follow the busiest channel"
+    const c = byId.get(item)
+    return c ? `#${c.name}` : "#unknown channel"
+  }
+
+  return (
+    <Combobox
+      autoHighlight
+      items={items}
+      value={value === null ? null : value === "busiest" ? BUSIEST : value.channelId}
+      onValueChange={(next) => {
+        const item = next as string | null
+        onChange(item === null ? null : item === BUSIEST ? "busiest" : { channelId: item })
+      }}
+      itemToStringLabel={label}
+    >
+      <ComboboxInput id={id} aria-label={ariaLabel} placeholder="Pick a voice channel" className="w-full" />
+      <ComboboxContent>
+        <ComboboxEmpty>{resources ? "No voice channels found." : "Loading channels…"}</ComboboxEmpty>
+        <ComboboxList>
+          {(item: string) => {
+            const category = item === BUSIEST ? undefined : byId.get(byId.get(item)?.parentId ?? "")?.name
+            return (
+              <ComboboxItem key={item} value={item}>
+                <span>{label(item)}</span>
+                {category && <span className="text-muted-foreground">({category})</span>}
+              </ComboboxItem>
+            )
+          }}
         </ComboboxList>
       </ComboboxContent>
     </Combobox>

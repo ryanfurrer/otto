@@ -102,7 +102,9 @@ export default function OverviewPage() {
                         ? `Nobody has said ${phraseList(tracker.phrases)} yet this week.`
                         : tracker.kind === "emojiUse"
                           ? `Nobody has sent ${usesText(tracker)} yet this week.`
-                          : "Nobody yet this week."}
+                          : tracker.kind === "soundboard"
+                            ? "Nobody has played a sound yet this week."
+                            : "Nobody yet this week."}
                     </p>
                   ) : (
                     <ol className="flex flex-col gap-2">

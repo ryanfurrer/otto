@@ -2,13 +2,14 @@
  * Trackers: counters with leaderboards. Reaction trackers count reactions a
  * message gets, for its author (kudos, bans); phrase trackers count messages
  * containing some text; emoji use trackers count messages using an emoji, for
- * whoever uses it (who sends 💀 the most).
+ * whoever uses it (who sends 💀 the most); soundboard trackers count
+ * soundboard sounds played in voice channels, for whoever plays them.
  */
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { vAnnounce, vChannelMode, vTrackerAccess, vTrackerKind } from "./schema";
+import { vAnnounce, vChannelMode, vSound, vTrackerAccess, vTrackerKind, vVoiceSeat } from "./schema";
 import { checkAnnounceTemplate } from "./lib/announce";
 import { countsInChannel, MAX_FILTER_CHANNELS, type ChannelMode } from "./lib/channels";
 import { audit } from "./lib/audit";
@@ -24,7 +25,7 @@ import {
 } from "./lib/functions";
 import { bucketsFor, type Bucket } from "./lib/periods";
 import { PHRASE_MAX, PHRASE_MIN } from "./lib/phrase";
-import { DESCRIPTION_MAX, MAX_EMOJIS, MAX_PHRASES } from "./lib/trackerLists";
+import { DESCRIPTION_MAX, MAX_EMOJIS, MAX_PHRASES, MAX_SOUNDS } from "./lib/trackerLists";
 
 export const MAX_TRACKERS = 25;
 
@@ -65,6 +66,22 @@ function phraseFields([first, ...rest]: string[]) {
   return { phrase: first, extraPhrases: rest.length > 0 ? rest : undefined };
 }
 
+export type VoiceSeat = typeof vVoiceSeat.type;
+
+/** Where Otto sits for a soundboard tracker. Trackers from before seats follow the busiest channel. */
+export function voiceSeatOf(t: Doc<"trackers">): VoiceSeat | null {
+  return trackerKind(t) === "soundboard" ? (t.voiceSeat ?? "busiest") : null;
+}
+
+/** Check a voice seat: a channel id, or "busiest". Channel types aren't known here, like other channel fields. */
+function checkVoiceSeat(seat: VoiceSeat): VoiceSeat {
+  if (seat === "busiest") return seat;
+  if (!/^\d{17,20}$/.test(seat.channelId)) fail("INVALID", "That isn't a voice channel.");
+  return { channelId: seat.channelId };
+}
+
+const seatText = (seat: VoiceSeat) => (seat === "busiest" ? "busiest channel" : `<#${seat.channelId}>`);
+
 export function publicTracker(t: Doc<"trackers">) {
   return {
     _id: t._id,
@@ -78,6 +95,10 @@ export function publicTracker(t: Doc<"trackers">) {
     matchCase: t.matchCase ?? false,
     /** Emoji use trackers: reactions they add with the emoji count too. */
     countReactions: t.countReactions ?? false,
+    /** Soundboard trackers: the sounds that count. Empty = every sound. */
+    sounds: t.sounds ?? [],
+    /** Soundboard trackers: where Otto sits in voice. Null for other kinds. */
+    voiceSeat: voiceSeatOf(t),
     emoji: t.emoji,
     emojiDisplay: t.emojiDisplay,
     emojiImageUrl: t.emojiImageUrl,
@@ -228,6 +249,11 @@ export const liveForBot = botQuery({
             matchCase: t.matchCase ?? false,
             /** Emoji use trackers: the emoji to look for in messages (match keys). */
             emojis: trackerKind(t) === "emojiUse" ? trackerEmojis(t).map((e) => e.emoji) : [],
+            /** Where it counts, so the bot knows which voice channels soundboard trackers listen in. */
+            channelMode: t.channelMode ?? "all",
+            channelIds: t.channelIds ?? [],
+            /** Soundboard trackers: the voice channel Otto sits in, or "busiest". */
+            voiceSeat: voiceSeatOf(t),
           })),
       })),
     );
@@ -307,6 +333,24 @@ function checkPhrases(existing: Doc<"trackers">[], inputs: string[], selfId?: Id
   return phrases;
 }
 
+/** Check a soundboard tracker's sound list. Empty means every sound. */
+function checkSounds(inputs: (typeof vSound.type)[]) {
+  const sounds: (typeof vSound.type)[] = [];
+  for (const sound of inputs) {
+    // Server sounds have snowflake ids; Discord's own sounds have small numbers.
+    if (!/^\d{1,25}$/.test(sound.id)) fail("INVALID", "That isn't a soundboard sound.");
+    const name = sound.name.trim().slice(0, 32) || "Sound";
+    if (!sounds.some((s) => s.id === sound.id)) {
+      sounds.push({ id: sound.id, name, ...(sound.emoji ? { emoji: sound.emoji.slice(0, 64) } : {}) });
+    }
+  }
+  if (sounds.length > MAX_SOUNDS) fail("LIMIT", `A tracker can count up to ${MAX_SOUNDS} sounds.`);
+  return sounds;
+}
+
+const soundList = (sounds: (typeof vSound.type)[]) =>
+  sounds.length === 0 ? "every sound" : sounds.map((s) => s.name).join(", ");
+
 /** Tidy a description. Empty means none. */
 function checkDescription(input: string) {
   const description = input.trim().replace(/\s+/g, " ");
@@ -334,6 +378,10 @@ export const create = managerMutation({
     matchCase: v.optional(v.boolean()),
     /** Emoji use trackers: reactions they add with the emoji count too. */
     countReactions: v.optional(v.boolean()),
+    /** Soundboard trackers: the sounds that count. Empty or missing = every sound. */
+    sounds: v.optional(v.array(vSound)),
+    /** Soundboard trackers: where Otto sits in voice. Required for them. */
+    voiceSeat: v.optional(vVoiceSeat),
     access: v.optional(vTrackerAccess),
     roleIds: v.optional(v.array(v.string())),
     allowSelf: v.optional(v.boolean()),
@@ -348,7 +396,12 @@ export const create = managerMutation({
     const kind = args.kind ?? "reaction";
     const emojis = countsEmoji(kind)
       ? checkEmojis(existing, args.emojis ?? (args.emoji !== undefined ? [args.emoji] : []), kind)
-      : [checkEmoji(args.emoji ?? "💬")];
+      : [checkEmoji(args.emoji ?? (kind === "soundboard" ? "🔊" : "💬"))];
+    const sounds = kind === "soundboard" ? checkSounds(args.sounds ?? []) : [];
+    if (kind === "soundboard" && args.voiceSeat === undefined) {
+      fail("INVALID", "Pick a voice channel for Otto to sit in, or have it follow the busiest one.");
+    }
+    const voiceSeat = kind === "soundboard" ? checkVoiceSeat(args.voiceSeat!) : undefined;
     const phrases =
       kind === "phrase" ? checkPhrases(existing, args.phrases ?? (args.phrase !== undefined ? [args.phrase] : [])) : [];
 
@@ -360,6 +413,8 @@ export const create = managerMutation({
       kind,
       ...(kind === "phrase" ? { ...phraseFields(phrases), matchCase: args.matchCase ?? false } : {}),
       ...(kind === "emojiUse" ? { countReactions: args.countReactions ?? true } : {}),
+      ...(kind === "soundboard" && sounds.length > 0 ? { sounds } : {}),
+      ...(voiceSeat ? { voiceSeat } : {}),
       ...emojiFields(emojis),
       // Phrase and emoji use trackers count whoever says or uses it.
       access: kind === "reaction" ? (args.access ?? "everyone") : "everyone",
@@ -374,7 +429,11 @@ export const create = managerMutation({
       guildId,
       ctx.actor,
       "tracker.create",
-      kind === "phrase" ? `${emojis[0].emojiDisplay} ${name} (${quoted(phrases)})` : `${displayed(emojis)} ${name}`,
+      kind === "phrase"
+        ? `${emojis[0].emojiDisplay} ${name} (${quoted(phrases)})`
+        : kind === "soundboard"
+          ? `${emojis[0].emojiDisplay} ${name} (soundboard: ${soundList(sounds)}, sits in ${seatText(voiceSeat!)})`
+          : `${displayed(emojis)} ${name}`,
     );
     return publicTracker((await ctx.db.get(id))!);
   },
@@ -403,6 +462,10 @@ export const update = managerMutation({
     matchCase: v.optional(v.boolean()),
     /** Emoji use trackers: reactions they add with the emoji count too. */
     countReactions: v.optional(v.boolean()),
+    /** Soundboard trackers: the sounds that count. Empty = every sound. */
+    sounds: v.optional(v.array(vSound)),
+    /** Soundboard trackers: where Otto sits in voice. */
+    voiceSeat: v.optional(vVoiceSeat),
     access: v.optional(vTrackerAccess),
     roleIds: v.optional(v.array(v.string())),
     allowSelf: v.optional(v.boolean()),
@@ -477,6 +540,24 @@ export const update = managerMutation({
         patch.countReactions = changes.countReactions;
         notes.push(changes.countReactions ? "reactions count too" : "only messages count");
       }
+    }
+    if (kind === "soundboard") {
+      if (changes.sounds !== undefined) {
+        const sounds = checkSounds(changes.sounds);
+        if (soundList(sounds) !== soundList(tracker.sounds ?? [])) {
+          patch.sounds = sounds.length > 0 ? sounds : undefined;
+          notes.push(`sounds → ${soundList(sounds)}`);
+        }
+      }
+      if (changes.voiceSeat !== undefined) {
+        const seat = checkVoiceSeat(changes.voiceSeat);
+        if (seatText(seat) !== seatText(voiceSeatOf(tracker)!)) {
+          patch.voiceSeat = seat;
+          notes.push(`sits in → ${seatText(seat)}`);
+        }
+      }
+      // Soundboard plays aren't messages, so there's nothing to quote or link to.
+      delete changes.announce;
     }
     if (kind !== "reaction") {
       // Access rules are about who reacts to whom, so they're for reaction trackers only.
@@ -582,6 +663,16 @@ export function eachEmoji(emojis: string[], n: number): EmojiDeltas {
 
 type EmojiCount = { emoji: string; count: number };
 
+/** Changes to a row's per-sound counts, by sound id (or OTHER_SOUNDS). */
+export type SoundDeltas = Record<string, number>;
+
+/** Apply deltas to a row's per-sound counts, dropping any that reach zero. */
+function applySoundDeltas(current: { id: string; count: number }[], deltas: SoundDeltas) {
+  const counts = new Map(current.map((s) => [s.id, s.count]));
+  for (const [id, delta] of Object.entries(deltas)) counts.set(id, (counts.get(id) ?? 0) + delta);
+  return [...counts].filter(([, count]) => count > 0).map(([id, count]) => ({ id, count }));
+}
+
 /** Apply deltas to a row's per-emoji counts, dropping any that reach zero. */
 export function applyEmojiDeltas(current: EmojiCount[], deltas: EmojiDeltas): EmojiCount[] {
   const counts = new Map(current.map((e) => [e.emoji, e.count]));
@@ -590,9 +681,10 @@ export function applyEmojiDeltas(current: EmojiCount[], deltas: EmojiDeltas): Em
 }
 
 /**
- * Change someone's leaderboard rows: `delta` to the count, and `emojis` to the
- * per-emoji breakdown (reaction trackers). A delta of 0 changes just the
- * breakdown, for an emoji added to or taken off an already counted reaction.
+ * Change someone's leaderboard rows: `delta` to the count, `emojis` to the
+ * per-emoji breakdown (reaction trackers), and `sounds` to the per-sound one
+ * (soundboard trackers). A delta of 0 changes just the breakdown, for an
+ * emoji added to or taken off an already counted reaction.
  */
 export async function adjustTotals(
   ctx: MutationCtx,
@@ -602,8 +694,10 @@ export async function adjustTotals(
   buckets: Bucket[],
   delta: number,
   emojis: EmojiDeltas = {},
+  sounds: SoundDeltas = {},
 ) {
   const hasEmojis = Object.keys(emojis).length > 0;
+  const hasSounds = Object.keys(sounds).length > 0;
   for (const { period, bucket } of buckets) {
     const row = await ctx.db
       .query("trackerTotals")
@@ -622,6 +716,7 @@ export async function adjustTotals(
       // Rows from before breakdowns stay without one until fillEmojiBreakdowns
       // runs, rather than show a breakdown of only the newest reactions.
       if (hasEmojis && row.emojis) patch.emojis = applyEmojiDeltas(row.emojis, emojis);
+      if (hasSounds) patch.sounds = applySoundDeltas(row.sounds ?? [], sounds);
       if (Object.keys(patch).length > 0) await ctx.db.patch(row._id, patch);
     } else if (delta > 0) {
       await ctx.db.insert("trackerTotals", {
@@ -632,6 +727,7 @@ export async function adjustTotals(
         userId,
         count: delta,
         ...(hasEmojis ? { emojis: applyEmojiDeltas([], emojis) } : {}),
+        ...(hasSounds ? { sounds: applySoundDeltas([], sounds) } : {}),
       });
     }
   }
@@ -992,6 +1088,95 @@ export const setPhraseMatches = botMutation({
   },
 });
 
+// ---------------------------------------------------------- soundboard
+
+/** Where sounds from other servers add up in per-sound breakdowns. */
+export const OTHER_SOUNDS = "other";
+
+/** The breakdown entry a soundboard event adds to: its sound, or OTHER_SOUNDS. */
+export function soundKey(event: Pick<Doc<"trackerEvents">, "soundId" | "otherSound">) {
+  return event.otherSound || !event.soundId ? OTHER_SOUNDS : event.soundId;
+}
+
+/** Remember a sound's name and emoji for leaderboards. Writes only when they're new or changed. */
+async function rememberSound(
+  ctx: MutationCtx,
+  guildId: string,
+  soundId: string,
+  sound: { name: string; emoji?: string },
+) {
+  const name = sound.name.trim().slice(0, 32) || "Sound";
+  const emoji = sound.emoji ? sound.emoji.slice(0, 64) : undefined;
+  const existing = await ctx.db
+    .query("soundboardSounds")
+    .withIndex("by_guild_sound", (q) => q.eq("guildId", guildId).eq("soundId", soundId))
+    .unique();
+  if (!existing) await ctx.db.insert("soundboardSounds", { guildId, soundId, name, emoji });
+  else if (existing.name !== name || existing.emoji !== emoji) await ctx.db.patch(existing._id, { name, emoji });
+}
+
+/**
+ * Someone played a soundboard sound in a voice channel Otto is in (Discord
+ * only tells bots about sounds in their own voice channel). Counts it toward
+ * every enabled soundboard tracker that counts in that channel and counts
+ * that sound. Every play counts: Discord's own cooldown keeps it from being
+ * spammed.
+ */
+export const recordSound = botMutation({
+  args: {
+    guildId: v.string(),
+    channelId: v.string(),
+    /** The channel, then its category, for channel filters. Missing = just `channelId`. */
+    channelPath: v.optional(v.array(v.string())),
+    /** The sound's id: a snowflake for server sounds, a small number for Discord's own. */
+    soundId: v.string(),
+    /**
+     * The sound's name and emoji, when it's this server's or one of Discord's.
+     * Missing for sounds from other servers: those count, as "Other sounds".
+     */
+    sound: v.optional(v.object({ name: v.string(), emoji: v.optional(v.string()) })),
+    player: vProfile,
+  },
+  handler: async (ctx, args) => {
+    const guild = await requireGuild(ctx, args.guildId);
+    if (!guild.active) return { counted: [] };
+    const trackers = (await trackersFor(ctx, args.guildId)).filter(
+      (t) =>
+        trackerKind(t) === "soundboard" &&
+        t.enabled &&
+        countsInChannel(t, args.channelPath ?? [args.channelId]) &&
+        ((t.sounds ?? []).length === 0 || t.sounds!.some((s) => s.id === args.soundId)),
+    );
+    const at = Date.now();
+    const counted: string[] = [];
+    const otherSound = args.sound === undefined;
+    const key = soundKey({ soundId: args.soundId, otherSound });
+    for (const tracker of trackers) {
+      const buckets = bucketsFor(at, guild.timezone, guild.weekStart);
+      await ctx.db.insert("trackerEvents", {
+        guildId: args.guildId,
+        trackerId: tracker._id,
+        // Plays aren't messages; this just has to be unique per play.
+        messageId: `sound:${at}:${args.soundId}`,
+        channelId: args.channelId,
+        reactorId: args.player.userId,
+        targetId: args.player.userId,
+        at,
+        buckets,
+        soundId: args.soundId,
+        ...(otherSound ? { otherSound } : {}),
+      });
+      await adjustTotals(ctx, args.guildId, tracker._id, args.player.userId, buckets, 1, {}, { [key]: 1 });
+      counted.push(tracker.name);
+    }
+    if (counted.length > 0) {
+      await upsertProfile(ctx, args.player);
+      if (args.sound) await rememberSound(ctx, args.guildId, args.soundId, args.sound);
+    }
+    return { counted };
+  },
+});
+
 // ---------------------------------------------------- maintenance jobs
 
 const PAGE = 200;
@@ -1064,11 +1249,13 @@ export const rebuildTracker = internalMutation({
       .withIndex("by_tracker", (q) => q.eq("trackerId", trackerId))
       .paginate({ cursor: cursor ?? null, numItems: PAGE });
     const hasEmojis = countsEmoji(trackerKind(tracker));
+    const isSound = trackerKind(tracker) === "soundboard";
     for (const event of page.page) {
       const buckets = bucketsFor(event.at, guild.timezone, guild.weekStart);
       const emojis = hasEmojis ? eventEmojis(event, tracker) : [];
       await ctx.db.patch(event._id, { buckets, ...(hasEmojis ? { emojis } : {}) });
-      await adjustTotals(ctx, tracker.guildId, trackerId, event.targetId, buckets, 1, eachEmoji(emojis, 1));
+      const sounds = isSound ? { [soundKey(event)]: 1 } : {};
+      await adjustTotals(ctx, tracker.guildId, trackerId, event.targetId, buckets, 1, eachEmoji(emojis, 1), sounds);
     }
     if (!page.isDone) {
       await ctx.scheduler.runAfter(0, internal.trackers.rebuildTracker, {

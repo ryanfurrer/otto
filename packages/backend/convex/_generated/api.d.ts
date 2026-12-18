@@ -62,6 +62,7 @@ import type * as reminders from "../reminders.js";
 import type * as replies from "../replies.js";
 import type * as saved from "../saved.js";
 import type * as serverList from "../serverList.js";
+import type * as soundboard from "../soundboard.js";
 import type * as staff from "../staff.js";
 import type * as streams from "../streams.js";
 import type * as summaries from "../summaries.js";
@@ -130,6 +131,7 @@ declare const fullApi: ApiFromModules<{
   replies: typeof replies;
   saved: typeof saved;
   serverList: typeof serverList;
+  soundboard: typeof soundboard;
   staff: typeof staff;
   streams: typeof streams;
   summaries: typeof summaries;

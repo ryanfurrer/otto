@@ -31,9 +31,11 @@ function trackerLine(guild: Guild, t: HelpInfo["trackers"][number]) {
   const how =
     t.kind === "phrase"
       ? `counts messages that say ${t.phrases.map((p) => `"${p}"`).join(" or ")}`
-      : t.kind === "emojiUse"
-        ? `counts who uses ${t.emojis.join(" or ")} in messages`
-        : `react to a message with ${t.emojis.join(" or ")}`;
+      : t.kind === "soundboard"
+        ? "counts who plays soundboard sounds in voice"
+        : t.kind === "emojiUse"
+          ? `counts who uses ${t.emojis.join(" or ")} in messages`
+          : `react to a message with ${t.emojis.join(" or ")}`;
   const who = t.restricted ? " (only some roles can use it)" : "";
   return `${t.emojiDisplay} **${t.name}**: ${how}${who}. Leaderboard: ${command(guild, t.key)}`;
 }
@@ -42,7 +44,7 @@ function trackerLine(guild: Guild, t: HelpInfo["trackers"][number]) {
 export function helpEmbed(guild: Guild, info: HelpInfo, { managers }: { managers: boolean }) {
   const lines: string[] = [];
   if (info.trackers.length > 0) {
-    lines.push("**Trackers** count reactions, phrases or emoji use and keep leaderboards.");
+    lines.push("**Trackers** count reactions, phrases, emoji use or soundboard sounds and keep leaderboards.");
     lines.push(...info.trackers.map((t) => trackerLine(guild, t)));
     lines.push(`${command(guild, "stats")} shows anyone's counts.`);
   } else {
@@ -106,7 +108,7 @@ export function helpEmbed(guild: Guild, info: HelpInfo, { managers }: { managers
     embed.addFields({
       name: "For bot managers",
       value: [
-        `${command(guild, "tracker create")}, ${command(guild, "tracker create-phrase")} or ${command(guild, "tracker create-emoji-use")} adds a tracker.`,
+        `${command(guild, "tracker create")}, ${command(guild, "tracker create-phrase")}, ${command(guild, "tracker create-emoji-use")} or ${command(guild, "tracker create-soundboard")} adds a tracker.`,
         `${command(guild, "streams add")} sets up live alerts.`,
         `${command(guild, "auto-summary add")} schedules summaries, and ${command(guild, "settings view")} shows the server's settings.`,
         `Or do all of it on the [dashboard ↗](${env.dashboardUrl}/g/${guild.id}).`,

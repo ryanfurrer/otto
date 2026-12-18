@@ -51,22 +51,30 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
       .filter((e) => e.count > 0)
       .map((e) => `${e.display} ${e.count}`)
       .join("  ");
+  // Soundboard trackers show each person's top 3 sounds (emoji, or name without one), then other servers' sounds.
+  const bySound = (sounds: { id: string; name: string; emoji?: string; count: number }[] | undefined) => {
+    const named = (sounds ?? []).filter((s) => s.id !== "other").slice(0, 3);
+    const other = (sounds ?? []).find((s) => s.id === "other");
+    return [...named, ...(other ? [other] : [])].map((s) => `${s.emoji ?? s.name} ${s.count}`).join("  ");
+  };
   const rows = (withBreakdown: boolean) =>
     board.entries.map((e) => {
       const line = `${medal(e.rank)} <@${e.userId}> (**${e.count}**)`;
-      const parts = withBreakdown ? byEmoji(e.emojis) : "";
+      const parts = !withBreakdown ? "" : "sounds" in e ? bySound(e.sounds) : byEmoji(e.emojis);
       return parts ? `${line}\n-# ${parts}` : line;
     });
-  // Lots of server emoji could pass Discord's 4096-character limit: drop the breakdowns then.
-  let lines = rows(breakdown);
+  // Lots of server emoji or long sound names could pass Discord's 4096-character limit: drop the breakdowns then.
+  let lines = rows(breakdown || tracker.kind === "soundboard");
   if (lines.join("\n").length > 3500) lines = rows(false);
   if (lines.length === 0) {
     lines.push(
       tracker.kind === "phrase"
         ? `Nobody has said ${tracker.phrases.map((p) => `"${p}"`).join(" or ")} yet.`
-        : tracker.kind === "emojiUse"
-          ? `Nobody yet. Use ${board.tracker.emojiDisplay} in a message to get started!`
-          : `Nobody yet. React to a message with ${board.tracker.emojiDisplay} to get started!`,
+        : tracker.kind === "soundboard"
+          ? "Nobody yet. Play a soundboard sound in voice to get started!"
+          : tracker.kind === "emojiUse"
+            ? `Nobody yet. Use ${board.tracker.emojiDisplay} in a message to get started!`
+            : `Nobody yet. React to a message with ${board.tracker.emojiDisplay} to get started!`,
     );
   }
   // Everyone here is a member, so the link works unless only managers can see it.

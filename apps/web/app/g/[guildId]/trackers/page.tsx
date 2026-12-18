@@ -17,6 +17,7 @@ import { useGuild } from "@/components/app/guild-context"
 import { atLimit, ListLimitFooter } from "@/components/app/list-limit"
 import { JobStatus, type Tracker } from "@/components/app/trackers/backfill"
 import { UnreadableChannels } from "@/components/app/trackers/fields"
+import { VoiceSeatPicker, type VoiceSeat } from "@/components/app/pickers"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ChoiceCards } from "@/components/ui/choice-cards"
@@ -70,7 +71,8 @@ export default function TrackersPage() {
             message&apos;s author a point for each person who reacts with their emoji.{" "}
             <span className="text-foreground">Phrase trackers</span> give a point for each message that says their
             phrase. <span className="text-foreground">Emoji use trackers</span> give a point for each message that
-            uses their emoji, to whoever sent it.
+            uses their emoji, to whoever sent it. <span className="text-foreground">Soundboard trackers</span> give a
+            point for each soundboard sound someone plays in voice.
           </p>
           <p>
             Otto only counts in channels it can see. Discord doesn&apos;t tell Otto about channels hidden from it, so
@@ -110,7 +112,7 @@ export default function TrackersPage() {
               <Icon icon={TallyFiveIcon} />
             </EmptyMedia>
             <EmptyTitle>No trackers</EmptyTitle>
-            <EmptyDescription>Create one to start counting reactions, phrases or emoji.</EmptyDescription>
+            <EmptyDescription>Create one to start counting reactions, phrases, emoji or soundboard sounds.</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             <NewTrackerDialog trigger={<Button>New tracker</Button>} />
@@ -142,6 +144,10 @@ export default function TrackersPage() {
                         ? `Counts messages that say ${phraseList(tracker.phrases)}`
                         : tracker.kind === "emojiUse"
                           ? `Counts ${usesText(tracker)}${tracker.countReactions ? ", and reactions" : ""}`
+                          : tracker.kind === "soundboard"
+                            ? tracker.sounds.length
+                              ? `Counts plays of ${tracker.sounds.map((s) => s.name).join(", ")}`
+                              : "Counts every soundboard sound played"
                           : tracker.access === "everyone"
                           ? "Anyone can react"
                             : tracker.roleIds.length
@@ -208,7 +214,7 @@ function NewTrackerDialog({
   const create = useMutation(api.trackers.create)
   const [open, setOpen] = useControlledOpen(control)
   const [pending, setPending] = React.useState(false)
-  const empty = { kind: "reaction" as Tracker["kind"], name: "", emoji: "", phrase: "" }
+  const empty = { kind: "reaction" as Tracker["kind"], name: "", emoji: "", phrase: "", voiceSeat: null as VoiceSeat | null }
   const [form, setForm] = React.useState(empty)
 
   // Start blank each time the dialog opens, however it was opened.
@@ -218,6 +224,7 @@ function NewTrackerDialog({
     if (open) setForm(empty)
   }
   const isPhrase = form.kind === "phrase"
+  const isSound = form.kind === "soundboard"
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -229,6 +236,7 @@ function NewTrackerDialog({
         name: form.name,
         emoji: form.emoji,
         ...(isPhrase ? { phrase: form.phrase } : {}),
+        ...(isSound && form.voiceSeat ? { voiceSeat: form.voiceSeat } : {}),
       })
       toast.add({ title: `Created ${trackerLabel(created)}`, type: "success" })
       setOpen(false)
@@ -258,7 +266,11 @@ function NewTrackerDialog({
                 aria-label="Count"
                 value={form.kind}
                 onValueChange={(kind) =>
-                  setForm({ ...form, kind, emoji: form.emoji || (kind === "phrase" ? "💬" : "") })
+                  setForm({
+                    ...form,
+                    kind,
+                    emoji: form.emoji || (kind === "phrase" ? "💬" : kind === "soundboard" ? "🔊" : ""),
+                  })
                 }
                 options={[
                   {
@@ -276,6 +288,12 @@ function NewTrackerDialog({
                     label: "Emoji use",
                     description: "Members earn a point for each message where they use its emoji. Shows who uses it most.",
                   },
+                  {
+                    value: "soundboard",
+                    label: "Soundboard sounds",
+                    description:
+                      "Members earn a point for each soundboard sound they play in voice. Otto joins a voice channel to hear them.",
+                  },
                 ]}
               />
             </Field>
@@ -288,7 +306,9 @@ function NewTrackerDialog({
                   maxLength={32}
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder={isPhrase ? "Ayo WTF" : form.kind === "emojiUse" ? "Skull" : "Kudos"}
+                  placeholder={
+                    isPhrase ? "Ayo WTF" : form.kind === "emojiUse" ? "Skull" : form.kind === "soundboard" ? "DJ" : "Kudos"
+                  }
                 />
               </Field>
               <Field>
@@ -300,6 +320,17 @@ function NewTrackerDialog({
                 />
               </Field>
             </div>
+            {isSound && (
+              <Field>
+                <FieldLabel htmlFor="new-tracker-voice">Where Otto sits</FieldLabel>
+                <VoiceSeatPicker
+                  id="new-tracker-voice"
+                  value={form.voiceSeat}
+                  onChange={(voiceSeat) => setForm({ ...form, voiceSeat })}
+                />
+                <FieldDescription>Otto joins it muted and deafened while people are there.</FieldDescription>
+              </Field>
+            )}
             {isPhrase && (
               <Field>
                 <FieldLabel htmlFor="new-tracker-phrase">Phrase</FieldLabel>
@@ -320,7 +351,11 @@ function NewTrackerDialog({
             <Button
               type="submit"
               disabled={
-                pending || !form.name.trim() || !form.emoji.trim() || (isPhrase && form.phrase.trim().length < 2)
+                pending ||
+                !form.name.trim() ||
+                !form.emoji.trim() ||
+                (isPhrase && form.phrase.trim().length < 2) ||
+                (isSound && !form.voiceSeat)
               }
             >
               {pending && <Spinner data-icon="inline-start" />}

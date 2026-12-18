@@ -55,10 +55,11 @@ export function usesText(t: { emojis: { emojiDisplay: string }[] }) {
   return displays.some((d) => d.startsWith("<")) ? "messages with its emoji" : `messages with ${displays.join(" or ")}`
 }
 
-/** What a tracker counts, for a sentence: "every \"ayo wtf\"", "🙌 reactions" or "messages with 💀". */
+/** What a tracker counts, for a sentence: "every \"ayo wtf\"", "🙌 reactions", "messages with 💀" or "soundboard sounds". */
 export function countedText(t: { kind: string; phrases: string[]; emojis: { emojiDisplay: string }[] }) {
   if (t.kind === "phrase") return `every ${phraseList(t.phrases)}`
   if (t.kind === "emojiUse") return usesText(t)
+  if (t.kind === "soundboard") return "soundboard sounds"
   return reactionsText(t)
 }
 
@@ -196,7 +197,9 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
                 <TableRow>
                   <TableHead className="w-12">#</TableHead>
                   <TableHead>Member</TableHead>
-                  <TableHead className="text-end">{breakdown ? "Total" : "Count"}</TableHead>
+                  <TableHead className="text-end">
+                    {breakdown || board.tracker.kind === "soundboard" ? "Total" : "Count"}
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -222,6 +225,7 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
                           {breakdown && entry.emojis && (
                             <EmojiBreakdown emojis={emojis} counts={entry.emojis} />
                           )}
+                          {"sounds" in entry && <SoundBreakdown sounds={entry.sounds} />}
                         </div>
                       </div>
                     </TableCell>
@@ -255,6 +259,31 @@ function EmojiBreakdown({ emojis, counts }: { emojis: TrackerEmoji[]; counts: { 
         <li key={e.emoji} className="flex items-center gap-1 tabular-nums">
           <EmojiGlyph display={e.emojiDisplay} imageUrl={e.emojiImageUrl} className="size-3.5" />
           {byEmoji.get(e.emoji)}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/**
+ * The sounds someone played most, as each sound's emoji (or its name without
+ * one) and count. Sounds from other servers come last, as one "Other sounds".
+ */
+function SoundBreakdown({ sounds }: { sounds: { id: string; name: string; emoji?: string; count: number }[] }) {
+  if (sounds.length === 0) return null
+  return (
+    <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground" aria-label="By sound">
+      {sounds.map((s) => (
+        <li key={s.id} className="flex items-center gap-1 tabular-nums" title={s.emoji ? s.name : undefined}>
+          {s.emoji ? (
+            <>
+              <EmojiGlyph display={s.emoji} className="size-3.5" />
+              <span className="sr-only">{s.name}</span>
+            </>
+          ) : (
+            <span className="truncate">{s.name}</span>
+          )}
+          {s.count}
         </li>
       ))}
     </ul>

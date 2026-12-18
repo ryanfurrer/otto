@@ -24,7 +24,7 @@ import {
   vPeriod,
   type Period,
 } from "./lib/periods";
-import { trackerEmojis, trackerKind } from "./trackers";
+import { OTHER_SOUNDS, trackerEmojis, trackerKind } from "./trackers";
 
 /**
  * What the signed-in web viewer knows about their place in a server, from the
@@ -163,8 +163,50 @@ async function rankedEntries(
       avatarUrl: profile?.avatarUrl,
       /** Reaction trackers: uses of each emoji (can add up to more than `count`). Missing until filled in. */
       emojis: row.emojis,
+      /** Soundboard trackers: plays of each sound, by id. Named by `namedSounds`. */
+      sounds: row.sounds,
     };
   });
+}
+
+/** Most sounds shown under each person. Sounds from other servers come after, as one "Other sounds". */
+export const SOUNDS_SHOWN = 5;
+
+export type SoundCount = { id: string; name: string; emoji?: string; count: number };
+
+/**
+ * Names for a server's sounds: the ones Otto has heard played there, and the
+ * tracker's own chosen sounds for any it hasn't. One indexed read per board.
+ */
+async function soundNames(ctx: QueryCtx, tracker: Doc<"trackers">) {
+  const heard = await ctx.db
+    .query("soundboardSounds")
+    .withIndex("by_guild_sound", (q) => q.eq("guildId", tracker.guildId))
+    .collect();
+  const names = new Map<string, { name: string; emoji?: string }>();
+  for (const s of tracker.sounds ?? []) names.set(s.id, { name: s.name, emoji: s.emoji });
+  for (const s of heard) names.set(s.soundId, { name: s.name, emoji: s.emoji });
+  return names;
+}
+
+/**
+ * Someone's sounds, most played first, then "Other sounds" for ones from other
+ * servers (and any Otto can't name). At most SOUNDS_SHOWN named ones.
+ */
+export function namedSounds(
+  counts: { id: string; count: number }[] | undefined,
+  names: Map<string, { name: string; emoji?: string }>,
+): SoundCount[] {
+  let other = 0;
+  const named: SoundCount[] = [];
+  for (const { id, count } of counts ?? []) {
+    const known = id === OTHER_SOUNDS ? undefined : names.get(id);
+    if (known) named.push({ id, name: known.name, ...(known.emoji ? { emoji: known.emoji } : {}), count });
+    else other += count;
+  }
+  named.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  const shown = named.slice(0, SOUNDS_SHOWN);
+  return other > 0 ? [...shown, { id: OTHER_SOUNDS, name: "Other sounds", count: other }] : shown;
 }
 
 /**
@@ -289,7 +331,12 @@ export const get = query({
     const bucket = resolveBucket(guild, args.period, args.date);
     const limit = Math.min(Math.max(args.limit ?? 10, 1), 100);
 
-    const entries = await rankedEntries(ctx, tracker._id, args.period, bucket, limit);
+    const ranked = await rankedEntries(ctx, tracker._id, args.period, bucket, limit);
+    // Soundboard boards name each person's sounds; other kinds have no `sounds`.
+    const names = trackerKind(tracker) === "soundboard" ? await soundNames(ctx, tracker) : null;
+    const entries = ranked.map(({ sounds, ...entry }) =>
+      names ? { ...entry, sounds: namedSounds(sounds, names) } : entry,
+    );
 
     return {
       tracker: boardTracker(tracker),
