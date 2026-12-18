@@ -27,6 +27,7 @@ import type { Id } from "@repo/backend/convex/_generated/dataModel";
 import { PLATFORM_NAMES } from "@repo/backend/convex/lib/streamTemplates";
 import { api, convex, convexLive, errorMessage, memberAuth, secret } from "../../core/convex";
 import { env } from "../../core/env";
+import { missingPermissionReply } from "../../core/permissions";
 import { on, type Feature, type MentionCommand, type SlashCommand } from "../../core/types";
 import { command, help } from "../help";
 import { draftEmbed, KIND_NAMES, scheduleText, type Draft } from "./draft";
@@ -71,17 +72,34 @@ function startError(error: unknown) {
   return errorMessage(error);
 }
 
+const THREAD_FAILED = "Otto couldn't open a thread for this. Check Otto can create threads here, then try again.";
+const NO_THREADS = "Otto can't open threads here.";
+
+/**
+ * The reply when starting a conversation failed: Discord refusing to open the
+ * thread for want of a permission gets the "Update permissions" button, any
+ * other Discord error a plain note, anything else the backend's own message.
+ */
+function startFailure(error: unknown, guildId: string) {
+  if (error instanceof DiscordAPIError) {
+    return error.code === RESTJSONErrorCodes.MissingPermissions
+      ? missingPermissionReply(NO_THREADS, guildId)
+      : { content: THREAD_FAILED };
+  }
+  return { content: startError(error) };
+}
+
 const otto = (guild: Guild) => guild.members.me;
 
 /** Otto opens a thread off a message, so it has to be in a text or announcement channel. */
 function threadProblem(channel: GuildTextBasedChannel | null) {
   if (!channel || (channel.type !== ChannelType.GuildText && channel.type !== ChannelType.GuildAnnouncement)) {
-    return "Start it in a text channel, so Otto can open a thread for it.";
+    return { content: "Start it in a text channel, so Otto can open a thread for it." };
   }
   const me = otto(channel.guild);
   const perms = me && channel.permissionsFor(me);
   if (!perms?.has([PermissionFlagsBits.CreatePublicThreads, PermissionFlagsBits.SendMessagesInThreads])) {
-    return "Otto can't open threads here. Give Otto the Create Public Threads and Send Messages in Threads permissions, or try another channel.";
+    return missingPermissionReply(NO_THREADS, channel.guildId);
   }
   return undefined;
 }
@@ -368,8 +386,6 @@ async function startConversation(message: Message<true>, member: GuildMember, re
   follow(thread, auth, conversationId);
 }
 
-const THREAD_FAILED = "Otto couldn't open a thread for this. Check Otto can create threads here, then try again.";
-
 const setupMention: MentionCommand = {
   name: "set up",
   pattern: SETUP_PATTERN,
@@ -385,14 +401,14 @@ const setupMention: MentionCommand = {
     // the way it answers anything else said to @Otto.
     const answerInstead = () => help.mentionFallback?.(message, match.input, "mention");
     const problem = threadProblem(message.channel);
-    if (problem) return setup.setUp ? reply(problem) : answerInstead();
+    if (problem) return setup.setUp ? message.reply({ ...problem, allowedMentions: NO_PINGS }) : answerInstead();
     const member = message.member ?? (await memberOf(message.guild, message.author.id));
     if (!member) return;
     try {
       await startConversation(message, member, setup.request);
     } catch (error) {
       if (!setup.setUp && errorCode(error) === "FORBIDDEN") return answerInstead();
-      await reply(error instanceof DiscordAPIError ? THREAD_FAILED : startError(error)).catch(() => {});
+      await message.reply({ ...startFailure(error, message.guildId), allowedMentions: NO_PINGS }).catch(() => {});
     }
   },
 };
@@ -412,7 +428,7 @@ const setupCommand: SlashCommand = {
     ),
   async execute(interaction) {
     const problem = threadProblem(interaction.channel);
-    if (problem) return interaction.reply({ content: problem, flags: MessageFlags.Ephemeral });
+    if (problem) return interaction.reply({ ...problem, flags: MessageFlags.Ephemeral });
     const what = interaction.options.getString("what", true).replace(/\s+/g, " ").trim();
     // "a tracker for 🔥" reads as "set up a tracker for 🔥", like the @Otto version.
     const request = setupRequest(what)?.request ?? `Set up ${what}`;
@@ -429,7 +445,7 @@ const setupCommand: SlashCommand = {
       // Nothing started, so take the request back out of the channel and say why only to them.
       await interaction.deleteReply().catch(() => {});
       await interaction.followUp({
-        content: error instanceof DiscordAPIError ? THREAD_FAILED : startError(error),
+        ...startFailure(error, interaction.guildId),
         flags: MessageFlags.Ephemeral,
       });
     }
