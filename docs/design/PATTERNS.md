@@ -101,6 +101,10 @@ A status badge always says the status in words, so color is never the only signa
 Forms use `Field`, `FieldLabel`, `FieldDescription` and `FieldGroup`. A switch beside its
 label uses `Field orientation="horizontal"`.
 
+**Tall dialogs.** `DialogContent` fits the screen and scrolls inside. Put the buttons in
+`DialogFooter`, last: it sticks to the bottom, so Save is always in view, even on a phone.
+Don't add your own `max-h` or `overflow` to a dialog.
+
 **Words.** The list button says "New *thing*", and so does the command palette. The
 dialog's title matches it: "New *thing*" when creating, "Edit *name*" when editing. The
 dialog's button says "Add *thing*" when creating and "Save" when editing.
