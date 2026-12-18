@@ -164,12 +164,23 @@ function TrendChart({ trend }: { trend: Trend }) {
   const weeks = trend.weeks
   const series = trend.areas.map((area) => ({ area, points: points(area), color: seriesColor(area.key) }))
 
+  const y = (share: number) => TOP + PLOT_HEIGHT - (share / 100) * PLOT_HEIGHT
+
+  // Direct labels in the right margin, level with each line's last point, on wide screens, unless they'd sit on
+  // top of each other.
+  const ends = series.flatMap((s) => {
+    const last = s.points.findLastIndex((p) => p.share !== null)
+    return last < 0 ? [] : [{ key: s.area.key, label: s.area.label, share: s.points[last].share!, i: last }]
+  })
+  const endsApart = ends.every((a, i) => ends.slice(i + 1).every((b) => Math.abs(y(a.share) - y(b.share)) >= 14))
   const wide = width >= WIDE
-  const right = wide ? LABEL_ROOM : 12
+  const showEnds = wide && endsApart
+
+  // Without direct labels, the plot runs to the edge, leaving room for half of the last week's label.
+  const right = showEnds ? LABEL_ROOM : wide ? 24 : 12
   const plotWidth = Math.max(0, width - LEFT - right)
   const step = weeks.length > 1 ? plotWidth / (weeks.length - 1) : 0
   const x = (i: number) => LEFT + (weeks.length > 1 ? i * step : plotWidth / 2)
-  const y = (share: number) => TOP + PLOT_HEIGHT - (share / 100) * PLOT_HEIGHT
   const height = TOP + PLOT_HEIGHT + AXIS_BAND
 
   // Week labels: as many as fit, always ending on this week.
@@ -180,15 +191,6 @@ function TrendChart({ trend }: { trend: Trend }) {
   // Tuesday change just left of the week's point, where it read as the week before. The tooltip and the table
   // give the exact day.
   const changeX = (change: Change) => x(weeks.indexOf(change.week))
-
-  // Direct labels in the right margin, level with each line's last point, on wide screens, unless they'd sit on
-  // top of each other.
-  const ends = series.flatMap((s) => {
-    const last = s.points.findLastIndex((p) => p.share !== null)
-    return last < 0 ? [] : [{ key: s.area.key, label: s.area.label, share: s.points[last].share!, i: last }]
-  })
-  const endsApart = ends.every((a, i) => ends.slice(i + 1).every((b) => Math.abs(y(a.share) - y(b.share)) >= 14))
-  const showEnds = wide && endsApart
 
   // Measure the tooltip before it paints, so it can be placed where it covers the fewest points.
   React.useLayoutEffect(() => {
@@ -271,7 +273,7 @@ function TrendChart({ trend }: { trend: Trend }) {
               key={weeks[i]}
               x={x(i)}
               y={TOP + PLOT_HEIGHT + 18}
-              textAnchor={i === weeks.length - 1 && !wide ? "end" : i === 0 ? "start" : "middle"}
+              textAnchor={i === weeks.length - 1 && !wide ? "end" : "middle"}
               className="fill-muted-foreground text-[11px] tabular-nums"
             >
               {dateLabel(weeks[i])}
