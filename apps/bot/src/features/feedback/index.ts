@@ -16,6 +16,7 @@ import {
 } from "discord.js";
 import { api, convex, errorMessage, secret } from "../../core/convex";
 import { env } from "../../core/env";
+import { authorName } from "../../core/members";
 import type { Feature, MentionCommand, MessageMenuCommand, SlashCommand } from "../../core/types";
 import { command } from "../help";
 import { ADDED_TO_EXISTING, followFiling } from "./follow";
@@ -87,6 +88,8 @@ async function askAndSend(
 
   const quoted = options.quoted;
   try {
+    // First, so it loads the server nicknames the quote uses too.
+    const context = quoted && (await contextBefore(quoted));
     const id = await convex().mutation(api.feedback.submitFromBot, {
       secret: secret(),
       guildId: interaction.guildId,
@@ -96,11 +99,11 @@ async function askAndSend(
       note: submitted.fields.getTextInputValue("note"),
       messageId: quoted?.id,
       quote: quoted && {
-        authorName: quoted.member?.displayName ?? quoted.author.displayName,
+        authorName: authorName(quoted),
         content: quotedText(quoted),
         url: quoted.url,
       },
-      context: quoted && (await contextBefore(quoted)),
+      context,
     });
     await submitted.reply({ content: THANKS, flags: MessageFlags.Ephemeral });
     followFiling(id, () => submitted.editReply({ content: ADDED_TO_EXISTING }));

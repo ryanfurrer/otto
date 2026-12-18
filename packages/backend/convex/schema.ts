@@ -748,11 +748,18 @@ export default defineSchema({
     /** When the message was posted. */
     postedAt: v.number(),
     savedAt: v.number(),
+    /**
+     * What the board's search looks in: the text, embeds, mention and file
+     * names, the author, the server and the channel (`savedSearchText`).
+     * Saves before 2026-12-17 get it from `saved.fillSearchText`.
+     */
+    searchText: v.optional(v.string()),
   })
     .index("by_user", ["userId", "savedAt"])
     .index("by_user_guild", ["userId", "guildId", "savedAt"])
     .index("by_user_message", ["userId", "messageId"])
-    .index("by_guild", ["guildId"]),
+    .index("by_guild", ["guildId"])
+    .searchIndex("search", { searchField: "searchText", filterFields: ["userId", "guildId"] }),
 
   /**
    * Fresh links to files on saved messages. Discord's links expire after
@@ -910,6 +917,11 @@ export default defineSchema({
      * on only the counts are kept, and new votes don't count.
      */
     votersClearedAt: v.optional(v.number()),
+    /**
+     * Posted with 👍 Useful and 👎 Not useful buttons, which are its only
+     * votes. Older replies without it are rated with reactions.
+     */
+    buttons: v.optional(v.boolean()),
   })
     .index("by_message", ["messageId"])
     .index("by_last_down", ["lastDownAt"])

@@ -5,8 +5,9 @@ import { useMutation, useQuery } from "convex/react"
 import type { FunctionReturnType } from "convex/server"
 import { api } from "@repo/backend/convex/_generated/api"
 import { Icon } from "@/components/ui/icon"
-import { Add01Icon, Copy01Icon, Delete02Icon, Key01Icon } from "@hugeicons/core-free-icons"
+import { Add01Icon, Delete02Icon, Key01Icon } from "@hugeicons/core-free-icons"
 
+import { CopyButton } from "@/components/app/copy-button"
 import { UserAvatar } from "@/components/app/guild-avatar"
 import { RowActions } from "@/components/app/row-actions"
 import { StaffSetUpCard } from "@/components/app/staff-setup"
@@ -237,18 +238,12 @@ function CodeDialog({ code, onClose }: { code: { code: string; name: string } | 
         </DialogHeader>
         <div className="flex items-center justify-center gap-2 rounded-xl border bg-muted px-4 py-3">
           <span className="font-mono text-xl tracking-widest">{code?.code}</span>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Copy code"
-            onClick={async () => {
-              if (!code) return
-              await navigator.clipboard.writeText(code.code)
-              toast.add({ title: "Code copied", type: "success" })
-            }}
-          >
-            <Icon icon={Copy01Icon} />
-          </Button>
+          <CopyButton
+            iconOnly
+            content={code?.code ?? ""}
+            label="Copy the setup code"
+            toast={{ title: "Copied the setup code" }}
+          />
         </div>
         <p className="text-sm text-muted-foreground">
           They sign in with Discord at <span className="font-medium text-foreground">{staffUrl}</span>, then enter their

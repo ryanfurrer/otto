@@ -14,11 +14,7 @@ import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { SITE } from "@/lib/site"
 
-const PAGES = [
-  { href: "/brand", label: "Brand guide" },
-  { href: "/brand/assets", label: "Assets" },
-  { href: "/brand/design-system", label: "Design system" },
-] as const
+import { BRAND_PAGES, brandTabFor } from "./pages"
 
 /**
  * Otto's brand guide, downloadable artwork and design system. Public, like the landing page, so anyone
@@ -29,7 +25,7 @@ export default function BrandLayout({ children }: { children: React.ReactNode })
   const router = useRouter()
   const { isAuthenticated } = useConvexAuth()
   const me = useQuery(api.users.me, isAuthenticated ? {} : "skip")
-  const current = PAGES.find((page) => page.href === pathname)?.href ?? PAGES[0].href
+  const current = brandTabFor(pathname)
 
   return (
     <div className="flex min-h-svh flex-col">
@@ -63,7 +59,7 @@ export default function BrandLayout({ children }: { children: React.ReactNode })
         >
           <div className="pb-[5px]">
             <TabsList variant="line" aria-label="Brand pages" className="gap-4 px-0">
-              {PAGES.map((page) => (
+              {BRAND_PAGES.map((page) => (
                 <TabsTrigger key={page.href} value={page.href} className="flex-none border-x-0 px-0">
                   {page.label}
                 </TabsTrigger>
