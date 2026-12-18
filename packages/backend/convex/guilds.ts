@@ -2,12 +2,14 @@ import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { topRows } from "./lib/boards";
 import { internal } from "./_generated/api";
-import { query, type MutationCtx } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
+import { query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { audit } from "./lib/audit";
 import { botMutation, fail, getGuild, managerMutation, managerQuery } from "./lib/functions";
 import { bucketForDate, bucketLabel, isValidTimezone, localDate, vWeekStart } from "./lib/periods";
 import { sourceUrl } from "./lib/streams";
 import { isOwner, limit, type LimitKey } from "./lib/limits";
+import { missingPermissions, type PermissionRule } from "./lib/permissions";
 import { leaderboardVisibility, type LeaderboardVisibility } from "./lib/visibility";
 import { startRemovingReactions } from "./ratings";
 import { MAX_TRACKERS, publicTracker } from "./trackers";
@@ -416,5 +418,71 @@ export const joined = query({
   handler: async (ctx, { guildId }) => {
     const guild = await getGuild(ctx, guildId);
     return guild?.active ?? false;
+  },
+});
+
+/**
+ * The bot reports Otto's role-level permissions (not channel overrides) when it
+ * starts, joins a server, and when its role changes. Only changes are sent.
+ */
+export const reportBotPermissions = botMutation({
+  args: { guildId: v.string(), permissions: v.string() },
+  handler: async (ctx, { guildId, permissions }) => {
+    if (!/^\d{1,20}$/.test(permissions)) fail("INVALID", "Permissions should be Discord's number as a string.");
+    const guild = await getGuild(ctx, guildId);
+    if (guild && guild.botPermissions !== permissions) await ctx.db.patch(guild._id, { botPermissions: permissions });
+  },
+});
+
+/** Whether a server needs the permissions that belong to `rule` (see lib/permissions.ts). */
+async function ruleApplies(
+  ctx: QueryCtx,
+  guild: Doc<"guilds">,
+  rule: PermissionRule,
+  context: "askOtto" | undefined,
+) {
+  switch (rule) {
+    case "always":
+      return true;
+    case "alerts":
+      return !!(await ctx.db
+        .query("streamSubscriptions")
+        .withIndex("by_guild", (q) => q.eq("guildId", guild.guildId))
+        .first());
+    case "ratings": {
+      // Replies rated with reactions are the old ones, so the oldest tells.
+      const oldest = await ctx.db
+        .query("ratedReplies")
+        .withIndex("by_guild", (q) => q.eq("guildId", guild.guildId))
+        .order("asc")
+        .first();
+      return !!oldest && oldest.buttons !== true;
+    }
+    case "askOtto":
+      if (context === "askOtto" || guild.aiAnswers === true) return true;
+      return !!(await ctx.db
+        .query("agentConversations")
+        .withIndex("by_guild_created", (q) => q.eq("guildId", guild.guildId))
+        .first());
+  }
+}
+
+/**
+ * What Otto's role is missing that this server needs, for the dashboard's
+ * "Otto needs more permissions" banner. Empty until the bot has reported, and
+ * for permissions the server doesn't use yet. The Ask Otto page passes
+ * `context: "askOtto"` to show its permissions regardless.
+ */
+export const permissionNotices = managerQuery({
+  args: { context: v.optional(v.literal("askOtto")) },
+  handler: async (ctx, { context }) => {
+    const missing = missingPermissions(ctx.guild.botPermissions);
+    const applies = new Map<PermissionRule, boolean>();
+    const notices = [];
+    for (const p of missing) {
+      if (!applies.has(p.relevant)) applies.set(p.relevant, await ruleApplies(ctx, ctx.guild, p.relevant, context));
+      if (applies.get(p.relevant)) notices.push({ key: p.key, label: p.label, feature: p.feature });
+    }
+    return notices;
   },
 });

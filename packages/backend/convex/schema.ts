@@ -220,6 +220,12 @@ export default defineSchema({
     feedbackWriteUps: v.optional(v.boolean()),
     /** Where new live alerts post unless a manager picks another channel. Missing = none. */
     liveAlertChannelId: v.optional(v.string()),
+    /**
+     * Otto's role-level permissions in this server (Discord's bitfield, as a
+     * string), as the bot last reported them. Missing until the bot reports.
+     * The dashboard compares it with lib/permissions.ts to show what's missing.
+     */
+    botPermissions: v.optional(v.string()),
     joinedAt: v.number(),
   }).index("by_guildId", ["guildId"]),
 
