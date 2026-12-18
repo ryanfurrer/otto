@@ -109,7 +109,8 @@ export const replyTriggers = managerAction({
 /**
  * "Build with AI" on a phrase tracker: a pattern from a plain-language
  * description, with example messages and whether each counts. Only the
- * description goes to Claude. Nothing is saved.
+ * description goes to Claude. Nothing is saved here: the dashboard adds the
+ * examples to the tracker's test messages, which save with its form.
  */
 export const trackerPattern = managerAction({
   args: {

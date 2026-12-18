@@ -1,9 +1,10 @@
 /**
  * Phrase trackers with a pattern: saving one (checked for safety), phrases
- * and a pattern together, and "Build with AI".
+ * and a pattern together, "Build with AI", and saved test messages.
  */
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
+import { addTestMessages, MAX_TEST_MESSAGES, TEST_MESSAGE_MAX } from "./lib/trackerLists";
 import { addGuild, newBackend } from "./test.setup";
 
 const SECRET = "test-bot-secret";
@@ -229,12 +230,13 @@ test("Build with AI returns a checked pattern and re-checked examples", async ()
     matchCase: false,
   });
   expect(built.pattern).toBe("\\bclank(?:a|er)s?\\b");
-  // Each example once, marked by what the pattern really does ("clank clank" doesn't count).
+  // Each example once (a match first), with what the AI meant and what the pattern really does:
+  // the AI said "clank clank" counts, but it doesn't.
   expect(built.examples).toEqual([
-    { text: "you clanka", counts: true },
-    { text: "clankers everywhere", counts: true },
-    { text: "clank clank", counts: false },
-    { text: "clankerific", counts: false },
+    { text: "you clanka", shouldCount: true, counts: true },
+    { text: "clankers everywhere", shouldCount: true, counts: true },
+    { text: "clank clank", shouldCount: true, counts: false },
+    { text: "clankerific", shouldCount: false, counts: false },
   ]);
   expect(requests).toHaveLength(1);
   expect(requests[0]).toMatchObject({ model: "claude-haiku-5-5", output_config: { effort: "low" } });
@@ -292,4 +294,116 @@ test("Build with AI needs Claude set up, a description, and stays within the lim
   await expect(
     t.action(api.aiHelpers.trackerPattern, { guildId: "g1", bot, description: "clanker", matchCase: false }),
   ).rejects.toThrow(/Try again in a few seconds/);
+});
+
+// ------------------------------------------------------------ test messages
+
+test("a phrase tracker saves test messages, tidied and without repeats", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  const made = await t.mutation(api.trackers.create, {
+    guildId: "g1",
+    bot,
+    kind: "phrase",
+    name: "Clanker",
+    emoji: "🤖",
+    pattern: "\\bclank(a|er)s?\\b",
+    testMessages: [
+      { text: "  you   clanka ", shouldCount: true },
+      { text: "you clanka", shouldCount: false },
+      { text: " ", shouldCount: true },
+      { text: "clankerific", shouldCount: false },
+    ],
+  });
+  expect(made.testMessages).toEqual([
+    { text: "you clanka", shouldCount: true },
+    { text: "clankerific", shouldCount: false },
+  ]);
+
+  // Editing replaces the whole list; an empty one removes them all.
+  const edited = await t.mutation(api.trackers.update, {
+    guildId: "g1",
+    bot,
+    trackerId: made._id,
+    testMessages: [{ text: "clankers", shouldCount: true }],
+  });
+  expect(edited.testMessages).toEqual([{ text: "clankers", shouldCount: true }]);
+  const cleared = await t.mutation(api.trackers.update, { guildId: "g1", bot, trackerId: made._id, testMessages: [] });
+  expect(cleared.testMessages).toEqual([]);
+  expect((await t.run((ctx) => ctx.db.get(made._id)))?.testMessages).toBeUndefined();
+
+  const notes = (await t.run((ctx) => ctx.db.query("auditLog").collect())).map((row) => row.details);
+  expect(notes).toContain("Clanker: test messages → 1");
+  expect(notes).toContain("Clanker: test messages → 0");
+});
+
+test("test messages have a cap and a length limit", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  const made = await createPattern(t, "\\bbru+h\\b", "Bruh");
+  const many = Array.from({ length: MAX_TEST_MESSAGES + 1 }, (_, i) => ({ text: `bruh ${i}`, shouldCount: true }));
+  await expect(
+    t.mutation(api.trackers.update, { guildId: "g1", bot, trackerId: made._id, testMessages: many }),
+  ).rejects.toThrow(/up to 20 test messages/);
+  await expect(
+    t.mutation(api.trackers.update, {
+      guildId: "g1",
+      bot,
+      trackerId: made._id,
+      testMessages: [{ text: "b".repeat(TEST_MESSAGE_MAX + 1), shouldCount: false }],
+    }),
+  ).rejects.toThrow(/up to 200 characters/);
+  // Exactly the cap is fine.
+  const full = await t.mutation(api.trackers.update, {
+    guildId: "g1",
+    bot,
+    trackerId: made._id,
+    testMessages: many.slice(0, MAX_TEST_MESSAGES),
+  });
+  expect(full.testMessages).toHaveLength(MAX_TEST_MESSAGES);
+});
+
+test("adding test messages skips repeats and stops at the cap", () => {
+  const start = [{ text: "bruh", shouldCount: true }];
+  const once = addTestMessages(start, [
+    { text: " bruh ", shouldCount: false },
+    { text: "bruuuh", shouldCount: true },
+    { text: "brush", shouldCount: false },
+    { text: "", shouldCount: true },
+    { text: "x".repeat(TEST_MESSAGE_MAX + 1), shouldCount: true },
+  ]);
+  expect(once).toEqual({
+    list: [
+      { text: "bruh", shouldCount: true },
+      { text: "bruuuh", shouldCount: true },
+      { text: "brush", shouldCount: false },
+    ],
+    added: 2,
+    skipped: 0,
+  });
+  // The original list isn't changed.
+  expect(start).toHaveLength(1);
+
+  const almostFull = Array.from({ length: MAX_TEST_MESSAGES - 1 }, (_, i) => ({ text: `m${i}`, shouldCount: true }));
+  const filled = addTestMessages(almostFull, [
+    { text: "one more", shouldCount: true },
+    { text: "too many", shouldCount: false },
+    { text: "m0", shouldCount: true },
+  ]);
+  expect(filled.list).toHaveLength(MAX_TEST_MESSAGES);
+  expect(filled.list.at(-1)).toEqual({ text: "one more", shouldCount: true });
+  expect(filled).toMatchObject({ added: 1, skipped: 1 });
+});
+
+test("reaction trackers don't keep test messages", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  const made = await t.mutation(api.trackers.create, {
+    guildId: "g1",
+    bot,
+    name: "Kudos",
+    emojis: ["🙌"],
+    testMessages: [{ text: "hi", shouldCount: true }],
+  });
+  expect(made.testMessages).toEqual([]);
 });

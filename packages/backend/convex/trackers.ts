@@ -23,7 +23,15 @@ import {
 import { bucketsFor, type Bucket } from "./lib/periods";
 import { checkPattern } from "./lib/pattern";
 import { PHRASE_MAX, PHRASE_MIN } from "./lib/phrase";
-import { DESCRIPTION_MAX, MAX_EMOJIS, MAX_PHRASES } from "./lib/trackerLists";
+import {
+  cleanTestMessage,
+  DESCRIPTION_MAX,
+  MAX_EMOJIS,
+  MAX_PHRASES,
+  MAX_TEST_MESSAGES,
+  TEST_MESSAGE_MAX,
+  type TestMessage,
+} from "./lib/trackerLists";
 
 export const MAX_TRACKERS = 25;
 
@@ -80,6 +88,8 @@ export function publicTracker(t: Doc<"trackers">) {
     phrases: trackerPhrases(t),
     /** Phrase trackers: a regular expression they look for, beside or instead of phrases. */
     pattern: t.pattern ?? null,
+    /** Phrase trackers: messages the dashboard's tester tries, with whether each should count. */
+    testMessages: t.testMessages ?? [],
     emojis: trackerEmojis(t),
     matchCase: t.matchCase ?? false,
     emoji: t.emoji,
@@ -317,6 +327,24 @@ function checkTrackerPattern(existing: Doc<"trackers">[], input: string, matchCa
   return checked.pattern;
 }
 
+export const vTestMessage = v.object({ text: v.string(), shouldCount: v.boolean() });
+
+/**
+ * Check a phrase tracker's test messages: tidied, without repeats, each up
+ * to `TEST_MESSAGE_MAX` characters and up to `MAX_TEST_MESSAGES` of them.
+ */
+function checkTestMessages(inputs: TestMessage[]): TestMessage[] {
+  const messages: TestMessage[] = [];
+  for (const input of inputs) {
+    const text = cleanTestMessage(input.text);
+    if (!text || messages.some((m) => m.text === text)) continue;
+    if (text.length > TEST_MESSAGE_MAX) fail("INVALID", `Test messages can be up to ${TEST_MESSAGE_MAX} characters.`);
+    messages.push({ text, shouldCount: input.shouldCount });
+  }
+  if (messages.length > MAX_TEST_MESSAGES) fail("LIMIT", `A tracker can keep up to ${MAX_TEST_MESSAGES} test messages.`);
+  return messages;
+}
+
 /** Tidy a description. Empty means none. */
 function checkDescription(input: string) {
   const description = input.trim().replace(/\s+/g, " ");
@@ -343,6 +371,8 @@ export const create = managerMutation({
     phrases: v.optional(v.array(v.string())),
     /** Phrase trackers: a regular expression to look for, with or without phrases. */
     pattern: v.optional(v.string()),
+    /** Phrase trackers: messages for the dashboard's tester. */
+    testMessages: v.optional(v.array(vTestMessage)),
     matchCase: v.optional(v.boolean()),
     access: v.optional(vTrackerAccess),
     roleIds: v.optional(v.array(v.string())),
@@ -367,6 +397,7 @@ export const create = managerMutation({
         ? checkTrackerPattern(existing, args.pattern, args.matchCase ?? false)
         : undefined;
     if (kind === "phrase" && phrases.length === 0 && pattern === undefined) fail("INVALID", NOTHING_TO_LOOK_FOR);
+    const testMessages = kind === "phrase" && args.testMessages ? checkTestMessages(args.testMessages) : [];
 
     const id = await ctx.db.insert("trackers", {
       guildId,
@@ -374,7 +405,14 @@ export const create = managerMutation({
       name,
       description: args.description === undefined ? undefined : checkDescription(args.description),
       kind,
-      ...(kind === "phrase" ? { ...phraseFields(phrases), pattern, matchCase: args.matchCase ?? false } : {}),
+      ...(kind === "phrase"
+        ? {
+            ...phraseFields(phrases),
+            pattern,
+            testMessages: testMessages.length > 0 ? testMessages : undefined,
+            matchCase: args.matchCase ?? false,
+          }
+        : {}),
       ...emojiFields(emojis),
       // Phrase trackers count whoever says it.
       access: kind === "reaction" ? (args.access ?? "everyone") : "everyone",
@@ -419,6 +457,8 @@ export const update = managerMutation({
     phrases: v.optional(v.array(v.string())),
     /** Phrase trackers: a regular expression to look for. An empty string removes it, if there are phrases. */
     pattern: v.optional(v.string()),
+    /** Phrase trackers: the whole list of test messages. Empty removes them all. */
+    testMessages: v.optional(v.array(vTestMessage)),
     matchCase: v.optional(v.boolean()),
     access: v.optional(vTrackerAccess),
     roleIds: v.optional(v.array(v.string())),
@@ -495,6 +535,13 @@ export const update = managerMutation({
       if (pattern !== tracker.pattern) {
         patch.pattern = pattern;
         notes.push(pattern !== undefined ? `pattern → /${pattern}/` : "pattern removed");
+      }
+      if (changes.testMessages !== undefined) {
+        const testMessages = checkTestMessages(changes.testMessages);
+        if (JSON.stringify(testMessages) !== JSON.stringify(tracker.testMessages ?? [])) {
+          patch.testMessages = testMessages.length > 0 ? testMessages : undefined;
+          notes.push(`test messages → ${testMessages.length}`);
+        }
       }
       if (changes.matchCase !== undefined && changes.matchCase !== (tracker.matchCase ?? false)) {
         patch.matchCase = changes.matchCase;
