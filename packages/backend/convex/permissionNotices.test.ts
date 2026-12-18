@@ -29,9 +29,9 @@ const notices = async (t: Backend, guildId: string, context?: "askOtto") =>
 test("the bot's report is stored on the server", async () => {
   const t = newBackend();
   const guildId = await addGuild(t);
-  await report(t, guildId, "309237869632");
+  await report(t, guildId, "309237861376");
   const guild = await t.run((ctx) => ctx.db.query("guilds").first());
-  expect(guild?.botPermissions).toBe("309237869632");
+  expect(guild?.botPermissions).toBe("309237861376");
   await report(t, guildId, "216064");
   expect((await t.run((ctx) => ctx.db.query("guilds").first()))?.botPermissions).toBe("216064");
 });
@@ -165,33 +165,6 @@ test("another server's alerts and conversations don't count", async () => {
     }),
   );
   expect(await notices(t, guildId)).toEqual([]);
-});
-
-test("Add Reactions and Manage Messages show only for replies rated with reactions", async () => {
-  const t = newBackend();
-  const guildId = await addGuild(t);
-  await report(t, guildId, without("addReactions", "manageMessages"));
-  const reply = (messageId: string, postedAt: number, buttons?: boolean) =>
-    t.run((ctx) =>
-      ctx.db.insert("ratedReplies", {
-        messageId,
-        guildId,
-        channelId: "c1",
-        feature: "ai answer",
-        prompt: "p1",
-        model: "m",
-        postedAt,
-        up: 0,
-        down: 0,
-        ...(buttons ? { buttons } : {}),
-      }),
-    );
-  // Replies with buttons never use them.
-  await reply("m1", 10, true);
-  expect(await notices(t, guildId)).toEqual([]);
-  // One from before the buttons does.
-  await reply("m0", 1);
-  expect(await notices(t, guildId)).toEqual(["addReactions", "manageMessages"]);
 });
 
 test("only managers can see the notices", async () => {

@@ -19,12 +19,10 @@
  * When a server needs a permission:
  * - `always`: Otto can't do its basic job without it.
  * - `alerts`: the server has a live alert (alerts ping roles and @everyone).
- * - `ratings`: the server has replies rated with reactions (made before the
- *   buttons), which Otto reads and tidies up with these two.
  * - `askOtto`: the server has had an Ask Otto conversation, or has AI answers
  *   on. The Ask Otto page shows these regardless.
  */
-export type PermissionRule = "always" | "alerts" | "ratings" | "askOtto";
+export type PermissionRule = "always" | "alerts" | "askOtto";
 
 export type OttoPermission = {
   key: string;
@@ -45,8 +43,6 @@ export const OTTO_PERMISSIONS: readonly OttoPermission[] = [
   { key: "embedLinks", bit: bit(14), label: "Embed Links", feature: "live alerts and summaries", relevant: "always" },
   { key: "readMessageHistory", bit: bit(16), label: "Read Message History", feature: "counting past messages and replies", relevant: "always" },
   { key: "mentionEveryone", bit: bit(17), label: "Mention Everyone", feature: "pinging roles in live alerts", relevant: "alerts" },
-  { key: "addReactions", bit: bit(6), label: "Add Reactions", feature: "rating AI replies with reactions", relevant: "ratings" },
-  { key: "manageMessages", bit: bit(13), label: "Manage Messages", feature: "taking back old rating reactions", relevant: "ratings" },
   { key: "createPublicThreads", bit: bit(35), label: "Create Public Threads", feature: "Ask Otto in Discord", relevant: "askOtto" },
   { key: "sendMessagesInThreads", bit: bit(38), label: "Send Messages in Threads", feature: "Ask Otto in Discord", relevant: "askOtto" },
 ]
