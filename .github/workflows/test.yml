@@ -20,3 +20,7 @@ jobs:
       - run: pnpm --filter @repo/backend test
       # Web unit tests share this job.
       - run: pnpm --filter web test
+      # The demo fixtures (apps/web/lib/demo) are typed from the backend, so this is what
+      # fails when a query's shape changes and its fixture doesn't.
+      - run: pnpm --filter web exec next typegen
+      - run: pnpm --filter web typecheck
