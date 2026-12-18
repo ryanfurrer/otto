@@ -213,23 +213,25 @@ export default function AskOttoPage() {
         {thread}
         {box}
       </div>
-      {/* px-1 pb-1: room for the card's ring and shadow, which the scrolling column would clip. */}
-      <section aria-labelledby="draft-heading" className="flex min-h-0 flex-col gap-3 overflow-y-auto px-1 pb-1">
+      <section aria-labelledby="draft-heading" className="flex min-h-0 flex-col gap-3">
         <h2 id="draft-heading" className="trim-y text-sm font-medium text-muted-foreground">
           Draft
         </h2>
-        {conversation.status === "saved"
-          ? done
-          : (draftCard ?? (
-              <Empty className="border border-dashed">
-                <EmptyHeader>
-                  <EmptyTitle>No draft yet</EmptyTitle>
-                  <EmptyDescription>
-                    Otto fills in the form here once it knows enough, so you can see what each answer changes.
-                  </EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            ))}
+        {/* The heading stays put while the draft scrolls. p-1: room for the card's ring and shadow. */}
+        <div className="min-h-0 flex-1 scrollbar-thin overflow-y-auto overscroll-contain p-1">
+          {conversation.status === "saved"
+            ? done
+            : (draftCard ?? (
+                <Empty className="border border-dashed">
+                  <EmptyHeader>
+                    <EmptyTitle>No draft yet</EmptyTitle>
+                    <EmptyDescription>
+                      Otto fills in the form here once it knows enough, so you can see what each answer changes.
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              ))}
+        </div>
       </section>
     </div>
   )
@@ -310,9 +312,9 @@ function Thread({
                 </Alert>
               </MessageScrollerItem>
             )}
-            {/* px-1 pb-1: items clip what's outside them, like the draft card's ring and shadow. */}
+            {/* p-1: items clip what's outside them, like the draft card's ring and shadow. */}
             {after && (
-              <MessageScrollerItem messageId="after" className="px-1 pb-1">
+              <MessageScrollerItem messageId="after" className="p-1">
                 {after}
               </MessageScrollerItem>
             )}
