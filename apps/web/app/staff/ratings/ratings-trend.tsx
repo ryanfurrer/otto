@@ -78,16 +78,23 @@ export function RatingsTrend() {
           <Skeleton className="h-64" />
         ) : trend.areas.length === 0 ? (
           <p className="text-sm text-muted-foreground">No votes in the last 12 weeks.</p>
-        ) : view === "chart" ? (
-          <>
-            <Legend areas={trend.areas} hasChanges={trend.changes.length > 0} />
-            <TrendChart trend={trend} />
-            <p className="text-xs text-pretty text-muted-foreground">
-              Hollow points have fewer than {FEW_VOTES} votes, so one vote moves them a lot. This week is still going.
-            </p>
-          </>
         ) : (
-          <TrendTable trend={trend} />
+          // The chart stays laid out under the table, so switching views keeps the card's height. The table
+          // scrolls in the same space.
+          <div className="relative">
+            <div className={cn("flex flex-col gap-4", view === "table" && "invisible")} inert={view === "table"}>
+              <Legend areas={trend.areas} hasChanges={trend.changes.length > 0} />
+              <TrendChart trend={trend} />
+              <p className="text-xs text-pretty text-muted-foreground">
+                Hollow points have fewer than {FEW_VOTES} votes, so one vote moves them a lot. This week is still going.
+              </p>
+            </div>
+            {view === "table" && (
+              <div className="absolute inset-0 *:data-[slot=table-container]:h-full *:data-[slot=table-container]:overflow-y-auto">
+                <TrendTable trend={trend} />
+              </div>
+            )}
+          </div>
         )}
       </CardContent>
     </Card>
@@ -489,7 +496,7 @@ function TrendTable({ trend }: { trend: Trend }) {
   const series = trend.areas.map((area) => ({ area, points: points(area) }))
   return (
     <Table>
-      <TableHeader>
+      <TableHeader className="sticky top-0 z-10 bg-card shadow-[inset_0_-1px_0_var(--border)]">
         <TableRow>
           <TableHead>Week of</TableHead>
           {series.map((s) => (
