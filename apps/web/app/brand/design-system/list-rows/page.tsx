@@ -354,15 +354,19 @@ function DemoRow({ row, phone, end }: { row: Row; phone?: boolean; end?: React.R
       </Select>
     ) : null
 
-  // As on the Saved page today: on phones a saved message's avatar moves into the name's line.
-  const avatarInTitle = row.saved && phone
-
+  // As on the Saved page: below sm a saved message's avatar moves into the name's line. The phone frame is
+  // drawn on any screen, so it always shows the phone layout.
   return (
     <Item variant="outline" className={ROW}>
-      {!avatarInTitle && <ItemMedia variant={row.mediaIcon ? "icon" : "default"}>{row.media}</ItemMedia>}
+      <ItemMedia
+        variant={row.mediaIcon ? "icon" : "default"}
+        className={cn(row.saved && (phone ? "hidden" : "max-sm:hidden"))}
+      >
+        {row.media}
+      </ItemMedia>
       <ItemContent className="min-w-0 gap-2">
         <ItemTitle className={cn("min-h-5", TITLE)}>
-          {avatarInTitle && <UserAvatar name={row.name} className="size-6" />}
+          {row.saved && <UserAvatar name={row.name} className={cn("size-6", !phone && "sm:hidden")} />}
           {name}
           {row.badges}
           {enabled === false && <Badge variant="outline">Off</Badge>}
@@ -617,7 +621,7 @@ function Phones() {
     <BrandSection
       id="phones"
       title="On phones"
-      description="The same row on every screen: nothing changes at a breakpoint, and the buttons stay icon buttons. The frame below is 358px wide, a 390px phone's content width."
+      description="The same row on every screen: the switch and buttons don't change at a breakpoint, and they stay icon buttons. The frame below is 358px wide, a 390px phone's content width."
     >
       <ul className="flex max-w-prose list-disc flex-col gap-2 ps-5 text-sm text-pretty">
         <li>
@@ -628,7 +632,10 @@ function Phones() {
         </li>
         <li>The name and one-line descriptions (an email, a saved reply&apos;s text) cut off with an ellipsis.</li>
         <li>Longer text, like a summary&apos;s schedule or a saved message, wraps onto more lines.</li>
-        <li>A saved message&apos;s avatar moves into the name&apos;s line, as today, so the message gets the width.</li>
+        <li>
+          A saved message&apos;s avatar moves into the name&apos;s line, as on the Saved page today, so the message
+          gets the width. It&apos;s the one thing that changes, below the <code>sm</code> breakpoint.
+        </li>
         <li>
           Staff People is the tightest row: the role picker and ⋯ leave about 120px for the name and email. Both cut
           off; the badge wraps under the name.

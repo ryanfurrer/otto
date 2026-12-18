@@ -200,7 +200,9 @@ in ⋯.
 | Staff People | Role picker | New setup code, Remove |
 
 **Layout.**
-- **The same on every screen.** No breakpoints; the buttons stay icon buttons on phones.
+- **The same on every screen.** The end has no breakpoints; the buttons stay icon buttons
+  on phones. The one change is a saved message's avatar, which moves into the name's line
+  below `sm`, as on the Saved page today.
 - **The end never wraps** under the text: put `ROW` (`flex-nowrap`) on the `Item`.
 - **Badges wrap under a long name** instead of squeezing it: put `TITLE`
   (`flex-wrap gap-y-1.5`) on the `ItemTitle`. Names and one-line descriptions (an email)
