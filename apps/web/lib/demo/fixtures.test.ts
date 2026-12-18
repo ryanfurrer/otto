@@ -97,6 +97,9 @@ describe("every scenario", () => {
     expect(run("signed-out", "users:me", {})).toBeNull()
     expect(run("staff", "staff:status", {})).not.toBeNull()
     expect(run("default", "staff:status", {})).toBeNull()
+    expect(run("staff-empty", "staff:status", {})).not.toBeNull()
+    expect(run("staff", "staff:notUsefulQueue", {}).items.length).toBeGreaterThan(0)
+    expect(run("staff-empty", "staff:notUsefulQueue", {}).items).toEqual([])
   })
 
   it("has no real-looking emails or links in the data", () => {

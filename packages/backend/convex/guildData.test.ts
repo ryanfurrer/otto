@@ -147,6 +147,15 @@ async function seedEverything(t: Backend, guildId: string) {
       down: 0,
     });
     await ctx.db.insert("replyVotes", { messageId: `r-${guildId}`, userId: "u1", vote: "up", at: 0 });
+    await ctx.db.insert("keptAnswers", {
+      guildId,
+      messageId: `r-${guildId}`,
+      prompt: "p",
+      model: "m",
+      question: "How do I?",
+      answer: "Like this.",
+      keptAt: 0,
+    });
     await ctx.db.insert("aiAnswerUsage", { guildId, userId: "u1", at: 0 });
     await ctx.db.insert("summaryUsage", { guildId, userId: "u1", at: 0 });
     await ctx.db.insert("aiHelperUsage", { guildId, userId: "u1", at: 0 });

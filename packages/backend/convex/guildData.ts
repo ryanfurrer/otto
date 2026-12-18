@@ -14,7 +14,9 @@
  * so they follow their trackers without being touched. Reaction counts
  * (emojiTotals) move with the history, and so do ratings on Otto's replies
  * (ratedReplies, with their voters). The anonymous daily rating counts
- * (ratingDaily) have no server on them, so they stay. Messages members saved
+ * (ratingDaily) have no server on them, so they stay. Not-useful AI answers
+ * Otto kept for review (keptAnswers) are deleted at once when a server's data
+ * is deleted, not archived. Messages members saved
  * with 🔖 are theirs, not the server's, so they stay.
  */
 import { v } from "convex/values";
@@ -164,13 +166,19 @@ export const moveHistory = internalMutation({
         await ctx.db.patch(row._id, { guildId: to });
       }
     }
+    // Kept Not-useful answers aren't archived or restored: they're deleted with the server's data.
+    const kept = await ctx.db
+      .query("keptAnswers")
+      .withIndex("by_guild", (q) => q.eq("guildId", from).lt("keptAt", before))
+      .take(BATCH);
+    for (const row of kept) await ctx.db.delete(row._id);
     // Votes hang off the message id, so they follow their reply.
     const rated = await ctx.db
       .query("ratedReplies")
       .withIndex("by_guild", (q) => q.eq("guildId", from).lt("postedAt", before))
       .take(BATCH);
     for (const row of rated) await ctx.db.patch(row._id, { guildId: to });
-    if ([audits, jobs, reactions, rated].some((rows) => rows.length === BATCH)) {
+    if ([audits, jobs, reactions, rated, kept].some((rows) => rows.length === BATCH)) {
       await ctx.scheduler.runAfter(0, internal.guildData.moveHistory, { from, to, before });
     }
   },
@@ -419,6 +427,7 @@ export const GUILD_TABLES: Record<string, "erased" | { kept: string }> = {
   noticeState: "erased",
   notifications: "erased",
   ratedReplies: "erased",
+  keptAnswers: "erased",
   savedMessages: { kept: "Messages a member saved with 🔖 are theirs, copied when they saved." },
   feedback: { kept: "Sent to Otto's developer, text cleared once filed, deleted after 90 days (feedback.prune)." },
   limitOverrides: { kept: "Staff's limit for a server, part of staff data." },
@@ -505,6 +514,14 @@ async function eraseKey(ctx: MutationCtx, key: string): Promise<boolean> {
     await ctx.db.delete(row._id);
   }
   take(await deleteRatings(ctx, key));
+  for (const row of take(
+    await ctx.db
+      .query("keptAnswers")
+      .withIndex("by_guild", (q) => q.eq("guildId", key))
+      .take(BATCH),
+  )) {
+    await ctx.db.delete(row._id);
+  }
 
   // Only a server's own key has these: they stay put when its data is archived.
   for (const row of take(
