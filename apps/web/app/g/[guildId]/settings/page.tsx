@@ -10,6 +10,7 @@ import { LinkSquare02Icon } from "@hugeicons/core-free-icons"
 
 import { CopyLeaderboardLink, type LeaderboardVisibility } from "@/components/app/copy-leaderboard-link"
 import { useGuild } from "@/components/app/guild-context"
+import { MenuPath } from "@/components/app/menu-path"
 import { DangerZone, RestoreDataNotice } from "@/components/app/server-data"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -226,6 +227,36 @@ export default function SettingsPage() {
             un-saves it.
           </p>
           <p>Turning this off stops new saves. Messages members already saved stay on their boards.</p>
+        </CardContent>
+      </Card>
+
+      <Card variant="plain">
+        <CardHeader>
+          <CardTitle>Feedback write-ups</CardTitle>
+          <CardDescription>
+            Have AI turn feedback from this server into a clear write-up for the people who make Otto.
+          </CardDescription>
+          <CardAction>
+            <Switch
+              aria-label="Feedback write-ups"
+              checked={settings.feedbackWriteUps}
+              onCheckedChange={(on) =>
+                void save({ feedbackWriteUps: on }, on ? "Feedback write-ups are on" : "Feedback write-ups are off")
+              }
+            />
+          </CardAction>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3 text-sm text-muted-foreground">
+          <p>
+            When someone sends feedback with <code className="text-foreground">/feedback</code> or{" "}
+            <MenuPath steps={["Apps", "Send as feedback to Otto"]} />, it&apos;s sent to
+            Anthropic&apos;s Claude to write a short summary. With a message sent as feedback, the 4 messages people
+            wrote before it go too, so Claude can tell what it&apos;s about. Messages by bots are left out.
+          </p>
+          <p>
+            Their own words always go along with the write-up. Otto doesn&apos;t keep any of it once it&apos;s filed.
+            Otto&apos;s staff also cap how many write-ups run each day.
+          </p>
         </CardContent>
       </Card>
 
