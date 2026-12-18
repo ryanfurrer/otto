@@ -55,11 +55,33 @@ export function PostProblems({ feature, className }: { feature?: PostFeature; cl
             </li>
           ))}
         </ul>
-        <p>
-          Fix it in Discord under <MenuPath steps={["Edit Channel", "Permissions"]} />, or pick another channel.
-          This goes away once a post there works.
-        </p>
+        <PostProblemHint />
       </AlertDescription>
     </Alert>
   )
+}
+
+/** Where to fix a refused post, under the problem. */
+export function PostProblemHint() {
+  return (
+    <p>
+      Fix it in Discord under <MenuPath steps={["Edit Channel", "Permissions"]} />, or pick another channel.
+      This goes away once a post there works.
+    </p>
+  )
+}
+
+/**
+ * For a page that shows its own error for one channel, like a tracker's
+ * announcements: the same sentence `PostProblems` shows, naming what Otto is
+ * missing there. Returns a lookup by channel, undefined when that channel has
+ * no permissions problem (a deleted channel keeps the page's own text).
+ */
+export function usePostProblemText(feature: PostFeature) {
+  const { guildId, channelName } = useGuild()
+  const problems = useQuery(api.postFailures.list, { guildId, feature })
+  return (channelId: string | undefined) => {
+    const problem = problems?.find((p) => p.channelId === channelId && p.reason !== "unknownChannel")
+    return problem ? describePostProblem(problem, channelName(problem.channelId)) : undefined
+  }
 }
