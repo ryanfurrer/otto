@@ -187,6 +187,12 @@ export default function MemberSettingsPage() {
                   In a channel, Otto only pings you. A Show reminder button opens the note for you alone, for 3 days.
                   DMs always include the note.
                 </FieldDescription>
+                {settings.privateReminders && settings.reminderConfirm === "everyone" && (
+                  <FieldDescription>
+                    Hiding only applies when the reminder goes off. When Otto&apos;s reply is for everyone, the channel
+                    still sees your note.
+                  </FieldDescription>
+                )}
               </FieldContent>
               <Switch
                 id="private-reminders"
