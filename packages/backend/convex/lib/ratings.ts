@@ -26,7 +26,11 @@ export const vRatedFeature = v.union(
 );
 export type RatedFeature = "summary" | "scheduled summary" | "ai answer";
 
-/** Votes and voters are kept this long after a reply is posted. After that only the counts stay. */
+/**
+ * Votes and voters are kept this long after a reply is posted. After that only
+ * the counts stay. The one place to change it: the cron, the tests and the
+ * dashboard's settings copy all read it.
+ */
 export const VOTER_DAYS = 30;
 
 /**

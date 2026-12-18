@@ -4,6 +4,7 @@ import * as React from "react"
 import Link from "next/link"
 import { useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
+import { VOTER_DAYS } from "@repo/backend/convex/lib/ratings"
 import { Icon } from "@/components/ui/icon"
 import { TEXT_LINK } from "@/components/app/links"
 import { LinkSquare02Icon } from "@hugeicons/core-free-icons"
@@ -248,7 +249,7 @@ export default function SettingsPage() {
         <CardContent className="flex flex-col gap-3 text-sm text-muted-foreground">
           <p>
             Votes help Otto&apos;s developer make the AI replies better. They only see how many people voted each way,
-            never who. Otto forgets who voted after 30 days and keeps only the counts.
+            never who. Otto forgets who voted after {VOTER_DAYS} days and keeps only the counts.
           </p>
           <p>Each member has one vote per reply: their latest.</p>
           <p>Turning this off stops reactions on new replies. Replies that already have them keep them.</p>
