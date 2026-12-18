@@ -10,6 +10,8 @@ import { vAnnounce, vChannelMode, vTrackerAccess, vTrackerKind } from "./schema"
 import { checkAnnounceTemplate } from "./lib/announce";
 import { countsInChannel, MAX_FILTER_CHANNELS, type ChannelMode } from "./lib/channels";
 import { audit } from "./lib/audit";
+import { adjustRows, eachEmoji, type EmojiDeltas } from "./lib/boards";
+import { adjustGiven, giversCatchingUp, liveGiverRun, startGivers, stopGivers } from "./lib/givers";
 import { normalizeEmoji, parseEmoji, type ParsedEmoji } from "./lib/emoji";
 import { countReaction, vEmojiInfo } from "./lib/emojiStats";
 import {
@@ -79,6 +81,10 @@ export function publicTracker(t: Doc<"trackers">) {
     channelIds: t.channelIds ?? [],
     announce: t.announce ?? null,
     announceError: t.announceError,
+    /** Reaction trackers: the leaderboard also ranks who gives them. */
+    showGivers: t.showGivers ?? false,
+    /** Still counting reactions from before "Show who gives them" was turned on. */
+    giversCatchingUp: giversCatchingUp(t),
     enabled: t.enabled,
   };
 }
@@ -217,6 +223,7 @@ export const liveForBot = botQuery({
             phrase: t.phrase,
             phrases: trackerPhrases(t),
             matchCase: t.matchCase ?? false,
+            showGivers: trackerKind(t) === "reaction" && t.showGivers === true,
           })),
       })),
     );
@@ -388,6 +395,8 @@ export const update = managerMutation({
     channelIds: v.optional(v.array(v.string())),
     /** Reaction trackers: announce each counted reaction. `null` turns it off. */
     announce: v.optional(v.union(v.null(), vAnnounce)),
+    /** Reaction trackers: also rank who gives them. */
+    showGivers: v.optional(v.boolean()),
     enabled: v.optional(v.boolean()),
   },
   handler: async (ctx, { guildId, trackerId, ...changes }) => {
@@ -452,6 +461,7 @@ export const update = managerMutation({
       delete changes.roleIds;
       delete changes.allowSelf;
       delete changes.announce;
+      delete changes.showGivers;
     }
     if (changes.access !== undefined && changes.access !== tracker.access) {
       patch.access = changes.access;
@@ -493,9 +503,16 @@ export const update = managerMutation({
       patch.enabled = changes.enabled;
       notes.push(changes.enabled ? "enabled" : "disabled");
     }
+    const givers = changes.showGivers !== undefined && changes.showGivers !== (tracker.showGivers ?? false);
+    if (givers) notes.push(changes.showGivers ? "shows who gives them" : "stopped showing who gives them");
     if (notes.length === 0) return publicTracker(tracker);
 
     await ctx.db.patch(trackerId, patch);
+    if (givers) {
+      // Turning it on counts every past reaction in the background.
+      if (changes.showGivers) await startGivers(ctx, tracker);
+      else await stopGivers(ctx, tracker);
+    }
     await audit(ctx, guildId, ctx.actor, "tracker.update", `${tracker.name}: ${notes.join(", ")}`);
     return publicTracker((await ctx.db.get(trackerId))!);
   },
@@ -541,28 +558,9 @@ export async function upsertProfile(
   }
 }
 
-/** Changes to a row's per-emoji counts, by emoji match key. */
-export type EmojiDeltas = Record<string, number>;
+export { applyEmojiDeltas, eachEmoji, type EmojiDeltas } from "./lib/boards";
 
-/** `n` for each emoji: the deltas for one event's emoji. */
-export function eachEmoji(emojis: string[], n: number): EmojiDeltas {
-  return Object.fromEntries(emojis.map((e) => [e, n]));
-}
-
-type EmojiCount = { emoji: string; count: number };
-
-/** Apply deltas to a row's per-emoji counts, dropping any that reach zero. */
-export function applyEmojiDeltas(current: EmojiCount[], deltas: EmojiDeltas): EmojiCount[] {
-  const counts = new Map(current.map((e) => [e.emoji, e.count]));
-  for (const [emoji, delta] of Object.entries(deltas)) counts.set(emoji, (counts.get(emoji) ?? 0) + delta);
-  return [...counts].filter(([, count]) => count > 0).map(([emoji, count]) => ({ emoji, count }));
-}
-
-/**
- * Change someone's leaderboard rows: `delta` to the count, and `emojis` to the
- * per-emoji breakdown (reaction trackers). A delta of 0 changes just the
- * breakdown, for an emoji added to or taken off an already counted reaction.
- */
+/** Change someone's leaderboard rows (who got them). See `adjustRows`. */
 export async function adjustTotals(
   ctx: MutationCtx,
   guildId: string,
@@ -572,38 +570,7 @@ export async function adjustTotals(
   delta: number,
   emojis: EmojiDeltas = {},
 ) {
-  const hasEmojis = Object.keys(emojis).length > 0;
-  for (const { period, bucket } of buckets) {
-    const row = await ctx.db
-      .query("trackerTotals")
-      .withIndex("by_board_user", (q) =>
-        q.eq("trackerId", trackerId).eq("period", period).eq("bucket", bucket).eq("userId", userId),
-      )
-      .unique();
-    if (row) {
-      const count = row.count + delta;
-      if (count <= 0) {
-        await ctx.db.delete(row._id);
-        continue;
-      }
-      const patch: Partial<Doc<"trackerTotals">> = {};
-      if (delta !== 0) patch.count = count;
-      // Rows from before breakdowns stay without one until fillEmojiBreakdowns
-      // runs, rather than show a breakdown of only the newest reactions.
-      if (hasEmojis && row.emojis) patch.emojis = applyEmojiDeltas(row.emojis, emojis);
-      if (Object.keys(patch).length > 0) await ctx.db.patch(row._id, patch);
-    } else if (delta > 0) {
-      await ctx.db.insert("trackerTotals", {
-        guildId,
-        trackerId,
-        period,
-        bucket,
-        userId,
-        count: delta,
-        ...(hasEmojis ? { emojis: applyEmojiDeltas([], emojis) } : {}),
-      });
-    }
-  }
+  await adjustRows(ctx, "trackerTotals", guildId, trackerId, userId, buckets, delta, emojis);
 }
 
 /** The server's reaction trackers that count this emoji (any of their emoji). */
@@ -637,9 +604,11 @@ async function dropEmoji(
     await ctx.db.patch(event._id, { emojis: left });
     const gone = had.filter((e) => !left.includes(e));
     await adjustTotals(ctx, tracker.guildId, tracker._id, event.targetId, event.buckets, 0, eachEmoji(gone, -1));
+    await adjustGiven(ctx, tracker, event, 0, eachEmoji(gone, -1));
     return false;
   }
   await adjustTotals(ctx, tracker.guildId, tracker._id, event.targetId, event.buckets, -1, eachEmoji(had, -1));
+  await adjustGiven(ctx, tracker, event, -1, eachEmoji(had, -1));
   await ctx.db.delete(event._id);
   return true;
 }
@@ -703,12 +672,14 @@ export const recordReaction = botMutation({
           await adjustTotals(ctx, args.guildId, tracker._id, duplicate.targetId, duplicate.buckets, 0, {
             [key]: 1,
           });
+          await adjustGiven(ctx, tracker, duplicate, 0, { [key]: 1 });
         }
         continue;
       }
 
       const at = Date.now();
       const buckets = bucketsFor(at, guild.timezone, guild.weekStart);
+      const giverRun = liveGiverRun(tracker) ?? undefined;
       await ctx.db.insert("trackerEvents", {
         guildId: args.guildId,
         trackerId: tracker._id,
@@ -719,8 +690,10 @@ export const recordReaction = botMutation({
         at,
         emojis: [key],
         buckets,
+        giverRun,
       });
       await adjustTotals(ctx, args.guildId, tracker._id, args.targetId, buckets, 1, { [key]: 1 });
+      await adjustGiven(ctx, tracker, { reactorId: args.reactor.userId, buckets, giverRun }, 1, { [key]: 1 });
       counted.push(tracker.name);
       if (tracker.announce) {
         await ctx.scheduler.runAfter(0, internal.announcements.send, {
@@ -859,6 +832,10 @@ export const purge = internalMutation({
       .query("trackerTotals")
       .withIndex("by_tracker", (q) => q.eq("trackerId", trackerId))
       .take(PAGE);
+    const given = await ctx.db
+      .query("trackerGiverTotals")
+      .withIndex("by_tracker", (q) => q.eq("trackerId", trackerId))
+      .take(PAGE);
     const events = await ctx.db
       .query("trackerEvents")
       .withIndex("by_tracker", (q) => q.eq("trackerId", trackerId))
@@ -867,8 +844,8 @@ export const purge = internalMutation({
       .query("backfills")
       .withIndex("by_tracker", (q) => q.eq("trackerId", trackerId))
       .take(PAGE);
-    for (const row of [...totals, ...events, ...backfills]) await ctx.db.delete(row._id);
-    if (totals.length === PAGE || events.length === PAGE || backfills.length === PAGE) {
+    for (const row of [...totals, ...given, ...events, ...backfills]) await ctx.db.delete(row._id);
+    if (totals.length === PAGE || given.length === PAGE || events.length === PAGE || backfills.length === PAGE) {
       await ctx.scheduler.runAfter(0, internal.trackers.purge, { trackerId });
     }
   },
@@ -931,6 +908,9 @@ export const rebuildTracker = internalMutation({
         phase: "count",
         cursor: page.continueCursor,
       });
+    } else if (tracker.showGivers) {
+      // The events moved to new days and weeks: count "Given" again from them.
+      await startGivers(ctx, tracker);
     }
   },
 });

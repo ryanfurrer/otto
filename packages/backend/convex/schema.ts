@@ -395,6 +395,23 @@ export default defineSchema({
     announce: v.optional(vAnnounce),
     /** Why the last announcement couldn't be posted. Cleared when one works. */
     announceError: v.optional(v.string()),
+    /**
+     * Reaction trackers: also rank who gives the reactions (a "Given" view on
+     * its leaderboard). Off by default. See givers.ts.
+     */
+    showGivers: v.optional(v.boolean()),
+    /**
+     * The "Given" counts while `showGivers` is on. `run` names the job that
+     * fills them in: it clears old rows ("clearing"), then counts every past
+     * reaction ("catchingUp") while new ones count as they happen, then it's
+     * "ready". See givers.ts.
+     */
+    givers: v.optional(
+      v.object({
+        run: v.number(),
+        stage: v.union(v.literal("clearing"), v.literal("catchingUp"), v.literal("ready")),
+      }),
+    ),
     enabled: v.boolean(),
     createdAt: v.number(),
   })
@@ -421,6 +438,11 @@ export default defineSchema({
     emojis: v.optional(v.array(v.string())),
     /** The buckets this event was counted into, so removal undoes exactly that. */
     buckets: v.array(vBucket),
+    /**
+     * Reaction events: the `trackers.givers.run` that counted it toward its
+     * reactor's "Given" total. Removal only uncounts it there if it matches.
+     */
+    giverRun: v.optional(v.number()),
   })
     .index("by_tracker_message_reactor", ["trackerId", "messageId", "reactorId"])
     .index("by_tracker", ["trackerId", "at"]),
@@ -491,6 +513,25 @@ export default defineSchema({
      * more. Missing on rows from before breakdowns (see
      * `trackers.fillEmojiBreakdowns`) and on phrase trackers.
      */
+    emojis: v.optional(v.array(v.object({ emoji: v.string(), count: v.number() }))),
+  })
+    .index("by_board", ["trackerId", "period", "bucket", "count"])
+    .index("by_board_user", ["trackerId", "period", "bucket", "userId"])
+    .index("by_tracker", ["trackerId"]),
+
+  /**
+   * The "Given" side of a reaction tracker's leaderboard: one row per
+   * (tracker, period, bucket, reactor), counting the reactions they gave. Same
+   * shape as `trackerTotals`. Only kept while the tracker's `showGivers` is on.
+   */
+  trackerGiverTotals: defineTable({
+    guildId: v.string(),
+    trackerId: v.id("trackers"),
+    period: vPeriod,
+    bucket: v.string(),
+    userId: v.string(),
+    count: v.number(),
+    /** How many of `count` used each of the tracker's emoji. Can add up to more than `count`. */
     emojis: v.optional(v.array(v.object({ emoji: v.string(), count: v.number() }))),
   })
     .index("by_board", ["trackerId", "period", "bucket", "count"])

@@ -14,7 +14,8 @@ import {
   PERMISSION_TTL_MS,
 } from "./lib/functions";
 import { leaderboardVisibility } from "./lib/visibility";
-import { topRows } from "./lib/boards";
+import { topRows, type BoardTable } from "./lib/boards";
+import { giversCatchingUp } from "./lib/givers";
 import {
   PERIODS,
   bucketForDate,
@@ -134,8 +135,13 @@ function boardTracker(t: Doc<"trackers">) {
     emojiImageUrl: t.emojiImageUrl,
     /** Every emoji a reaction tracker counts, first one first. Just the shown one for phrases. */
     emojis: trackerEmojis(t),
+    /** Reaction trackers: there's also a "Given" view, ranking who gives them. */
+    showGivers: trackerKind(t) === "reaction" && t.showGivers === true,
   };
 }
+
+/** Who got the most (`received`), or who gave the most (`given`, reaction trackers with it on). */
+const vView = v.union(v.literal("received"), v.literal("given"));
 
 /** The top `limit` members of one board, with shared ranks for ties. Hidden people are left out. */
 async function rankedEntries(
@@ -144,8 +150,9 @@ async function rankedEntries(
   period: Period,
   bucket: string,
   limit: number,
+  table: BoardTable = "trackerTotals",
 ) {
-  const rows = await topRows(ctx, trackerId, period, bucket, limit);
+  const rows = await topRows(ctx, trackerId, period, bucket, limit, table);
   const profiles = await profilesFor(ctx, rows.map((r) => r.userId));
 
   let rank = 0;
@@ -280,6 +287,8 @@ export const get = query({
     /** Any date inside the wanted period: "2025", "2025-11" or "2025-11-03". Defaults to today. */
     date: v.optional(v.string()),
     limit: v.optional(v.number()),
+    /** Default: received. "given" falls back to received when the tracker doesn't show givers. */
+    view: v.optional(vView),
     botSecret: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
@@ -288,11 +297,23 @@ export const get = query({
     if (!tracker) fail("NOT_FOUND", `No tracker called "${args.tracker}".`);
     const bucket = resolveBucket(guild, args.period, args.date);
     const limit = Math.min(Math.max(args.limit ?? 10, 1), 100);
+    // An old link or command can ask for "given" after it's turned off: show who got them instead.
+    const view = args.view === "given" && boardTracker(tracker).showGivers ? "given" : "received";
 
-    const entries = await rankedEntries(ctx, tracker._id, args.period, bucket, limit);
+    const entries = await rankedEntries(
+      ctx,
+      tracker._id,
+      args.period,
+      bucket,
+      limit,
+      view === "given" ? "trackerGiverTotals" : "trackerTotals",
+    );
 
     return {
       tracker: boardTracker(tracker),
+      view,
+      /** "Given" is still counting reactions from before it was turned on, so it may be low. */
+      catchingUp: view === "given" && giversCatchingUp(tracker),
       period: args.period,
       bucket,
       label: bucketLabel(args.period, bucket),
