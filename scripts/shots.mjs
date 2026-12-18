@@ -44,6 +44,7 @@ Taking shots
   --scenario <name>   Demo state: ${DEMO_SCENARIO_NAMES.join(", ")}.
   --label <slug>      File name for the route (one route), instead of one made from the path.
   --click <selector>  Click this before shooting (repeat for several). "text=Save" clicks the button or link with that text.
+  --type <css>=<text> Type this into the field the selector finds (repeat for several), after any --click. For a box like "Try a question".
   --wait-for <css>    Wait until this exists before shooting.
   --viewport-only     Just the window, not the whole page. Use it with --click for an open menu.
   --selector <css>    Crop to one element.
@@ -68,8 +69,8 @@ Chrome: set CHROME_PATH, or it's found in the usual places (Chrome, then Edge). 
 // ------------------------------------------------------------------ arguments
 
 function parseArgs(argv) {
-  const opts = { routes: [], click: [], hide: [], port: 3100, scale: 1 }
-  const needsValue = new Set(["name", "scenario", "label", "click", "wait-for", "selector", "only", "scale", "hide", "port", "url", "publish", "note"])
+  const opts = { routes: [], click: [], type: [], hide: [], port: 3100, scale: 1 }
+  const needsValue = new Set(["name", "scenario", "label", "click", "type", "wait-for", "selector", "only", "scale", "hide", "port", "url", "publish", "note"])
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
     if (!arg.startsWith("--")) {
@@ -83,7 +84,7 @@ function parseArgs(argv) {
     }
     const value = argv[++i]
     if (value === undefined) fail(`--${key} needs a value.`)
-    if (key === "click" || key === "hide") opts[key].push(value)
+    if (key === "click" || key === "type" || key === "hide") opts[key].push(value)
     else opts[key.replace(/-(\w)/g, (_, c) => c.toUpperCase())] = value
   }
   opts.port = Number(opts.port)
@@ -261,6 +262,17 @@ async function clickThing(page, selector) {
   await sleep(500)
 }
 
+/** "css=text": click the field the selector finds and type the text into it. */
+async function typeThing(page, entry) {
+  const at = entry.indexOf("=")
+  if (at < 1) fail(`--type needs <css>=<text>, got "${entry}".`)
+  const selector = entry.slice(0, at)
+  await page.waitForSelector(selector, { timeout: 15_000 }).catch(() => fail(`--type: nothing matches ${selector}.`))
+  await page.click(selector)
+  await page.type(selector, entry.slice(at + 1))
+  await sleep(300)
+}
+
 async function shoot(page, sharp, file, opts) {
   if (opts.selector && !opts.full) {
     const element = await page.$(opts.selector)
@@ -349,6 +361,8 @@ async function capture(opts) {
         await settle(page, opts.waitFor)
         for (const target of opts.click) await clickThing(page, target)
         if (opts.click.length) await settle(page)
+        for (const entry of opts.type) await typeThing(page, entry)
+        if (opts.type.length) await settle(page)
 
         for (const theme of wanted) {
           await setTheme(page, theme)
