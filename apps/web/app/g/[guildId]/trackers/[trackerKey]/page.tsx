@@ -445,6 +445,7 @@ function AccessCard({ tracker }: { tracker: Tracker }) {
     access: tracker.access,
     roleIds: tracker.roleIds,
     allowSelf: tracker.allowSelf,
+    pileOns: tracker.pileOns,
   })
   const { save, pending } = useSave(tracker)
 
@@ -498,6 +499,20 @@ function AccessCard({ tracker }: { tracker: Tracker }) {
                 id="tracker-self"
                 checked={draft.allowSelf}
                 onCheckedChange={(allowSelf) => setDraft({ ...draft, allowSelf })}
+              />
+            </Field>
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel htmlFor="tracker-pile-ons">Count pile-ons against the reactor</FieldLabel>
+                <FieldDescription>
+                  The first reaction on a message counts for its author. Anyone who adds it after that gets the
+                  point instead.
+                </FieldDescription>
+              </FieldContent>
+              <Switch
+                id="tracker-pile-ons"
+                checked={draft.pileOns}
+                onCheckedChange={(pileOns) => setDraft({ ...draft, pileOns })}
               />
             </Field>
           </FieldGroup>

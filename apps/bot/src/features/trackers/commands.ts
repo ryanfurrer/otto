@@ -259,7 +259,8 @@ const tracker: SlashCommand = {
           (t.access === "everyone"
             ? "anyone can react"
             : `managers${t.roleIds.length ? " + " + t.roleIds.map((r) => `<@&${r}>`).join(" ") : " only"}`) +
-          (t.allowSelf ? ", self-reactions count" : "")) +
+          (t.allowSelf ? ", self-reactions count" : "") +
+          (t.pileOns ? ", pile-ons count against the reactor" : "")) +
       channelsText(t) +
       (t.announce ? `, announces in <#${t.announce.channelId}>` : "") +
       (t.description ? `\n-# ${t.description}` : "");

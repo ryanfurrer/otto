@@ -75,6 +75,7 @@ export function publicTracker(t: Doc<"trackers">) {
     access: t.access,
     roleIds: t.roleIds,
     allowSelf: t.allowSelf,
+    pileOns: t.pileOns ?? false,
     channelMode: t.channelMode ?? "all",
     channelIds: t.channelIds ?? [],
     announce: t.announce ?? null,
@@ -384,6 +385,8 @@ export const update = managerMutation({
     access: v.optional(vTrackerAccess),
     roleIds: v.optional(v.array(v.string())),
     allowSelf: v.optional(v.boolean()),
+    /** Reaction trackers: count pile-ons against whoever piles on. */
+    pileOns: v.optional(v.boolean()),
     channelMode: v.optional(vChannelMode),
     channelIds: v.optional(v.array(v.string())),
     /** Reaction trackers: announce each counted reaction. `null` turns it off. */
@@ -451,6 +454,7 @@ export const update = managerMutation({
       delete changes.access;
       delete changes.roleIds;
       delete changes.allowSelf;
+      delete changes.pileOns;
       delete changes.announce;
     }
     if (changes.access !== undefined && changes.access !== tracker.access) {
@@ -464,6 +468,10 @@ export const update = managerMutation({
     if (changes.allowSelf !== undefined && changes.allowSelf !== tracker.allowSelf) {
       patch.allowSelf = changes.allowSelf;
       notes.push(`self reactions → ${changes.allowSelf ? "count" : "ignored"}`);
+    }
+    if (changes.pileOns !== undefined && changes.pileOns !== (tracker.pileOns ?? false)) {
+      patch.pileOns = changes.pileOns;
+      notes.push(`pile-ons → ${changes.pileOns ? "count against the reactor" : "count for the author"}`);
     }
     if (changes.channelMode !== undefined || changes.channelIds !== undefined) {
       const channels = checkChannels(
@@ -647,8 +655,9 @@ async function dropEmoji(
 /**
  * A reaction was added. Counts it toward every enabled tracker using that
  * emoji, if the reactor is allowed to. One person counts once per message,
- * whichever (and however many) of the tracker's emoji they use. Returns what
- * was counted.
+ * whichever (and however many) of the tracker's emoji they use. With
+ * `pileOns`, only the first counted reaction counts for the author; later
+ * ones count against their reactor. Returns what was counted.
  */
 export const recordReaction = botMutation({
   args: {
@@ -707,6 +716,19 @@ export const recordReaction = botMutation({
         continue;
       }
 
+      // A pile-on: the message already counted for someone else's reaction,
+      // so this one counts against whoever added it. One indexed read, and
+      // only on trackers that use it.
+      const pileOn =
+        tracker.pileOns === true &&
+        (await ctx.db
+          .query("trackerEvents")
+          .withIndex("by_tracker_message_reactor", (q) =>
+            q.eq("trackerId", tracker._id).eq("messageId", args.messageId),
+          )
+          .first()) !== null;
+      const targetId = pileOn ? args.reactor.userId : args.targetId;
+
       const at = Date.now();
       const buckets = bucketsFor(at, guild.timezone, guild.weekStart);
       await ctx.db.insert("trackerEvents", {
@@ -715,13 +737,13 @@ export const recordReaction = botMutation({
         messageId: args.messageId,
         channelId: args.channelId,
         reactorId: args.reactor.userId,
-        targetId: args.targetId,
+        targetId,
         at,
         emojis: [key],
         buckets,
       });
-      await adjustTotals(ctx, args.guildId, tracker._id, args.targetId, buckets, 1, { [key]: 1 });
-      counted.push(tracker.name);
+      await adjustTotals(ctx, args.guildId, tracker._id, targetId, buckets, 1, { [key]: 1 });
+      counted.push(pileOn ? `${tracker.name} (pile-on)` : tracker.name);
       if (tracker.announce) {
         await ctx.scheduler.runAfter(0, internal.announcements.send, {
           trackerId: tracker._id,
@@ -729,7 +751,7 @@ export const recordReaction = botMutation({
           channelId: args.channelId,
           messageId: args.messageId,
           reactorId: args.reactor.userId,
-          targetId: args.targetId,
+          targetId,
         });
       }
     }

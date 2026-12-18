@@ -387,6 +387,11 @@ export default defineSchema({
     access: vTrackerAccess,
     roleIds: v.array(v.string()),
     allowSelf: v.boolean(),
+    /**
+     * Reaction trackers: once a message has counted for its author, anyone
+     * else who adds the emoji is counted themselves (a pile-on). Missing = off.
+     */
+    pileOns: v.optional(v.boolean()),
     /** Missing = "all". See lib/channels.ts. */
     channelMode: v.optional(vChannelMode),
     /** Channels or categories for "only" / "except". */
