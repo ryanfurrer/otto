@@ -6,10 +6,11 @@ import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useConvexAuth } from "convex/react"
+import { cn } from "@/lib/utils"
 import { Icon } from "@/components/ui/icon"
 import { ArrowUpRight01Icon } from "@hugeicons/core-free-icons"
 
-import { CommandPalette } from "@/components/app/command-palette"
+import { CommandPalette, SearchButton } from "@/components/app/command-palette"
 import { useMode, type Mode } from "@/components/app/mode"
 import { ModeTabs } from "@/components/app/mode-tabs"
 import { SignInMenu } from "@/components/app/sign-in-menu"
@@ -55,9 +56,9 @@ export function PageBar({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * The frame every dashboard page shares: the sidebar (Admin / Member tabs and
- * the server switcher on top, the page's links, Otto's logo at the bottom
- * linking home) and the top bar (page title, search, account). `mode` sets the colors
+ * The frame every dashboard page shares: the sidebar (Admin / Member tabs, the
+ * server switcher and Search on top, the page's links, Otto's logo at the
+ * bottom linking home) and the top bar (page title, account). `mode` sets the colors
  * and which tab is on; `guildId` is the server the page is about, so switching
  * mode can stay on it.
  */
@@ -108,31 +109,33 @@ export function AppShell({
 
   return (
     <div data-mode={mode === "manage" ? undefined : "member"} className="contents">
-      <SidebarProvider>
-        <AppSidebar
-          tabs={mode === "staff" ? undefined : <ModeTabs mode={mode} guildId={guildId} />}
-          switcher={switcher}
-          groups={groups}
-          active={active}
-          footer={footer}
-          home={home}
-        />
-        <SidebarInset>
-          <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
-            <SidebarTrigger />
-            <h1 className="truncate text-sm font-medium">{title}</h1>
-            <div className="ms-auto flex items-center gap-2">
-              {actions}
-              <CommandPalette mode={mode} guildId={guildId} groups={groups} />
-              {isAuthenticated ? <UserMenu /> : !isLoading && <SignInMenu here />}
-            </div>
-          </header>
-          <div ref={setBarSlot} className="sticky top-0 z-10" />
-          <main className="flex flex-1 flex-col gap-6 p-4 md:p-6">
-            <PageBarSlot.Provider value={barSlot}>{children}</PageBarSlot.Provider>
-          </main>
-        </SidebarInset>
-      </SidebarProvider>
+      <CommandPalette mode={mode} guildId={guildId} groups={groups}>
+        <SidebarProvider>
+          <AppSidebar
+            tabs={mode === "staff" ? undefined : <ModeTabs mode={mode} guildId={guildId} />}
+            switcher={switcher}
+            groups={groups}
+            active={active}
+            footer={footer}
+            home={home}
+          />
+          <SidebarInset>
+            <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
+              <SidebarTrigger />
+              <h1 className="truncate text-sm font-medium">{title}</h1>
+              <div className="ms-auto flex items-center gap-2">
+                {actions}
+                <HeaderSearch />
+                {isAuthenticated ? <UserMenu /> : !isLoading && <SignInMenu here />}
+              </div>
+            </header>
+            <div ref={setBarSlot} className="sticky top-0 z-10" />
+            <main className="flex flex-1 flex-col gap-6 p-4 md:p-6">
+              <PageBarSlot.Provider value={barSlot}>{children}</PageBarSlot.Provider>
+            </main>
+          </SidebarInset>
+        </SidebarProvider>
+      </CommandPalette>
     </div>
   )
 }
@@ -163,6 +166,9 @@ function AppSidebar({
         {tabs}
         <SidebarMenu>
           <SidebarMenuItem>{switcher}</SidebarMenuItem>
+          <SidebarMenuItem>
+            <SearchButton variant="sidebar" />
+          </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
@@ -197,4 +203,10 @@ function AppSidebar({
       </SidebarFooter>
     </Sidebar>
   )
+}
+
+/** Search sits in the sidebar. When the sidebar is out of view (phones, or collapsed on desktop), an icon shows here instead. */
+function HeaderSearch() {
+  const { state } = useSidebar()
+  return <SearchButton variant="icon" className={cn(state === "expanded" && "md:hidden")} />
 }
