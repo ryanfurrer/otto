@@ -26,7 +26,8 @@ export function AskOttoLink({ guildId }: { guildId: string }) {
       <Button
         variant="outline"
         size="sm"
-        className="fixed end-4 bottom-4 z-10 bg-background shadow-sm md:end-6 md:bottom-6"
+        // Solid in both modes (and on hover), so the page doesn't show through it.
+        className="fixed end-4 bottom-4 z-10 bg-background shadow-sm md:end-6 md:bottom-6 dark:bg-background dark:hover:bg-muted"
         render={<Link href={href} />}
       >
         <Icon icon={ASK_OTTO_ICON} data-icon="inline-start" />
