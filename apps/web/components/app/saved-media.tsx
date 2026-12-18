@@ -170,7 +170,7 @@ function Waiting({ media }: { media: { width?: number; height?: number } }) {
 
 const FILE_ICONS = { image: Image01Icon, video: Video01Icon, audio: MusicNote01Icon, file: File01Icon }
 const CHIP =
-  "inline-flex h-7 max-w-full items-center gap-1.5 border px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+  "inline-flex h-7 min-w-0 max-w-full items-center gap-1.5 border px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
 
 /** A file by name. Opens the file while its link works, and the message in Discord otherwise. */
 function FileChip({ file, href, title }: { file: SavedFile; href: string; title: string }) {
