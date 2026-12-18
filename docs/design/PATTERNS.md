@@ -127,6 +127,9 @@ a look (Code expired), `info` for waiting on someone (Invited), `success` and
 `destructive` for a change up or down. Types and labels (Weekly, Twitch, Owner, a
 tracker's `/key`) and switched-off items (Off) stay neutral: `outline` or `secondary`.
 A status badge always says the status in words, so color is never the only signal.
+While a status is waiting to clear (Invited, Code expired on staff People), it takes the
+place of the row's type badge (the person's role), and the type moves to the line under the
+name. Badges that say different things (Weekly and Off) still sit side by side.
 
 ## Creating and editing
 

@@ -109,9 +109,18 @@ function PersonRow({
       toast.add({ title: "Couldn't change their role", description: errorMessage(error), type: "error" })
     }
   }
-  const details = [person.email, person.username && (person.email ? `(@${person.username})` : `@${person.username}`)]
+  const status = person.ready ? null : expired ? "Code expired" : person.invited ? "Invited" : "Not set up yet"
+  // The role shows unless the owner's role picker already does. One badge per row: until they're set up, their
+  // status takes the badge and the role moves to the line under the name.
+  const showRole = person.isOwner || !person.canChangeRole
+  const details = [
+    showRole && status && ROLE_LABELS[person.role],
+    [person.email, person.username && (person.email ? `(@${person.username})` : `@${person.username}`)]
+      .filter(Boolean)
+      .join(" "),
+  ]
     .filter(Boolean)
-    .join(" ")
+    .join(", ")
 
   return (
     <Item variant="outline">
@@ -122,15 +131,10 @@ function PersonRow({
         {/* A badge's height with or without one, so every row is as tall and the emails line up. */}
         <ItemTitle className="min-h-5">
           <span className="truncate">{person.invited ? `@${person.name}` : person.name}</span>
-          {person.isOwner ? (
-            <Badge variant="secondary">Owner</Badge>
+          {status ? (
+            <Badge variant={expired ? "warning" : person.invited ? "info" : "outline"}>{status}</Badge>
           ) : (
-            !person.canChangeRole && <Badge variant="outline">{ROLE_LABELS[person.role]}</Badge>
-          )}
-          {!person.ready && (
-            <Badge variant={expired ? "warning" : person.invited ? "info" : "outline"}>
-              {expired ? "Code expired" : person.invited ? "Invited" : "Not set up yet"}
-            </Badge>
+            showRole && <Badge variant="outline">{ROLE_LABELS[person.role]}</Badge>
           )}
         </ItemTitle>
         {details && <ItemDescription className="truncate">{details}</ItemDescription>}
