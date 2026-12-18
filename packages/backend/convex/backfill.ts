@@ -46,8 +46,10 @@ import { adjustReactorTotals, liveReactorRun } from "./lib/topReactors";
 import { adjustRows } from "./lib/boards";
 import {
   adjustTotals,
+  boardChanges,
   countsEmoji,
   eachEmoji,
+  flushBoardChanges,
   trackerEmojis,
   trackerKind,
   trackerPhrases,
@@ -428,6 +430,8 @@ export const record = internalMutation({
     if (!tracker) return null;
 
     let added = 0;
+    // Emoji totals change with the rows; each board's is written once, at the end.
+    const boards = boardChanges(tracker);
     // Add up each leaderboard row's change first, then write each row once.
     // Live counting touches the same rows (an active member's all-time total),
     // so fewer, quicker writes mean fewer write conflicts with it.
@@ -464,7 +468,7 @@ export const record = internalMutation({
           if (merged.length > have.length) {
             await ctx.db.patch(duplicate._id, { emojis: merged });
             const added = merged.filter((e) => !have.includes(e));
-            await adjustTotals(ctx, job.guildId, tracker._id, duplicate.targetId, duplicate.buckets, 0, eachEmoji(added, 1));
+            await adjustTotals(ctx, tracker, duplicate.targetId, duplicate.buckets, 0, eachEmoji(added, 1), boards);
             await adjustReactorTotals(ctx, tracker, duplicate, 0, eachEmoji(added, 1));
           }
         }
@@ -485,8 +489,9 @@ export const record = internalMutation({
       added++;
     }
     for (const { userId, bucket, count, emojis } of deltas.values()) {
-      await adjustTotals(ctx, job.guildId, tracker._id, userId, [bucket], count, emojis);
+      await adjustTotals(ctx, tracker, userId, [bucket], count, emojis, boards);
     }
+    await flushBoardChanges(ctx, boards);
     for (const { userId, bucket, count, emojis } of reactorTotals.values()) {
       await adjustRows(ctx, "trackerReactorTotals", job.guildId, tracker._id, userId, [bucket], count, emojis);
     }

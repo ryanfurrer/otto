@@ -18,6 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { TEXT_LINK } from "@/components/app/links"
 import { ScrollRow } from "@/components/app/scroll-row"
+import { shownEmojiTotals } from "@/lib/emoji-totals"
 import { PERIODS, shiftBucket, type Period } from "@/lib/periods"
 
 type TrackerEmoji = { emoji: string; emojiDisplay: string; emojiImageUrl?: string }
@@ -125,6 +126,9 @@ function LeaderboardViewInner({
   // Trackers that count more than one emoji show which, and each row's breakdown.
   const emojis = board?.tracker.emojis ?? tracker?.emojis ?? []
   const breakdown = emojis.length > 1
+  // Each emoji's uses across everyone in this period, like the tracker page's line.
+  // None for a board without totals, like a period from before a second emoji.
+  const emojiTotals = shownEmojiTotals(emojis.length, board?.emojiTotals)
   // One person reacting with two of the emoji counts once in the total.
   const overlaps =
     breakdown &&
@@ -187,6 +191,7 @@ function LeaderboardViewInner({
               </span>
             )}
             <span>{board ? board.label : "Loading…"}</span>
+            {emojiTotals && <EmojiBreakdown emojis={emojis} counts={emojiTotals} />}
           </CardDescription>
           {period !== "all" && board && (
             <CardAction className="flex gap-1">
@@ -296,7 +301,7 @@ function LeaderboardViewInner({
 }
 
 /** How many times each of a tracker's emoji was used, in the tracker's order. Unused ones are left out. */
-function EmojiBreakdown({ emojis, counts }: { emojis: TrackerEmoji[]; counts: { emoji: string; count: number }[] }) {
+export function EmojiBreakdown({ emojis, counts }: { emojis: TrackerEmoji[]; counts: { emoji: string; count: number }[] }) {
   const byEmoji = new Map(counts.map((c) => [c.emoji, c.count]))
   const used = emojis.filter((e) => (byEmoji.get(e.emoji) ?? 0) > 0)
   if (used.length === 0) return null
@@ -305,7 +310,7 @@ function EmojiBreakdown({ emojis, counts }: { emojis: TrackerEmoji[]; counts: { 
       {used.map((e) => (
         <li key={e.emoji} className="flex items-center gap-1 tabular-nums">
           <EmojiGlyph display={e.emojiDisplay} imageUrl={e.emojiImageUrl} className="size-3.5" />
-          {byEmoji.get(e.emoji)}
+          {byEmoji.get(e.emoji)?.toLocaleString()}
         </li>
       ))}
     </ul>

@@ -28,7 +28,7 @@ export function eachEmoji(emojis: string[], n: number): EmojiDeltas {
   return Object.fromEntries(emojis.map((e) => [e, n]));
 }
 
-type EmojiCount = { emoji: string; count: number };
+export type EmojiCount = { emoji: string; count: number };
 
 /** Apply deltas to a row's per-emoji counts, dropping any that reach zero. */
 export function applyEmojiDeltas(current: EmojiCount[], deltas: EmojiDeltas): EmojiCount[] {
@@ -37,11 +37,20 @@ export function applyEmojiDeltas(current: EmojiCount[], deltas: EmojiDeltas): Em
   return [...counts].filter(([, count]) => count > 0).map(([emoji, count]) => ({ emoji, count }));
 }
 
+/** The change from one breakdown to another, by emoji. Zero changes are left out. */
+export function emojiDiff(before: EmojiCount[] = [], after: EmojiCount[] = []): EmojiDeltas {
+  const diff: EmojiDeltas = {};
+  for (const { emoji, count } of after) diff[emoji] = (diff[emoji] ?? 0) + count;
+  for (const { emoji, count } of before) diff[emoji] = (diff[emoji] ?? 0) - count;
+  return Object.fromEntries(Object.entries(diff).filter(([, n]) => n !== 0));
+}
+
 /**
  * Change someone's rows on one side of a board: `delta` to the count, and
- * `emojis` to the per-emoji breakdown (reaction trackers). A delta of 0
- * changes just the breakdown, for an emoji added to or taken off an already
- * counted reaction.
+ * `emojis` to the per-emoji breakdown (trackers that count emoji). A delta of
+ * 0 changes just the breakdown, for an emoji added to or taken off an already
+ * counted reaction. Returns how each bucket's breakdown actually changed
+ * (rows from before breakdowns don't), so board-wide emoji totals can follow.
  */
 export async function adjustRows(
   ctx: MutationCtx,
@@ -54,7 +63,12 @@ export async function adjustRows(
   emojis: EmojiDeltas = {},
 ) {
   const hasEmojis = Object.keys(emojis).length > 0;
-  for (const { period, bucket } of buckets) {
+  const changed: { bucket: Bucket; emojis: EmojiDeltas }[] = [];
+  const note = (bucket: Bucket, diff: EmojiDeltas) => {
+    if (Object.keys(diff).length > 0) changed.push({ bucket, emojis: diff });
+  };
+  for (const b of buckets) {
+    const { period, bucket } = b;
     const row = await ctx.db
       .query(same(table))
       .withIndex("by_board_user", (q) =>
@@ -65,15 +79,20 @@ export async function adjustRows(
       const count = row.count + delta;
       if (count <= 0) {
         await ctx.db.delete(row._id);
+        if (row.emojis) note(b, emojiDiff(row.emojis, []));
         continue;
       }
       const patch: Partial<Doc<"trackerTotals">> = {};
       if (delta !== 0) patch.count = count;
       // Rows from before breakdowns stay without one until fillEmojiBreakdowns
       // runs, rather than show a breakdown of only the newest reactions.
-      if (hasEmojis && row.emojis) patch.emojis = applyEmojiDeltas(row.emojis, emojis);
+      if (hasEmojis && row.emojis) {
+        patch.emojis = applyEmojiDeltas(row.emojis, emojis);
+        note(b, emojiDiff(row.emojis, patch.emojis));
+      }
       if (Object.keys(patch).length > 0) await ctx.db.patch(row._id, patch);
     } else if (delta > 0) {
+      const breakdown = hasEmojis ? applyEmojiDeltas([], emojis) : undefined;
       await ctx.db.insert(same(table), {
         guildId,
         trackerId,
@@ -81,10 +100,12 @@ export async function adjustRows(
         bucket,
         userId,
         count: delta,
-        ...(hasEmojis ? { emojis: applyEmojiDeltas([], emojis) } : {}),
+        ...(breakdown ? { emojis: breakdown } : {}),
       });
+      if (breakdown) note(b, emojiDiff([], breakdown));
     }
   }
+  return changed;
 }
 
 export async function hiddenFromBoards(ctx: QueryCtx, userId: string) {
@@ -146,4 +167,25 @@ export async function standingOn(
     if (!(await hiddenFromBoards(ctx, row.userId))) ahead++;
   }
   return { count, rank: ahead + 1 };
+}
+
+/**
+ * A whole board's uses of each emoji: "🚩 412, 🟨 98 across everyone". One
+ * read: the totals are kept as reactions are counted (see
+ * `trackers.adjustTotals`). Hidden people count here (they aren't named).
+ * Null when the board has no totals yet, or while a counted row has no
+ * breakdown (from before breakdowns), since the sum would come up short.
+ */
+export async function boardEmojiTotals(
+  ctx: QueryCtx,
+  trackerId: Id<"trackers">,
+  period: Period,
+  bucket: string,
+) {
+  const row = await ctx.db
+    .query("trackerEmojiTotals")
+    .withIndex("by_board", (q) => q.eq("trackerId", trackerId).eq("period", period).eq("bucket", bucket))
+    .unique();
+  if (!row?.complete) return null;
+  return row.emojis.filter((e) => e.count > 0);
 }

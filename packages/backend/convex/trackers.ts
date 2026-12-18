@@ -12,7 +12,7 @@ import { vAnnounce, vChannelMode, vTrackerAccess, vTrackerKind } from "./schema"
 import { checkAnnounceTemplate } from "./lib/announce";
 import { countsInChannel, MAX_FILTER_CHANNELS, type ChannelMode } from "./lib/channels";
 import { audit } from "./lib/audit";
-import { adjustRows, eachEmoji, type EmojiDeltas } from "./lib/boards";
+import { adjustRows, applyEmojiDeltas, boardEmojiTotals, eachEmoji, type EmojiDeltas } from "./lib/boards";
 import { adjustReactorTotals, topReactorsCatchingUp, liveReactorRun, startTopReactors, stopTopReactors } from "./lib/topReactors";
 import { normalizeEmoji, parseEmoji, type ParsedEmoji } from "./lib/emoji";
 import { countReaction, vEmojiInfo } from "./lib/emojiStats";
@@ -24,7 +24,7 @@ import {
   managerQuery,
   requireGuild,
 } from "./lib/functions";
-import { bucketsFor, type Bucket } from "./lib/periods";
+import { bucketsFor, vBucket, vPeriod, type Bucket, type Period } from "./lib/periods";
 import { PHRASE_MAX, PHRASE_MIN } from "./lib/phrase";
 import { DESCRIPTION_MAX, MAX_EMOJIS, MAX_PHRASES } from "./lib/trackerLists";
 
@@ -46,6 +46,16 @@ export function trackerEmojis(t: Doc<"trackers">): ParsedEmoji[] {
   const first: ParsedEmoji = { emoji: t.emoji, emojiDisplay: t.emojiDisplay };
   if (t.emojiImageUrl) first.emojiImageUrl = t.emojiImageUrl;
   return countsEmoji(trackerKind(t)) ? [first, ...(t.extraEmojis ?? [])] : [first];
+}
+
+/**
+ * Whether a tracker keeps board-wide emoji totals (trackerEmojiTotals): reaction
+ * and emoji use trackers with more than one emoji, the ones whose leaderboards
+ * show a per-emoji breakdown. With one emoji, its total is the board's total,
+ * so there's nothing to keep.
+ */
+export function keepsBoardTotals(t: Doc<"trackers">) {
+  return countsEmoji(trackerKind(t)) && trackerEmojis(t).length > 1;
 }
 
 /** The phrases a phrase tracker counts, first one first. Empty for reaction trackers. */
@@ -195,17 +205,26 @@ export const list = managerQuery({
   },
 });
 
-/** How much a tracker has counted, for its dashboard page. */
+/**
+ * How much a tracker has counted, for its dashboard page. `emojis` is each
+ * emoji's all-time uses across everyone, from the same kept totals as the
+ * leaderboards. Null unless the tracker counts more than one emoji (with one,
+ * it would just repeat `total`), and while older rows have no breakdown.
+ */
 export const summary = managerQuery({
   args: { trackerId: v.id("trackers") },
   handler: async (ctx, { guildId, trackerId }) => {
-    await requireTracker(ctx, guildId, trackerId);
+    const tracker = await requireTracker(ctx, guildId, trackerId);
     const rows = await ctx.db
       .query("trackerTotals")
       .withIndex("by_board", (q) => q.eq("trackerId", trackerId).eq("period", "all").eq("bucket", "all"))
       .collect();
     const counted = rows.filter((r) => r.count > 0);
-    return { total: counted.reduce((sum, r) => sum + r.count, 0), people: counted.length };
+    return {
+      total: counted.reduce((sum, r) => sum + r.count, 0),
+      people: counted.length,
+      emojis: keepsBoardTotals(tracker) ? await boardEmojiTotals(ctx, trackerId, "all", "all") : null,
+    };
   },
 });
 
@@ -544,8 +563,14 @@ export const update = managerMutation({
       if (changes.showTopReactors) await startTopReactors(ctx, tracker);
       else await stopTopReactors(ctx, tracker);
     }
+    const updated = (await ctx.db.get(trackerId))!;
+    // Going from one emoji to several or back: drop the board totals. With
+    // several, each board starts again the next time something is counted on it.
+    if (keepsBoardTotals(updated) !== keepsBoardTotals(tracker)) {
+      await ctx.scheduler.runAfter(0, internal.trackers.resetBoardTotals, { trackerId });
+    }
     await audit(ctx, guildId, ctx.actor, "tracker.update", `${tracker.name}: ${notes.join(", ")}`);
-    return publicTracker((await ctx.db.get(trackerId))!);
+    return publicTracker(updated);
   },
 });
 
@@ -591,17 +616,117 @@ export async function upsertProfile(
 
 export { applyEmojiDeltas, eachEmoji, type EmojiDeltas } from "./lib/boards";
 
-/** Change someone's leaderboard rows (who got them). See `adjustRows`. */
-export async function adjustTotals(
+/**
+ * Changes to one tracker's board-wide emoji totals (trackerEmojiTotals),
+ * gathered while people's rows change and written once per board by
+ * `flushBoardChanges`. Jobs that change many rows share one, so each board is
+ * written once per run instead of once per person. Trackers that don't keep
+ * totals (see `keepsBoardTotals`) gather nothing.
+ */
+export type BoardChanges = {
+  guildId: string;
+  trackerId: Id<"trackers">;
+  keep: boolean;
+  boards: Map<string, { period: Period; bucket: string; emojis: EmojiDeltas }>;
+};
+
+export function boardChanges(tracker: Doc<"trackers">): BoardChanges {
+  return { guildId: tracker.guildId, trackerId: tracker._id, keep: keepsBoardTotals(tracker), boards: new Map() };
+}
+
+function noteBoardChange(changes: BoardChanges, { period, bucket }: Bucket, diff: EmojiDeltas) {
+  if (!changes.keep || Object.keys(diff).length === 0) return;
+  const key = `${period}|${bucket}`;
+  const board = changes.boards.get(key) ?? { period, bucket, emojis: {} };
+  for (const [emoji, n] of Object.entries(diff)) board.emojis[emoji] = (board.emojis[emoji] ?? 0) + n;
+  changes.boards.set(key, board);
+}
+
+async function boardTotalsRow(
+  ctx: { db: QueryCtx["db"] },
+  trackerId: Id<"trackers">,
+  period: Period,
+  bucket: string,
+) {
+  return await ctx.db
+    .query("trackerEmojiTotals")
+    .withIndex("by_board", (q) => q.eq("trackerId", trackerId).eq("period", period).eq("bucket", bucket))
+    .unique();
+}
+
+/**
+ * Set a board's emoji totals to the sum of its people's breakdowns. `rows`
+ * must be every row on the board, read in this same mutation.
+ */
+async function writeBoardTotals(
   ctx: MutationCtx,
   guildId: string,
   trackerId: Id<"trackers">,
+  period: Period,
+  bucket: string,
+  rows: Doc<"trackerTotals">[],
+) {
+  const counted = rows.filter((r) => r.count > 0);
+  const complete = counted.every((r) => r.emojis !== undefined);
+  const sums = new Map<string, number>();
+  for (const row of counted) {
+    for (const { emoji, count } of row.emojis ?? []) sums.set(emoji, (sums.get(emoji) ?? 0) + count);
+  }
+  const emojis = [...sums].filter(([, n]) => n > 0).map(([emoji, count]) => ({ emoji, count }));
+  const existing = await boardTotalsRow(ctx, trackerId, period, bucket);
+  if (existing) await ctx.db.patch(existing._id, { emojis, complete });
+  else await ctx.db.insert("trackerEmojiTotals", { guildId, trackerId, period, bucket, emojis, complete });
+  return { complete };
+}
+
+/** Boards with up to this many people are added up on the spot when they have no totals row yet. */
+const SMALL_BOARD = 50;
+
+/**
+ * Write gathered changes. A board with a totals row gets the change. One
+ * without (a new period, or a board from before totals rows) is added up
+ * from its rows instead: on the spot when small, otherwise in its own
+ * mutation so a busy reaction doesn't read a big board.
+ */
+export async function flushBoardChanges(ctx: MutationCtx, changes: BoardChanges) {
+  const { guildId, trackerId, keep } = changes;
+  if (!keep) return;
+  for (const { period, bucket, emojis } of changes.boards.values()) {
+    if (Object.values(emojis).every((n) => n === 0)) continue;
+    const board = await boardTotalsRow(ctx, trackerId, period, bucket);
+    if (board) {
+      await ctx.db.patch(board._id, { emojis: applyEmojiDeltas(board.emojis, emojis) });
+      continue;
+    }
+    const rows = await ctx.db
+      .query("trackerTotals")
+      .withIndex("by_board", (q) => q.eq("trackerId", trackerId).eq("period", period).eq("bucket", bucket))
+      .take(SMALL_BOARD + 1);
+    if (rows.length <= SMALL_BOARD) await writeBoardTotals(ctx, guildId, trackerId, period, bucket, rows);
+    else await ctx.scheduler.runAfter(0, internal.trackers.startBoardTotals, { trackerId, period, bucket });
+  }
+  changes.boards.clear();
+}
+
+/**
+ * Change someone's leaderboard rows (who got them). See `adjustRows`.
+ * Board-wide emoji totals change by the same amount as the breakdowns (when
+ * the tracker keeps them); pass `boards` to gather those and write them later
+ * with `flushBoardChanges`.
+ */
+export async function adjustTotals(
+  ctx: MutationCtx,
+  tracker: Doc<"trackers">,
   userId: string,
   buckets: Bucket[],
   delta: number,
   emojis: EmojiDeltas = {},
+  boards?: BoardChanges,
 ) {
-  await adjustRows(ctx, "trackerTotals", guildId, trackerId, userId, buckets, delta, emojis);
+  const changes = boards ?? boardChanges(tracker);
+  const changed = await adjustRows(ctx, "trackerTotals", tracker.guildId, tracker._id, userId, buckets, delta, emojis);
+  for (const { bucket, emojis: diff } of changed) noteBoardChange(changes, bucket, diff);
+  if (!boards) await flushBoardChanges(ctx, changes);
 }
 
 /**
@@ -641,11 +766,11 @@ async function dropEmoji(
   if (left.length > 0) {
     await ctx.db.patch(event._id, { emojis: left });
     const gone = had.filter((e) => !left.includes(e));
-    await adjustTotals(ctx, tracker.guildId, tracker._id, event.targetId, event.buckets, 0, eachEmoji(gone, -1));
+    await adjustTotals(ctx, tracker, event.targetId, event.buckets, 0, eachEmoji(gone, -1));
     await adjustReactorTotals(ctx, tracker, event, 0, eachEmoji(gone, -1));
     return false;
   }
-  await adjustTotals(ctx, tracker.guildId, tracker._id, event.targetId, event.buckets, -1, eachEmoji(had, -1));
+  await adjustTotals(ctx, tracker, event.targetId, event.buckets, -1, eachEmoji(had, -1));
   await adjustReactorTotals(ctx, tracker, event, -1, eachEmoji(had, -1));
   await ctx.db.delete(event._id);
   return true;
@@ -707,7 +832,7 @@ export const recordReaction = botMutation({
         const emojis = eventEmojis(duplicate, tracker);
         if (!emojis.includes(key)) {
           await ctx.db.patch(duplicate._id, { emojis: [...emojis, key] });
-          await adjustTotals(ctx, args.guildId, tracker._id, duplicate.targetId, duplicate.buckets, 0, {
+          await adjustTotals(ctx, tracker, duplicate.targetId, duplicate.buckets, 0, {
             [key]: 1,
           });
           await adjustReactorTotals(ctx, tracker, duplicate, 0, { [key]: 1 });
@@ -730,7 +855,7 @@ export const recordReaction = botMutation({
         buckets,
         reactorRun,
       });
-      await adjustTotals(ctx, args.guildId, tracker._id, args.targetId, buckets, 1, { [key]: 1 });
+      await adjustTotals(ctx, tracker, args.targetId, buckets, 1, { [key]: 1 });
       await adjustReactorTotals(ctx, tracker, { reactorId: args.reactor.userId, buckets, reactorRun }, 1, { [key]: 1 });
       counted.push(tracker.name);
       if (tracker.announce) {
@@ -760,7 +885,7 @@ export const recordReaction = botMutation({
         const emojis = eventEmojis(duplicate, tracker);
         if (!emojis.includes(key)) {
           await ctx.db.patch(duplicate._id, { emojis: [...emojis, key] });
-          await adjustTotals(ctx, args.guildId, tracker._id, duplicate.targetId, duplicate.buckets, 0, { [key]: 1 });
+          await adjustTotals(ctx, tracker, duplicate.targetId, duplicate.buckets, 0, { [key]: 1 });
         }
         continue;
       }
@@ -778,7 +903,7 @@ export const recordReaction = botMutation({
         buckets,
         reacted: true,
       });
-      await adjustTotals(ctx, args.guildId, tracker._id, args.reactor.userId, buckets, 1, { [key]: 1 });
+      await adjustTotals(ctx, tracker, args.reactor.userId, buckets, 1, { [key]: 1 });
       counted.push(tracker.name);
       if (tracker.announce) {
         await ctx.scheduler.runAfter(0, internal.announcements.send, {
@@ -931,7 +1056,7 @@ export const setPhraseMatches = botMutation({
           ...(isUse ? { emojis: used } : {}),
           buckets,
         });
-        await adjustTotals(ctx, args.guildId, tracker._id, args.author.userId, buckets, 1, eachEmoji(used, 1));
+        await adjustTotals(ctx, tracker, args.author.userId, buckets, 1, eachEmoji(used, 1));
         counted.push(tracker.name);
         if (isUse && tracker.announce) {
           await ctx.scheduler.runAfter(0, internal.announcements.send, {
@@ -946,7 +1071,7 @@ export const setPhraseMatches = botMutation({
       } else if (!saysIt && existing && tracker.enabled) {
         // Edited so it no longer matches, or deleted. (Disabled trackers keep their counts.)
         const had = isUse ? eventEmojis(existing, tracker) : [];
-        await adjustTotals(ctx, args.guildId, tracker._id, existing.targetId, existing.buckets, -1, eachEmoji(had, -1));
+        await adjustTotals(ctx, tracker, existing.targetId, existing.buckets, -1, eachEmoji(had, -1));
         await ctx.db.delete(existing._id);
         removed++;
       } else if (isUse && saysIt && existing && tracker.enabled) {
@@ -956,7 +1081,7 @@ export const setPhraseMatches = botMutation({
         const gone = had.filter((e) => !used.includes(e));
         if (added.length > 0 || gone.length > 0) {
           await ctx.db.patch(existing._id, { emojis: used });
-          await adjustTotals(ctx, args.guildId, tracker._id, existing.targetId, existing.buckets, 0, emojiChanges(added, gone));
+          await adjustTotals(ctx, tracker, existing.targetId, existing.buckets, 0, emojiChanges(added, gone));
         }
       }
     }
@@ -989,8 +1114,12 @@ export const purge = internalMutation({
       .query("backfills")
       .withIndex("by_tracker", (q) => q.eq("trackerId", trackerId))
       .take(PAGE);
-    for (const row of [...totals, ...reactorTotals, ...events, ...backfills]) await ctx.db.delete(row._id);
-    if (totals.length === PAGE || reactorTotals.length === PAGE || events.length === PAGE || backfills.length === PAGE) {
+    const boards = await ctx.db
+      .query("trackerEmojiTotals")
+      .withIndex("by_board", (q) => q.eq("trackerId", trackerId))
+      .take(PAGE);
+    for (const row of [...totals, ...reactorTotals, ...events, ...backfills, ...boards]) await ctx.db.delete(row._id);
+    if ([totals, reactorTotals, events, backfills, boards].some((rows) => rows.length === PAGE)) {
       await ctx.scheduler.runAfter(0, internal.trackers.purge, { trackerId });
     }
   },
@@ -1027,10 +1156,15 @@ export const rebuildTracker = internalMutation({
         .query("trackerTotals")
         .withIndex("by_tracker", (q) => q.eq("trackerId", trackerId))
         .take(PAGE);
-      for (const row of totals) await ctx.db.delete(row._id);
+      // Emoji totals go too. Counting adds them back up as it fills the rows.
+      const boards = await ctx.db
+        .query("trackerEmojiTotals")
+        .withIndex("by_board", (q) => q.eq("trackerId", trackerId))
+        .take(PAGE);
+      for (const row of [...totals, ...boards]) await ctx.db.delete(row._id);
       await ctx.scheduler.runAfter(0, internal.trackers.rebuildTracker, {
         trackerId,
-        phase: totals.length === PAGE ? "clear" : "count",
+        phase: totals.length === PAGE || boards.length === PAGE ? "clear" : "count",
         cursor: null,
       });
       return;
@@ -1041,12 +1175,14 @@ export const rebuildTracker = internalMutation({
       .withIndex("by_tracker", (q) => q.eq("trackerId", trackerId))
       .paginate({ cursor: cursor ?? null, numItems: PAGE });
     const hasEmojis = countsEmoji(trackerKind(tracker));
+    const boards = boardChanges(tracker);
     for (const event of page.page) {
       const buckets = bucketsFor(event.at, guild.timezone, guild.weekStart);
       const emojis = hasEmojis ? eventEmojis(event, tracker) : [];
       await ctx.db.patch(event._id, { buckets, ...(hasEmojis ? { emojis } : {}) });
-      await adjustTotals(ctx, tracker.guildId, trackerId, event.targetId, buckets, 1, eachEmoji(emojis, 1));
+      await adjustTotals(ctx, tracker, event.targetId, buckets, 1, eachEmoji(emojis, 1), boards);
     }
+    await flushBoardChanges(ctx, boards);
     if (!page.isDone) {
       await ctx.scheduler.runAfter(0, internal.trackers.rebuildTracker, {
         trackerId,
@@ -1087,14 +1223,16 @@ export const fillEmojiBreakdowns = internalMutation({
 });
 
 /**
- * "clear" starts each row's breakdown from empty. "count" then adds every
- * event from before the clear finished; reactions after that are counted live
- * into the emptied rows, so nothing is counted twice.
+ * "clear" starts each row's breakdown from empty. "boards" then drops the
+ * tracker's emoji totals, which no longer match the emptied rows. "count"
+ * adds every event from before the clear finished; reactions after that are
+ * counted live into the emptied rows, so nothing is counted twice. Emoji
+ * totals are added up again from the rows as counting reaches each board.
  */
 export const fillTrackerBreakdown = internalMutation({
   args: {
     trackerId: v.id("trackers"),
-    phase: v.union(v.literal("clear"), v.literal("count")),
+    phase: v.union(v.literal("clear"), v.literal("boards"), v.literal("count")),
     cursor: v.optional(v.union(v.string(), v.null())),
     /** Count events before this time. Set when the clear phase ends. */
     before: v.optional(v.number()),
@@ -1110,9 +1248,23 @@ export const fillTrackerBreakdown = internalMutation({
       for (const row of page.page) await ctx.db.patch(row._id, { emojis: [] });
       await ctx.scheduler.runAfter(0, internal.trackers.fillTrackerBreakdown, {
         trackerId,
-        phase: page.isDone ? "count" : "clear",
+        phase: page.isDone ? "boards" : "clear",
         cursor: page.isDone ? null : page.continueCursor,
         ...(page.isDone ? { before: Date.now() } : {}),
+      });
+      return;
+    }
+    if (phase === "boards") {
+      const boards = await ctx.db
+        .query("trackerEmojiTotals")
+        .withIndex("by_board", (q) => q.eq("trackerId", trackerId))
+        .take(PAGE);
+      for (const row of boards) await ctx.db.delete(row._id);
+      await ctx.scheduler.runAfter(0, internal.trackers.fillTrackerBreakdown, {
+        trackerId,
+        phase: boards.length === PAGE ? "boards" : "count",
+        cursor: null,
+        before,
       });
       return;
     }
@@ -1134,9 +1286,11 @@ export const fillTrackerBreakdown = internalMutation({
         rows.set(key, row);
       }
     }
+    const boards = boardChanges(tracker);
     for (const { userId, bucket, emojis } of rows.values()) {
-      await adjustTotals(ctx, tracker.guildId, trackerId, userId, [bucket], 0, emojis);
+      await adjustTotals(ctx, tracker, userId, [bucket], 0, emojis, boards);
     }
+    await flushBoardChanges(ctx, boards);
     if (!page.isDone) {
       await ctx.scheduler.runAfter(0, internal.trackers.fillTrackerBreakdown, {
         trackerId,
@@ -1145,5 +1299,122 @@ export const fillTrackerBreakdown = internalMutation({
         before: cutoff,
       });
     }
+  },
+});
+
+// ---------------------------------------------------- board emoji totals
+
+/**
+ * Add up a big board's emoji totals when it first needs a totals row (see
+ * `flushBoardChanges`). If another run made the row first, changes since then
+ * are already in it.
+ */
+export const startBoardTotals = internalMutation({
+  args: { trackerId: v.id("trackers"), period: vPeriod, bucket: v.string() },
+  handler: async (ctx, { trackerId, period, bucket }) => {
+    const tracker = await ctx.db.get(trackerId);
+    if (!tracker || !keepsBoardTotals(tracker) || (await boardTotalsRow(ctx, trackerId, period, bucket))) return;
+    const rows = await ctx.db
+      .query("trackerTotals")
+      .withIndex("by_board", (q) => q.eq("trackerId", trackerId).eq("period", period).eq("bucket", bucket))
+      .collect();
+    await writeBoardTotals(ctx, tracker.guildId, trackerId, period, bucket, rows);
+  },
+});
+
+/**
+ * One-time job: give every board of every multi-emoji tracker its emoji totals,
+ * added up from the people's breakdowns. After that, counting keeps them up
+ * to date. Run once after deploying emoji totals:
+ * `npx convex run trackers:fillEmojiTotals`. Safe to run again.
+ */
+export const fillEmojiTotals = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    let started = 0;
+    for await (const tracker of ctx.db.query("trackers")) {
+      if (!keepsBoardTotals(tracker)) continue;
+      await ctx.scheduler.runAfter(0, internal.trackers.fillTrackerEmojiTotals, { trackerId: tracker._id });
+      started++;
+    }
+    return { started };
+  },
+});
+
+/**
+ * A tracker's emoji list went from one emoji to several or back. Drops its
+ * emoji totals a page at a time, so no row left from before counts on. Going
+ * to several, totals start from then on: past boards stay without a row and
+ * show no totals line, and each board counting touches next (this week, this
+ * month, all time) is added up from its rows on that first write (see
+ * `flushBoardChanges`). Rows that write makes before this runs are dropped
+ * too, and made again on the next write.
+ */
+export const resetBoardTotals = internalMutation({
+  args: { trackerId: v.id("trackers") },
+  handler: async (ctx, { trackerId }) => {
+    const boards = await ctx.db
+      .query("trackerEmojiTotals")
+      .withIndex("by_board", (q) => q.eq("trackerId", trackerId))
+      .take(PAGE);
+    for (const row of boards) await ctx.db.delete(row._id);
+    if (boards.length === PAGE) {
+      await ctx.scheduler.runAfter(0, internal.trackers.resetBoardTotals, { trackerId });
+    }
+  },
+});
+
+/** About how many leaderboard rows one run of `fillTrackerEmojiTotals` reads. */
+const FILL_ROWS = 2000;
+
+/** The first board after `after` that has rows, in index order (or the very first). */
+async function nextBoard(ctx: MutationCtx, trackerId: Id<"trackers">, after?: Bucket) {
+  const boards = () => ctx.db.query("trackerTotals");
+  const row = !after
+    ? await boards()
+        .withIndex("by_board", (q) => q.eq("trackerId", trackerId))
+        .first()
+    : ((await boards()
+        .withIndex("by_board", (q) =>
+          q.eq("trackerId", trackerId).eq("period", after.period).gt("bucket", after.bucket),
+        )
+        .first()) ??
+      (await boards()
+        .withIndex("by_board", (q) => q.eq("trackerId", trackerId).gt("period", after.period))
+        .first()));
+  return row ? { period: row.period, bucket: row.bucket } : null;
+}
+
+/**
+ * Add up each of a tracker's boards in turn, a board at a time so each sum
+ * matches its rows exactly. If a board has rows from before breakdowns, it
+ * starts `fillTrackerBreakdown` instead, which fills those in and adds up
+ * every board again as it goes.
+ */
+export const fillTrackerEmojiTotals = internalMutation({
+  args: { trackerId: v.id("trackers"), after: v.optional(vBucket) },
+  handler: async (ctx, { trackerId, after }) => {
+    const tracker = await ctx.db.get(trackerId);
+    if (!tracker || !keepsBoardTotals(tracker)) return;
+    let position = after;
+    let read = 0;
+    while (read < FILL_ROWS) {
+      const board = await nextBoard(ctx, trackerId, position);
+      if (!board) return;
+      const rows = await ctx.db
+        .query("trackerTotals")
+        .withIndex("by_board", (q) =>
+          q.eq("trackerId", trackerId).eq("period", board.period).eq("bucket", board.bucket),
+        )
+        .collect();
+      read += rows.length;
+      const { complete } = await writeBoardTotals(ctx, tracker.guildId, trackerId, board.period, board.bucket, rows);
+      if (!complete) {
+        await ctx.scheduler.runAfter(0, internal.trackers.fillTrackerBreakdown, { trackerId, phase: "clear" });
+        return;
+      }
+      position = board;
+    }
+    await ctx.scheduler.runAfter(0, internal.trackers.fillTrackerEmojiTotals, { trackerId, after: position });
   },
 });

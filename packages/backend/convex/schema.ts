@@ -605,6 +605,26 @@ export default defineSchema({
     .index("by_board_user", ["trackerId", "period", "bucket", "userId"])
     .index("by_tracker", ["trackerId"]),
 
+  /**
+   * Reaction and emoji use trackers with more than one emoji: each emoji's uses across
+   * everyone on one board (a tracker's period bucket), so leaderboards read
+   * one row instead of adding up every person's. Single-emoji trackers keep
+   * none: their one emoji's total is the board's. Kept in step with the per-person breakdowns in
+   * trackerTotals by `adjustTotals`: always their sum.
+   */
+  trackerEmojiTotals: defineTable({
+    guildId: v.string(),
+    trackerId: v.id("trackers"),
+    period: vPeriod,
+    bucket: v.string(),
+    emojis: v.array(v.object({ emoji: v.string(), count: v.number() })),
+    /**
+     * False while a counted row on the board has no breakdown yet (from
+     * before breakdowns), so the sum would come up short. Not shown then.
+     */
+    complete: v.boolean(),
+  }).index("by_board", ["trackerId", "period", "bucket"]),
+
   // ------------------------------------------------------------- streams
 
   /** One row per followed streamer, shared by every guild that follows them. */

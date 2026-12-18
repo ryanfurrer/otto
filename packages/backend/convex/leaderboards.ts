@@ -14,7 +14,7 @@ import {
   PERMISSION_TTL_MS,
 } from "./lib/functions";
 import { leaderboardVisibility } from "./lib/visibility";
-import { topRows, type BoardTable } from "./lib/boards";
+import { boardEmojiTotals, topRows, type BoardTable } from "./lib/boards";
 import { topReactorsCatchingUp } from "./lib/topReactors";
 import {
   PERIODS,
@@ -25,7 +25,7 @@ import {
   vPeriod,
   type Period,
 } from "./lib/periods";
-import { trackerEmojis, trackerKind } from "./trackers";
+import { keepsBoardTotals, trackerEmojis, trackerKind } from "./trackers";
 
 /**
  * What the signed-in web viewer knows about their place in a server, from the
@@ -308,6 +308,12 @@ export const get = query({
       limit,
       view === "reactors" ? "trackerReactorTotals" : "trackerTotals",
     );
+    // The board's emoji totals (who got them), whichever side is ranked. One
+    // read: they're kept as things are counted. Single-emoji trackers keep
+    // none; their one emoji's total is the board's.
+    const emojiTotals = keepsBoardTotals(tracker)
+      ? await boardEmojiTotals(ctx, tracker._id, args.period, bucket)
+      : null;
 
     return {
       tracker: boardTracker(tracker),
@@ -319,6 +325,8 @@ export const get = query({
       label: bucketLabel(args.period, bucket),
       leaderboardVisibility: leaderboardVisibility(guild),
       entries,
+      /** Multi-emoji reaction and emoji use trackers: each emoji's uses across everyone on this board. Null until complete. */
+      emojiTotals,
     };
   },
 });

@@ -7,6 +7,7 @@ import {
 import { api, convex, secret } from "../../core/convex";
 import { env } from "../../core/env";
 import type { GuildCommandSource, SlashCommand } from "../../core/types";
+import { emojiCounts, emojiTotalsLine } from "./emoji-counts";
 import { watchTrackers, type LiveTracker } from "./live";
 import { PERIOD_CHOICES, medal, trackerLabel, type PeriodValue } from "./shared";
 
@@ -58,16 +59,13 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
   // Trackers that count more than one emoji show which, and each person's breakdown.
   const emojis = board.tracker.emojis;
   const breakdown = emojis.length > 1;
-  const byEmoji = (counts: { emoji: string; count: number }[] | undefined) =>
-    emojis
-      .map((e) => ({ display: e.emojiDisplay, count: counts?.find((c) => c.emoji === e.emoji)?.count ?? 0 }))
-      .filter((e) => e.count > 0)
-      .map((e) => `${e.display} ${e.count}`)
-      .join("  ");
+  // "🙌 412  👏 98 across everyone" in this period, for trackers with more than one
+  // emoji. None for a board without totals, like a period from before a second emoji.
+  const totals = emojiTotalsLine(emojis, board.emojiTotals);
   const rows = (withBreakdown: boolean) =>
     board.entries.map((e) => {
       const line = `${medal(e.rank)} <@${e.userId}> (**${e.count}**)`;
-      const parts = withBreakdown ? byEmoji(e.emojis) : "";
+      const parts = withBreakdown ? emojiCounts(emojis, e.emojis) : "";
       return parts ? `${line}\n-# ${parts}` : line;
     });
   // Lots of server emoji could pass Discord's 4096-character limit: drop the breakdowns then.
@@ -97,6 +95,7 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
         ...(board.catchingUp ? ["-# Still counting reactions from before this was turned on."] : []),
         ...(board.tracker.description ? [`-# ${board.tracker.description}`] : []),
         ...(breakdown ? [`-# Counts ${emojis.map((e) => e.emojiDisplay).join(" ")}`] : []),
+        ...(totals ? [totals] : []),
         ...(reactors || board.tracker.description || breakdown ? [""] : []),
         ...lines,
       ].join("\n"),
