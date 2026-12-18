@@ -18,7 +18,8 @@ import {
 import { DiscordMarkdown } from "@/components/app/discord-markdown"
 import { GuildAvatar, UserAvatar } from "@/components/app/guild-avatar"
 import { RowActions } from "@/components/app/row-actions"
-import { SavedEmbeds, SavedFiles, type MediaContext } from "@/components/app/saved-media"
+import { LightboxGroup } from "@/components/app/image-lightbox"
+import { SavedEmbeds, SavedFiles, savedMedia, type MediaContext } from "@/components/app/saved-media"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -300,6 +301,8 @@ type Saved = FunctionReturnType<typeof api.saved.list>["page"][number]
 function SavedItem({ item, showServer, media }: { item: Saved; showServer: boolean; media: MediaContext }) {
   const [removing, setRemoving] = React.useState(false)
   const where = item.channelName ? `#${item.channelName}` : "a channel"
+  // The message's images and videos, so clicking one opens a viewer that steps through them all.
+  const gallery = React.useMemo(() => savedMedia(item, media), [item, media])
 
   return (
     <Item variant="outline" className="items-start">
@@ -326,8 +329,10 @@ function SavedItem({ item, showServer, media }: { item: Saved; showServer: boole
         ) : item.attachments === 0 && item.embeds.length === 0 ? (
           <p className="text-sm text-muted-foreground">No text.</p>
         ) : null}
-        <SavedFiles item={item} ctx={media} />
-        <SavedEmbeds item={item} ctx={media} />
+        <LightboxGroup items={gallery} discordUrl={item.url}>
+          <SavedFiles item={item} ctx={media} />
+          <SavedEmbeds item={item} ctx={media} />
+        </LightboxGroup>
         <ItemDescription className="mt-1 flex items-center gap-1.5 text-xs">
           {showServer ? (
             <>
