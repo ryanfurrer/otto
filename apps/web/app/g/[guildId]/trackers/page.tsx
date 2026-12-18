@@ -17,6 +17,7 @@ import { useGuild } from "@/components/app/guild-context"
 import { atLimit, ListLimitFooter } from "@/components/app/list-limit"
 import { JobStatus, type Tracker } from "@/components/app/trackers/backfill"
 import { UnreadableChannels } from "@/components/app/trackers/fields"
+import { VoiceSeatPicker, type VoiceSeat } from "@/components/app/pickers"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ChoiceCards } from "@/components/ui/choice-cards"
@@ -213,7 +214,7 @@ function NewTrackerDialog({
   const create = useMutation(api.trackers.create)
   const [open, setOpen] = useControlledOpen(control)
   const [pending, setPending] = React.useState(false)
-  const empty = { kind: "reaction" as Tracker["kind"], name: "", emoji: "", phrase: "" }
+  const empty = { kind: "reaction" as Tracker["kind"], name: "", emoji: "", phrase: "", voiceSeat: null as VoiceSeat | null }
   const [form, setForm] = React.useState(empty)
 
   // Start blank each time the dialog opens, however it was opened.
@@ -223,6 +224,7 @@ function NewTrackerDialog({
     if (open) setForm(empty)
   }
   const isPhrase = form.kind === "phrase"
+  const isSound = form.kind === "soundboard"
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -234,6 +236,7 @@ function NewTrackerDialog({
         name: form.name,
         emoji: form.emoji,
         ...(isPhrase ? { phrase: form.phrase } : {}),
+        ...(isSound && form.voiceSeat ? { voiceSeat: form.voiceSeat } : {}),
       })
       toast.add({ title: `Created ${trackerLabel(created)}`, type: "success" })
       setOpen(false)
@@ -317,6 +320,17 @@ function NewTrackerDialog({
                 />
               </Field>
             </div>
+            {isSound && (
+              <Field>
+                <FieldLabel htmlFor="new-tracker-voice">Where Otto sits</FieldLabel>
+                <VoiceSeatPicker
+                  id="new-tracker-voice"
+                  value={form.voiceSeat}
+                  onChange={(voiceSeat) => setForm({ ...form, voiceSeat })}
+                />
+                <FieldDescription>Otto joins it muted and deafened while people are there.</FieldDescription>
+              </Field>
+            )}
             {isPhrase && (
               <Field>
                 <FieldLabel htmlFor="new-tracker-phrase">Phrase</FieldLabel>
@@ -337,7 +351,11 @@ function NewTrackerDialog({
             <Button
               type="submit"
               disabled={
-                pending || !form.name.trim() || !form.emoji.trim() || (isPhrase && form.phrase.trim().length < 2)
+                pending ||
+                !form.name.trim() ||
+                !form.emoji.trim() ||
+                (isPhrase && form.phrase.trim().length < 2) ||
+                (isSound && !form.voiceSeat)
               }
             >
               {pending && <Spinner data-icon="inline-start" />}

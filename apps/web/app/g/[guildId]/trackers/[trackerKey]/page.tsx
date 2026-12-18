@@ -7,6 +7,7 @@ import { useAction, useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import { DEFAULT_RESCIND_TEMPLATE, defaultAnnounceTemplate } from "@repo/backend/convex/lib/announce"
 import { DESCRIPTION_MAX, MAX_EMOJIS, MAX_PHRASES } from "@repo/backend/convex/lib/trackerLists"
+import { countsInChannel } from "@repo/backend/convex/lib/channels"
 import { Icon } from "@/components/ui/icon"
 import {
   Add01Icon,
@@ -25,7 +26,7 @@ import { BackLink } from "@/components/app/links"
 import { DangerZone } from "@/components/app/danger-zone"
 import { useGuild } from "@/components/app/guild-context"
 import { countedText, reactionsText, trackerLabel } from "@/components/app/leaderboard-view"
-import { RolePicker, SoundPicker, type SoundOption } from "@/components/app/pickers"
+import { RolePicker, SoundPicker, VoiceSeatPicker, type SoundOption } from "@/components/app/pickers"
 import { BackfillDialog, JobStatus, type Tracker } from "@/components/app/trackers/backfill"
 import {
   AnnounceEditor,
@@ -170,7 +171,12 @@ export default function TrackerPage() {
   const isSound = tracker.kind === "soundboard"
   const sections = [
     { id: "basics", label: "Basics" },
-    ...(isSound ? [{ id: "sounds", label: "Sounds" }] : []),
+    ...(isSound
+      ? [
+          { id: "sounds", label: "Sounds" },
+          { id: "voice", label: "Voice" },
+        ]
+      : []),
     ...(isReaction ? [{ id: "access", label: "Who can react" }] : []),
     { id: "channels", label: "Channels" },
     ...(announces ? [{ id: "announcements", label: "Announcements" }] : []),
@@ -187,6 +193,7 @@ export default function TrackerPage() {
       <SectionNavLayout sections={sections}>
         <BasicsCard tracker={tracker} />
         {isSound && <SoundsCard tracker={tracker} />}
+        {isSound && <VoiceCard tracker={tracker} />}
         {isReaction && <AccessCard tracker={tracker} />}
         <ChannelsCard tracker={tracker} />
         {announces && <AnnounceCard tracker={tracker} />}
@@ -566,13 +573,6 @@ function SoundsCard({ tracker }: { tracker: Tracker }) {
                 ]}
               />
             </Field>
-            <p className="max-w-prose text-sm text-pretty text-muted-foreground">
-              Discord only tells Otto about sounds played in the voice channel it&apos;s in. So while people are in a
-              voice channel this tracker counts in, Otto joins the busiest one, muted and deafened, and leaves when
-              everyone has. Sounds played in another voice channel at the same time, or while Otto is offline,
-              aren&apos;t counted, and Discord keeps no history of past ones. Otto needs View Channel and Connect in
-              those channels.
-            </p>
           </FieldGroup>
         </CardContent>
         <SaveFooter
@@ -581,6 +581,69 @@ function SoundsCard({ tracker }: { tracker: Tracker }) {
           onReset={reset}
           disabled={draft.mode === "only" && draft.ids.length === 0}
         />
+      </form>
+    </Card>
+  )
+}
+
+/** Soundboard trackers: the voice channel Otto sits in to hear sounds, or the busiest one. */
+function VoiceCard({ tracker }: { tracker: Tracker }) {
+  const { resources, channelName } = useGuild()
+  const { draft, setDraft, dirty, reset } = useDraft({ seat: tracker.voiceSeat })
+  const { save, pending } = useSave(tracker)
+  const seat = draft.seat
+  // A picked channel this tracker's Channels setting leaves out: Otto would sit there and count nothing.
+  const picked = seat && seat !== "busiest" ? resources?.allChannels.find((c) => c.id === seat.channelId) : undefined
+  const leftOut =
+    picked && !countsInChannel(tracker, picked.parentId ? [picked.id, picked.parentId] : [picked.id])
+
+  return (
+    <Card variant="plain" id="voice" className={SECTION_SCROLL_MARGIN}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (seat) void save({ voiceSeat: seat })
+        }}
+        className="flex flex-col gap-6"
+      >
+        <CardHeader>
+          <CardTitle>Voice</CardTitle>
+          <CardDescription>
+            Where Otto sits to hear sounds. Discord only tells Otto about sounds played in the voice channel it&apos;s
+            in.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="tracker-voice">Where Otto sits</FieldLabel>
+              <VoiceSeatPicker
+                id="tracker-voice"
+                value={seat}
+                onChange={(next) => setDraft({ seat: next })}
+              />
+              {leftOut ? (
+                <p className="text-sm text-pretty text-warning">
+                  This tracker&apos;s Channels setting leaves out {channelName(picked.id)}, so sounds played there
+                  won&apos;t count.
+                </p>
+              ) : (
+                <FieldDescription>
+                  {seat === "busiest"
+                    ? "Otto joins the busiest voice channel this tracker counts in."
+                    : "Otto joins this voice channel."}
+                </FieldDescription>
+              )}
+            </Field>
+            <p className="max-w-prose text-sm text-pretty text-muted-foreground">
+              Otto joins muted and deafened while people are there, stays while anyone is, and leaves when everyone
+              has. It can only be in one voice channel at a time, so sounds played in other voice channels, or while
+              Otto is offline, aren&apos;t counted. Discord keeps no history of past ones. Otto needs View Channel and
+              Connect in the channel.
+            </p>
+          </FieldGroup>
+        </CardContent>
+        <SaveFooter dirty={dirty} pending={pending} onReset={reset} disabled={!seat} />
       </form>
     </Card>
   )
@@ -671,7 +734,7 @@ function ChannelsCard({ tracker }: { tracker: Tracker }) {
           <CardTitle>Channels</CardTitle>
           <CardDescription>
             {tracker.kind === "soundboard"
-              ? "Which voice channels it counts in. Otto only joins voice channels it counts in."
+              ? "Which voice channels it counts sounds in."
               : "Where it counts."}
           </CardDescription>
         </CardHeader>

@@ -9,6 +9,7 @@ import {
   MessageFlags,
   PermissionFlagsBits,
   SlashCommandBuilder,
+  type ChatInputCommandInteraction,
 } from "discord.js";
 import type { FunctionReturnType } from "convex/server";
 import { api, botAuth, convex, convexLive, errorMessage, secret } from "../../core/convex";
@@ -124,6 +125,15 @@ const tracker: SlashCommand = {
             .setDescription("Sound names to count, separated by commas (default: every sound)")
             .setMaxLength(1000),
         )
+        .addChannelOption((o) =>
+          o
+            .setName("voice-channel")
+            .setDescription("The voice channel Otto sits in to hear sounds")
+            .addChannelTypes(ChannelType.GuildVoice),
+        )
+        .addBooleanOption((o) =>
+          o.setName("follow-busiest").setDescription("Instead, Otto follows the busiest voice channel it counts in"),
+        )
         .addStringOption((o) => o.setName("emoji").setDescription("Shown with its name (default: 🔊)"))
         .addStringOption((o) =>
           o.setName("description").setDescription("What it's for, shown with its leaderboard").setMaxLength(DESCRIPTION_MAX),
@@ -162,6 +172,15 @@ const tracker: SlashCommand = {
             .setName("sounds")
             .setDescription('Soundboard trackers: sound names separated by commas, or "all"')
             .setMaxLength(1000),
+        )
+        .addChannelOption((o) =>
+          o
+            .setName("voice-channel")
+            .setDescription("Soundboard trackers: the voice channel Otto sits in")
+            .addChannelTypes(ChannelType.GuildVoice),
+        )
+        .addBooleanOption((o) =>
+          o.setName("follow-busiest").setDescription("Soundboard trackers: Otto follows the busiest voice channel it counts in"),
         )
         .addBooleanOption((o) => o.setName("restricted").setDescription("Reaction trackers: only managers and chosen roles can use it"))
         .addBooleanOption((o) => o.setName("allow-self").setDescription("Reaction trackers: count reactions to your own messages"))
@@ -341,6 +360,12 @@ const tracker: SlashCommand = {
       }
       case "create-soundboard": {
         const sounds = interaction.options.getString("sounds");
+        const voiceSeat = seatFromOptions(interaction);
+        if (!voiceSeat) {
+          return reply(
+            "Pick where Otto sits in voice to hear sounds: a `voice-channel`, or `follow-busiest` to follow the busiest voice channel it counts in.",
+          );
+        }
         const created = await convex().mutation(api.trackers.create, {
           ...base,
           kind: "soundboard",
@@ -348,10 +373,11 @@ const tracker: SlashCommand = {
           description: interaction.options.getString("description") ?? undefined,
           emoji: interaction.options.getString("emoji") ?? "🔊",
           sounds: sounds === null ? [] : await resolveSounds(base, sounds),
+          voiceSeat,
         });
         return reply(
           `Created ${describe(created)}\n` +
-            "-# Discord only tells Otto about sounds played in the voice channel it's in, so Otto joins the busiest voice channel this tracker counts in (muted and deafened) while people are there.",
+            "-# Discord only tells Otto about sounds played in the voice channel it's in, so Otto joins (muted and deafened) while people are there, and leaves when everyone has.",
         );
       }
       case "edit": {
@@ -360,6 +386,8 @@ const tracker: SlashCommand = {
         const emoji = interaction.options.getString("emoji");
         const phrase = interaction.options.getString("phrase");
         const sounds = interaction.options.getString("sounds");
+        const voiceSeat = seatFromOptions(interaction);
+        if (voiceSeat && t.kind !== "soundboard") throw new UserError("Only soundboard trackers sit in voice.");
         const description = interaction.options.getString("description");
         const updated = await convex().mutation(api.trackers.update, {
           ...base,
@@ -371,6 +399,7 @@ const tracker: SlashCommand = {
           matchCase: interaction.options.getBoolean("match-case") ?? undefined,
           countReactions: interaction.options.getBoolean("count-reactions") ?? undefined,
           sounds: sounds === null ? undefined : await resolveSounds(base, sounds),
+          voiceSeat,
           access: restricted === null ? undefined : restricted ? "roles" : "everyone",
           allowSelf: interaction.options.getBoolean("allow-self") ?? undefined,
           enabled: interaction.options.getBoolean("enabled") ?? undefined,
@@ -629,7 +658,12 @@ function countsText(t: FunctionReturnType<typeof api.trackers.list>[number]) {
     case "phrase":
       return `counts ${t.phrases.map((p) => `"${p}"`).join(", ")}${t.matchCase ? " (exact case)" : ""}`;
     case "soundboard":
-      return `counts who plays ${t.sounds.length ? t.sounds.map((s) => `"${s.name}"`).join(", ") : "soundboard sounds"} in voice`;
+      return (
+        `counts who plays ${t.sounds.length ? t.sounds.map((s) => `"${s.name}"`).join(", ") : "soundboard sounds"} in voice, ` +
+        (t.voiceSeat === "busiest" || !t.voiceSeat
+          ? "Otto follows the busiest voice channel"
+          : `Otto sits in <#${t.voiceSeat.channelId}>`)
+      );
     case "emojiUse":
       return (
         `counts who uses ${t.emojis.map((e) => e.emojiDisplay).join(" ")} in messages` +
@@ -644,6 +678,18 @@ function countsText(t: FunctionReturnType<typeof api.trackers.list>[number]) {
         (t.allowSelf ? ", self-reactions count" : "")
       );
   }
+}
+
+/**
+ * Where Otto sits, from the `voice-channel` and `follow-busiest` options.
+ * Undefined when neither says where.
+ */
+function seatFromOptions(interaction: ChatInputCommandInteraction<"cached">) {
+  const channel = interaction.options.getChannel("voice-channel", false, [ChannelType.GuildVoice]);
+  const busiest = interaction.options.getBoolean("follow-busiest");
+  if (channel && busiest) throw new UserError("Pick a `voice-channel` or `follow-busiest`, not both.");
+  if (channel) return { channelId: channel.id };
+  return busiest ? ("busiest" as const) : undefined;
 }
 
 /** Sound names someone typed, as the sounds to save. "all" means every sound. */

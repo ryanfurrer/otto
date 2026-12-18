@@ -4,9 +4,11 @@
  * Discord only tells a bot about soundboard sounds played in the voice channel
  * the bot itself is in (the VOICE_CHANNEL_EFFECT_SEND event, which needs the
  * GuildVoiceStates intent). So in a server with a soundboard tracker, Otto
- * joins the busiest voice channel those trackers count in, muted and deafened,
- * and leaves when everyone has. Otto can only be in one voice channel per
- * server, so sounds played in other channels at the same time aren't counted.
+ * joins a voice channel, muted and deafened, while people are in it, and
+ * leaves when everyone has. Each tracker has a seat: the voice channel a
+ * manager picked, or "busiest" for the busiest voice channel it counts in.
+ * Otto can only be in one voice channel per server, so sounds played in other
+ * channels at the same time aren't counted.
  *
  * If a moderator disconnects Otto, it stays out of that channel until
  * everyone has left it.
@@ -16,7 +18,7 @@ import { countsInChannel } from "@repo/backend/convex/lib/channels";
 import { ChannelType, Events, type Client, type Guild, type VoiceChannel } from "discord.js";
 import { api, convex, secret } from "../../core/convex";
 import { on } from "../../core/types";
-import { soundboardTrackers, watchTrackers } from "./live";
+import { soundboardTrackers, watchTrackers, type LiveTracker } from "./live";
 
 /** Channels a moderator pulled Otto out of, by server. Otto stays out until they empty. */
 const stayOut = new Map<string, string>();
@@ -33,10 +35,17 @@ function people(channel: VoiceChannel) {
   return channel.members.filter((m) => !m.user.bot).size;
 }
 
+/** Whether a voice channel is somewhere a tracker wants Otto: its picked channel, or any it counts in for "busiest". */
+function seatsIn(tracker: LiveTracker, channel: VoiceChannel) {
+  const seat = tracker.voiceSeat ?? "busiest";
+  return seat === "busiest" ? countsInChannel(tracker, pathOf(channel)) : seat.channelId === channel.id;
+}
+
 /**
- * Where Otto should be: the busiest voice channel any soundboard tracker
- * counts in, with people in it. Otto stays where it is while its channel
- * still has people, rather than hop around. Null = nowhere.
+ * Where Otto should be. The candidates are each tracker's picked voice
+ * channel, plus every voice channel a "busiest" tracker counts in. Otto stays
+ * where it is while its channel still has people, rather than hop around;
+ * otherwise it goes to the busiest candidate with people in it. Null = nowhere.
  */
 function bestChannel(guild: Guild): VoiceChannel | null {
   const trackers = soundboardTrackers(guild.id);
@@ -52,7 +61,7 @@ function bestChannel(guild: Guild): VoiceChannel | null {
   const candidates = guild.channels.cache
     .filter((c): c is VoiceChannel => c.type === ChannelType.GuildVoice)
     .filter((c) => c.id !== stayOut.get(guild.id))
-    .filter((c) => trackers.some((t) => countsInChannel(t, pathOf(c))))
+    .filter((c) => trackers.some((t) => seatsIn(t, c)))
     // Otto needs View Channel and Connect, and room (unless it's already in).
     .filter((c) => c.id === current || c.joinable)
     .filter((c) => people(c) > 0);

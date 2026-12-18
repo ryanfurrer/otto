@@ -43,7 +43,7 @@ const allTime = (t: Backend, trackerId: Id<"trackers">, userId: string) =>
 test("a tracker for every sound counts each play for whoever played it", async () => {
   const t = newBackend();
   const guildId = await addGuild(t);
-  const board = await t.mutation(api.trackers.create, { guildId, bot: admin, kind: "soundboard", name: "DJ" });
+  const board = await t.mutation(api.trackers.create, { guildId, bot: admin, kind: "soundboard", name: "DJ", voiceSeat: "busiest" });
   expect(board).toMatchObject({ kind: "soundboard", emojiDisplay: "🔊", sounds: [] });
   await play(t, guildId, AIRHORN);
   await play(t, guildId, BRUH);
@@ -66,6 +66,7 @@ test("a tracker for chosen sounds only counts those", async () => {
     guildId,
     bot: admin,
     kind: "soundboard",
+    voiceSeat: "busiest",
     name: "Bruh",
     sounds: [{ id: BRUH, name: "bruh", emoji: "😐" }],
   });
@@ -84,6 +85,7 @@ test("channel filters apply to voice channels and their categories", async () =>
     guildId,
     bot: admin,
     kind: "soundboard",
+    voiceSeat: "busiest",
     name: "DJ",
     channelMode: "only",
     channelIds: [VOICE],
@@ -97,7 +99,7 @@ test("channel filters apply to voice channels and their categories", async () =>
 test("turned-off trackers don't count", async () => {
   const t = newBackend();
   const guildId = await addGuild(t);
-  const board = await t.mutation(api.trackers.create, { guildId, bot: admin, kind: "soundboard", name: "DJ" });
+  const board = await t.mutation(api.trackers.create, { guildId, bot: admin, kind: "soundboard", name: "DJ", voiceSeat: "busiest" });
   await t.mutation(api.trackers.update, { guildId, bot: admin, trackerId: board._id, enabled: false });
   await play(t, guildId, AIRHORN);
   expect(await allTime(t, board._id, "sam")).toBeNull();
@@ -106,7 +108,7 @@ test("turned-off trackers don't count", async () => {
 test("changing the sounds, and back to every sound", async () => {
   const t = newBackend();
   const guildId = await addGuild(t);
-  const board = await t.mutation(api.trackers.create, { guildId, bot: admin, kind: "soundboard", name: "DJ" });
+  const board = await t.mutation(api.trackers.create, { guildId, bot: admin, kind: "soundboard", name: "DJ", voiceSeat: "busiest" });
   const chosen = await t.mutation(api.trackers.update, {
     guildId,
     bot: admin,
@@ -124,7 +126,7 @@ test("changing the sounds, and back to every sound", async () => {
 test("soundboard trackers don't announce or take access rules", async () => {
   const t = newBackend();
   const guildId = await addGuild(t);
-  const board = await t.mutation(api.trackers.create, { guildId, bot: admin, kind: "soundboard", name: "DJ" });
+  const board = await t.mutation(api.trackers.create, { guildId, bot: admin, kind: "soundboard", name: "DJ", voiceSeat: "busiest" });
   const updated = await t.mutation(api.trackers.update, {
     guildId,
     bot: admin,
@@ -138,7 +140,7 @@ test("soundboard trackers don't announce or take access rules", async () => {
 test("past sounds can't be counted: Discord keeps no history", async () => {
   const t = newBackend();
   const guildId = await addGuild(t);
-  const board = await t.mutation(api.trackers.create, { guildId, bot: admin, kind: "soundboard", name: "DJ" });
+  const board = await t.mutation(api.trackers.create, { guildId, bot: admin, kind: "soundboard", name: "DJ", voiceSeat: "busiest" });
   await expect(
     t.mutation(api.backfill.start, { guildId, bot: admin, trackerId: board._id, range: "30d" }),
   ).rejects.toThrow(/no past ones/);
@@ -151,12 +153,74 @@ test("the bot gets each tracker's channels, to know where to listen", async () =
     guildId,
     bot: admin,
     kind: "soundboard",
+    voiceSeat: "busiest",
     name: "DJ",
     channelMode: "except",
     channelIds: [OTHER_VOICE],
   });
   const live = await t.query(api.trackers.liveForBot, { secret: SECRET });
   expect(live[0].trackers[0]).toMatchObject({ kind: "soundboard", channelMode: "except", channelIds: [OTHER_VOICE] });
+});
+
+test("a new soundboard tracker needs a voice channel to sit in, or to follow the busiest", async () => {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  await expect(
+    t.mutation(api.trackers.create, { guildId, bot: admin, kind: "soundboard", name: "DJ" }),
+  ).rejects.toThrow(/Pick a voice channel/);
+  await expect(
+    t.mutation(api.trackers.create, {
+      guildId,
+      bot: admin,
+      kind: "soundboard",
+      name: "DJ",
+      voiceSeat: { channelId: "general" },
+    }),
+  ).rejects.toThrow(/isn't a voice channel/);
+  const seated = await t.mutation(api.trackers.create, {
+    guildId,
+    bot: admin,
+    kind: "soundboard",
+    name: "DJ",
+    voiceSeat: { channelId: VOICE },
+  });
+  expect(seated.voiceSeat).toEqual({ channelId: VOICE });
+  const busiest = await t.mutation(api.trackers.update, {
+    guildId,
+    bot: admin,
+    trackerId: seated._id,
+    voiceSeat: "busiest",
+  });
+  expect(busiest.voiceSeat).toBe("busiest");
+  const moved = await t.mutation(api.trackers.update, {
+    guildId,
+    bot: admin,
+    trackerId: seated._id,
+    voiceSeat: { channelId: OTHER_VOICE },
+  });
+  expect(moved.voiceSeat).toEqual({ channelId: OTHER_VOICE });
+  const live = await t.query(api.trackers.liveForBot, { secret: SECRET });
+  expect(live[0].trackers[0].voiceSeat).toEqual({ channelId: OTHER_VOICE });
+});
+
+test("other kinds have no voice seat, and ignore one", async () => {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const kudos = await t.mutation(api.trackers.create, {
+    guildId,
+    bot: admin,
+    name: "Kudos",
+    emoji: "🙌",
+    voiceSeat: { channelId: VOICE },
+  });
+  expect(kudos.voiceSeat).toBeNull();
+  const updated = await t.mutation(api.trackers.update, {
+    guildId,
+    bot: admin,
+    trackerId: kudos._id,
+    voiceSeat: "busiest",
+  });
+  expect(updated.voiceSeat).toBeNull();
 });
 
 test("Discord's sounds become picker entries, keeping unicode emoji only", () => {

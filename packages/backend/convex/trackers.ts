@@ -9,7 +9,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { vAnnounce, vChannelMode, vSound, vTrackerAccess, vTrackerKind } from "./schema";
+import { vAnnounce, vChannelMode, vSound, vTrackerAccess, vTrackerKind, vVoiceSeat } from "./schema";
 import { checkAnnounceTemplate } from "./lib/announce";
 import { countsInChannel, MAX_FILTER_CHANNELS, type ChannelMode } from "./lib/channels";
 import { audit } from "./lib/audit";
@@ -66,6 +66,22 @@ function phraseFields([first, ...rest]: string[]) {
   return { phrase: first, extraPhrases: rest.length > 0 ? rest : undefined };
 }
 
+export type VoiceSeat = typeof vVoiceSeat.type;
+
+/** Where Otto sits for a soundboard tracker. Trackers from before seats follow the busiest channel. */
+export function voiceSeatOf(t: Doc<"trackers">): VoiceSeat | null {
+  return trackerKind(t) === "soundboard" ? (t.voiceSeat ?? "busiest") : null;
+}
+
+/** Check a voice seat: a channel id, or "busiest". Channel types aren't known here, like other channel fields. */
+function checkVoiceSeat(seat: VoiceSeat): VoiceSeat {
+  if (seat === "busiest") return seat;
+  if (!/^\d{17,20}$/.test(seat.channelId)) fail("INVALID", "That isn't a voice channel.");
+  return { channelId: seat.channelId };
+}
+
+const seatText = (seat: VoiceSeat) => (seat === "busiest" ? "busiest channel" : `<#${seat.channelId}>`);
+
 export function publicTracker(t: Doc<"trackers">) {
   return {
     _id: t._id,
@@ -81,6 +97,8 @@ export function publicTracker(t: Doc<"trackers">) {
     countReactions: t.countReactions ?? false,
     /** Soundboard trackers: the sounds that count. Empty = every sound. */
     sounds: t.sounds ?? [],
+    /** Soundboard trackers: where Otto sits in voice. Null for other kinds. */
+    voiceSeat: voiceSeatOf(t),
     emoji: t.emoji,
     emojiDisplay: t.emojiDisplay,
     emojiImageUrl: t.emojiImageUrl,
@@ -234,6 +252,8 @@ export const liveForBot = botQuery({
             /** Where it counts, so the bot knows which voice channels soundboard trackers listen in. */
             channelMode: t.channelMode ?? "all",
             channelIds: t.channelIds ?? [],
+            /** Soundboard trackers: the voice channel Otto sits in, or "busiest". */
+            voiceSeat: voiceSeatOf(t),
           })),
       })),
     );
@@ -360,6 +380,8 @@ export const create = managerMutation({
     countReactions: v.optional(v.boolean()),
     /** Soundboard trackers: the sounds that count. Empty or missing = every sound. */
     sounds: v.optional(v.array(vSound)),
+    /** Soundboard trackers: where Otto sits in voice. Required for them. */
+    voiceSeat: v.optional(vVoiceSeat),
     access: v.optional(vTrackerAccess),
     roleIds: v.optional(v.array(v.string())),
     allowSelf: v.optional(v.boolean()),
@@ -376,6 +398,10 @@ export const create = managerMutation({
       ? checkEmojis(existing, args.emojis ?? (args.emoji !== undefined ? [args.emoji] : []), kind)
       : [checkEmoji(args.emoji ?? (kind === "soundboard" ? "🔊" : "💬"))];
     const sounds = kind === "soundboard" ? checkSounds(args.sounds ?? []) : [];
+    if (kind === "soundboard" && args.voiceSeat === undefined) {
+      fail("INVALID", "Pick a voice channel for Otto to sit in, or have it follow the busiest one.");
+    }
+    const voiceSeat = kind === "soundboard" ? checkVoiceSeat(args.voiceSeat!) : undefined;
     const phrases =
       kind === "phrase" ? checkPhrases(existing, args.phrases ?? (args.phrase !== undefined ? [args.phrase] : [])) : [];
 
@@ -388,6 +414,7 @@ export const create = managerMutation({
       ...(kind === "phrase" ? { ...phraseFields(phrases), matchCase: args.matchCase ?? false } : {}),
       ...(kind === "emojiUse" ? { countReactions: args.countReactions ?? true } : {}),
       ...(kind === "soundboard" && sounds.length > 0 ? { sounds } : {}),
+      ...(voiceSeat ? { voiceSeat } : {}),
       ...emojiFields(emojis),
       // Phrase and emoji use trackers count whoever says or uses it.
       access: kind === "reaction" ? (args.access ?? "everyone") : "everyone",
@@ -405,7 +432,7 @@ export const create = managerMutation({
       kind === "phrase"
         ? `${emojis[0].emojiDisplay} ${name} (${quoted(phrases)})`
         : kind === "soundboard"
-          ? `${emojis[0].emojiDisplay} ${name} (soundboard: ${soundList(sounds)})`
+          ? `${emojis[0].emojiDisplay} ${name} (soundboard: ${soundList(sounds)}, sits in ${seatText(voiceSeat!)})`
           : `${displayed(emojis)} ${name}`,
     );
     return publicTracker((await ctx.db.get(id))!);
@@ -437,6 +464,8 @@ export const update = managerMutation({
     countReactions: v.optional(v.boolean()),
     /** Soundboard trackers: the sounds that count. Empty = every sound. */
     sounds: v.optional(v.array(vSound)),
+    /** Soundboard trackers: where Otto sits in voice. */
+    voiceSeat: v.optional(vVoiceSeat),
     access: v.optional(vTrackerAccess),
     roleIds: v.optional(v.array(v.string())),
     allowSelf: v.optional(v.boolean()),
@@ -518,6 +547,13 @@ export const update = managerMutation({
         if (soundList(sounds) !== soundList(tracker.sounds ?? [])) {
           patch.sounds = sounds.length > 0 ? sounds : undefined;
           notes.push(`sounds → ${soundList(sounds)}`);
+        }
+      }
+      if (changes.voiceSeat !== undefined) {
+        const seat = checkVoiceSeat(changes.voiceSeat);
+        if (seatText(seat) !== seatText(voiceSeatOf(tracker)!)) {
+          patch.voiceSeat = seat;
+          notes.push(`sits in → ${seatText(seat)}`);
         }
       }
       // Soundboard plays aren't messages, so there's nothing to quote or link to.

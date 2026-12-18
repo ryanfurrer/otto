@@ -21,6 +21,11 @@ export const vTrackerKind = v.union(
 );
 /** A soundboard sound a tracker counts: its id, and its name and emoji for showing it. */
 export const vSound = v.object({ id: v.string(), name: v.string(), emoji: v.optional(v.string()) });
+/**
+ * Where Otto sits in voice for a soundboard tracker: one voice channel a
+ * manager picks, or "busiest" to follow the busiest voice channel it counts in.
+ */
+export const vVoiceSeat = v.union(v.literal("busiest"), v.object({ channelId: v.string() }));
 /** Who can open a server's leaderboard. See lib/visibility.ts. */
 export const vLeaderboardVisibility = v.union(v.literal("public"), v.literal("members"), v.literal("managers"));
 /** How often a scheduled summary runs. */
@@ -402,6 +407,8 @@ export default defineSchema({
     countReactions: v.optional(v.boolean()),
     /** Soundboard trackers: the sounds that count. Missing or empty = every sound. */
     sounds: v.optional(v.array(vSound)),
+    /** Soundboard trackers: where Otto sits in voice to hear sounds. Missing = "busiest". */
+    voiceSeat: v.optional(vVoiceSeat),
     /** "everyone", or "roles": only `roleIds` + bot managers. */
     access: vTrackerAccess,
     roleIds: v.array(v.string()),

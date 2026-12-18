@@ -381,3 +381,69 @@ export function SoundPicker({
     </Combobox>
   )
 }
+
+/** Where Otto sits in voice for a soundboard tracker: one voice channel, or the busiest one it counts in. */
+export type VoiceSeat = "busiest" | { channelId: string }
+
+const BUSIEST = "busiest"
+
+/**
+ * Pick the voice channel Otto sits in, or "Follow the busiest channel". Voice
+ * channels only, in Discord's order, with their category in muted text.
+ */
+export function VoiceSeatPicker({
+  value,
+  onChange,
+  id,
+  "aria-label": ariaLabel,
+}: {
+  value: VoiceSeat | null
+  onChange: (value: VoiceSeat | null) => void
+  id?: string
+  "aria-label"?: string
+}) {
+  const { resources } = useGuild()
+  const byId = React.useMemo(() => new Map((resources?.allChannels ?? []).map((c) => [c.id, c])), [resources])
+  const items = React.useMemo(() => {
+    const all = resources?.allChannels ?? []
+    const categoryPosition = (parentId: string | null) => (parentId ? (byId.get(parentId)?.position ?? 0) : -1)
+    const voice = all
+      .filter((c) => c.type === VOICE)
+      .sort((a, b) => categoryPosition(a.parentId) - categoryPosition(b.parentId) || a.position - b.position)
+    return [BUSIEST, ...voice.map((c) => c.id)]
+  }, [resources, byId])
+  const label = (item: string) => {
+    if (item === BUSIEST) return "Follow the busiest channel"
+    const c = byId.get(item)
+    return c ? `#${c.name}` : "#unknown channel"
+  }
+
+  return (
+    <Combobox
+      autoHighlight
+      items={items}
+      value={value === null ? null : value === "busiest" ? BUSIEST : value.channelId}
+      onValueChange={(next) => {
+        const item = next as string | null
+        onChange(item === null ? null : item === BUSIEST ? "busiest" : { channelId: item })
+      }}
+      itemToStringLabel={label}
+    >
+      <ComboboxInput id={id} aria-label={ariaLabel} placeholder="Pick a voice channel" className="w-full" />
+      <ComboboxContent>
+        <ComboboxEmpty>{resources ? "No voice channels found." : "Loading channels…"}</ComboboxEmpty>
+        <ComboboxList>
+          {(item: string) => {
+            const category = item === BUSIEST ? undefined : byId.get(byId.get(item)?.parentId ?? "")?.name
+            return (
+              <ComboboxItem key={item} value={item}>
+                <span>{label(item)}</span>
+                {category && <span className="text-muted-foreground">({category})</span>}
+              </ComboboxItem>
+            )
+          }}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
+  )
+}
