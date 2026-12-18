@@ -43,6 +43,11 @@ function cdn(name: string, expiresAt: number, host = "cdn.discordapp.com") {
   return `https://${host}/attachments/111/222/${name}?ex=${ex}&is=6760c3a1&hm=abc123&`;
 }
 
+/** Whether the board was told refreshing a file's link failed. Files saved without a link don't have the flag. */
+function failedFlag(file: object) {
+  return (file as { failed?: true }).failed;
+}
+
 type Backend = ReturnType<typeof newBackend>;
 type SaveArgs = Partial<FunctionArgs<typeof api.saved.saveFromBot>>;
 
@@ -71,14 +76,23 @@ async function listFor(as: Awaited<ReturnType<typeof signIn>>["as"]) {
  * `status` answers with that error instead (a 429 says `retryAfter` seconds),
  * and `network` throws like fetch does offline. Returns each call's links.
  */
+type FakeAnswer = {
+  deleted?: string[];
+  unchanged?: string[];
+  fail?: boolean;
+  status?: number;
+  retryAfter?: number;
+  network?: boolean;
+};
+
 function fakeRefresh({
-  deleted = [] as string[],
-  unchanged = [] as string[],
+  deleted = [],
+  unchanged = [],
   fail = false,
   status = fail ? 500 : 200,
   retryAfter = 1.5,
   network = false,
-} = {}) {
+}: FakeAnswer = {}) {
   const calls: string[][] = [];
   vi.stubGlobal(
     "fetch",
@@ -257,7 +271,7 @@ describe("refreshMedia", () => {
     const [item] = await listFor(as);
 
     expect(await as.action(api.saved.refreshMedia, { ids: [item._id] })).toMatchObject({ refreshed: 0, failed: 1 });
-    expect((await listFor(as))[0].files[0].failed).toBe(true);
+    expect(failedFlag((await listFor(as))[0].files[0])).toBe(true);
 
     vi.setSystemTime(NOW + 59 * 60 * 1000);
     await as.action(api.saved.refreshMedia, { ids: [item._id] });
@@ -285,7 +299,7 @@ describe("refreshMedia", () => {
     vi.setSystemTime(NOW + 30 * 60 * 1000);
     await as.action(api.saved.refreshMedia, { ids: [item._id] });
     expect(calls).toHaveLength(1);
-    expect((await listFor(as))[0].files[0].failed).toBe(true);
+    expect(failedFlag((await listFor(as))[0].files[0])).toBe(true);
   });
 
   test.each([
@@ -304,7 +318,7 @@ describe("refreshMedia", () => {
     // It doesn't fail the page, and the board shows the name meanwhile.
     expect(await as.action(api.saved.refreshMedia, { ids: [item._id] })).toMatchObject({ refreshed: 0, failed: 1 });
     expect(failing).toHaveLength(1);
-    expect((await listFor(as))[0].files[0].failed).toBe(true);
+    expect(failedFlag((await listFor(as))[0].files[0])).toBe(true);
 
     const calls = fakeRefresh();
     await as.action(api.saved.refreshMedia, { ids: [item._id] });
@@ -313,7 +327,7 @@ describe("refreshMedia", () => {
     vi.setSystemTime(NOW + 61 * 1000);
     expect(await as.action(api.saved.refreshMedia, { ids: [item._id] })).toMatchObject({ refreshed: 1 });
     expect(calls).toHaveLength(1);
-    expect((await listFor(as))[0].files[0].failed).toBeUndefined();
+    expect(failedFlag((await listFor(as))[0].files[0])).toBeUndefined();
   });
 
   test("a 429 waits at least Discord's retry_after, for every link", async () => {
@@ -342,7 +356,7 @@ describe("refreshMedia", () => {
     vi.setSystemTime(NOW + 90 * 1000);
     expect(await as.action(api.saved.refreshMedia, { ids })).toMatchObject({ refreshed: 0, failed: 1 });
     expect(calls).toHaveLength(0);
-    expect((await listFor(as)).every((item) => item.files[0].failed)).toBe(true);
+    expect((await listFor(as)).every((item) => failedFlag(item.files[0]))).toBe(true);
 
     vi.setSystemTime(NOW + 151 * 1000);
     expect(await as.action(api.saved.refreshMedia, { ids })).toMatchObject({ refreshed: 2 });
@@ -410,8 +424,8 @@ describe("refreshMedia", () => {
 
     const [after] = await listFor(as);
     expect(after.files[0].url).toBe(cdn("gone.png", NOW + 24 * HOUR));
-    expect(after.files[0].failed).toBeUndefined();
-    expect(after.files[1].failed).toBe(true);
+    expect(failedFlag(after.files[0])).toBeUndefined();
+    expect(failedFlag(after.files[1])).toBe(true);
   });
 
   test("Try again still waits out a 429", async () => {
