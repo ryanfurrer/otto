@@ -398,11 +398,11 @@ test("after VOTER_DAYS voters are forgotten and only the counts stay", async () 
   await register(t, "old");
   await vote(t, "u1", "up", "old");
   await vote(t, "u2", "down", "old");
-  vi.setSystemTime(Date.now() + (VOTER_DAYS - 10) * DAY);
+  vi.setSystemTime(Date.now() + (VOTER_DAYS - 1) * DAY);
   await register(t, "new");
   await vote(t, "u1", "up", "new");
 
-  vi.setSystemTime(Date.now() + 11 * DAY);
+  vi.setSystemTime(Date.now() + 2 * DAY);
   await t.mutation(internal.ratings.clearOldVoters, {});
 
   const votes = await t.run((ctx) => ctx.db.query("replyVotes").collect());

@@ -31,7 +31,7 @@ export type RatedFeature = "summary" | "scheduled summary" | "ai answer";
  * the counts stay. The one place to change it: the cron, the tests and the
  * dashboard's settings copy all read it.
  */
-export const VOTER_DAYS = 30;
+export const VOTER_DAYS = 7;
 
 /**
  * JSON with every object's keys sorted, so the same settings always give the
