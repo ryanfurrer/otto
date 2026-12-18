@@ -358,7 +358,7 @@ function AddOttoPanel() {
           ) : shown.length === 0 ? (
             <p className="trim-y text-sm text-muted-foreground">No servers match &quot;{search}&quot;.</p>
           ) : (
-            <ul className="-me-2 flex min-h-0 flex-col gap-3 overflow-y-auto pe-2">
+            <ul className="flex min-h-0 flex-col gap-3 overflow-y-auto pe-2">
               {shown.map((guild) => (
                 <li key={guild.id} className="flex min-w-0 items-center gap-3">
                   <GuildAvatar name={guild.name} iconUrl={guild.iconUrl} className="size-7" />

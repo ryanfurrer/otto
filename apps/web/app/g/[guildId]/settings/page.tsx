@@ -7,11 +7,11 @@ import { api } from "@repo/backend/convex/_generated/api"
 import { VOTER_DAYS } from "@repo/backend/convex/lib/ratings"
 import { Icon } from "@/components/ui/icon"
 import { TEXT_LINK } from "@/components/app/links"
+import { MenuPath } from "@/components/app/menu-path"
 import { LinkSquare02Icon } from "@hugeicons/core-free-icons"
 
 import { CopyLeaderboardLink, type LeaderboardVisibility } from "@/components/app/copy-leaderboard-link"
 import { useGuild } from "@/components/app/guild-context"
-import { MenuPath } from "@/components/app/menu-path"
 import { DangerZone, RestoreDataNotice } from "@/components/app/server-data"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -53,9 +53,29 @@ const VISIBILITY_SAVED: Record<LeaderboardVisibility, string> = {
   managers: "Leaderboard is managers only",
 }
 
+/**
+ * "Each summary reads up to 500 messages, each person can make one every 30
+ * seconds, and the server can make 50 a day." with the limits in force. The
+ * owner has none, so they only see the first part.
+ */
+function summaryLimits({
+  summaryCooldownSeconds: cooldown,
+  summariesPerDay: perDay,
+}: {
+  summaryCooldownSeconds: number | null
+  summariesPerDay: number | null
+}) {
+  const parts = ["each summary reads up to 500 messages"]
+  if (cooldown) parts.push(`each person can make one every ${cooldown} ${cooldown === 1 ? "second" : "seconds"}`)
+  if (perDay != null) parts.push(`the server can make ${perDay} a day`)
+  const text = parts.length > 1 ? `${parts.slice(0, -1).join(", ")}, and ${parts.at(-1)}` : parts[0]
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`
+}
+
 export default function SettingsPage() {
   const { guildId } = useGuild()
   const settings = useQuery(api.guilds.getSettings, { guildId })
+  const limits = useQuery(api.guilds.listLimits, { guildId })
   const update = useMutation(api.guilds.updateSettings)
 
   const save = async (changes: Omit<Parameters<typeof update>[0], "guildId">, message: string) => {
@@ -67,7 +87,7 @@ export default function SettingsPage() {
     }
   }
 
-  if (!settings) return <Skeleton className="h-80 max-w-2xl" />
+  if (!settings || !limits) return <Skeleton className="h-80 max-w-2xl" />
 
   return (
     <div className="flex max-w-2xl flex-col gap-10">
@@ -184,7 +204,7 @@ export default function SettingsPage() {
         <CardContent className="flex flex-col gap-3 text-sm text-muted-foreground">
           <p>
             Members can run <code className="text-foreground">/summarize</code>, pick{" "}
-            <span className="text-foreground">Apps → Summarize from here</span> on a message, or mention{" "}
+            <MenuPath steps={["Apps", "Summarize from here"]} /> on a message, or mention{" "}
             <span className="text-foreground">@Otto summarize</span>. Summaries are posted in the channel;{" "}
             <code className="text-foreground">/summarize private:True</code> keeps one to yourself.
           </p>
@@ -197,12 +217,11 @@ export default function SettingsPage() {
           </p>
           <p>
             The messages being summarized are sent to Anthropic&apos;s Claude to write the summary. Otto doesn&apos;t
-            store the messages or the summaries. Each summary reads up to 500 messages, each person can make one every
-            30 seconds, and the server can make 50 a day.
+            store the messages or the summaries. {summaryLimits(limits)}
           </p>
           <p>
-            To limit who can use <code className="text-foreground">/summarize</code>, use Discord&apos;s Server Settings
-            → Integrations → Otto.
+            To limit who can use <code className="text-foreground">/summarize</code>, use Discord&apos;s{" "}
+            <MenuPath steps={["Server Settings", "Integrations", "Otto"]} />.
           </p>
         </CardContent>
       </Card>

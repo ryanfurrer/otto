@@ -24,7 +24,7 @@ import { bucketsFor, type Bucket } from "./lib/periods";
 import { PHRASE_MAX, PHRASE_MIN } from "./lib/phrase";
 import { DESCRIPTION_MAX, MAX_EMOJIS, MAX_PHRASES } from "./lib/trackerLists";
 
-const MAX_TRACKERS = 25;
+export const MAX_TRACKERS = 25;
 
 export type TrackerKind = "reaction" | "phrase";
 

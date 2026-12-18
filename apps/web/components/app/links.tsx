@@ -2,6 +2,7 @@ import type * as React from "react"
 import Link from "next/link"
 import { ArrowLeft01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons"
 
+import { GHOST_BLEED } from "@/components/app/ghost-bleed"
 import { Button } from "@/components/ui/button"
 import { Icon } from "@/components/ui/icon"
 import { cn } from "@/lib/utils"
@@ -9,9 +10,8 @@ import { cn } from "@/lib/utils"
 /**
  * A borderless link ending in a chevron, like "All leaderboards ›", at the end
  * of a heading row or a card's header. Its box is invisible until hovered, so
- * it's pulled out by its padding (and the chevron by the space Hugeicons
- * leaves around it): the chevron lines up with the content's edge below, and
- * the text sits on the heading's line instead of hanging below it.
+ * it's pulled out with `GHOST_BLEED`: the chevron lines up with the content's
+ * edge below, and the text sits on the heading's line instead of hanging below it.
  */
 export function MoreLink({
   href,
@@ -23,7 +23,7 @@ export function MoreLink({
   children: React.ReactNode
 }) {
   return (
-    <Button variant="ghost" size="sm" className={cn("-my-2 -me-2", className)} render={<Link href={href} />}>
+    <Button variant="ghost" size="sm" className={cn(GHOST_BLEED.smEnd, className)} render={<Link href={href} />}>
       {children}
       <Icon icon={ArrowRight01Icon} data-icon="inline-end" className="chevron-bleed-e" />
     </Button>

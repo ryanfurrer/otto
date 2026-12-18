@@ -7,9 +7,10 @@ import { audit } from "./lib/audit";
 import { botMutation, fail, getGuild, managerMutation, managerQuery } from "./lib/functions";
 import { bucketForDate, bucketLabel, isValidTimezone, localDate, vWeekStart } from "./lib/periods";
 import { sourceUrl } from "./lib/streams";
+import { isOwner, limit, type LimitKey } from "./lib/limits";
 import { leaderboardVisibility, type LeaderboardVisibility } from "./lib/visibility";
 import { startRemovingReactions } from "./ratings";
-import { publicTracker } from "./trackers";
+import { MAX_TRACKERS, publicTracker } from "./trackers";
 import { vLeaderboardVisibility } from "./schema";
 
 const VISIBILITY_LABELS: Record<LeaderboardVisibility, string> = {
@@ -268,6 +269,34 @@ export const auditLog = managerQuery({
         actorName: byId.get(r.actorId)?.displayName,
         actorAvatarUrl: byId.get(r.actorId)?.avatarUrl,
       })),
+    };
+  },
+});
+
+/**
+ * The limits in force for this server and this person, for the "N of M"
+ * under each list and the limits pages mention. They're the same values the
+ * backend enforces, so a staff change shows up here. `null` means no limit
+ * for this person: the owner skips the limits that the backend lets them skip.
+ */
+export const listLimits = managerQuery({
+  args: {},
+  handler: async (ctx, { guildId }) => {
+    const owner = isOwner(ctx.actor.discordId);
+    const skippable = async (key: LimitKey) => (owner ? null : await limit(ctx, key, guildId));
+    return {
+      trackers: MAX_TRACKERS,
+      liveAlerts: await skippable("liveAlertChannels"),
+      /** Roles one live alert can ping. */
+      pingRoles: await skippable("liveAlertPingRoles"),
+      summaries: await skippable("schedulesPerServer"),
+      /** Channels one scheduled summary can post in. */
+      postChannels: await skippable("schedulePostChannels"),
+      /** Summaries the server can make a day, from /summarize and the Summarize app. */
+      summariesPerDay: await skippable("summariesPerDay"),
+      /** Seconds between one person's summaries. */
+      summaryCooldownSeconds: await skippable("summaryCooldownSeconds"),
+      replies: await limit(ctx, "savedRepliesPerServer", guildId),
     };
   },
 });
