@@ -2,7 +2,7 @@
 
 import * as React from "react"
 
-import { PageBar } from "@/components/app/app-shell"
+import { PageBar } from "@/components/app/page-bar"
 import { ScrollRow } from "@/components/app/scroll-row"
 import { cn } from "@/lib/utils"
 

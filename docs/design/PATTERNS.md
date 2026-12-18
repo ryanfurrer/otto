@@ -44,8 +44,8 @@ change one thing, gets a link to each card: `SectionNavLayout`
 (`components/app/section-nav.tsx`). On wide screens it's a sticky list beside the cards;
 on phones it's a row of tabs in `PageBar` that scrolls sideways. The section in view (the
 last one whose top is past 30% of the window, or the last one at the bottom of the page) is
-highlighted, and a tapped one briefly gets an outline. Settings and the tracker page use
-it. To add it:
+highlighted, and a tapped one briefly gets an outline. Settings, the tracker page and the legal pages (Terms and
+Privacy) use it. To add it:
 - Wrap the cards in `<SectionNavLayout sections={...} className="max-w-4xl">`. It sets
   the `gap-10` between the cards, so they go straight inside.
 - Give each card (or `PageSection`) an `id` and `SECTION_SCROLL_MARGIN`, so a jump
@@ -56,6 +56,13 @@ it. To add it:
 - Notices like `RestoreDataNotice` go first inside the layout, with no entry.
 
 Lists, forms in a dialog and pages with three cards or fewer don't get one.
+
+**Legal pages.** Terms and Privacy (`components/app/legal-page.tsx`) are long-form text on the
+same layout: `max-w-4xl`, the page title, intro and date on top, then `SectionNavLayout` with one
+plain card per policy section (`LegalSection`). The section's heading is its h2. Long titles get a
+shorter `label` for the nav. They sit outside the dashboard, so `PageBarFrame`
+(`components/app/page-bar.tsx`) gives them a sticky top bar with a slot for the phone tabs. Keep
+prose `max-w-prose text-pretty`.
 
 **Linking to a card.** Give the card an `id` and `SECTION_SCROLL_MARGIN`, and link to
 `page#id`. A page that shows a skeleton while it loads calls
@@ -71,7 +78,7 @@ Add these whenever a feature's controls and its content live on different pages.
 
 **A bar under the top bar.** The top bar (sidebar button, page title, account) sticks as
 the page scrolls. On phones it slides away while you scroll down and comes back when you
-scroll up or reach the top (`useHideOnScroll`, `hooks/use-hide-on-scroll.ts`). A page's section tabs go in `PageBar` (`components/app/app-shell.tsx`): a
+scroll up or reach the top (`useHideOnScroll`, `hooks/use-hide-on-scroll.ts`). A page's section tabs go in `PageBar` (`components/app/page-bar.tsx`): a
 full-width slot under the top bar that sticks with it. `SectionNavLayout`'s tabs on phones
 use it, and slide to the top while the top bar is away. Anything a link jumps to needs a
 scroll margin that clears both bars, like `SECTION_SCROLL_MARGIN`, since the top bar can

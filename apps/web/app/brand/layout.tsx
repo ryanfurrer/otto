@@ -1,16 +1,9 @@
 "use client"
 
 import type * as React from "react"
-import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { useConvexAuth, useQuery } from "convex/react"
-import { api } from "@repo/backend/convex/_generated/api"
 
-import { homeFor } from "@/components/app/mode"
-import { SignInMenu } from "@/components/app/sign-in-menu"
-import { SiteHeader } from "@/components/app/site-header"
-import { UserMenu } from "@/components/app/user-menu"
-import { Button } from "@/components/ui/button"
+import { PublicHeader } from "@/components/app/public-header"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { SITE } from "@/lib/site"
 
@@ -23,24 +16,11 @@ import { BRAND_PAGES, brandTabFor } from "./pages"
 export default function BrandLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const router = useRouter()
-  const { isAuthenticated } = useConvexAuth()
-  const me = useQuery(api.users.me, isAuthenticated ? {} : "skip")
   const current = brandTabFor(pathname)
 
   return (
     <div className="flex min-h-svh flex-col">
-      <SiteHeader>
-        {isAuthenticated ? (
-          <>
-            <Button variant="ghost" render={<Link href={homeFor(me?.mode)} />}>
-              Dashboard
-            </Button>
-            <UserMenu />
-          </>
-        ) : (
-          <SignInMenu />
-        )}
-      </SiteHeader>
+      <PublicHeader />
 
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 pt-10 md:px-8 md:pt-14">
         <div className="flex flex-col gap-4">

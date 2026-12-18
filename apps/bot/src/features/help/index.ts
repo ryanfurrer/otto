@@ -99,7 +99,10 @@ export function helpEmbed(guild: Guild, info: HelpInfo, { managers }: { managers
       `Say \`@Otto bug: …\`, \`@Otto idea: …\` or \`@Otto improvement: …\`, or use ${command(guild, "feedback")}.`,
   });
 
-  const links = [`${command(guild, "dashboard")} links to this server's pages.`];
+  const links = [
+    `${command(guild, "dashboard")} links to this server's pages.`,
+    `[Privacy Policy ↗](${env.dashboardUrl}/privacy) and [Terms of Service ↗](${env.dashboardUrl}/terms).`,
+  ];
   if (info.leaderboardVisibility !== "managers") {
     links.unshift(`[This server's Server Hub ↗](${env.dashboardUrl}/hub/${guild.id}) has its leaderboards.`);
   }

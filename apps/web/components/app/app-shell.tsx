@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { createPortal } from "react-dom"
 import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -14,6 +13,7 @@ import { BrandMenu } from "@/components/app/brand-menu"
 import { CommandPalette, SearchButton } from "@/components/app/command-palette"
 import { useMode, type Area } from "@/components/app/mode"
 import { ModeTabs } from "@/components/app/mode-tabs"
+import { PageBarSlot } from "@/components/app/page-bar"
 import { SignInMenu } from "@/components/app/sign-in-menu"
 import { NotificationBell } from "@/components/app/notifications"
 import { UserMenu } from "@/components/app/user-menu"
@@ -46,18 +46,6 @@ export type NavItem = {
   newTab?: boolean
 }
 export type NavGroup = { label: string | null; items: NavItem[] }
-
-const PageBarSlot = React.createContext<HTMLElement | null>(null)
-
-/**
- * A full-width bar under the top bar, like a page's section tabs. It sticks
- * with the top bar as the page scrolls. Give it its own side padding
- * (`px-4 md:px-6`, the same as the page's) and a bottom border.
- */
-export function PageBar({ children }: { children: React.ReactNode }) {
-  const slot = React.useContext(PageBarSlot)
-  return slot ? createPortal(children, slot) : null
-}
 
 /**
  * The frame every dashboard page shares: the sidebar (Admin / Member tabs, the
