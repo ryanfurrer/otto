@@ -14,9 +14,10 @@ const without = (...keys: string[]) =>
     .toString();
 
 test("the invite asks for what it always has, plus threads", () => {
-  // 216064 was the first invite; the rest were added later.
-  expect(INVITE_PERMISSIONS_STRING).toBe("309237869632");
-  expect(all).toBe(BigInt(309237869632));
+  // 216064 was the first invite; the thread permissions were added later.
+  // Add Reactions and Manage Messages were dropped once ratings moved to buttons.
+  expect(INVITE_PERMISSIONS_STRING).toBe("309237861376");
+  expect(all).toBe(BigInt(309237861376));
 });
 
 test("each permission has its own bit, a label and a feature", () => {
@@ -45,8 +46,6 @@ test("Administrator has every permission", () => {
 
 test("the old invite is missing the later ones", () => {
   expect(missingPermissions("216064").map((p) => p.key)).toEqual([
-    "addReactions",
-    "manageMessages",
     "createPublicThreads",
     "sendMessagesInThreads",
   ]);

@@ -2,6 +2,7 @@
 
 import { useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
+import { channelNeedsText } from "@repo/backend/convex/lib/postProblems"
 
 import { useGuild } from "@/components/app/guild-context"
 import { ChannelSelect, PingRolesPicker } from "@/components/app/pickers"
@@ -61,7 +62,7 @@ export function LiveAlertFields({
           {defaultChannelId && value.channelId === defaultChannelId
             ? "The server's default channel for live alerts. "
             : ""}
-          The bot needs Send Messages and Embed Links there.
+          {channelNeedsText("liveAlerts")}
         </FieldDescription>
       </Field>
       <Field>

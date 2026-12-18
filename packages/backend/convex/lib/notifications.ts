@@ -11,7 +11,7 @@
  *
  * Plain functions only (no Convex imports), so the dashboard can use it.
  */
-import { describePostProblem, FEATURE_POSTS, listWords, type PostFeature, type PostProblemReason } from "./postProblems";
+import { allowOttoText, describePostProblem, FEATURE_POSTS, listWords, type PostFeature, type PostProblemReason } from "./postProblems";
 
 const HOUR_MS = 60 * 60 * 1000;
 export const DAY_MS = 24 * HOUR_MS;
@@ -115,8 +115,8 @@ export const NOTICE_KINDS = {
         body: deleted
           ? "Pick another channel."
           : needs
-            ? `It needs ${listWords(needs)} in the channel.`
-            : "It's missing a permission in the channel.",
+            ? allowOttoText(needs)
+            : "It's missing a permission in the channel. Open the channel's settings and go to Permissions.",
         path: POST_FEATURE_PATHS[feature],
         discord: describePostProblem({ feature, reason, missing }, `<#${channelId}>`),
       };

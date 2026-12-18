@@ -353,7 +353,7 @@ test("a refused post notifies once however often it fails, adds what's missing, 
   expect(rows[0]).toMatchObject({ kind: "postFailure", title: "Otto can't post live alerts", href: "/g/g1/streams", count: 1 });
 
   await t.mutation(internal.postFailures.setMissing, { ...where, missing: ["Send Messages", "Embed Links"] });
-  expect((await rowsOf(t, "100"))[0].body).toBe("It needs Send Messages and Embed Links in the channel.");
+  expect((await rowsOf(t, "100"))[0].body).toBe("Open the channel's settings, go to Permissions, and allow Otto's role to Send Messages and Embed Links.");
   expect((await countsOf(t, "100"))?.unread).toBe(1);
 
   await t.mutation(internal.postFailures.clear, where);
@@ -525,7 +525,7 @@ test("a refused post is posted with the channel as a mention, and it's posted ag
   await settle(t);
   expect(posts).toHaveLength(1);
   expect(posts[0].body.content).toBe(
-    "Otto can't post live alerts in <#555>: it needs View Channel, Send Messages and Embed Links there.",
+    "Otto can't post live alerts in <#555>. Open <#555>'s settings, go to Permissions, and allow Otto's role to View Channel, Send Messages and Embed Links.",
   );
   expect(posts[0].body.components).toBeUndefined();
 

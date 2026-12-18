@@ -28,6 +28,7 @@ import { PLATFORM_NAMES } from "@repo/backend/convex/lib/streamTemplates";
 import { api, convex, convexLive, errorMessage, memberAuth, secret } from "../../core/convex";
 import { env } from "../../core/env";
 import { missingPermissionReply } from "../../core/permissions";
+import { NO_THREADS, threadPermissionProblem } from "./threadPermissions";
 import { on, type Feature, type MentionCommand, type SlashCommand } from "../../core/types";
 import { command, help } from "../help";
 import { draftEmbed, KIND_NAMES, scheduleText, type Draft } from "./draft";
@@ -73,18 +74,33 @@ function startError(error: unknown) {
 }
 
 const THREAD_FAILED = "Otto couldn't open a thread for this. Check Otto can create threads here, then try again.";
-const NO_THREADS = "Otto can't open threads here.";
+
+/**
+ * What's wrong with opening a thread in this channel, from what Otto can do in
+ * its role and in the channel: the "Update permissions" button when its role
+ * lacks a permission, a pointer to the channel's settings when they block it.
+ */
+function threadPermissionProblemIn(channel: GuildTextBasedChannel) {
+  const me = otto(channel.guild);
+  return threadPermissionProblem({
+    guildId: channel.guildId,
+    channel: `<#${channel.id}>`,
+    role: me?.permissions.bitfield,
+    inChannel: me ? channel.permissionsFor(me)?.bitfield : undefined,
+  });
+}
 
 /**
  * The reply when starting a conversation failed: Discord refusing to open the
- * thread for want of a permission gets the "Update permissions" button, any
- * other Discord error a plain note, anything else the backend's own message.
+ * thread for want of a permission says which kind (see threadPermissions.ts),
+ * any other Discord error gets a plain note, anything else the backend's own
+ * message. When Otto can't tell why Discord refused, the role one is the
+ * default, as it always was.
  */
-function startFailure(error: unknown, guildId: string) {
+function startFailure(error: unknown, guildId: string, channel: GuildTextBasedChannel | null) {
   if (error instanceof DiscordAPIError) {
-    return error.code === RESTJSONErrorCodes.MissingPermissions
-      ? missingPermissionReply(NO_THREADS, guildId)
-      : { content: THREAD_FAILED };
+    if (error.code !== RESTJSONErrorCodes.MissingPermissions) return { content: THREAD_FAILED };
+    return (channel && threadPermissionProblemIn(channel)) ?? missingPermissionReply(NO_THREADS, guildId);
   }
   return { content: startError(error) };
 }
@@ -96,12 +112,7 @@ function threadProblem(channel: GuildTextBasedChannel | null) {
   if (!channel || (channel.type !== ChannelType.GuildText && channel.type !== ChannelType.GuildAnnouncement)) {
     return { content: "Start it in a text channel, so Otto can open a thread for it." };
   }
-  const me = otto(channel.guild);
-  const perms = me && channel.permissionsFor(me);
-  if (!perms?.has([PermissionFlagsBits.CreatePublicThreads, PermissionFlagsBits.SendMessagesInThreads])) {
-    return missingPermissionReply(NO_THREADS, channel.guildId);
-  }
-  return undefined;
+  return threadPermissionProblemIn(channel);
 }
 
 /** "@Otto" or Otto's own role, taken out of what someone typed in the thread. */
@@ -408,7 +419,9 @@ const setupMention: MentionCommand = {
       await startConversation(message, member, setup.request);
     } catch (error) {
       if (!setup.setUp && errorCode(error) === "FORBIDDEN") return answerInstead();
-      await message.reply({ ...startFailure(error, message.guildId), allowedMentions: NO_PINGS }).catch(() => {});
+      await message
+        .reply({ ...startFailure(error, message.guildId, message.channel), allowedMentions: NO_PINGS })
+        .catch(() => {});
     }
   },
 };
@@ -445,7 +458,7 @@ const setupCommand: SlashCommand = {
       // Nothing started, so take the request back out of the channel and say why only to them.
       await interaction.deleteReply().catch(() => {});
       await interaction.followUp({
-        ...startFailure(error, interaction.guildId),
+        ...startFailure(error, interaction.guildId, interaction.channel),
         flags: MessageFlags.Ephemeral,
       });
     }

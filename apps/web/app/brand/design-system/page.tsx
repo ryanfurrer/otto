@@ -591,7 +591,10 @@ function Alerts() {
         <Alert variant="warning">
           <Icon icon={Alert02Icon} />
           <AlertTitle>Otto can&apos;t post in #general</AlertTitle>
-          <AlertDescription>Give it Send Messages there, or pick another channel.</AlertDescription>
+          <AlertDescription>
+            Open #general&apos;s settings, go to Permissions, and allow Otto&apos;s role to Send Messages. Or pick
+            another channel.
+          </AlertDescription>
         </Alert>
         <Alert variant="destructive">
           <Icon icon={Alert02Icon} />

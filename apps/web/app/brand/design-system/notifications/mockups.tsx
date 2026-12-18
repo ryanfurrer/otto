@@ -90,7 +90,7 @@ export const SAMPLE: Notice[] = [
     area: "manage",
     server: "Pixel Club",
     title: "Otto can't post live alerts in #live",
-    body: "It needs Send Messages and Embed Links there.",
+    body: "Open #live's settings, go to Permissions, and allow Otto's role to Send Messages and Embed Links.",
     at: "5m",
     unread: true,
     times: 3,

@@ -477,15 +477,6 @@ async function ruleApplies(
         .query("streamSubscriptions")
         .withIndex("by_guild", (q) => q.eq("guildId", guild.guildId))
         .first());
-    case "ratings": {
-      // Replies rated with reactions are the old ones, so the oldest tells.
-      const oldest = await ctx.db
-        .query("ratedReplies")
-        .withIndex("by_guild", (q) => q.eq("guildId", guild.guildId))
-        .order("asc")
-        .first();
-      return !!oldest && oldest.buttons !== true;
-    }
     case "askOtto":
       if (context === "askOtto" || guild.aiAnswers === true) return true;
       return !!(await ctx.db
