@@ -18,6 +18,7 @@ import { api, convex, errorMessage, secret } from "../../core/convex";
 import { env } from "../../core/env";
 import type { Feature, MentionCommand, MessageMenuCommand, SlashCommand } from "../../core/types";
 import { command } from "../help";
+import { ADDED_TO_EXISTING, followFiling } from "./follow";
 
 type Kind = "idea" | "bug" | "other";
 
@@ -71,7 +72,7 @@ async function askAndSend(
 
   const quoted = options.quoted;
   try {
-    await convex().mutation(api.feedback.submitFromBot, {
+    const id = await convex().mutation(api.feedback.submitFromBot, {
       secret: secret(),
       guildId: interaction.guildId,
       userId: interaction.user.id,
@@ -87,6 +88,7 @@ async function askAndSend(
       context: quoted && (await contextBefore(quoted)),
     });
     await submitted.reply({ content: THANKS, flags: MessageFlags.Ephemeral });
+    followFiling(id, () => submitted.editReply({ content: ADDED_TO_EXISTING }));
   } catch (error) {
     await submitted.reply({ content: errorMessage(error), flags: MessageFlags.Ephemeral });
   }
@@ -199,7 +201,7 @@ const feedbackMention: MentionCommand = {
     // "file that as a feature" is only about the replied-to message, so it adds no note.
     const note = ask ? rest.trim() : !leadIn && separator ? rest.trim() : match[0];
     try {
-      await convex().mutation(api.feedback.submitFromBot, {
+      const id = await convex().mutation(api.feedback.submitFromBot, {
         secret: secret(),
         guildId: message.guildId,
         userId: message.author.id,
@@ -219,7 +221,9 @@ const feedbackMention: MentionCommand = {
       const included = replied
         ? "your Discord name, this server's name, and the message you replied to with a few before it"
         : "your Discord name and this server's name";
-      return reply(`Thanks! I sent your ${KIND_NAME[kind]} to the people who make Otto.\n-# It includes ${included}.`);
+      const sent = await reply(`Thanks! I sent your ${KIND_NAME[kind]} to the people who make Otto.\n-# It includes ${included}.`);
+      followFiling(id, () => sent.edit({ content: `${ADDED_TO_EXISTING}\n-# It includes ${included}.`, allowedMentions: { parse: [] } }));
+      return sent;
     } catch (error) {
       return reply(errorMessage(error));
     }

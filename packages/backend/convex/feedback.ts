@@ -1,8 +1,9 @@
 /**
  * Feedback for Otto's developer: ideas, bugs and anything else, from /feedback,
  * Apps → Send as feedback to Otto, or the dashboard. Each one is filed as a
- * Linear issue. Until LINEAR_API_KEY and LINEAR_TEAM_ID are set, feedback waits
- * here; run `feedback:sendWaiting` once they are.
+ * Linear issue, or, when Claude wrote it up and finds an open issue that's the
+ * same request, added to that issue as a comment. Until LINEAR_API_KEY and
+ * LINEAR_TEAM_ID are set, feedback waits here; run `feedback:sendWaiting` once they are.
  */
 import { v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
@@ -15,9 +16,17 @@ import {
   type ActionCtx,
   type MutationCtx,
 } from "./_generated/server";
-import { claudeConfigured, writeUpFeedback } from "./lib/claude";
-import { CONTEXT_LIMITS, issueBody, issueTitle, vFeedbackWriteUp } from "./lib/feedbackIssue";
-import { botMutation, fail, getDashboardDiscordId, getGuild } from "./lib/functions";
+import { claudeConfigured, matchFeedback, writeUpFeedback, type MatchCandidate } from "./lib/claude";
+import {
+  CONTEXT_LIMITS,
+  commentBody,
+  issueBody,
+  issueTitle,
+  searchWords,
+  vFeedbackWriteUp,
+  type FeedbackWriteUp,
+} from "./lib/feedbackIssue";
+import { botMutation, botQuery, fail, getDashboardDiscordId, getGuild } from "./lib/functions";
 import { optionalEnv } from "./lib/env";
 import { DASHBOARD_WRITE_UPS_PER_DAY, isOwner, limit } from "./lib/limits";
 import { countUse } from "./lib/usage";
@@ -100,6 +109,7 @@ async function submit(
   });
   await ctx.scheduler.runAfter(0, internal.feedback.send, { id });
   await countUse(ctx, "feedback");
+  return id;
 }
 
 /** From Discord: /feedback or Apps → Send as feedback to Otto. */
@@ -116,7 +126,20 @@ export const submitFromBot = botMutation({
     context: v.optional(vContext),
   },
   handler: async (ctx, args) => {
-    await submit(ctx, { ...args, source: "discord" });
+    return await submit(ctx, { ...args, source: "discord" });
+  },
+});
+
+/**
+ * How it was filed, for the bot to update its thanks: null until it reaches
+ * Linear (or if it's gone), else whether it went onto an existing issue.
+ */
+export const filing = botQuery({
+  args: { id: v.id("feedback") },
+  handler: async (ctx, { id }) => {
+    const feedback = await ctx.db.get(id);
+    if (!feedback || feedback.state !== "sent") return null;
+    return { addedToExisting: feedback.addedToExisting === true };
   },
 });
 
@@ -155,11 +178,13 @@ export const get = internalQuery({
 
 /** Filed: keep only what the limits need, not the text. */
 export const markSent = internalMutation({
-  args: { id: v.id("feedback"), linearUrl: v.string() },
-  handler: async (ctx, { id, linearUrl }) => {
+  args: { id: v.id("feedback"), linearUrl: v.string(), addedToExisting: v.optional(v.boolean()) },
+  handler: async (ctx, { id, linearUrl, addedToExisting }) => {
     await ctx.db.patch(id, {
       state: "sent",
       linearUrl,
+      addedToExisting: addedToExisting || undefined,
+      duplicateOf: undefined,
       note: "",
       quote: undefined,
       context: undefined,
@@ -219,6 +244,16 @@ export const saveWriteUp = internalMutation({
   args: { id: v.id("feedback"), writeUp: vFeedbackWriteUp },
   handler: async (ctx, { id, writeUp }) => {
     if (await ctx.db.get(id)) await ctx.db.patch(id, { writeUp });
+  },
+});
+
+const vMatch = v.union(v.literal("none"), v.object({ issueId: v.string(), url: v.string() }));
+type Match = Infer<typeof vMatch>;
+
+export const saveMatch = internalMutation({
+  args: { id: v.id("feedback"), duplicateOf: vMatch },
+  handler: async (ctx, { id, duplicateOf }) => {
+    if (await ctx.db.get(id)) await ctx.db.patch(id, { duplicateOf });
   },
 });
 
@@ -339,6 +374,70 @@ async function createIssue(apiKey: string, input: Record<string, unknown>) {
   return data.issueCreate.issue.url;
 }
 
+type OpenIssue = MatchCandidate & { id: string; url: string };
+
+/**
+ * Open issues in the team with any of `words` in their title, most matching
+ * words first, at most `max`. Done and canceled issues (duplicates too) are left out.
+ */
+async function searchOpenIssues(apiKey: string, teamId: string, words: string[], max = 5): Promise<OpenIssue[]> {
+  if (!words.length) return [];
+  const data = await linear<{ issues: { nodes: (Omit<OpenIssue, "description"> & { description: string | null })[] } }>(
+    apiKey,
+    `query($filter: IssueFilter) { issues(first: 25, filter: $filter) { nodes { id identifier title url description } } }`,
+    {
+      filter: {
+        team: { id: { eq: teamId } },
+        state: { type: { nin: ["completed", "canceled"] } },
+        or: words.map((word) => ({ title: { containsIgnoreCase: word } })),
+      },
+    },
+  );
+  const hits = (title: string) => words.filter((w) => title.toLowerCase().includes(w)).length;
+  return data.issues.nodes
+    .map((issue) => ({ ...issue, description: issue.description ?? "" }))
+    .sort((a, b) => hits(b.title) - hits(a.title))
+    .slice(0, max);
+}
+
+/**
+ * The open issue that's the same request, or "none" (saved, so a retry doesn't
+ * ask again). Null if the search or Claude fails: then it's filed as a new issue.
+ * Only for feedback with a write-up, so it's behind the same switch and daily cap.
+ */
+async function findMatch(
+  ctx: ActionCtx,
+  id: Id<"feedback">,
+  feedback: Doc<"feedback">,
+  writeUp: FeedbackWriteUp,
+  linearKeys: { apiKey: string; teamId: string },
+): Promise<Match | null> {
+  try {
+    const candidates = await searchOpenIssues(linearKeys.apiKey, linearKeys.teamId, searchWords(writeUp.title));
+    const identifier = await matchFeedback({ kind: feedback.kind, writeUp }, candidates, {
+      ctx,
+      feature: "feedbackWriteUp",
+      guildId: feedback.source === "dashboard" ? undefined : feedback.guildId,
+    });
+    const issue = candidates.find((c) => c.identifier === identifier);
+    const match: Match = issue ? { issueId: issue.id, url: issue.url } : "none";
+    await ctx.runMutation(internal.feedback.saveMatch, { id, duplicateOf: match });
+    return match;
+  } catch (error) {
+    console.warn(`Couldn't check feedback ${id} against open issues; filing it as a new one`, error);
+    return null;
+  }
+}
+
+async function addComment(apiKey: string, issueId: string, body: string) {
+  const data = await linear<{ commentCreate: { success: boolean } }>(
+    apiKey,
+    `mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success } }`,
+    { input: { issueId, body } },
+  );
+  if (!data.commentCreate.success) throw new Error("Linear didn't add the comment");
+}
+
 /** Claude's write-up, if it's allowed (see claimWriteUp). Never stops the filing: null on any failure. */
 async function writeUp_(
   ctx: ActionCtx,
@@ -368,7 +467,10 @@ async function writeUp_(
   }
 }
 
-/** File one feedback as a Linear issue. Leaves it waiting if Linear isn't set up. */
+/**
+ * File one feedback as a Linear issue, or as a comment on an open issue that's
+ * the same request (only with a write-up). Leaves it waiting if Linear isn't set up.
+ */
 export const send = internalAction({
   args: { id: v.id("feedback") },
   handler: async (ctx, { id }) => {
@@ -381,6 +483,17 @@ export const send = internalAction({
     if (!found || found.feedback.state === "sent") return;
     const { feedback, guildName } = found;
     const writeUp = feedback.writeUp ?? (await writeUp_(ctx, id, feedback, guildName));
+    const match = writeUp ? (feedback.duplicateOf ?? (await findMatch(ctx, id, feedback, writeUp, { apiKey, teamId }))) : null;
+    if (match && match !== "none") {
+      try {
+        await addComment(apiKey, match.issueId, commentBody(feedback, guildName, writeUp));
+        await ctx.runMutation(internal.feedback.markSent, { id, linearUrl: match.url, addedToExisting: true });
+        return;
+      } catch (error) {
+        // Never lose it: file it as a new issue instead.
+        console.warn(`Adding feedback ${id} to an existing issue failed; filing it as a new one`, error);
+      }
+    }
     try {
       const labels = await teamLabels(apiKey, teamId).catch(() => []);
       const labelIds = kindLabels(labels, feedback.kind);
