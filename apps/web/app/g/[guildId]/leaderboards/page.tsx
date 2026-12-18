@@ -38,7 +38,11 @@ export default function LeaderboardsPage() {
           </Button>
         </div>
       </div>
-      <LeaderboardView guildId={guildId} trackers={trackers.filter((t) => t.enabled)} />
+      <LeaderboardView
+        guildId={guildId}
+        trackers={trackers.filter((t) => t.enabled)}
+        settingsHref={(key) => `/g/${guildId}/trackers/${encodeURIComponent(key)}#givers`}
+      />
     </div>
   )
 }
