@@ -1,7 +1,9 @@
 # List rows (FB-85)
 
-One row pattern for every list in the dashboard. Design proposal: nothing in the app
-changes yet.
+One row pattern for every list in the dashboard. **Decided: B, refined** (see Decision
+below). The pattern is written up under List rows in [PATTERNS.md](PATTERNS.md), and
+`/brand/design-system/list-rows` shows it live. The lists switch over in a follow-up PR.
+The rest of this page is the proposal as it was, kept for the reasons.
 
 ## The problem
 
@@ -34,11 +36,10 @@ page) and the server picker's tiles, which already open a menu on click.
 
 ## Three patterns
 
-All three are real components in
-[`apps/web/app/brand/design-system/list-rows/patterns.tsx`](../../apps/web/app/brand/design-system/list-rows/patterns.tsx),
-built from the same parts as today (`Item`, `DropdownMenu`, `Button`, `Switch`). The
-preview page, `/brand/design-system/list-rows`, draws every list above with today's rows
-and with each pattern. It isn't linked from the brand tabs.
+All three were real components, built from the same parts as today (`Item`,
+`DropdownMenu`, `Button`, `Switch`), on a preview page that drew every list with each
+pattern. Only the chosen one is left, in
+[`list-row.tsx`](../../apps/web/app/brand/design-system/list-rows/list-row.tsx).
 
 All three share two fixes:
 - **The row's end never wraps.** Actions sit at the end of the first line on every screen,
@@ -99,44 +100,44 @@ fall back to A.
 | Room for text on a phone | Most | Least | Most |
 | Change from today | `RowActions` to `RowMenu` | New button per list | New row behavior per list |
 
-## Recommendation: A
+## Decision: B, refined
 
-1. It answers the issue directly: the ⋯ is at the end of the row, in the same corner, on
-   every screen. Nothing moves between desktop and phone.
-2. It's the only one with no exceptions. Every list, including staff and saved messages,
-   works the same way, which is the point of having one pattern.
-3. Text gets the most room on phones, which matters most for summaries, replies and
-   saved messages.
-4. It's the smallest change: `RowMenu` takes the same actions as `RowActions`, so each list
-   swaps one component. Trackers lose the Manage button, but the name still links to the
-   page and Manage is the first item in the menu.
+The proposal recommended A. The pick was B, changed:
 
-Two clicks to edit is the cost. If that turns out to be annoying, C can be added on top
-later for lists that edit in a dialog: C is A plus a stretched name, so the menu, the
-switch and their places stay the same.
+- **Main actions stay one click away, as icon buttons** with a tooltip and an
+  `aria-label`, on every screen. The rest go in ⋯. Trackers' Manage becomes an icon Edit.
+- **Switches and pickers stay in the row**, before the buttons.
+- **Saved messages keep Open in Discord visible.**
+- **Tall rows put the end in the top corner.**
+- **No line before destructive items** in ⋯. They stay last, in red.
+- **Tables are left out.** Staff Ratings keeps its own button.
+- **The preview page stays** as the design-system page for list rows.
+
+Which actions are on the row, list by list, is in PATTERNS.md.
 
 ## Staff People
 
 The issue suggested converting staff People as a proof. Open PR #51 (staff roles)
 rewrites that same row (a role picker at the end, one badge per row, a new details line),
 so converting it here would conflict with nearly every line #51 changes. It's left as is.
-Under A, #51's role picker stays out of the menu, before the ⋯, like a switch.
+#51's role picker stays in the row, before the ⋯, like a switch.
 
 ## Building it
 
-1. Move `RowMenu`, `ROW` and `TITLE` to `components/app/row-actions.tsx` (or a new
-   `row-menu.tsx`) and switch each list from `RowActions` to `RowMenu`: staff (after #51),
-   saved replies, live alerts, summaries, saved messages, the design system specimen.
-2. Trackers: replace the copy button and Manage with the switch and `RowMenu` (Manage,
-   Copy leaderboard link).
-3. Remove `RowActions` and `ROW_ACTIONS_BELOW_ON_PHONES` once nothing uses them, and move
-   PATTERNS.md's "List rows (proposed)" into Lists.
-4. Delete the preview page.
+In a follow-up PR, after the open PRs that touch these lists merge (#40, #59, #57, #43 and
+#46, #51):
+
+1. Move `ListRowActions`, `ROW` and `TITLE` from `list-row.tsx` to `components/app/`.
+2. Switch each list from `RowActions` to `ListRowActions`, with the actions in
+   PATTERNS.md's table: trackers, summaries, live alerts, saved replies, saved messages,
+   staff People and the design system's Lists specimen.
+3. Remove `RowActions` and `ROW_ACTIONS_BELOW_ON_PHONES` once nothing uses them, and
+   fold PATTERNS.md's List rows into Lists.
 
 ## Mockups
 
-Rendered from the preview page's components to static HTML (react-dom/server and the app's
-Tailwind CSS) and shot with headless Edge, so no dev server ran. In
+Of the proposal, before the decision. Rendered from the preview page's components to
+static HTML (react-dom/server and the app's Tailwind CSS) and shot with headless Edge, so no dev server ran. In
 [mockups/list-rows/screenshots/](mockups/list-rows/screenshots/): `today`, `pattern-a`,
 `pattern-b` and `pattern-c`, each in dark and light at 1280 and 390. Each one shows every
 list, plus a row with its menu drawn open.
