@@ -42,6 +42,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
+import { ClampedChips } from "@/components/app/clamped-chips"
 import { EmojiField, EmojiText } from "@/components/app/emoji"
 import { PhraseInput } from "@/components/app/phrase-input"
 import { Button } from "@/components/ui/button"
@@ -224,9 +225,6 @@ function TryQuestion({ data }: { data: Data }) {
 
 // ------------------------------------------------------------ list
 
-/** Phrases a list row shows. The rest are behind Edit, so a reply with many doesn't fill the page. */
-const LISTED_PHRASES = 12
-
 /** A reply without Discord's markdown marks, for the one-line preview in the list. */
 function plainText(text: string) {
   return text
@@ -266,24 +264,29 @@ function ReplyRow({ reply }: { reply: Reply }) {
           {reply.name}
           {!reply.enabled && <Badge variant="outline">Off</Badge>}
         </ItemTitle>
-        <div className="flex flex-wrap gap-1.5">
-          {reply.members.map((member) => (
-            <Badge key={member.userId} variant="outline" className="font-normal">
-              <Icon icon={UserIcon} data-icon="inline-start" />
-              {member.name}
-            </Badge>
-          ))}
-          {reply.triggers.slice(0, LISTED_PHRASES).map((trigger) => (
-            <Badge key={trigger} variant="secondary" className="font-normal">
-              {trigger}
-            </Badge>
-          ))}
-          {reply.triggers.length > LISTED_PHRASES && (
-            <Badge variant="outline" className="font-normal">
-              +{reply.triggers.length - LISTED_PHRASES} more
-            </Badge>
-          )}
-        </div>
+        <ClampedChips
+          chips={[
+            ...reply.members.map((member) => ({
+              key: `member:${member.userId}`,
+              text: member.name,
+              node: (
+                <Badge variant="outline" className="font-normal">
+                  <Icon icon={UserIcon} data-icon="inline-start" />
+                  {member.name}
+                </Badge>
+              ),
+            })),
+            ...reply.triggers.map((trigger) => ({
+              key: `phrase:${trigger}`,
+              text: trigger,
+              node: (
+                <Badge variant="secondary" className="font-normal">
+                  {trigger}
+                </Badge>
+              ),
+            })),
+          ]}
+        />
         {/* One line, cut with an ellipsis. A line clamp hides the rest on a second line, where an emoji pokes
             up into the clip margin, and it pulls the next line closer. */}
         <ItemDescription className="line-clamp-none truncate text-nowrap">
