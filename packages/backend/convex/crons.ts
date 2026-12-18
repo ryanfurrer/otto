@@ -63,6 +63,12 @@ crons.daily(
   internal.replies.pruneUsage,
 );
 
+crons.daily(
+  "clear voters on old ratings",
+  { hourUTC: 11, minuteUTC: 5 },
+  internal.ratings.clearOldVoters,
+);
+
 crons.hourly(
   "file waiting feedback in linear",
   { minuteUTC: 15 },
@@ -79,6 +85,12 @@ crons.daily(
   "forget closed dms after a day",
   { hourUTC: 11, minuteUTC: 15 },
   internal.notify.pruneClosedDms,
+);
+
+crons.daily(
+  "prune old ai call records",
+  { hourUTC: 11, minuteUTC: 30 },
+  internal.aiUsage.prune,
 );
 
 export default crons;

@@ -28,9 +28,11 @@ export const BRAND = {
 
 /**
  * Permissions the bot asks for when invited: View Channels, Send Messages,
- * Embed Links, Read Message History and Mention Everyone (for alert pings).
+ * Embed Links, Read Message History, Mention Everyone (for alert pings), Add
+ * Reactions (the 👍/👎 on AI replies) and Manage Messages (to take back
+ * someone's old rating when they pick the other one; without it both stay).
  */
-const INVITE_PERMISSIONS = 1024 + 2048 + 16384 + 65536 + 131072
+const INVITE_PERMISSIONS = 1024 + 2048 + 16384 + 65536 + 131072 + 64 + 8192
 
 /** Where Discord sends people back to after adding Otto or sharing their server list. */
 export const DISCORD_CALLBACK_PATH = "/discord/callback"

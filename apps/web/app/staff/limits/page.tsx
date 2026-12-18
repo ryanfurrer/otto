@@ -9,7 +9,7 @@ import { Cancel01Icon, Add01Icon } from "@hugeicons/core-free-icons"
 
 import { GuildAvatar } from "@/components/app/guild-avatar"
 import { TEXT_LINK } from "@/components/app/links"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import {
   InputGroup,
@@ -19,12 +19,18 @@ import {
   InputGroupText,
 } from "@/components/ui/input-group"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { SegmentedControl } from "@/components/ui/segmented-control"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { toast } from "@/components/ui/toast"
 import { errorMessage } from "@/lib/errors"
 import { cn } from "@/lib/utils"
 
 type Limit = FunctionReturnType<typeof api.staff.limits>[number]
+type AiSettings = FunctionReturnType<typeof api.staff.aiSettingsView>
+type AiFeature = AiSettings["features"][number]
+type AiModel = AiSettings["models"][number]
+type AiEffort = AiSettings["efforts"][number]
 
 /**
  * Every limit in one list, in plain sections by group. Each has a default for every server; servers with
@@ -52,6 +58,7 @@ export default function LimitsPage() {
       </p>
       {/* More room between groups than between limits, so each group reads as one block. */}
       <div className="flex flex-col gap-16">
+        <AiCard />
         {groups.map((group) => (
           <Card key={group} variant="plain">
             <CardHeader>
@@ -278,5 +285,194 @@ function AddServer({
         </div>
       </PopoverContent>
     </Popover>
+  )
+}
+
+const MODEL_LABELS: Record<AiModel, string> = {
+  "claude-haiku-5-5": "Haiku 5.5",
+  "claude-sonnet-5-5": "Sonnet 5.5",
+  "claude-opus-5-5": "Opus 5.5",
+}
+const EFFORT_LABELS: Record<AiEffort, string> = { low: "Low", medium: "Medium", high: "High" }
+
+const usd = (value: number) =>
+  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2 }).format(value)
+
+/**
+ * The model and effort for each AI feature, and the monthly AI budget. Laid out like the limits under it:
+ * text on the left, controls on the right. Every staff member sees them; only the owner can change them.
+ */
+function AiCard() {
+  const ai = useQuery(api.staff.aiSettingsView)
+  if (!ai) return <Skeleton className="h-64" />
+  return (
+    <Card variant="plain">
+      <CardHeader>
+        <CardTitle>AI models and budget</CardTitle>
+        <CardDescription>Better models and more effort cost more for each call.</CardDescription>
+        {!ai.canEdit && <CardDescription className="text-xs">Only the owner can change these.</CardDescription>}
+      </CardHeader>
+      <CardContent className="flex flex-col gap-12">
+        {ai.features.map((feature) => (
+          <AiChoiceRow
+            key={feature.feature}
+            feature={feature}
+            models={ai.models}
+            efforts={ai.efforts}
+            canEdit={ai.canEdit}
+          />
+        ))}
+        <BudgetRow budget={ai.monthlyBudget} spent={ai.spent} canEdit={ai.canEdit} />
+      </CardContent>
+    </Card>
+  )
+}
+
+function AiChoiceRow({
+  feature,
+  models,
+  efforts,
+  canEdit,
+}: {
+  feature: AiFeature
+  models: readonly AiModel[]
+  efforts: readonly AiEffort[]
+  canEdit: boolean
+}) {
+  const setChoice = useMutation(api.staff.setAiChoice)
+  const save = async (model: AiModel, effort: AiEffort) => {
+    if (model === feature.model && effort === feature.effort) return
+    try {
+      await setChoice({ feature: feature.feature, model, effort })
+      toast.add({ title: `${feature.label} use ${MODEL_LABELS[model]} at ${effort} effort`, type: "success" })
+    } catch (error) {
+      toast.add({ title: "Couldn't save", description: errorMessage(error), type: "error" })
+    }
+  }
+  const changed = feature.model !== feature.defaults.model || feature.effort !== feature.defaults.effort
+  const items = models.map((m) => ({ value: m, label: MODEL_LABELS[m] }))
+
+  return (
+    <div className={VALUE_ROW}>
+      <div className="flex flex-col gap-3">
+        <span className="trim-y text-sm font-medium">{feature.label}</span>
+        <span className="trim-y text-sm text-muted-foreground">The model and how much effort it puts in.</span>
+        {changed && canEdit && (
+          <span className="trim-y text-xs text-muted-foreground">
+            Otto&apos;s default is {MODEL_LABELS[feature.defaults.model]} at {feature.defaults.effort} effort.{" "}
+            <button
+              type="button"
+              className={cn(TEXT_LINK, "cursor-pointer")}
+              onClick={() => void save(feature.defaults.model, feature.defaults.effort)}
+            >
+              Go back to it
+            </button>
+          </span>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+        <Select
+          items={items}
+          value={feature.model}
+          disabled={!canEdit}
+          onValueChange={(m) => void save(m as AiModel, feature.effort)}
+        >
+          <SelectTrigger aria-label={`${feature.label} model`} className="w-full sm:w-32">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              {items.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+        <SegmentedControl
+          aria-label={`${feature.label} effort`}
+          className="max-sm:w-full"
+          disabled={!canEdit}
+          value={feature.effort}
+          onValueChange={(effort) => void save(feature.model, effort)}
+          options={efforts.map((e) => ({ value: e, label: EFFORT_LABELS[e] }))}
+        />
+      </div>
+    </div>
+  )
+}
+
+/** The monthly budget in US dollars. Empty means no alert. Saved on Enter or when you leave it. */
+function BudgetRow({ budget, spent, canEdit }: { budget: number | null; spent: number; canEdit: boolean }) {
+  const setBudget = useMutation(api.staff.setAiBudget)
+  const shown = budget === null ? "" : String(budget)
+  const [draft, setDraft] = React.useState(shown)
+  // A saved change, here or from another staff member, replaces the draft.
+  const [lastShown, setLastShown] = React.useState(shown)
+  if (lastShown !== shown) {
+    setLastShown(shown)
+    setDraft(shown)
+  }
+
+  const commit = async () => {
+    const text = draft.trim().replace(/^\$/, "").replace(/,/g, "")
+    const next = text === "" ? null : Number(text)
+    if (next !== null && !Number.isFinite(next)) return setDraft(shown)
+    if (next === budget) return
+    try {
+      await setBudget({ monthlyBudget: next })
+      toast.add({
+        title: next === null ? "Monthly AI budget removed" : `Monthly AI budget set to ${usd(next)}`,
+        type: "success",
+      })
+    } catch (error) {
+      setDraft(shown)
+      toast.add({ title: "Couldn't save", description: errorMessage(error), type: "error" })
+    }
+  }
+
+  return (
+    <div className={VALUE_ROW}>
+      <div className="flex flex-col gap-3">
+        <span className="trim-y text-sm font-medium">Monthly AI budget (USD)</span>
+        <span className="trim-y text-sm text-muted-foreground">
+          Otto&apos;s owner gets a DM the first time a month&apos;s AI spend passes 70% of it. Nothing stops at the
+          budget. Leave it empty for no alert.
+        </span>
+        <span className="trim-y text-xs text-muted-foreground">
+          {usd(spent)} spent so far this month{budget !== null && ` (${Math.round((spent / budget) * 100)}%)`}.
+          Months follow Chicago time.
+        </span>
+      </div>
+      <InputGroup className="w-full shrink-0 sm:w-40" data-disabled={canEdit ? undefined : "true"}>
+        <InputGroupAddon align="inline-start">
+          <InputGroupText>$</InputGroupText>
+        </InputGroupAddon>
+        <InputGroupInput
+          type="number"
+          inputMode="decimal"
+          aria-label="Monthly AI budget in US dollars"
+          placeholder="No alert"
+          disabled={!canEdit}
+          className="[appearance:textfield] tabular-nums [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          min={0}
+          step={0.01}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => void commit()}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur()
+            if (e.key === "Escape") {
+              setDraft(shown)
+              e.currentTarget.blur()
+            }
+          }}
+        />
+        <InputGroupAddon align="inline-end">
+          <InputGroupText>a month</InputGroupText>
+        </InputGroupAddon>
+      </InputGroup>
+    </div>
   )
 }

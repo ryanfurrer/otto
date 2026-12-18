@@ -32,8 +32,8 @@ export const vFeedbackWriteUp = v.object({
 });
 export type FeedbackWriteUp = Infer<typeof vFeedbackWriteUp>;
 
-/** Caps on what the bot sends along for context. */
-export const CONTEXT_LIMITS = { messages: 8, contentMax: 400, nameMax: 100 };
+/** Caps on what the bot sends along for context. Messages by bots are left out. */
+export const CONTEXT_LIMITS = { messages: 4, contentMax: 400, nameMax: 100 };
 
 export type FeedbackForIssue = {
   kind: FeedbackKind;
