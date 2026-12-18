@@ -127,6 +127,11 @@ A list page (Trackers is the reference):
    `api.guilds.listLimits`; turn the New button off with `atLimit`. The owner skips some
    limits, so the footer hides for them there.
 
+**A setting for the whole list** can sit at the top of the list page, between the intro
+row and the rows, when it only affects that page's items. Live alerts' default channel is
+the example: a `Field` with its picker, saved on pick, and any warning about it right
+under it. A setting that shapes other pages too goes on Settings, linked both ways.
+
 **Filters.** A long list people search through (staff Issues) gets a row under the intro:
 a search `InputGroup` with `Search01Icon` that takes the free width, then a `Select` per
 filter (`sm:w-40`). On phones the search takes its own line and the selects share the
@@ -344,6 +349,16 @@ owner on AI models):
   says so under its title, but not to someone the intro has already told.
 
 The backend checks the role on every change too; the UI only explains it.
+
+**When Otto can't post.** If Discord refuses a post Otto makes on its own (a live alert,
+a scheduled summary, a tracker announcement), it's recorded in
+`postFailures` and shown with `PostProblems` (`components/app/post-problems.tsx`): a
+warning Alert naming the channel and the permissions Otto needs there. Overview shows
+every problem, each with a link to the page that fixes it; a feature's page passes
+`feature` to show only its own. A new feature that posts on its own calls
+`notePostFailure` and `notePostSuccess` (`convex/lib/postFailures.ts`) around the post.
+Only channels a manager picks count: reminders go where members set them, so a refused
+one falls back to a DM instead of showing here.
 
 ## Feature switches
 

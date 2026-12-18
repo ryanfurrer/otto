@@ -21,6 +21,7 @@ import { UserAvatar } from "@/components/app/guild-avatar"
 import { useGuild } from "@/components/app/guild-context"
 import { phraseList, usesText } from "@/components/app/leaderboard-view"
 import { timeAgo } from "@/lib/time"
+import { PostProblems } from "@/components/app/post-problems"
 import { RestoreDataNotice } from "@/components/app/server-data"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -51,6 +52,7 @@ export default function OverviewPage() {
   return (
     <div className="flex max-w-5xl flex-col gap-10">
       <RestoreDataNotice />
+      <PostProblems />
       <Suggestions data={data} base={base} />
 
       <section className="flex flex-col gap-4">

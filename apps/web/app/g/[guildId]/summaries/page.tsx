@@ -19,6 +19,7 @@ import {
 import { useGuild } from "@/components/app/guild-context"
 import { atLimit, ListLimitFooter } from "@/components/app/list-limit"
 import { ChannelSelect, PostChannelsPicker } from "@/components/app/pickers"
+import { PostProblems } from "@/components/app/post-problems"
 import { RowActions } from "@/components/app/row-actions"
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
@@ -106,6 +107,8 @@ export default function SummariesPage() {
           </AlertAction>
         </Alert>
       )}
+
+      <PostProblems feature="summaries" />
 
       {data === undefined ? (
         <>
