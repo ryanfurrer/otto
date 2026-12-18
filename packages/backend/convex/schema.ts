@@ -630,7 +630,7 @@ export default defineSchema({
     userName: v.string(),
     guildId: v.optional(v.string()),
     source: v.union(v.literal("discord"), v.literal("dashboard")),
-    kind: v.union(v.literal("idea"), v.literal("bug"), v.literal("other")),
+    kind: v.union(v.literal("idea"), v.literal("improvement"), v.literal("bug"), v.literal("other")),
     note: v.string(),
     /** A Discord message sent as feedback (Apps menu). */
     messageId: v.optional(v.string()),
