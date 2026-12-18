@@ -104,10 +104,11 @@ export function ImageLightbox({
               </div>
 
               <div className="relative min-h-0 flex-1">
-                {/* A click on the space around the picture closes the viewer, like a click on the scrim. */}
+                {/* A click on the space around the picture closes the viewer, like a click on the scrim.
+                    It's a size container, so the picture can fill it (see `Slide`). */}
                 <div
                   {...swipe.handlers}
-                  className="absolute inset-0 flex touch-pinch-zoom items-center justify-center p-2 sm:px-16 sm:py-4"
+                  className="absolute inset-0 flex touch-pinch-zoom items-center justify-center p-2 [container-type:size] sm:px-16 sm:py-4"
                   onClick={(event) => {
                     if (swipe.justSwiped()) return
                     if (event.target === event.currentTarget) onOpenChange(false)
@@ -256,13 +257,27 @@ function StepButton({
 }
 
 /**
- * The picture or video, as big as the screen allows and never bigger than it
- * is. A video plays when you reach it and stops when you step away or close.
+ * The picture or video, as big as the viewer allows at its own shape, so a
+ * small one scales up too. A video plays when you reach it and stops when you
+ * step away or close.
  */
 function Slide({ item, active }: { item: LightboxMedia; active: boolean }) {
   const [broken, setBroken] = React.useState(false)
+  // Its own size, read once it loads, when the message didn't say.
+  const [natural, setNatural] = React.useState<{ width: number; height: number } | null>(null)
   const video = React.useRef<HTMLVideoElement>(null)
   const fit = "max-h-full max-w-full rounded-md object-contain"
+
+  // Fill the area (a size container): as wide as it is, or as tall, whichever comes first.
+  // The box keeps the picture's shape, so a click beside it still closes and a video's
+  // controls sit on the video. Until the size is known, it shows at its own size.
+  const width = item.width || natural?.width
+  const height = item.height || natural?.height
+  const fill: React.CSSProperties | undefined =
+    width && height ? { aspectRatio: `${width} / ${height}`, width: `min(100cqw, 100cqh * ${width / height})` } : undefined
+  const measure = (size: { width: number; height: number }) => {
+    if (!item.width || !item.height) setNatural(size)
+  }
 
   // Closing fades the viewer out first, so stop the sound at once. Stepping away unmounts it.
   React.useEffect(() => {
@@ -295,8 +310,12 @@ function Slide({ item, active }: { item: LightboxMedia; active: boolean }) {
         loop={item.loop}
         playsInline
         aria-label={item.label}
+        onLoadedMetadata={(event) =>
+          measure({ width: event.currentTarget.videoWidth, height: event.currentTarget.videoHeight })
+        }
         onError={() => setBroken(true)}
-        className={cn(fit, "h-auto w-auto bg-black")}
+        style={fill}
+        className={cn(fit, "h-auto bg-black", !fill && "w-auto")}
       />
     )
   }
@@ -307,8 +326,10 @@ function Slide({ item, active }: { item: LightboxMedia; active: boolean }) {
       width={item.width}
       height={item.height}
       alt={item.label}
+      onLoad={(event) => measure({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
       onError={() => setBroken(true)}
-      className={cn(fit, "h-auto w-auto")}
+      style={fill}
+      className={cn(fit, "h-auto", !fill && "w-auto")}
     />
   )
 }

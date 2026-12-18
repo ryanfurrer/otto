@@ -123,8 +123,9 @@ switch goes last, as a child with `className="ms-2"`, labelled with the item's n
 
 An image people might want to see bigger opens in the dashboard's viewer, not a new tab:
 `ImageLightbox` (`components/app/image-lightbox.tsx`). It's full-screen on a black scrim,
-always dark (light mode too), with the picture fit to the screen. Arrows and the arrow keys
-step through a group; Esc, the close button or a click beside the picture closes it. On a
+always dark (light mode too), with the picture or video as big as fits at its own shape
+(scaled up if it's small). Arrows and the arrow keys step through a group; Esc, the close
+button or a click beside the picture closes it. On a
 phone, swipe left or right to step and down to close (not from a video's controls bar, so
 scrubbing still works); the picture follows the finger unless reduced motion is on. Its
 bottom bar keeps the old routes one click away: "Open original" and "Open in Discord".
