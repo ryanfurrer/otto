@@ -594,7 +594,7 @@ export default defineSchema({
     quote: v.optional(v.object({ authorName: v.string(), content: v.string(), url: v.string() })),
     /** A few messages before the quoted one, so Claude can tell what it's about. Cleared once filed. */
     context: v.optional(v.array(v.object({ authorName: v.string(), content: v.string() }))),
-    /** When Claude was asked to write it up, for the daily cap (feedbackAiPerDay). */
+    /** When Claude was asked to write it up, for the daily caps (feedbackAiPerDay, or per person from the dashboard). */
     writeUpAt: v.optional(v.number()),
     /** Claude's write-up, kept until it's filed so a retry doesn't pay for another. */
     writeUp: v.optional(vFeedbackWriteUp),

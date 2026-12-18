@@ -1,12 +1,14 @@
 /**
  * Claude's write-ups of feedback: off until the server turns them on and staff
  * set a daily cap, never more than the cap, and the person's own words always
- * reach Linear. Filed issues get their area as a Linear label.
+ * reach Linear. Dashboard feedback is product support: always written up, up
+ * to a per-person daily limit. Filed issues get their area as a Linear label.
  */
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { issueBody, issueTitle, type FeedbackWriteUp } from "./lib/feedbackIssue";
+import { DASHBOARD_WRITE_UPS_PER_DAY } from "./lib/limits";
 import { addGuild, newBackend, signIn } from "./test.setup";
 
 const SECRET = "test-bot-secret";
@@ -124,14 +126,13 @@ test("write-ups are off until the server turns them on", async () => {
   expect(await t.mutation(internal.feedback.claimWriteUp, { id: f._id })).toBe(false);
 });
 
-test("feedback from no server never gets a write-up", async () => {
-  const t = newBackend();
-  await addGuild(t);
-  await turnOn(t, 5);
-  const id = await t.run((ctx) =>
+/** Feedback from the dashboard's Send feedback item, with no server unless `guildId`. */
+async function dashboardFeedback(t: Backend, fields: { userId?: string; guildId?: string } = {}) {
+  return await t.run((ctx) =>
     ctx.db.insert("feedback", {
-      userId: "42",
+      userId: fields.userId ?? "42",
       userName: "Ryan",
+      guildId: fields.guildId,
       source: "dashboard",
       kind: "idea",
       note: "dark mode",
@@ -139,7 +140,82 @@ test("feedback from no server never gets a write-up", async () => {
       createdAt: Date.now(),
     }),
   );
-  expect(await t.mutation(internal.feedback.claimWriteUp, { id })).toBe(false);
+}
+
+test("dashboard feedback gets a write-up with no server switch and the cap at 0", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  const { as } = await signIn(t);
+  await as.mutation(api.feedback.submitFromDashboard, { kind: "idea", note: "dark mode" });
+  const f = (await t.run((ctx) => ctx.db.query("feedback").first()))!;
+  expect(f.guildId).toBeUndefined();
+  expect(await t.mutation(internal.feedback.claimWriteUp, { id: f._id })).toBe(true);
+
+  // From a server's pages too, with that server's switch off: it's product support.
+  const fromServerPage = await dashboardFeedback(t, { guildId: "g1" });
+  expect(await t.mutation(internal.feedback.claimWriteUp, { id: fromServerPage })).toBe(true);
+});
+
+test("dashboard write-ups don't use up the servers' daily cap", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await turnOn(t, 1);
+  for (let i = 0; i < 3; i++) {
+    expect(await t.mutation(internal.feedback.claimWriteUp, { id: await dashboardFeedback(t) })).toBe(true);
+  }
+  const fromServer = await sendFeedback(t);
+  expect(await t.mutation(internal.feedback.claimWriteUp, { id: fromServer._id })).toBe(true);
+  // The server cap of 1 is now used, but dashboard feedback still gets one.
+  expect(await t.mutation(internal.feedback.claimWriteUp, { id: (await sendFeedback(t))._id })).toBe(false);
+  expect(await t.mutation(internal.feedback.claimWriteUp, { id: await dashboardFeedback(t) })).toBe(true);
+});
+
+test(`dashboard write-ups stop at ${DASHBOARD_WRITE_UPS_PER_DAY} a day per person`, async () => {
+  const t = newBackend();
+  for (let i = 0; i < DASHBOARD_WRITE_UPS_PER_DAY; i++) {
+    expect(await t.mutation(internal.feedback.claimWriteUp, { id: await dashboardFeedback(t) })).toBe(true);
+  }
+  const over = await dashboardFeedback(t);
+  expect(await t.mutation(internal.feedback.claimWriteUp, { id: over })).toBe(false);
+  expect((await t.run((ctx) => ctx.db.get(over)))!.writeUpAt).toBeUndefined();
+  // Someone else still gets theirs.
+  expect(await t.mutation(internal.feedback.claimWriteUp, { id: await dashboardFeedback(t, { userId: "43" }) })).toBe(
+    true,
+  );
+  // And a day later, so do they.
+  vi.advanceTimersByTime(24 * 60 * 60 * 1000 + 1);
+  expect(await t.mutation(internal.feedback.claimWriteUp, { id: await dashboardFeedback(t) })).toBe(true);
+});
+
+test("over the limit, dashboard feedback is still filed, just without a write-up", async () => {
+  const t = newBackend();
+  for (let i = 0; i < DASHBOARD_WRITE_UPS_PER_DAY; i++) {
+    await t.mutation(internal.feedback.claimWriteUp, { id: await dashboardFeedback(t) });
+  }
+  const over = await dashboardFeedback(t);
+  linearEnv();
+  const { created, claudeRequests } = fakeApis("ok");
+  await t.action(internal.feedback.send, { id: over });
+  expect(claudeRequests).toHaveLength(0);
+  expect(created).toHaveLength(1);
+  expect(created[0].title).toBe("dark mode");
+  expect((await t.run((ctx) => ctx.db.get(over)))!.state).toBe("sent");
+});
+
+test("a dashboard write-up is recorded in AI usage, not against a server", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  linearEnv();
+  const id = await dashboardFeedback(t, { guildId: "g1" });
+  const { created } = fakeApis("ok");
+  await t.action(internal.feedback.send, { id });
+  expect(created[0].title).toBe(writeUp.title);
+  const calls = await t.run((ctx) => ctx.db.query("aiCalls").collect());
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toMatchObject({ feature: "feedbackWriteUp", model: "claude-haiku-5-5" });
+  expect(calls[0].guildId).toBeUndefined();
+  const monthly = await t.run((ctx) => ctx.db.query("aiSpendMonthly").collect());
+  expect(monthly.reduce((sum, m) => sum + m.cost, 0)).toBeCloseTo(calls[0].cost, 12);
 });
 
 test("the server switch shows in settings, saves and is audited", async () => {

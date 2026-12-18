@@ -19,7 +19,7 @@ import { claudeConfigured, writeUpFeedback } from "./lib/claude";
 import { CONTEXT_LIMITS, issueBody, issueTitle, vFeedbackWriteUp } from "./lib/feedbackIssue";
 import { botMutation, fail, getDashboardDiscordId, getGuild } from "./lib/functions";
 import { optionalEnv } from "./lib/env";
-import { isOwner, limit } from "./lib/limits";
+import { DASHBOARD_WRITE_UPS_PER_DAY, isOwner, limit } from "./lib/limits";
 import { countUse } from "./lib/usage";
 
 export const FEEDBACK_LIMITS = {
@@ -170,16 +170,20 @@ export const markSent = internalMutation({
 });
 
 /**
- * May Claude write this one up? Only when its server turned on Feedback
- * write-ups (off by default), and staff's feedbackAiPerDay is above 0 (0 is
- * the default): at most that many across every server in any 24 hours.
- * Counts it when yes. Feedback from no server (the dashboard) never is.
+ * May Claude write this one up? Counts it when yes.
+ * - From a server (Discord): only when the server turned on Feedback write-ups
+ *   (off by default), and staff's feedbackAiPerDay is above 0 (0 is the
+ *   default). At most that many across every server in any 24 hours.
+ * - From the dashboard: product support, so always, up to
+ *   DASHBOARD_WRITE_UPS_PER_DAY per person. It doesn't use up feedbackAiPerDay.
  */
 export const claimWriteUp = internalMutation({
   args: { id: v.id("feedback") },
   handler: async (ctx, { id }) => {
     const feedback = await ctx.db.get(id);
-    if (!feedback || feedback.writeUp || !feedback.guildId) return false;
+    if (!feedback || feedback.writeUp) return false;
+    if (feedback.source === "dashboard") return await claimDashboardWriteUp(ctx, feedback);
+    if (!feedback.guildId) return false;
     const guild = await getGuild(ctx, feedback.guildId);
     if (!guild?.feedbackWriteUps) return false;
     const perDay = await limit(ctx, "feedbackAiPerDay");
@@ -188,12 +192,28 @@ export const claimWriteUp = internalMutation({
     const recent = await ctx.db
       .query("feedback")
       .withIndex("by_write_up", (q) => q.gt("writeUpAt", Date.now() - DAY))
+      .filter((q) => q.neq(q.field("source"), "dashboard"))
       .take(perDay);
     if (recent.length >= perDay) return false;
     await ctx.db.patch(id, { writeUpAt: Date.now() });
     return true;
   },
 });
+
+async function claimDashboardWriteUp(ctx: MutationCtx, feedback: Doc<"feedback">) {
+  if (feedback.writeUpAt) return true; // Claimed before, but the write-up didn't come back.
+  if (!isOwner(feedback.userId)) {
+    const since = Date.now() - DAY;
+    const theirs = await ctx.db
+      .query("feedback")
+      .withIndex("by_user", (q) => q.eq("userId", feedback.userId).gt("createdAt", since))
+      .filter((q) => q.and(q.eq(q.field("source"), "dashboard"), q.gt(q.field("writeUpAt"), since)))
+      .take(DASHBOARD_WRITE_UPS_PER_DAY);
+    if (theirs.length >= DASHBOARD_WRITE_UPS_PER_DAY) return false;
+  }
+  await ctx.db.patch(feedback._id, { writeUpAt: Date.now() });
+  return true;
+}
 
 export const saveWriteUp = internalMutation({
   args: { id: v.id("feedback"), writeUp: vFeedbackWriteUp },
@@ -319,7 +339,7 @@ async function createIssue(apiKey: string, input: Record<string, unknown>) {
   return data.issueCreate.issue.url;
 }
 
-/** Claude's write-up, if it's on and under today's cap. Never stops the filing: null on any failure. */
+/** Claude's write-up, if it's allowed (see claimWriteUp). Never stops the filing: null on any failure. */
 async function writeUp_(
   ctx: ActionCtx,
   id: Id<"feedback">,
@@ -334,7 +354,12 @@ async function writeUp_(
       quote: feedback.quote,
       context: feedback.context,
       server: guildName,
-    }, { ctx, feature: "feedbackWriteUp", guildId: feedback.guildId });
+    }, {
+      ctx,
+      feature: "feedbackWriteUp",
+      // Dashboard feedback is product support, not the server's use, even from its pages.
+      guildId: feedback.source === "dashboard" ? undefined : feedback.guildId,
+    });
     await ctx.runMutation(internal.feedback.saveWriteUp, { id, writeUp });
     return writeUp;
   } catch (error) {
