@@ -21,7 +21,6 @@ export const vPostFeature = v.union(
   v.literal("liveAlerts"),
   v.literal("summaries"),
   v.literal("announcements"),
-  v.literal("reminders"),
 ) satisfies Validator<PostFeature>;
 export const vPostProblemReason = v.union(
   v.literal("missingAccess"),
@@ -825,7 +824,7 @@ export default defineSchema({
 
   /**
    * Places Otto tried to post on its own (live alerts, scheduled summaries,
-   * tracker announcements, reminders) but Discord said no. One row per server,
+   * tracker announcements) but Discord said no. One row per server,
    * feature and channel, counted up while it keeps failing, deleted once a
    * post there works again, and pruned a week after the last failure.
    */

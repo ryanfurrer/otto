@@ -100,12 +100,12 @@ type Fix = {
   label: string;
   /** For one tracker's page: label it with the tracker's emoji (`trackerLabel` on the dashboard). */
   tracker?: { name: string; emojiDisplay: string };
-} | null;
+};
 
 /**
  * Which problems still matter, with where to fix each: a channel a live alert,
  * summary or tracker no longer uses isn't a problem any more, even before the
- * row is pruned. Reminders are set by members, so every one counts until it's pruned.
+ * row is pruned.
  */
 async function stillUsed(ctx: QueryCtx, guildId: string, rows: Doc<"postFailures">[]) {
   const features = new Set(rows.map((r) => r.feature));
@@ -146,8 +146,6 @@ async function stillUsed(ctx: QueryCtx, guildId: string, rows: Doc<"postFailures
         if (using.length > 1) return { path: "trackers", label: "Trackers" };
         return { path: `trackers/${encodeURIComponent(using[0].key)}`, label: using[0].name, tracker: { name: using[0].name, emojiDisplay: using[0].emojiDisplay } };
       }
-      case "reminders":
-        return null;
     }
   };
 }

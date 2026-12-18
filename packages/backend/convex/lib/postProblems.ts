@@ -4,8 +4,12 @@
  * them), so this file has no server code in it.
  */
 
-/** The things Otto posts on its own, without someone asking right then. */
-export const POST_FEATURES = ["liveAlerts", "summaries", "announcements", "reminders"] as const;
+/**
+ * The things Otto posts on its own, without someone asking right then, in a
+ * channel a manager picked. Reminders aren't here: members pick their channels,
+ * and a refused one falls back to a DM.
+ */
+export const POST_FEATURES = ["liveAlerts", "summaries", "announcements"] as const;
 export type PostFeature = (typeof POST_FEATURES)[number];
 
 /**
@@ -27,7 +31,6 @@ export const FEATURE_NEEDS: Record<PostFeature, PostPermission[]> = {
   liveAlerts: ["View Channel", "Send Messages", "Embed Links"],
   summaries: ["View Channel", "Send Messages", "Embed Links"],
   announcements: ["View Channel", "Send Messages", "Embed Links"],
-  reminders: ["View Channel", "Send Messages"],
 };
 
 /** "live alerts", for "Otto can't post live alerts in #live". */
@@ -35,7 +38,6 @@ export const FEATURE_POSTS: Record<PostFeature, string> = {
   liveAlerts: "live alerts",
   summaries: "scheduled summaries",
   announcements: "tracker announcements",
-  reminders: "reminders",
 };
 
 /** "A", "A and B", "A, B and C". */

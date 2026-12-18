@@ -52,6 +52,26 @@ async function addAlert(t: Backend, channelId: string) {
   });
 }
 
+/** A 🔨 Bans tracker that announces in `channelId`. */
+async function addTracker(t: Backend, channelId: string) {
+  return await t.run((ctx) =>
+    ctx.db.insert("trackers", {
+      guildId: "g1",
+      key: "bans",
+      name: "Bans",
+      kind: "reaction",
+      emoji: "🔨",
+      emojiDisplay: "🔨",
+      access: "everyone",
+      roleIds: [],
+      allowSelf: false,
+      enabled: true,
+      createdAt: 0,
+      announce: { channelId, template: "{target}", ping: false },
+    }),
+  );
+}
+
 const VIEW = 1n << 10n;
 const SEND = 1n << 11n;
 const EMBED = 1n << 14n;
@@ -198,12 +218,12 @@ test("managers see problems in channels still in use, with where to fix them", a
   await t.mutation(internal.postFailures.record, { ...where, reason: "missingPermissions" });
   // c2 isn't used by any live alert any more: not a problem now.
   await t.mutation(internal.postFailures.record, { ...where, channelId: "c2", reason: "missingPermissions" });
-  await t.mutation(internal.postFailures.record, { ...where, feature: "reminders", channelId: "c3", reason: "missingAccess" });
+  // c3 isn't a summary's channel.
+  await t.mutation(internal.postFailures.record, { ...where, feature: "summaries", channelId: "c3", reason: "missingAccess" });
 
   const all = await t.query(api.postFailures.list, { guildId: "g1", bot: manager });
   expect(all.map((p) => [p.feature, p.channelId, p.fix])).toEqual([
     ["liveAlerts", "c1", { path: "streams", label: "Live alerts" }],
-    ["reminders", "c3", null],
   ]);
   expect(all[0].needs).toEqual(["View Channel", "Send Messages", "Embed Links"]);
 
@@ -214,22 +234,7 @@ test("managers see problems in channels still in use, with where to fix them", a
 test("an announcement problem links to the tracker that posts there", async () => {
   const t = newBackend();
   await addGuild(t);
-  await t.run((ctx) =>
-    ctx.db.insert("trackers", {
-      guildId: "g1",
-      key: "bans",
-      name: "Bans",
-      kind: "reaction",
-      emoji: "🔨",
-      emojiDisplay: "🔨",
-      access: "everyone",
-      roleIds: [],
-      allowSelf: false,
-      enabled: true,
-      createdAt: 0,
-      announce: { channelId: "c9", template: "{target}", ping: false },
-    }),
-  );
+  await addTracker(t, "c9");
   await t.mutation(internal.postFailures.record, { guildId: "g1", feature: "announcements", channelId: "c9", reason: "missingPermissions" });
   const [problem] = await t.query(api.postFailures.list, { guildId: "g1", bot: manager });
   expect(problem.fix).toEqual({ path: "trackers/bans", label: "Bans", tracker: { name: "Bans", emojiDisplay: "🔨" } });
@@ -245,37 +250,32 @@ test("members who aren't managers can't see problems", async () => {
 
 // ------------------------------------------------------------ from a real post
 
-test("a reminder the channel refuses is recorded with what Otto is missing, then cleared when one posts", async () => {
+test("an announcement the channel refuses is recorded with what Otto is missing, then cleared when one posts", async () => {
   const t = newBackend();
   await addGuild(t);
-  const remind = () =>
-    t.mutation(api.reminders.create, {
-      secret: SECRET,
+  const trackerId = await addTracker(t, "c1");
+  const announce = () =>
+    t.action(internal.announcements.send, {
+      trackerId,
       guildId: "g1",
-      channelId: "c1",
-      userId: "1000",
-      when: "in 2 hours",
-      what: "stretch",
-      deliver: "channel",
+      channelId: "c2",
+      messageId: "m0",
+      reactorId: "1001",
+      targetId: "1000",
     });
-  const goOff = async () => {
-    vi.advanceTimersByTime(2 * HOUR + 1000);
-    await t.finishInProgressScheduledFunctions();
-  };
 
-  // Send Messages is denied in #c1; the DM still gets through.
-  const refused = fakeDiscord({ refuse: { c1: 50013 }, denied: SEND, dmsOpen: true });
-  await remind();
-  await goOff();
-  expect(refused.posts).toEqual(["dm-channel"]);
+  // Embed Links is denied in #c1.
+  const refused = fakeDiscord({ refuse: { c1: 50013 }, denied: EMBED });
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await announce();
+  expect(refused.posts).toEqual([]);
   expect(await rows(t)).toMatchObject([
-    { feature: "reminders", channelId: "c1", reason: "missingPermissions", missing: ["Send Messages"], count: 1 },
+    { feature: "announcements", channelId: "c1", reason: "missingPermissions", missing: ["Embed Links"], count: 1 },
   ]);
 
-  // Fixed: the next one posts in the channel and the problem goes away.
-  const fixed = fakeDiscord({ refuse: {}, dmsOpen: true });
-  await remind();
-  await goOff();
+  // Fixed: the next one posts and the problem goes away.
+  const fixed = fakeDiscord({ refuse: {} });
+  await announce();
   expect(fixed.posts).toEqual(["c1"]);
   expect(await rows(t)).toHaveLength(0);
 });
@@ -283,8 +283,26 @@ test("a reminder the channel refuses is recorded with what Otto is missing, then
 test("a post that works in a healthy channel writes nothing", async () => {
   const t = newBackend();
   await addGuild(t);
-  const { posts } = fakeDiscord({ refuse: {}, dmsOpen: true });
+  const trackerId = await addTracker(t, "c1");
+  const { posts } = fakeDiscord({ refuse: {} });
   const spy = vi.spyOn(console, "warn");
+  await t.action(internal.announcements.send, {
+    trackerId,
+    guildId: "g1",
+    channelId: "c2",
+    messageId: "m0",
+    reactorId: "1001",
+    targetId: "1000",
+  });
+  expect(posts).toEqual(["c1"]);
+  expect(await rows(t)).toHaveLength(0);
+  expect(spy).not.toHaveBeenCalled();
+});
+
+test("a reminder the channel refuses isn't a manager's problem: it goes by DM and nothing is recorded", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  const { posts } = fakeDiscord({ refuse: { c1: 50013 }, denied: SEND, dmsOpen: true });
   await t.mutation(api.reminders.create, {
     secret: SECRET,
     guildId: "g1",
@@ -296,9 +314,8 @@ test("a post that works in a healthy channel writes nothing", async () => {
   });
   vi.advanceTimersByTime(2 * HOUR + 1000);
   await t.finishInProgressScheduledFunctions();
-  expect(posts).toEqual(["c1"]);
+  expect(posts).toEqual(["dm-channel"]);
   expect(await rows(t)).toHaveLength(0);
-  expect(spy).not.toHaveBeenCalled();
 });
 
 // ------------------------------------------------------------ helpers
@@ -319,8 +336,8 @@ test("problems read as one plain sentence", () => {
   expect(
     describePostProblem({ feature: "liveAlerts", reason: "missingPermissions", missing: ["Send Messages", "Embed Links"] }, "#live"),
   ).toBe("Otto can't post live alerts in #live: it needs Send Messages and Embed Links there.");
-  expect(describePostProblem({ feature: "reminders", reason: "missingAccess", missing: [] }, "#chat")).toBe(
-    "Otto can't post reminders in #chat: it needs View Channel and Send Messages there.",
+  expect(describePostProblem({ feature: "announcements", reason: "missingAccess", missing: [] }, "#kudos")).toBe(
+    "Otto can't post tracker announcements in #kudos: it needs View Channel, Send Messages and Embed Links there.",
   );
   expect(describePostProblem({ feature: "summaries", reason: "unknownChannel", missing: [] }, "#unknown channel")).toBe(
     "Otto can't post scheduled summaries: a channel it posts in was deleted. Pick another one.",

@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils"
 
 /**
  * Where Otto tried to post on its own (live alerts, summaries, tracker
- * announcements, reminders) but Discord refused. On Overview it lists every
+ * announcements) but Discord refused. On Overview it lists every
  * problem with a link to the page that fixes it; on a feature's page, pass
  * `feature` to show only that feature's, without the link back to itself.
  * Shows nothing when there's no problem.
@@ -44,7 +44,7 @@ export function PostProblems({ feature, className }: { feature?: PostFeature; cl
             <li key={p._id}>
               {describePostProblem(p, channelName(p.channelId))}{" "}
               <span className="whitespace-nowrap">(last tried {timeAgo(p.lastSeen)})</span>
-              {!feature && p.fix && (
+              {!feature && (
                 <>
                   {" "}
                   <Link href={`/g/${guildId}/${p.fix.path}`} className={cn(TEXT_LINK, "whitespace-nowrap")}>

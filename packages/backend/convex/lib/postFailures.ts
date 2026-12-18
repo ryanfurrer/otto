@@ -50,8 +50,6 @@ export async function failingChannels(ctx: Pick<QueryCtx, "db">, guildId: string
 export async function notePostFailure(ctx: ActionCtx, target: PostTarget, error: unknown) {
   const reason = postProblemReason(error);
   if (!reason) return;
-  // Reminders go where members set them: a deleted channel there is nothing a manager can fix.
-  if (reason === "unknownChannel" && target.feature === "reminders") return;
   try {
     const { check } = await ctx.runMutation(internal.postFailures.record, { ...target, reason });
     if (!check) return;
