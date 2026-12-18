@@ -40,7 +40,7 @@ export function AreaBrand({ href, label }: { href: string; label: string }) {
 }
 
 /**
- * The way out, at the bottom of the sidebar: wherever you came from, or your servers. `place` is this
+ * The way out, at the bottom of the sidebar: back to wherever you came from, or your servers. `place` is this
  * area's own remembered name, so it isn't offered as the way back.
  */
 export function BackToLastPlace({ place }: { place: string }) {
@@ -50,7 +50,7 @@ export function BackToLastPlace({ place }: { place: string }) {
       <SidebarMenuItem>
         <SidebarMenuButton className="text-muted-foreground" render={<Link href={last?.href ?? "/servers"} />}>
           <Icon icon={ArrowLeft01Icon} />
-          <span className="truncate">{last ? `Back to ${last.label}` : "Your servers"}</span>
+          <span className="truncate">Back to {last?.label ?? "your servers"}</span>
         </SidebarMenuButton>
       </SidebarMenuItem>
     </SidebarMenu>
