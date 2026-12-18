@@ -14,7 +14,7 @@ import { ROW_ACTIONS_BELOW_ON_PHONES } from "@/components/app/row-actions"
 import { EmojiField, EmojiGlyph } from "@/components/app/emoji"
 import { trackerLabel } from "@/components/app/leaderboard-view"
 import { matchText } from "@repo/backend/convex/lib/pattern"
-import { matchChanges, MatchFields, matchProblem, type MatchDraft } from "@/components/app/trackers/match-fields"
+import { EMPTY_MATCH, matchChanges, MatchFields, matchProblem } from "@/components/app/trackers/match-fields"
 import { useGuild } from "@/components/app/guild-context"
 import { atLimit, ListLimitFooter } from "@/components/app/list-limit"
 import { JobStatus, type Tracker } from "@/components/app/trackers/backfill"
@@ -211,7 +211,7 @@ function NewTrackerDialog({
     kind: "reaction" as "reaction" | "phrase",
     name: "",
     emoji: "",
-    match: { phrases: [], pattern: "", matchCase: false } as MatchDraft,
+    match: EMPTY_MATCH,
   }
   const [form, setForm] = React.useState(empty)
 

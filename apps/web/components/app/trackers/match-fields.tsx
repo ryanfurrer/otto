@@ -2,16 +2,23 @@
 
 import * as React from "react"
 import { useAction } from "convex/react"
-import { AiMagicIcon } from "@hugeicons/core-free-icons"
+import { AiMagicIcon, Delete02Icon } from "@hugeicons/core-free-icons"
 import { api } from "@repo/backend/convex/_generated/api"
 import { checkPattern, matchesTracker, PATTERN_MAX, PATTERN_REQUEST_MAX } from "@repo/backend/convex/lib/pattern"
 import { PHRASE_MAX } from "@repo/backend/convex/lib/phrase"
-import { MAX_PHRASES } from "@repo/backend/convex/lib/trackerLists"
+import {
+  addTestMessages,
+  MAX_PHRASES,
+  MAX_TEST_MESSAGES,
+  TEST_MESSAGE_MAX,
+  type TestMessage,
+} from "@repo/backend/convex/lib/trackerLists"
 
 import { useGuild } from "@/components/app/guild-context"
 import { PhraseInput } from "@/components/app/phrase-input"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Field, FieldContent, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Icon } from "@/components/ui/icon"
 import { Input } from "@/components/ui/input"
@@ -21,15 +28,31 @@ import { Switch } from "@/components/ui/switch"
 import { toast } from "@/components/ui/toast"
 import { errorMessage } from "@/lib/errors"
 
-/** What a phrase tracker looks for, as a form holds it: phrases, a pattern, or both. An empty pattern means none. */
+/**
+ * What a phrase tracker looks for, as a form holds it: phrases, a pattern, or
+ * both (an empty pattern means none), and its saved test messages.
+ */
 export type MatchDraft = {
   phrases: string[]
   pattern: string
   matchCase: boolean
+  testMessages: TestMessage[]
 }
 
-export function matchDraft(tracker: { phrases: string[]; pattern: string | null; matchCase: boolean }): MatchDraft {
-  return { phrases: tracker.phrases, pattern: tracker.pattern ?? "", matchCase: tracker.matchCase }
+export const EMPTY_MATCH: MatchDraft = { phrases: [], pattern: "", matchCase: false, testMessages: [] }
+
+export function matchDraft(tracker: {
+  phrases: string[]
+  pattern: string | null
+  matchCase: boolean
+  testMessages: TestMessage[]
+}): MatchDraft {
+  return {
+    phrases: tracker.phrases,
+    pattern: tracker.pattern ?? "",
+    matchCase: tracker.matchCase,
+    testMessages: tracker.testMessages,
+  }
 }
 
 /** The values as the server will store them. Set it when saving, so the form isn't left dirty. */
@@ -39,7 +62,12 @@ export function savedMatch(draft: MatchDraft): MatchDraft {
 
 /** What to send to trackers.create or update. An empty pattern removes it. */
 export function matchChanges(draft: MatchDraft) {
-  return { phrases: draft.phrases, pattern: draft.pattern.trim(), matchCase: draft.matchCase }
+  return {
+    phrases: draft.phrases,
+    pattern: draft.pattern.trim(),
+    matchCase: draft.matchCase,
+    testMessages: draft.testMessages,
+  }
 }
 
 /** Why the pattern can't be saved, or null. It gets the same check the server does. */
@@ -57,9 +85,10 @@ export function matchProblem(draft: MatchDraft): string | null {
 }
 
 /**
- * A phrase tracker's phrases, an optional pattern, match case, and a box to
- * try a message against them. A message counts once if it says a phrase or
- * matches the pattern. The tracker page and the New tracker dialog share it.
+ * A phrase tracker's phrases, an optional pattern, match case, and its test
+ * messages, tried against them as you type. A message counts once if it says
+ * a phrase or matches the pattern. The tracker page and the New tracker dialog
+ * share it.
  */
 export function MatchFields({
   idPrefix,
@@ -70,7 +99,6 @@ export function MatchFields({
   value: MatchDraft
   onChange: (value: MatchDraft) => void
 }) {
-  const [examples, setExamples] = React.useState<string[]>([])
   const [building, setBuilding] = React.useState(false)
   const patternError = patternProblem(value)
   // The tester uses the pattern only once it's valid, so a half-typed one doesn't hide the phrases' result.
@@ -118,9 +146,17 @@ export function MatchFields({
           <BuildWithAI
             idPrefix={idPrefix}
             value={value}
-            onBuilt={(built, texts) => {
-              onChange({ ...value, pattern: built })
-              setExamples(texts)
+            onBuilt={(built, examples) => {
+              // Its examples join the test messages, without repeats and up to the cap.
+              const merged = addTestMessages(value.testMessages, examples)
+              onChange({ ...value, pattern: built, testMessages: merged.list })
+              if (merged.skipped > 0) {
+                toast.add({
+                  title: "Test messages are full",
+                  description: `${merged.skipped === 1 ? "1 example wasn't" : `${merged.skipped} examples weren't`} added. A tracker keeps up to ${MAX_TEST_MESSAGES}.`,
+                  type: "warning",
+                })
+              }
             }}
           />
         )}
@@ -157,57 +193,119 @@ export function MatchFields({
           onCheckedChange={(matchCase) => onChange({ ...value, matchCase })}
         />
       </Field>
-      <TryIt idPrefix={idPrefix} ready={ready} counts={counts} examples={examples} />
+      <TestMessages
+        idPrefix={idPrefix}
+        ready={ready}
+        counts={counts}
+        value={value.testMessages}
+        onChange={(testMessages) => onChange({ ...value, testMessages })}
+      />
     </>
   )
 }
 
-/** Whether a message would count, as you type it. Examples from Build with AI are listed under it. */
-function TryIt({
+/**
+ * Try a message as you type it, and keep it as a test message with whether it
+ * should count. Saved ones are tried again on every change to the phrases,
+ * pattern or match case, and pass or fail. Build with AI adds its examples here.
+ */
+function TestMessages({
   idPrefix,
   ready,
   counts,
-  examples,
+  value,
+  onChange,
 }: {
   idPrefix: string
   ready: boolean
   counts: (text: string) => boolean
-  examples: string[]
+  value: TestMessage[]
+  onChange: (value: TestMessage[]) => void
 }) {
   const [text, setText] = React.useState("")
   const result = ready && text.trim() ? counts(text) : null
+  const full = value.length >= MAX_TEST_MESSAGES
+  const passing = value.filter((m) => counts(m.text) === m.shouldCount).length
+
+  const keep = (shouldCount: boolean) => {
+    const merged = addTestMessages(value, [{ text, shouldCount }])
+    if (merged.added > 0) onChange(merged.list)
+    setText("")
+  }
 
   return (
     <Field>
-      <FieldLabel htmlFor={`${idPrefix}-try`}>Try a message</FieldLabel>
+      <FieldLabel htmlFor={`${idPrefix}-try`}>Test messages</FieldLabel>
       <InputGroup>
         <InputGroupInput
           id={`${idPrefix}-try`}
           value={text}
+          maxLength={TEST_MESSAGE_MAX}
           onChange={(e) => setText(e.target.value)}
           // It's only a test: Enter shouldn't save the form.
           onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
           placeholder="Type a message to see if it counts"
           aria-describedby={`${idPrefix}-try-result`}
         />
-        {result !== null && (
+        {(result !== null || text.trim()) && (
           <InputGroupAddon align="inline-end">
-            <CountsBadge counts={result} />
+            {result !== null && <CountsBadge counts={result} />}
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<InputGroupButton variant="secondary" disabled={full || !text.trim()} />}>
+                Save
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-auto min-w-40">
+                <DropdownMenuItem onClick={() => keep(true)}>Should count</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => keep(false)}>Shouldn&apos;t count</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </InputGroupAddon>
         )}
       </InputGroup>
       <span id={`${idPrefix}-try-result`} className="sr-only" aria-live="polite">
         {result === null ? "" : result ? "Counts" : "Doesn't count"}
       </span>
-      {examples.length > 0 && (
-        <ul className="flex flex-col gap-2 text-sm" aria-label="Examples">
-          {examples.map((example) => (
-            <li key={example} className="flex items-start justify-between gap-3">
-              <span className="min-w-0 break-words">{example}</span>
-              {ready && <CountsBadge counts={counts(example)} />}
-            </li>
-          ))}
-        </ul>
+      <FieldDescription>
+        Save one with whether it should count, and it&apos;s checked again whenever you change the phrases or pattern.
+        Build with AI adds its examples here. Up to {MAX_TEST_MESSAGES}.
+      </FieldDescription>
+      {value.length > 0 && (
+        <>
+          <ul className="flex flex-col gap-3 text-sm" aria-label="Test messages">
+            {value.map((message) => {
+              const passes = counts(message.text) === message.shouldCount
+              return (
+                <li key={message.text} className="flex items-start gap-3">
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="break-words">{message.text}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {message.shouldCount ? "Should count" : "Shouldn't count"}
+                    </span>
+                  </div>
+                  {ready && <Badge variant={passes ? "success" : "warning"}>{passes ? "Pass" : "Fail"}</Badge>}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={`Remove test message "${message.text}"`}
+                    onClick={() => onChange(value.filter((m) => m.text !== message.text))}
+                  >
+                    <Icon icon={Delete02Icon} />
+                  </Button>
+                </li>
+              )
+            })}
+          </ul>
+          {ready && (
+            <p className="text-sm text-pretty text-muted-foreground">
+              {passing === value.length
+                ? value.length === 1
+                  ? "It passes."
+                  : `All ${value.length} pass.`
+                : `${passing} of ${value.length} pass.`}
+            </p>
+          )}
+        </>
       )}
     </Field>
   )
@@ -219,8 +317,9 @@ function CountsBadge({ counts }: { counts: boolean }) {
 
 /**
  * "Build with AI": describe what to count in plain words and get a pattern,
- * with example messages for the tester. Only the description goes to the AI, and it counts
- * toward the server's AI suggestions. Nothing saves until they press Save.
+ * with example messages that join the test messages. Only the description
+ * goes to the AI, and it counts toward the server's AI suggestions. Nothing
+ * saves until they press Save.
  */
 function BuildWithAI({
   idPrefix,
@@ -229,7 +328,7 @@ function BuildWithAI({
 }: {
   idPrefix: string
   value: MatchDraft
-  onBuilt: (pattern: string, examples: string[]) => void
+  onBuilt: (pattern: string, examples: TestMessage[]) => void
 }) {
   const { guildId } = useGuild()
   const build = useAction(api.aiHelpers.trackerPattern)
@@ -249,9 +348,10 @@ function BuildWithAI({
         current: again ? value.pattern || undefined : undefined,
       })
       setBuiltFor(description.trim())
+      // What the AI meant each one to do, so a wrong guess shows as a failing test.
       onBuilt(
         built.pattern,
-        built.examples.map((e) => e.text)
+        built.examples.map((e) => ({ text: e.text, shouldCount: e.shouldCount }))
       )
     } catch (error) {
       toast.add({ title: "Couldn't build one", description: errorMessage(error), type: "error" })

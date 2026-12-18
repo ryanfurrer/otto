@@ -193,7 +193,8 @@ Ghost, `size="xs"`, `AiMagicIcon`:
 - **"Suggest with AI"** adds items to a list (like trigger phrases).
 - **"Build with AI"** opens a box under the field's label to describe what you want in
   plain words, then fills the field (a tracker's pattern). Its button says "Build", then
-  "Try another" for the same description.
+  "Try another" for the same description. Example messages it writes join the tracker's
+  test messages, where each one passes or fails as the phrases and pattern change.
 
 **Chat (Ask Otto, not built yet).** Build it from shadcn's
 [AI Elements](https://ui.shadcn.com/docs/ai-elements), in their Base UI versions, added
