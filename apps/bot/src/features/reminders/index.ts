@@ -54,19 +54,6 @@ function confirmationReply(r: Created) {
     : { content: confirmation(r), flags: MessageFlags.Ephemeral as const };
 }
 
-/**
- * "Hide the note" only covers the reminder going off. When the reply above is for everyone and
- * shows their note, tell them, just them.
- */
-function noteStillShows(r: Created) {
-  return r.confirm === "everyone" && r.hideNote && r.what
-    ? {
-        content: `The channel can see your note in that reply. "Hide the note" only applies when the reminder goes off.`,
-        flags: MessageFlags.Ephemeral as const,
-      }
-    : undefined;
-}
-
 function describePrefs(prefs: Prefs, changed: boolean) {
   return [
     changed ? "**Saved your reminder settings**" : "**Your reminder settings**",
@@ -175,11 +162,7 @@ const remind: SlashCommand = {
         deliver: (interaction.options.getString("where") ?? undefined) as Deliver | undefined,
         confirm: (interaction.options.getString("reply") ?? undefined) as Confirm | undefined,
       });
-      await interaction.reply(confirmationReply(created));
-      const tip = noteStillShows(created);
-      // Only a tip: if it fails, the reminder is still set.
-      if (tip) await interaction.followUp(tip).catch(() => undefined);
-      return;
+      return interaction.reply(confirmationReply(created));
     }
 
     if (sub === "settings") {
@@ -302,8 +285,6 @@ const remindAboutThis: MessageMenuCommand = {
         confirm: (submitted.fields.getStringSelectValues("reply")[0] ?? usual.confirm) as Confirm,
       });
       await submitted.reply(confirmationReply(created));
-      const tip = noteStillShows(created);
-      if (tip) await submitted.followUp(tip).catch(() => undefined);
     } catch (error) {
       await submitted.reply({ content: errorMessage(error), flags: MessageFlags.Ephemeral });
     }
