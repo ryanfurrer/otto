@@ -5,8 +5,11 @@ import type { NextConfig } from "next"
 // on its own, so it can't import app code: PROXY_PATH in
 // lib/analytics/config.ts must match POSTHOG_PROXY (a test checks).
 const POSTHOG_PROXY = "/otto-relay"
-const posthogHost = (process.env.NEXT_PUBLIC_POSTHOG_HOST ?? "").replace(/\/$/, "")
-const analyticsOn = Boolean(process.env.NEXT_PUBLIC_POSTHOG_KEY) && posthogHost !== ""
+// PostHog's US cloud, unless the env var picks another host. Must match
+// DEFAULT_POSTHOG_HOST in lib/analytics/config.ts.
+const DEFAULT_POSTHOG_HOST = "https://us.i.posthog.com"
+const posthogHost = (process.env.NEXT_PUBLIC_POSTHOG_HOST || DEFAULT_POSTHOG_HOST).replace(/\/$/, "")
+const analyticsOn = Boolean(process.env.NEXT_PUBLIC_POSTHOG_KEY)
 
 /** PostHog Cloud serves its scripts from a separate host; a self-hosted PostHog serves everything itself. */
 function posthogRewrites() {

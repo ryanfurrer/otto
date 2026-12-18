@@ -25,16 +25,29 @@ async function loadNextConfig(env: Record<string, string>) {
 describe("the PostHog proxy in next.config.ts", () => {
   afterEach(() => vi.unstubAllEnvs())
 
-  test("is off without both env vars", async () => {
+  test("is off without the key", async () => {
     const { config, rewrites } = await loadNextConfig({
-      NEXT_PUBLIC_POSTHOG_KEY: "phc_test",
-      NEXT_PUBLIC_POSTHOG_HOST: "",
+      NEXT_PUBLIC_POSTHOG_KEY: "",
+      NEXT_PUBLIC_POSTHOG_HOST: "https://us.i.posthog.com",
     })
     expect(rewrites).toEqual([])
     expect(config.skipTrailingSlashRedirect).toBe(false)
   })
 
-  test("forwards the browser's path to the project's region", async () => {
+  test("goes to the US cloud when no host is set", async () => {
+    const { config, rewrites } = await loadNextConfig({
+      NEXT_PUBLIC_POSTHOG_KEY: "phc_test",
+      NEXT_PUBLIC_POSTHOG_HOST: "",
+    })
+    expect(config.skipTrailingSlashRedirect).toBe(true)
+    expect(rewrites).toEqual([
+      { source: `${PROXY_PATH}/static/:path*`, destination: "https://us-assets.i.posthog.com/static/:path*" },
+      { source: `${PROXY_PATH}/array/:path*`, destination: "https://us-assets.i.posthog.com/array/:path*" },
+      { source: `${PROXY_PATH}/:path*`, destination: "https://us.i.posthog.com/:path*" },
+    ])
+  })
+
+  test("the host env var picks another region", async () => {
     const { config, rewrites } = await loadNextConfig({
       NEXT_PUBLIC_POSTHOG_KEY: "phc_test",
       NEXT_PUBLIC_POSTHOG_HOST: "https://eu.i.posthog.com",

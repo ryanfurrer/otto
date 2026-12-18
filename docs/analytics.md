@@ -1,12 +1,12 @@
 # Analytics (PostHog)
 
 The dashboard and the public site can send product analytics to
-[PostHog](https://posthog.com). It's off unless two env vars are set. With
-either missing, no PostHog code loads and nothing is sent.
+[PostHog](https://posthog.com). It's off unless the key env var is set.
+Without it, no PostHog code loads and nothing is sent.
 
 ## Turning it on
 
-1. Create a PostHog project (US or EU cloud). In its settings:
+1. Create a PostHog project on the US cloud. In its settings:
    - **Discard client IP data**: on. Otto doesn't need locations.
    - **Session replay**, **Heatmaps** and **Surveys**: leave off. The dashboard turns
      them off in code too.
@@ -15,13 +15,13 @@ either missing, no PostHog code loads and nothing is sent.
    | Variable | Value |
    | --- | --- |
    | `NEXT_PUBLIC_POSTHOG_KEY` | The project's API key (starts with `phc_`) |
-   | `NEXT_PUBLIC_POSTHOG_HOST` | `https://us.i.posthog.com` or `https://eu.i.posthog.com` |
+   | `NEXT_PUBLIC_POSTHOG_HOST` | Optional. Defaults to `https://us.i.posthog.com` (US cloud). Set `https://eu.i.posthog.com` or a self-hosted address to use another host. |
 
 3. Redeploy. `NEXT_PUBLIC_` values are built into the page, so a new deploy is
    needed after any change.
 
-To try it locally, put the same two lines in `apps/web/.env.local`. To turn it
-off, remove either variable and redeploy.
+To try it locally, put the same lines in `apps/web/.env.local`. To turn it
+off, remove the key and redeploy.
 
 ## How it works
 

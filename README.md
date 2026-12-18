@@ -116,8 +116,8 @@ or `/auto-summary`) are started by a Convex cron every 5 minutes and posted by C
 ### 8. Analytics (optional)
 
 The dashboard can send product analytics to PostHog. It's off unless
-`NEXT_PUBLIC_POSTHOG_KEY` and `NEXT_PUBLIC_POSTHOG_HOST` are set on the dashboard
-(Vercel). See [docs/analytics.md](docs/analytics.md) for how to turn it on and what's
+`NEXT_PUBLIC_POSTHOG_KEY` is set on the dashboard (Vercel). It uses PostHog's US
+cloud unless `NEXT_PUBLIC_POSTHOG_HOST` says otherwise. See [docs/analytics.md](docs/analytics.md) for how to turn it on and what's
 collected.
 
 ## Adding a feature
