@@ -16,7 +16,7 @@ import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { internalMutation, type MutationCtx } from "./_generated/server";
-import { ANSWER_SYSTEM, SUMMARY_MODEL, SUMMARY_SYSTEM } from "./lib/claude";
+import { ANSWER_PROMPT, SUMMARY_PROMPT } from "./lib/claude";
 import { botMutation, getGuild } from "./lib/functions";
 import {
   promptVersion,
@@ -32,19 +32,20 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The model behind each rated feature. */
 const MODELS: Record<RatedFeature, string> = {
-  summary: SUMMARY_MODEL,
-  "scheduled summary": SUMMARY_MODEL,
-  "ai answer": SUMMARY_MODEL,
+  summary: SUMMARY_PROMPT.model,
+  "scheduled summary": SUMMARY_PROMPT.model,
+  "ai answer": ANSWER_PROMPT.model,
 };
 
 /**
- * The version of each feature's prompt: a hash of its system prompt, so a
- * changed prompt gets its own row on the Ratings page by itself.
+ * The version of each feature's prompt: a hash of everything that shapes the
+ * reply (model, limits, effort, system prompt, the user message's template),
+ * so any change gets its own row on the Ratings page by itself.
  */
 export const PROMPT_VERSIONS: Record<RatedFeature, string> = {
-  summary: promptVersion(SUMMARY_SYSTEM),
-  "scheduled summary": promptVersion(SUMMARY_SYSTEM),
-  "ai answer": promptVersion(ANSWER_SYSTEM),
+  summary: promptVersion(SUMMARY_PROMPT),
+  "scheduled summary": promptVersion(SUMMARY_PROMPT),
+  "ai answer": promptVersion(ANSWER_PROMPT),
 };
 
 /** Whether Otto adds rating reactions in a server. On unless a manager turned it off. */

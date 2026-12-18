@@ -30,11 +30,32 @@ export type RatedFeature = "summary" | "scheduled summary" | "ai answer";
 export const VOTER_DAYS = 30;
 
 /**
- * A prompt's version: a short hash of its text, so any change to the prompt
- * gets a new version on the Ratings page without anyone keeping a number up
- * to date. cyrb53, as 8 hex characters.
+ * JSON with every object's keys sorted, so the same settings always give the
+ * same text, whatever order they were written in. Arrays keep their order.
  */
-export function promptVersion(text: string) {
+export function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map((item) => canonicalJson(item ?? null)).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value)
+      .filter(([, item]) => item !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${canonicalJson(item)}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+/**
+ * A prompt's version: a short hash of everything that shapes the AI's reply
+ * (model, limits, effort, system prompt, the user message's template), so any
+ * change gets a new version on the Ratings page without anyone keeping a
+ * number up to date.
+ */
+export function promptVersion(setup: Record<string, unknown>) {
+  return hashText(canonicalJson(setup));
+}
+
+/** A short hash of some text: cyrb53, as 8 hex characters. */
+export function hashText(text: string) {
   let h1 = 0xdeadbeef;
   let h2 = 0x41c6ce57;
   for (let i = 0; i < text.length; i++) {

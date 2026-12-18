@@ -5,8 +5,8 @@
  */
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
-import { ANSWER_SYSTEM, SUMMARY_SYSTEM } from "./lib/claude";
-import { promptVersion, voteFor, reactionPath } from "./lib/ratings";
+import { ANSWER_PROMPT, answerMessage, SUMMARY_PROMPT, summaryMessage } from "./lib/claude";
+import { canonicalJson, promptVersion, voteFor, reactionPath } from "./lib/ratings";
 import { PROMPT_VERSIONS } from "./ratings";
 import { addGuild, newBackend, signIn } from "./test.setup";
 
@@ -207,7 +207,7 @@ test("AI answers are rated under their own feature, with their own prompt versio
   await register(t, "m1", "summary");
   await register(t, "m2", "ai answer");
   await vote(t, "u1", "up", "m2");
-  expect(await reply(t, "m2")).toMatchObject({ feature: "ai answer", prompt: promptVersion(ANSWER_SYSTEM), up: 1 });
+  expect(await reply(t, "m2")).toMatchObject({ feature: "ai answer", prompt: promptVersion(ANSWER_PROMPT), up: 1 });
   const rows = await days(t);
   expect(rows.map((r) => r.feature).sort()).toEqual(["ai answer", "summary"]);
 });
@@ -248,24 +248,69 @@ test("rating reactions are on by default, and a server can turn them off", async
 
 // ------------------------------------------------------------ prompt versions
 
-test("a prompt's version is a short hash of its text", () => {
-  const version = promptVersion(SUMMARY_SYSTEM);
+test("a prompt's version is a short hash of everything that shapes the reply", () => {
+  const version = promptVersion(SUMMARY_PROMPT);
   expect(version).toMatch(/^[0-9a-f]{8}$/);
-  expect(promptVersion(SUMMARY_SYSTEM)).toBe(version);
-  expect(promptVersion(`${SUMMARY_SYSTEM} `)).not.toBe(version);
-  expect(promptVersion(ANSWER_SYSTEM)).not.toBe(version);
-  expect(PROMPT_VERSIONS).toEqual({
-    summary: version,
-    "scheduled summary": version,
-    "ai answer": promptVersion(ANSWER_SYSTEM),
-  });
+  expect(promptVersion({ ...SUMMARY_PROMPT })).toBe(version);
+  // Any change to what's sent makes a new version.
+  for (const change of [
+    { system: `${SUMMARY_PROMPT.system} ` },
+    { user: SUMMARY_PROMPT.user.replace("<transcript>", "<messages>") },
+    { effort: "medium" },
+    { max_tokens: SUMMARY_PROMPT.max_tokens + 1 },
+    { model: "claude-sonnet-5-5" },
+  ]) {
+    expect(promptVersion({ ...SUMMARY_PROMPT, ...change })).not.toBe(version);
+  }
+  const answer = promptVersion(ANSWER_PROMPT);
+  expect(answer).not.toBe(version);
+  const parts = [...ANSWER_PROMPT.user.parts];
+  expect(promptVersion({ ...ANSWER_PROMPT, user: { ...ANSWER_PROMPT.user, parts: parts.reverse() } })).not.toBe(answer);
+  expect(PROMPT_VERSIONS).toEqual({ summary: version, "scheduled summary": version, "ai answer": answer });
+});
+
+test("the version doesn't depend on the order settings are written in", () => {
+  expect(canonicalJson({ b: 1, a: { d: [2, 1], c: "x" }, e: undefined })).toBe('{"a":{"c":"x","d":[2,1]},"b":1}');
+  expect(promptVersion({ model: "m", max_tokens: 10 })).toBe(promptVersion({ max_tokens: 10, model: "m" }));
+});
+
+test("the user messages are built from the templates in the version", () => {
+  expect(summaryMessage("[1] Ana: hi", { server: "Cafe", channel: "general" })).toBe(
+    "Server: Cafe\nChannel: #general\n\n<transcript>\n[1] Ana: hi\n</transcript>",
+  );
+  const base = { server: "Cafe", channel: "general", asker: 'Bo "B"', question: "when?", recent: [], facts: [], setup: [] };
+  expect(answerMessage(base)).toBe(
+    "Server: Cafe\n\nChannel: #general\n\n<question from=\"Bo 'B'\">\nwhen?\n</question>",
+  );
+  expect(
+    answerMessage({
+      ...base,
+      setup: ["/kudos", "/summarize"],
+      facts: [
+        { name: "Rules", reply: "Be kind." },
+        { name: "Events", reply: "Fridays {name}" },
+      ],
+      recent: ["Ana: hi", "Bo: yo"],
+      replyingTo: "Ana: party?",
+    }),
+  ).toBe(
+    [
+      "Server: Cafe",
+      "Channel: #general",
+      "<otto_setup>\n/kudos\n/summarize\n</otto_setup>",
+      "<server_facts>\n## Rules\nBe kind.\n\n## Events\nFridays {name}\n</server_facts>",
+      "<recent_messages>\nAna: hi\nBo: yo\n</recent_messages>",
+      "<replying_to>\nAna: party?\n</replying_to>",
+      "<question from=\"Bo 'B'\">\nwhen?\n</question>",
+    ].join("\n\n"),
+  );
 });
 
 test("each rating keeps the prompt version it was posted with", async () => {
   const t = newBackend();
   await register(t, "m1");
-  expect(await reply(t, "m1")).toMatchObject({ prompt: promptVersion(SUMMARY_SYSTEM) });
-  expect(await days(t)).toMatchObject([{ prompt: promptVersion(SUMMARY_SYSTEM) }]);
+  expect(await reply(t, "m1")).toMatchObject({ prompt: promptVersion(SUMMARY_PROMPT) });
+  expect(await days(t)).toMatchObject([{ prompt: promptVersion(SUMMARY_PROMPT) }]);
 });
 
 // ------------------------------------------------------------ privacy
