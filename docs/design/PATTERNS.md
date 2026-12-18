@@ -67,10 +67,12 @@ them in both directions, so a manager never has to hunt for it:
 Add these whenever a feature's controls and its content live on different pages.
 
 **A bar under the top bar.** The top bar (sidebar button, page title, account) sticks as
-the page scrolls. A page's section tabs go in `PageBar` (`components/app/app-shell.tsx`): a
+the page scrolls. On phones it slides away while you scroll down and comes back when you
+scroll up or reach the top (`useHideOnScroll`, `hooks/use-hide-on-scroll.ts`). A page's section tabs go in `PageBar` (`components/app/app-shell.tsx`): a
 full-width slot under the top bar that sticks with it. `SectionNavLayout`'s tabs on phones
-use it. Anything a link jumps to needs a scroll margin that clears them, like
-`SECTION_SCROLL_MARGIN`.
+use it, and slide to the top while the top bar is away. Anything a link jumps to needs a
+scroll margin that clears both bars, like `SECTION_SCROLL_MARGIN`, since the top bar can
+come back.
 
 **Spacing.**
 

@@ -16,6 +16,8 @@ import { useMode, type Mode } from "@/components/app/mode"
 import { ModeTabs } from "@/components/app/mode-tabs"
 import { SignInMenu } from "@/components/app/sign-in-menu"
 import { UserMenu } from "@/components/app/user-menu"
+import { useHideOnScroll } from "@/hooks/use-hide-on-scroll"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { useRememberPlace } from "@/lib/last-place"
 import {
   Sidebar,
@@ -95,6 +97,10 @@ export function AppShell({
   useRememberPlace(place)
   const { isAuthenticated, isLoading } = useConvexAuth()
   const [barSlot, setBarSlot] = React.useState<HTMLDivElement | null>(null)
+  // On phones the top bar slides away while you scroll down and comes back when you scroll up. Its height
+  // (56px) is how close to the top it always shows.
+  const isMobile = useIsMobile()
+  const [barHidden, revealBar] = useHideOnScroll(isMobile, 56)
   // The logo goes to the home of the mode you're in, not the landing page. Signed out (a public Server
   // Hub), there's no home of your own, so it goes to the landing page.
   const home =
@@ -122,8 +128,16 @@ export function AppShell({
           />
           <SidebarInset>
             {/* The top bar and any page bar stick together, so the sidebar button, the title and the
-                account menu stay in reach. Above the page's own raised bits (a focused toggle is z-10). */}
-            <div className="sticky top-0 z-20 bg-background">
+                account menu stay in reach. Above the page's own raised bits (a focused toggle is z-10).
+                On phones the whole block moves up by the top bar's height while it's hidden, so a page bar
+                (section tabs) slides to the top. A transform, so nothing under it moves. */}
+            <div
+              onFocus={revealBar}
+              className={cn(
+                "sticky top-0 z-20 bg-background transition-transform duration-200 ease-out motion-reduce:transition-none",
+                barHidden && "max-md:-translate-y-14"
+              )}
+            >
               <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
                 <SidebarTrigger />
                 <h1 className="truncate text-sm font-medium">{title}</h1>
