@@ -21,3 +21,9 @@ browser. Nothing here is used by the app.
   out. Three options and a recommendation (a "balance" that links two trackers), with
   mockups in [mockups/opposing-trackers/](mockups/opposing-trackers/): setting it up, the
   leaderboard as a spectrum, and the Discord text.
+
+## Proposals
+
+- [notifications.md](notifications.md): the notification center (FB-73). The bell, popover,
+  list page and DM settings, the data model and its cost, and a phased plan. Screenshots in
+  [mockups/notifications](mockups/notifications/screenshots).
