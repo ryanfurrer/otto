@@ -578,8 +578,35 @@ function ReplyDialog({
                     max={MEMBER_REPLY.members}
                     onChange={(members) => setDraft({ ...draft, members })}
                   />
+                </Field>
+              )}
+              {/* The member settings sit together, under the members, so they're in view without scrolling. */}
+              {forMembers && (
+                <Field>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field>
+                      <FieldLabel htmlFor={`reply-chance-${id}`}>How often</FieldLabel>
+                      <NumberSelect
+                        id={`reply-chance-${id}`}
+                        items={CHANCE_ITEMS}
+                        value={draft.chance}
+                        label={chanceLabel}
+                        onChange={(chance) => setDraft({ ...draft, chance })}
+                      />
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor={`reply-wait-${id}`}>Then wait</FieldLabel>
+                      <NumberSelect
+                        id={`reply-wait-${id}`}
+                        items={COOLDOWN_ITEMS}
+                        value={draft.cooldownMinutes}
+                        label={cooldownLabel}
+                        onChange={(cooldownMinutes) => setDraft({ ...draft, cooldownMinutes })}
+                      />
+                    </Field>
+                  </div>
                   <FieldDescription>
-                    Only they set it off, when they @mention Otto. It goes before help, feedback and AI answers.
+                    So it stays a surprise and can&apos;t be spammed. The rest of the time, Otto answers as usual.
                   </FieldDescription>
                 </Field>
               )}
@@ -621,35 +648,6 @@ function ReplyDialog({
                     : "Discord formatting works, like **bold** and links."}
                 </FieldDescription>
               </Field>
-              {forMembers && (
-                <Field>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <Field>
-                      <FieldLabel htmlFor={`reply-chance-${id}`}>How often</FieldLabel>
-                      <NumberSelect
-                        id={`reply-chance-${id}`}
-                        items={CHANCE_ITEMS}
-                        value={draft.chance}
-                        label={chanceLabel}
-                        onChange={(chance) => setDraft({ ...draft, chance })}
-                      />
-                    </Field>
-                    <Field>
-                      <FieldLabel htmlFor={`reply-wait-${id}`}>Then wait</FieldLabel>
-                      <NumberSelect
-                        id={`reply-wait-${id}`}
-                        items={COOLDOWN_ITEMS}
-                        value={draft.cooldownMinutes}
-                        label={cooldownLabel}
-                        onChange={(cooldownMinutes) => setDraft({ ...draft, cooldownMinutes })}
-                      />
-                    </Field>
-                  </div>
-                  <FieldDescription>
-                    So it stays a surprise and can&apos;t be spammed. The rest of the time, Otto answers as usual.
-                  </FieldDescription>
-                </Field>
-              )}
               <Field orientation="horizontal">
                 <FieldContent>
                   <FieldLabel htmlFor={`reply-on-${id}`}>On</FieldLabel>
