@@ -516,7 +516,8 @@ export const update = managerMutation({
 
     await ctx.db.patch(trackerId, patch);
     const updated = (await ctx.db.get(trackerId))!;
-    // Going from one emoji to several or back: start the board totals over.
+    // Going from one emoji to several or back: drop the board totals. With
+    // several, each board starts again the next time something is counted on it.
     if (keepsBoardTotals(updated) !== keepsBoardTotals(tracker)) {
       await ctx.scheduler.runAfter(0, internal.trackers.resetBoardTotals, { trackerId });
     }
@@ -1230,17 +1231,16 @@ export const fillEmojiTotals = internalMutation({
 
 /**
  * A tracker's emoji list went from one emoji to several or back. Drops its
- * emoji totals a page at a time, then, if it now keeps them, adds up every
- * board again with `fillTrackerEmojiTotals`. Counting in the meantime adds up
- * a board with no totals row from its rows (see `flushBoardChanges`), so
- * nothing is counted twice. Checks the tracker as it is when it runs, so
- * quick edits back and forth end up right.
+ * emoji totals a page at a time, so no row left from before counts on. Going
+ * to several, totals start from then on: past boards stay without a row and
+ * show no totals line, and each board counting touches next (this week, this
+ * month, all time) is added up from its rows on that first write (see
+ * `flushBoardChanges`). Rows that write makes before this runs are dropped
+ * too, and made again on the next write.
  */
 export const resetBoardTotals = internalMutation({
   args: { trackerId: v.id("trackers") },
   handler: async (ctx, { trackerId }) => {
-    const tracker = await ctx.db.get(trackerId);
-    if (!tracker) return;
     const boards = await ctx.db
       .query("trackerEmojiTotals")
       .withIndex("by_board", (q) => q.eq("trackerId", trackerId))
@@ -1248,8 +1248,6 @@ export const resetBoardTotals = internalMutation({
     for (const row of boards) await ctx.db.delete(row._id);
     if (boards.length === PAGE) {
       await ctx.scheduler.runAfter(0, internal.trackers.resetBoardTotals, { trackerId });
-    } else if (keepsBoardTotals(tracker)) {
-      await ctx.scheduler.runAfter(0, internal.trackers.fillTrackerEmojiTotals, { trackerId });
     }
   },
 });
