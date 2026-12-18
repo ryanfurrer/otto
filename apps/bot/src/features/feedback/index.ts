@@ -16,6 +16,7 @@ import {
 } from "discord.js";
 import { api, convex, errorMessage, secret } from "../../core/convex";
 import { env } from "../../core/env";
+import { authorName, loadMembers } from "../../core/members";
 import type { Feature, MentionCommand, MessageMenuCommand, SlashCommand } from "../../core/types";
 import { command } from "../help";
 
@@ -71,6 +72,8 @@ async function askAndSend(
 
   const quoted = options.quoted;
   try {
+    // First, so it loads the server nicknames the quote uses too.
+    const context = quoted && (await contextBefore(quoted));
     await convex().mutation(api.feedback.submitFromBot, {
       secret: secret(),
       guildId: interaction.guildId,
@@ -80,11 +83,11 @@ async function askAndSend(
       note: submitted.fields.getTextInputValue("note"),
       messageId: quoted?.id,
       quote: quoted && {
-        authorName: quoted.member?.displayName ?? quoted.author.displayName,
+        authorName: authorName(quoted),
         content: quotedText(quoted),
         url: quoted.url,
       },
-      context: quoted && (await contextBefore(quoted)),
+      context,
     });
     await submitted.reply({ content: THANKS, flags: MessageFlags.Ephemeral });
   } catch (error) {
@@ -100,15 +103,14 @@ async function askAndSend(
  */
 async function contextBefore(message: Message, count = 4) {
   const before = await message.channel.messages.fetch({ before: message.id, limit: count * 3 }).catch(() => null);
-  if (!before) return undefined;
-  return [...before.values()]
+  const kept = [...(before?.values() ?? [])]
     .reverse()
     .filter((m) => !m.system && !m.author.bot)
-    .slice(-count)
-    .map((m) => ({
-      authorName: m.member?.displayName ?? m.author.displayName,
-      content: quotedText(m).slice(0, 400),
-    }));
+    .slice(-count);
+  // Server nicknames for these authors and the quoted message's.
+  if (message.inGuild()) await loadMembers(message.guild, [message, ...kept]);
+  if (!before) return undefined;
+  return kept.map((m) => ({ authorName: authorName(m), content: quotedText(m).slice(0, 400) }));
 }
 
 /** The message's text, with notes for what text can't carry. */
@@ -199,22 +201,24 @@ const feedbackMention: MentionCommand = {
     // "file that as a feature" is only about the replied-to message, so it adds no note.
     const note = ask ? rest.trim() : !leadIn && separator ? rest.trim() : match[0];
     try {
+      // First, so it loads the server nicknames the quote uses too.
+      const context = replied ? await contextBefore(replied) : undefined;
       await convex().mutation(api.feedback.submitFromBot, {
         secret: secret(),
         guildId: message.guildId,
         userId: message.author.id,
-        userName: message.member?.displayName ?? message.author.displayName,
+        userName: authorName(message),
         kind,
         note: note.slice(0, 1000),
         messageId: replied?.id,
         quote: replied
           ? {
-              authorName: replied.member?.displayName ?? replied.author.displayName,
+              authorName: authorName(replied),
               content: quotedText(replied),
               url: replied.url,
             }
           : undefined,
-        context: replied ? await contextBefore(replied) : undefined,
+        context,
       });
       const included = replied
         ? "your Discord name, this server's name, and the message you replied to with a few before it"
