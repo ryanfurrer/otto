@@ -141,6 +141,8 @@ const WIDE = 520
 function TrendChart({ trend }: { trend: Trend }) {
   const [ref, width] = useWidth()
   const [active, setActive] = React.useState<number | null>(null)
+  const tipRef = React.useRef<HTMLDivElement>(null)
+  const [tipSize, setTipSize] = React.useState({ width: 0, height: 0 })
   const weeks = trend.weeks
   const series = trend.areas.map((area) => ({ area, points: points(area), color: seriesColor(area.key) }))
 
@@ -169,6 +171,27 @@ function TrendChart({ trend }: { trend: Trend }) {
   })
   const endsApart = ends.every((a, i) => ends.slice(i + 1).every((b) => Math.abs(y(a.share) - y(b.share)) >= 14))
   const showEnds = wide && endsApart
+
+  // Measure the tooltip before it paints, so it can be placed where it covers the fewest points.
+  React.useLayoutEffect(() => {
+    const element = tipRef.current
+    if (!element) return
+    const next = { width: element.offsetWidth, height: element.offsetHeight }
+    setTipSize((size) => (size.width === next.width && size.height === next.height ? size : next))
+  }, [active, width])
+
+  const tipAt =
+    active === null
+      ? null
+      : placeTooltip({
+          anchor: x(active),
+          size: tipSize,
+          width,
+          plot: { top: TOP, bottom: TOP + PLOT_HEIGHT },
+          points: series.flatMap((s) =>
+            s.points.flatMap((p, i) => (p.share === null ? [] : [{ x: x(i), y: y(p.share), hovered: i === active }]))
+          ),
+        })
 
   const pick = (clientX: number, rect: DOMRect) => {
     const at = clientX - rect.left
@@ -321,8 +344,8 @@ function TrendChart({ trend }: { trend: Trend }) {
             ))}
         </svg>
       )}
-      {active !== null && width > 0 && (
-        <WeekTooltip trend={trend} index={active} left={x(active)} flip={x(active) > width / 2} series={series} />
+      {active !== null && tipAt && width > 0 && (
+        <WeekTooltip ref={tipRef} trend={trend} index={active} at={tipAt} series={series} />
       )}
     </div>
   )
@@ -343,17 +366,69 @@ function linePath(points: Point[], x: (i: number) => number, y: (share: number) 
   return d
 }
 
+/**
+ * Where the tooltip goes: beside the crosshair, on the side with more room first, at the top or bottom of the
+ * plot, whichever covers the fewest points. Covering the hovered week's own points counts most, and ties go to
+ * the end farther from them.
+ */
+function placeTooltip({
+  anchor,
+  size,
+  width,
+  plot,
+  points,
+}: {
+  anchor: number
+  size: { width: number; height: number }
+  width: number
+  plot: { top: number; bottom: number }
+  points: { x: number; y: number; hovered: boolean }[]
+}) {
+  const GAP = 12
+  const PAD = 6
+  const clampLeft = (left: number) => Math.max(0, Math.min(width - size.width, left))
+  const rightSide = clampLeft(anchor + GAP)
+  const leftSide = clampLeft(anchor - GAP - size.width)
+  const sides = width - anchor >= anchor ? [rightSide, leftSide] : [leftSide, rightSide]
+
+  const hovered = points.filter((p) => p.hovered)
+  const middle = hovered.length ? hovered.reduce((sum, p) => sum + p.y, 0) / hovered.length : plot.top
+  const topEnd = plot.top
+  const bottomEnd = Math.max(plot.top, plot.bottom - size.height)
+  const ends =
+    Math.abs(middle - topEnd) >= Math.abs(middle - (bottomEnd + size.height))
+      ? [topEnd, bottomEnd]
+      : [bottomEnd, topEnd]
+
+  let best = { left: sides[0], top: ends[0] }
+  let bestCost = Infinity
+  for (const left of sides) {
+    for (const top of ends) {
+      const cost = points.reduce((sum, p) => {
+        const inside =
+          p.x >= left - PAD && p.x <= left + size.width + PAD && p.y >= top - PAD && p.y <= top + size.height + PAD
+        return inside ? sum + (p.hovered ? 10 : 1) : sum
+      }, 0)
+      if (cost < bestCost) {
+        best = { left, top }
+        bestCost = cost
+      }
+    }
+  }
+  return best
+}
+
 function WeekTooltip({
+  ref,
   trend,
   index,
-  left,
-  flip,
+  at,
   series,
 }: {
+  ref: React.Ref<HTMLDivElement>
   trend: Trend
   index: number
-  left: number
-  flip: boolean
+  at: { left: number; top: number }
   series: { area: Area; points: Point[]; color: string }[]
 }) {
   const week = trend.weeks[index]
@@ -361,9 +436,10 @@ function WeekTooltip({
   const changes = trend.changes.filter((change) => change.week === week)
   return (
     <div
+      ref={ref}
       role="status"
-      className="pointer-events-none absolute top-0 z-10 flex w-max max-w-56 flex-col gap-2 rounded-md border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md"
-      style={flip ? { right: `calc(100% - ${left - 12}px)` } : { left: left + 12 }}
+      className="pointer-events-none absolute z-10 flex w-max max-w-56 flex-col gap-2 rounded-md border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md"
+      style={at}
     >
       <span className="font-medium">
         Week of {dateLabel(week)}
