@@ -57,6 +57,36 @@ const URL_MAX = 2000;
 /** Most saved messages one refreshMedia call looks at (a page of the board is 20). */
 const REFRESH_IDS_MAX = 50;
 
+/** Longest search the board sends. */
+const SEARCH_MAX = 200;
+/** Saves `fillSearchText` updates per mutation. */
+const FILL_BATCH = 200;
+
+type SearchableFields = Pick<
+  Doc<"savedMessages">,
+  "content" | "authorName" | "channelName" | "files" | "mentions" | "embeds"
+>;
+
+/**
+ * What the board's search looks in for one save: its text, embed text,
+ * mention and file names, who wrote it, and the server and channel it's from.
+ * The server's name is kept up to date: `fillGuildSearchText` rewrites it
+ * when a server is renamed.
+ */
+export function savedSearchText(row: SearchableFields, guildName: string | undefined) {
+  const mentions = row.mentions ? [...row.mentions.users, ...row.mentions.channels, ...row.mentions.roles] : [];
+  const parts = [
+    row.content,
+    ...mentions.map((m) => m.name),
+    ...(row.files ?? []).map((file) => file.name),
+    ...(row.embeds ?? []).flatMap((embed) => [embed.title, embed.description, embed.authorName]),
+    row.authorName,
+    guildName,
+    row.channelName,
+  ];
+  return parts.filter((part): part is string => !!part && part.trim() !== "").join("\n");
+}
+
 /** Keep the per-person count in step with inserts and deletes. */
 async function adjustCount(ctx: MutationCtx, userId: string, delta: number) {
   const row = await ctx.db
@@ -105,7 +135,7 @@ export const saveFromBot = botMutation({
     if ((counted?.count ?? 0) >= SAVED_MAX) return { status: "full" };
 
     await countUse(ctx, "save");
-    await ctx.db.insert("savedMessages", {
+    const row = {
       userId: args.userId,
       guildId: args.guildId,
       channelId: args.channelId,
@@ -129,7 +159,8 @@ export const saveFromBot = botMutation({
       },
       postedAt: args.postedAt,
       savedAt: Date.now(),
-    });
+    };
+    await ctx.db.insert("savedMessages", { ...row, searchText: savedSearchText(row, guild.name) });
     await adjustCount(ctx, args.userId, 1);
 
     // Never signed in: tell them where their saves are, at most once a day.
@@ -173,20 +204,33 @@ export const unsaveFromBot = botMutation({
   },
 });
 
-/** The signed-in member's saved messages, newest first, optionally from one server. */
+/**
+ * The signed-in member's saved messages, optionally from one server. Newest
+ * first, or with `search`, the ones whose text, author, server or channel
+ * match it, best match first.
+ */
 export const list = query({
-  args: { guildId: v.optional(v.string()), paginationOpts: paginationOptsValidator },
-  handler: async (ctx, { guildId, paginationOpts }) => {
+  args: {
+    guildId: v.optional(v.string()),
+    search: v.optional(v.string()),
+    paginationOpts: paginationOptsValidator,
+  },
+  handler: async (ctx, { guildId, search, paginationOpts }) => {
     const discordId = await getDashboardDiscordId(ctx);
     if (!discordId) fail("UNAUTHENTICATED", "Sign in first.");
-    const page = await (guildId
-      ? ctx.db
-          .query("savedMessages")
-          .withIndex("by_user_guild", (q) => q.eq("userId", discordId).eq("guildId", guildId))
-      : ctx.db.query("savedMessages").withIndex("by_user", (q) => q.eq("userId", discordId))
-    )
-      .order("desc")
-      .paginate(paginationOpts);
+    const terms = (search ?? "").trim().replace(/\s+/g, " ").slice(0, SEARCH_MAX);
+    const page = await (terms
+      ? ctx.db.query("savedMessages").withSearchIndex("search", (q) => {
+          const mine = q.search("searchText", terms).eq("userId", discordId);
+          return guildId ? mine.eq("guildId", guildId) : mine;
+        })
+      : guildId
+        ? ctx.db
+            .query("savedMessages")
+            .withIndex("by_user_guild", (q) => q.eq("userId", discordId).eq("guildId", guildId))
+            .order("desc")
+        : ctx.db.query("savedMessages").withIndex("by_user", (q) => q.eq("userId", discordId)).order("desc")
+    ).paginate(paginationOpts);
 
     const guildIds = [...new Set(page.page.map((row) => row.guildId))];
     const guilds = new Map(
@@ -238,6 +282,64 @@ export const remove = mutation({
     if (!row || row.userId !== discordId) return;
     await ctx.db.delete(id);
     await adjustCount(ctx, discordId, -1);
+  },
+});
+
+/**
+ * Fill in `searchText` on every save, so search finds them. Saves before
+ * 2026-12-17 don't have it. It uses servers' current names and skips rows
+ * that are already right, so it's safe to run again. Runs in batches and
+ * schedules itself until it's done.
+ *
+ * Run once after the prod deploy: `npx convex run --prod saved:fillSearchText`
+ */
+export const fillSearchText = internalMutation({
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, { cursor }): Promise<{ updated: number; done: boolean }> => {
+    const page = await ctx.db.query("savedMessages").paginate({ cursor: cursor ?? null, numItems: FILL_BATCH });
+    const names = new Map<string, string | undefined>();
+    let updated = 0;
+    for (const row of page.page) {
+      if (!names.has(row.guildId)) names.set(row.guildId, (await getGuild(ctx, row.guildId))?.name);
+      const searchText = savedSearchText(row, names.get(row.guildId));
+      if (row.searchText === searchText) continue;
+      await ctx.db.patch(row._id, { searchText });
+      updated++;
+    }
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.saved.fillSearchText, { cursor: page.continueCursor });
+    }
+    return { updated, done: page.isDone };
+  },
+});
+
+/**
+ * A server was renamed: rewrite `searchText` on its saves, so search finds
+ * them by the new name. `guilds.syncFromBot` schedules it when the bot sees a
+ * new name (on GuildUpdate, or at startup for renames while it was offline).
+ * Pages through the server's saves in batches and schedules itself until it's
+ * done. It reads the name when it runs, so a second rename mid-way just
+ * carries on with the newest name.
+ */
+export const fillGuildSearchText = internalMutation({
+  args: { guildId: v.string(), cursor: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, { guildId, cursor }): Promise<{ updated: number; done: boolean }> => {
+    const guildName = (await getGuild(ctx, guildId))?.name;
+    const page = await ctx.db
+      .query("savedMessages")
+      .withIndex("by_guild", (q) => q.eq("guildId", guildId))
+      .paginate({ cursor: cursor ?? null, numItems: FILL_BATCH });
+    let updated = 0;
+    for (const row of page.page) {
+      const searchText = savedSearchText(row, guildName);
+      if (row.searchText === searchText) continue;
+      await ctx.db.patch(row._id, { searchText });
+      updated++;
+    }
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.saved.fillGuildSearchText, { guildId, cursor: page.continueCursor });
+    }
+    return { updated, done: page.isDone };
   },
 });
 
