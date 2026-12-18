@@ -40,10 +40,12 @@ export const BRAND = {
 /**
  * Permissions the bot asks for when invited: View Channels, Send Messages,
  * Embed Links, Read Message History, Mention Everyone (for alert pings), Add
- * Reactions (the 👍/👎 on AI replies) and Manage Messages (to take back
- * someone's old rating when they pick the other one; without it both stay).
+ * Reactions (the 👍/👎 on AI replies), Manage Messages (to take back someone's
+ * old rating when they pick the other one; without it both stay), and Create
+ * Public Threads and Send Messages in Threads (for Ask Otto's setup threads).
+ * Discord adds these to the Otto role when the server is added or re-authorized.
  */
-const INVITE_PERMISSIONS = 1024 + 2048 + 16384 + 65536 + 131072 + 64 + 8192
+const INVITE_PERMISSIONS = 1024 + 2048 + 16384 + 65536 + 131072 + 64 + 8192 + 2 ** 35 + 2 ** 38
 
 /** Where Discord sends people back to after adding Otto or sharing their server list. */
 export const DISCORD_CALLBACK_PATH = "/discord/callback"

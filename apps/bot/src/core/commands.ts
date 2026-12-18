@@ -126,7 +126,7 @@ export class CommandRegistry {
       if (error instanceof DiscordAPIError && error.code === 50001) {
         console.error(
           `[${guild.name}] Can't register commands: the bot was invited without the ` +
-            `applications.commands scope. Re-invite it with:\n  https://discord.com/oauth2/authorize?client_id=${client.user.id}&scope=bot+applications.commands&permissions=216064`,
+            `applications.commands scope. Re-invite it with:\n  https://discord.com/oauth2/authorize?client_id=${client.user.id}&scope=bot+applications.commands&permissions=309237869632`,
         );
       } else {
         console.error(`[${guild.name}] Registering commands failed`, error);

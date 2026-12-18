@@ -59,7 +59,7 @@ To try a new command in your test server before every server gets it, set `DEV_G
 in `apps/bot/.env` and add `devOnly: true` to the command. Remove the flag to release it.
 
 Invite it with the landing page's **Add to Discord** button, or with
-`https://discord.com/oauth2/authorize?client_id=<id>&scope=bot+applications.commands&permissions=216064`.
+`https://discord.com/oauth2/authorize?client_id=<id>&scope=bot+applications.commands&permissions=309237869632`.
 
 ### 4. Dashboard
 
