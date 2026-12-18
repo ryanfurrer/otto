@@ -105,7 +105,7 @@ async function whoAmI(ctx: QueryCtx) {
 }
 
 /** Staff-area functions: signed in, staff with at least the `need` role, and set up. */
-async function requireStaff(ctx: QueryCtx, need: StaffRole = "viewer") {
+export async function requireStaff(ctx: QueryCtx, need: StaffRole = "viewer") {
   const me = await whoAmI(ctx);
   if (!me?.role) fail("FORBIDDEN", "This is for Otto staff.");
   if (!me.ready) fail("SETUP", "Set up your staff sign-in first.");
@@ -114,7 +114,7 @@ async function requireStaff(ctx: QueryCtx, need: StaffRole = "viewer") {
 }
 
 /** Every staff member, viewers included. */
-const staffQuery = customQuery(query, {
+export const staffQuery = customQuery(query, {
   args: {},
   input: async (ctx) => ({ ctx: await requireStaff(ctx), args: {} }),
 });
@@ -138,7 +138,7 @@ const staffManagerMutation = customMutation(mutation, {
 const EMAIL = /[^\s@()]+@[^\s@()]+\.[^\s@()]+/g;
 const hideEmails = (text: string) => text.replace(EMAIL, "email hidden");
 
-async function staffLog(
+export async function staffLog(
   ctx: MutationCtx,
   actorId: string,
   action: string,

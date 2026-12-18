@@ -114,6 +114,12 @@ A list page (Trackers is the reference):
    `api.guilds.listLimits`; turn the New button off with `atLimit`. The owner skips some
    limits, so the footer hides for them there.
 
+**Filters.** A long list people search through (staff Issues) gets a row under the intro:
+a search `InputGroup` with `Search01Icon` that takes the free width, then a `Select` per
+filter (`sm:w-40`). On phones the search takes its own line and the selects share the
+next. When filters hide everything, the Empty state says "No *things* match" with a
+"Clear filters" button. Under the list, a muted line says "*N* of *M* *things*."
+
 **Row actions** use `RowActions` (`components/app/row-actions.tsx`): icon buttons with
 tooltips on wider screens and a ⋯ menu on phones. Order: extra actions, then Edit
 (`PencilEdit01Icon`), then Remove or Delete (`Delete02Icon`, destructive). An on/off
@@ -172,6 +178,8 @@ A status badge always says the status in words, so color is never the only signa
 While a status is waiting to clear (Invited, Code expired on staff People), it takes the
 place of the row's type badge (the person's role), and the type moves to the line under the
 name. Badges that say different things (Weekly and Off) still sit side by side.
+Work items (Linear issues) use `outline` until they're started, `info` in progress and
+`success` when done, with the status's own name ("Todo", "In Review").
 
 ## Creating and editing
 
