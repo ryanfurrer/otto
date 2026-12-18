@@ -24,6 +24,10 @@ export const SUMMARY_LIMITS = {
 const DAY = 24 * 60 * 60 * 1000;
 /** Characters of one message kept in the transcript. */
 const MAX_MESSAGE_CHARS = 1500;
+/** Most people one summary looks up by server nickname. Anyone past this keeps their display name. */
+const MAX_NAME_LOOKUPS = 100;
+/** Member lookups running at once. */
+const NAME_LOOKUP_CONCURRENCY = 5;
 /** Default messages and replies. Everything else is a system message (joins, pins). */
 const TEXT_TYPES = new Set([0, 19]);
 
@@ -40,7 +44,10 @@ export type ApiMessage = {
   sticker_items?: { name: string }[];
   poll?: { question?: { text?: string } };
   message_reference?: { message_id?: string };
+  /** Set on webhook posts: the author is the webhook, not a member. */
+  webhook_id?: string;
 };
+type ApiMember = { nick?: string | null };
 
 // ------------------------------------------------------------ limits
 
@@ -178,15 +185,48 @@ async function fetchFrom(channelId: string, fromId: string, limit: number) {
   return { messages: out, capped };
 }
 
-function nameOf(user: ApiUser | undefined) {
-  return user ? user.global_name || user.username : "someone";
+// ------------------------------------------------------------ names
+
+/** User id → the name people see in this server. */
+export type Names = Map<string, string>;
+
+function nameOf(user: ApiUser | undefined, names: Names) {
+  if (!user) return "someone";
+  return names.get(user.id) || user.global_name || user.username;
+}
+
+/**
+ * The name each author and mentioned person goes by in this server: their
+ * server nickname, then their display name, then their username. Messages read
+ * through the API don't carry nicknames, so this looks each person up once
+ * (up to MAX_NAME_LOOKUPS). Anyone who can't be looked up, like someone who
+ * left, keeps their display name.
+ */
+export async function serverNames(guildId: string, messages: ApiMessage[]): Promise<Names> {
+  const ids = new Set<string>();
+  for (const m of messages) {
+    if (!m.webhook_id) ids.add(m.author.id);
+    for (const u of m.mentions ?? []) ids.add(u.id);
+  }
+  const queue = [...ids].slice(0, MAX_NAME_LOOKUPS);
+  const names: Names = new Map();
+  const worker = async () => {
+    for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
+      const member = await discordRequest<ApiMember>(`/guilds/${guildId}/members/${id}`, {
+        rateLimitRetries: 1,
+      }).catch(() => undefined);
+      if (member?.nick) names.set(id, member.nick);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(NAME_LOOKUP_CONCURRENCY, queue.length) }, worker));
+  return names;
 }
 
 /** Message text with Discord markup turned into plain words. */
-function plainText(message: ApiMessage) {
+function plainText(message: ApiMessage, names: Names = new Map()) {
   const parts: string[] = [];
   const text = message.content
-    .replace(/<@!?(\d+)>/g, (_, id: string) => `@${nameOf(message.mentions?.find((u) => u.id === id))}`)
+    .replace(/<@!?(\d+)>/g, (_, id: string) => `@${nameOf(message.mentions?.find((u) => u.id === id), names)}`)
     .replace(/<@&\d+>/g, "@role")
     .replace(/<#\d+>/g, "#channel")
     .replace(/<a?:(\w+):\d+>/g, ":$1:")
@@ -225,6 +265,19 @@ export function readable(messages: ApiMessage[], skipUserId?: string) {
   return messages.filter((m) => TEXT_TYPES.has(m.type) && m.author.id !== skipUserId && plainText(m) !== "");
 }
 
+/** The numbered transcript Claude reads: "[3] Ana: [replying to 1] sounds good". */
+export function transcriptOf(messages: ApiMessage[], names: Names) {
+  const number = new Map(messages.map((m, i) => [m.id, i + 1]));
+  return messages
+    .map((m, i) => {
+      const replyTo = m.message_reference?.message_id && number.get(m.message_reference.message_id);
+      const reply = replyTo ? ` [replying to ${replyTo}]` : "";
+      const bot = m.author.bot ? " (bot)" : "";
+      return `[${i + 1}] ${nameOf(m.author, names)}${bot}:${reply} ${plainText(m, names)}`;
+    })
+    .join("\n");
+}
+
 /** Summarize `messages` (oldest first, not empty) with Claude, linking topics to their messages. */
 export async function summarizeMessages(
   messages: ApiMessage[],
@@ -233,16 +286,7 @@ export async function summarizeMessages(
   ctx: Pick<ActionCtx, "runQuery" | "runMutation">,
   feature: "summary" | "scheduledSummary" = "summary",
 ): Promise<SummaryResult> {
-  const number = new Map(messages.map((m, i) => [m.id, i + 1]));
-  const transcript = messages
-    .map((m, i) => {
-      const replyTo = m.message_reference?.message_id && number.get(m.message_reference.message_id);
-      const reply = replyTo ? ` [replying to ${replyTo}]` : "";
-      const bot = m.author.bot ? " (bot)" : "";
-      return `[${i + 1}] ${nameOf(m.author)}${bot}:${reply} ${plainText(m)}`;
-    })
-    .join("\n");
-
+  const transcript = transcriptOf(messages, await serverNames(where.guildId, messages));
   const summary = await summarizeTranscript(
     transcript,
     { server: where.server, channel: where.channel },
