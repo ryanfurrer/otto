@@ -340,3 +340,32 @@ export async function pruneNotices(ctx: MutationCtx, batch = 500) {
   for (const state of states) await ctx.db.delete(state._id);
   return old.length >= batch || states.length >= batch;
 }
+
+/**
+ * A server's notices go with it (the data erase): its problems and every
+ * manager's notifications about it, with their bell counts kept in step.
+ * Returns whether a batch filled, so the caller runs again.
+ */
+export async function eraseGuildNotices(ctx: MutationCtx, guildId: string, batch = 100) {
+  const states = await ctx.db
+    .query("noticeState")
+    .withIndex("by_guild_key", (q) => q.eq("guildId", guildId))
+    .take(batch);
+  for (const state of states) await ctx.db.delete(state._id);
+  const rows = await ctx.db
+    .query("notifications")
+    .withIndex("by_guild_key", (q) => q.eq("guildId", guildId))
+    .take(batch);
+  const perUser = new Map<string, { unread: number; total: number }>();
+  for (const row of rows) {
+    await ctx.db.delete(row._id);
+    const sums = perUser.get(row.userId) ?? { unread: 0, total: 0 };
+    sums.total++;
+    if (row.readAt === undefined) sums.unread++;
+    perUser.set(row.userId, sums);
+  }
+  for (const [userId, sums] of perUser) {
+    await adjustCounts(ctx, userId, { unread: -sums.unread, total: -sums.total });
+  }
+  return states.length >= batch || rows.length >= batch;
+}
