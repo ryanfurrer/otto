@@ -17,6 +17,7 @@ import {
   refreshableForm,
   REFRESH_WITHIN_MS,
   trimEmbeds,
+  youtubePlayer,
 } from "./lib/media";
 import { addGuild, newBackend, signIn } from "./test.setup";
 
@@ -594,5 +595,46 @@ describe("embeds", () => {
     expect(item.mediaExpiresAt).toBeUndefined();
     expect(await as.action(api.saved.refreshMedia, { ids: [item._id] })).toMatchObject({ refreshed: 0 });
     expect(calls).toHaveLength(0);
+  });
+});
+
+// ----------------------------------------------------------------- YouTube
+
+describe("YouTube", () => {
+  const ID = "dQw4w9WgXcQ";
+  const player = `https://www.youtube-nocookie.com/embed/${ID}`;
+
+  test("plays YouTube links in the privacy-enhanced player", () => {
+    for (const url of [
+      `https://www.youtube.com/watch?v=${ID}`,
+      `https://m.youtube.com/watch?v=${ID}&feature=share`,
+      `https://youtu.be/${ID}`,
+      `https://www.youtube.com/shorts/${ID}`,
+      `https://www.youtube.com/live/${ID}`,
+    ]) {
+      expect(youtubePlayer({ url }), url).toBe(player);
+    }
+    // Discord's YouTube embeds carry the player link as their video.
+    expect(youtubePlayer({ url: "https://example.com", video: { url: `https://www.youtube.com/embed/${ID}` } })).toBe(player);
+  });
+
+  test("keeps the start time", () => {
+    expect(youtubePlayer({ url: `https://youtu.be/${ID}?t=90` })).toBe(`${player}?start=90`);
+    expect(youtubePlayer({ url: `https://www.youtube.com/watch?v=${ID}&t=42s` })).toBe(`${player}?start=42`);
+    expect(youtubePlayer({ url: `https://www.youtube.com/watch?v=${ID}&t=1m2s` })).toBe(player);
+  });
+
+  test("anything else isn't a YouTube video", () => {
+    for (const url of [
+      "https://www.youtube.com/@channel",
+      "https://www.youtube.com/watch?v=short",
+      `https://notyoutube.com/watch?v=${ID}`,
+      `https://www.youtube.com.evil.example/watch?v=${ID}`,
+      `javascript:alert(1)//youtu.be/${ID}`,
+      `https://www.youtube.com/watch?v=${ID.slice(0, 10)}"`,
+    ]) {
+      expect(youtubePlayer({ url }), url).toBeNull();
+    }
+    expect(youtubePlayer({})).toBeNull();
   });
 });

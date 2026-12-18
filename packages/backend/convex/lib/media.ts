@@ -223,3 +223,37 @@ export function trimEmbeds(embeds: (ApiEmbed | SavedEmbed)[] | undefined): Saved
 export function embedMediaUrls(embed: SavedEmbed) {
   return [embed.image?.url, embed.thumbnail?.url, embed.video?.url].filter((u): u is string => !!u);
 }
+
+// ----------------------------------------------------------------- YouTube
+
+const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
+const YOUTUBE_HOSTS = ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtube-nocookie.com", "www.youtube-nocookie.com"];
+
+/** The video id and start time in a YouTube link: watch, youtu.be, shorts, live or embed. */
+function youtubeVideo(url: string | undefined): { id: string; start?: number } | null {
+  const parsed = url ? parse(url) : null;
+  if (!parsed || !/^https?:$/.test(parsed.protocol)) return null;
+  const path = parsed.pathname.split("/").filter(Boolean);
+  let id: string | null | undefined;
+  if (parsed.hostname === "youtu.be") id = path[0];
+  else if (YOUTUBE_HOSTS.includes(parsed.hostname)) {
+    if (path[0] === "watch") id = parsed.searchParams.get("v");
+    else if (["shorts", "live", "embed", "v"].includes(path[0] ?? "")) id = path[1];
+  }
+  if (!id || !YOUTUBE_ID.test(id)) return null;
+  const t = (parsed.searchParams.get("t") ?? parsed.searchParams.get("start") ?? "").match(/^(\d+)s?$/);
+  const start = t ? Number(t[1]) : undefined;
+  return start ? { id, start } : { id };
+}
+
+/**
+ * The privacy-enhanced player for a YouTube embed, or null if it isn't one.
+ * youtube-nocookie.com doesn't set cookies until someone plays the video.
+ */
+export function youtubePlayer(embed: Pick<SavedEmbed, "url" | "video">): string | null {
+  const video = youtubeVideo(embed.video?.url) ?? youtubeVideo(embed.url);
+  if (!video) return null;
+  const player = new URL(`https://www.youtube-nocookie.com/embed/${video.id}`);
+  if (video.start) player.searchParams.set("start", String(video.start));
+  return player.toString();
+}

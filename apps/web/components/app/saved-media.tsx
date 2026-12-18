@@ -3,7 +3,7 @@
 import * as React from "react"
 import type { FunctionReturnType } from "convex/server"
 import { api } from "@repo/backend/convex/_generated/api"
-import { isRefreshable } from "@repo/backend/convex/lib/media"
+import { isRefreshable, youtubePlayer } from "@repo/backend/convex/lib/media"
 import {
   Attachment01Icon,
   File01Icon,
@@ -329,8 +329,28 @@ function Embed({
 }
 
 /**
+ * YouTube's player, from youtube-nocookie.com so it sets no cookies until
+ * someone plays it. It loads when it's near the screen, and fills the card's
+ * width at 16:9, so it fits a phone.
+ */
+function YouTubePlayer({ src, title }: { src: string; title: string }) {
+  return (
+    <iframe
+      src={src}
+      title={title}
+      loading="lazy"
+      allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+      referrerPolicy="strict-origin-when-cross-origin"
+      allowFullScreen
+      className="mt-1 aspect-video w-full rounded-md border-0 bg-muted"
+    />
+  )
+}
+
+/**
  * A link preview or bot embed: a card with the embed's color down the left,
- * the site, the title linked, three lines of description and a thumbnail.
+ * the site, the title linked, three lines of description and a thumbnail. A
+ * YouTube video plays in the card.
  */
 function EmbedCard({
   embed,
@@ -345,7 +365,8 @@ function EmbedCard({
 }) {
   const color = embed.color ? `#${embed.color.toString(16).padStart(6, "0")}` : undefined
   const thumbnail = embed.thumbnail && linkState(embed.thumbnail, ctx) === "show" ? embed.thumbnail : undefined
-  const video = embed.video && playable(embed.video.url) ? embed.video : undefined
+  const youtube = youtubePlayer(embed)
+  const video = !youtube && embed.video && playable(embed.video.url) ? embed.video : undefined
   const image = embed.image
 
   return (
@@ -374,7 +395,9 @@ function EmbedCard({
             <DiscordMarkdown text={embed.description} mentions={mentions} className="block" />
           </div>
         )}
-        {video ? (
+        {youtube ? (
+          <YouTubePlayer src={youtube} title={embed.title ?? "YouTube video"} />
+        ) : video ? (
           <div className="mt-1">
             <EmbedMedia media={video} kind="video" href={embed.url} ctx={ctx} alt={embed.title ?? ""} onRetry={onRetry} />
           </div>
@@ -387,7 +410,7 @@ function EmbedCard({
         )}
         {embed.footerText && <p className="truncate text-xs text-muted-foreground">{embed.footerText}</p>}
       </div>
-      {thumbnail && !video && (
+      {thumbnail && !video && !youtube && (
         <a href={embed.url ?? thumbnail.url} target="_blank" rel="noreferrer" className="shrink-0">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
