@@ -10,18 +10,23 @@
  * counts, never voters.
  *
  * Servers can turn rating reactions off in their settings (on by default).
- * Every eligible reply gets them while it's on: there's no sampling. While
- * it's off, votes on older replies that have the reactions don't count, and
- * taking a reaction off changes nothing.
+ * Every eligible reply gets them while it's on: there's no sampling. Turning
+ * it off takes Otto's own 👍 and 👎 off its replies that are still open for
+ * voting (removeOwnReactions). While it's off, votes people leave on older
+ * replies don't count, and taking a reaction off changes nothing. Turning it
+ * back on only rates new replies.
  */
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
-import { internalMutation, type MutationCtx } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { ANSWER_PROMPT, SUMMARY_PROMPT } from "./lib/claude";
+import { DiscordApiError, discordRequest } from "./lib/discord";
 import { botMutation, getGuild } from "./lib/functions";
 import {
   promptVersion,
+  RATING_EMOJI,
+  reactionPath,
   type RatedFeature,
   type Vote,
   VOTER_DAYS,
@@ -192,6 +197,71 @@ export const unvote = botMutation({
       down: Math.max(0, reply.down + (change.down ?? 0)),
     });
     await addToDay(ctx, reply, change);
+  },
+});
+
+const UNREACT_BATCH = 25;
+
+/**
+ * A server turned rating reactions off: start taking Otto's 👍 and 👎 off its
+ * replies there that are still open for voting (posted within VOTER_DAYS).
+ */
+export async function startRemovingReactions(ctx: MutationCtx, guildId: string) {
+  await ctx.scheduler.runAfter(0, internal.ratings.removeOwnReactions, {
+    guildId,
+    after: Date.now() - VOTER_DAYS * DAY_MS,
+    cursor: null,
+  });
+}
+
+/**
+ * The next batch of a server's replies still open for voting, oldest first.
+ * Null once rating reactions are back on, which stops the removal.
+ */
+export const openReplies = internalQuery({
+  args: { guildId: v.string(), after: v.number(), cursor: v.union(v.string(), v.null()) },
+  handler: async (ctx, { guildId, after, cursor }) => {
+    if (ratingReactionsOn(await getGuild(ctx, guildId))) return null;
+    const page = await ctx.db
+      .query("ratedReplies")
+      .withIndex("by_guild", (q) => q.eq("guildId", guildId).gte("postedAt", after))
+      .paginate({ cursor, numItems: UNREACT_BATCH });
+    return {
+      replies: page.page
+        .filter((reply) => reply.votersClearedAt === undefined)
+        .map((reply) => ({ channelId: reply.channelId, messageId: reply.messageId })),
+      cursor: page.continueCursor,
+      done: page.isDone,
+    };
+  },
+});
+
+/**
+ * Take Otto's own 👍 and 👎 off one batch of replies, then schedule the next.
+ * Removing its own reaction needs no Manage Messages, and other people's
+ * reactions stay. One request at a time, and discordRequest waits out rate
+ * limits. Deleted messages and channels Otto can't reach anymore are skipped.
+ */
+export const removeOwnReactions = internalAction({
+  args: { guildId: v.string(), after: v.number(), cursor: v.union(v.string(), v.null()) },
+  handler: async (ctx, args): Promise<void> => {
+    const batch = await ctx.runQuery(internal.ratings.openReplies, args);
+    if (!batch) return;
+    for (const { channelId, messageId } of batch.replies) {
+      for (const emoji of [RATING_EMOJI.up, RATING_EMOJI.down]) {
+        try {
+          await discordRequest(`/channels/${channelId}/messages/${messageId}/reactions/${reactionPath(emoji)}/@me`, {
+            method: "DELETE",
+          });
+        } catch (error) {
+          if (error instanceof DiscordApiError && (error.status === 403 || error.status === 404)) break;
+          console.warn(`Couldn't take Otto's rating reaction off ${messageId}`, error);
+        }
+      }
+    }
+    if (!batch.done) {
+      await ctx.scheduler.runAfter(1000, internal.ratings.removeOwnReactions, { ...args, cursor: batch.cursor });
+    }
   },
 });
 

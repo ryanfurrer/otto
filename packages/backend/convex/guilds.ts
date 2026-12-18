@@ -8,6 +8,7 @@ import { botMutation, fail, getGuild, managerMutation, managerQuery } from "./li
 import { bucketForDate, bucketLabel, isValidTimezone, localDate, vWeekStart } from "./lib/periods";
 import { sourceUrl } from "./lib/streams";
 import { leaderboardVisibility, type LeaderboardVisibility } from "./lib/visibility";
+import { startRemovingReactions } from "./ratings";
 import { publicTracker } from "./trackers";
 import { vLeaderboardVisibility } from "./schema";
 
@@ -223,6 +224,8 @@ export const updateSettings = managerMutation({
     if (patch.timezone !== undefined || patch.weekStart !== undefined) {
       await ctx.scheduler.runAfter(0, internal.trackers.rebuildGuild, { guildId });
     }
+    // Rating reactions off: Otto takes its own 👍 and 👎 off recent replies.
+    if (patch.ratingReactions === false) await startRemovingReactions(ctx, guildId);
     return { changed: true };
   },
 });

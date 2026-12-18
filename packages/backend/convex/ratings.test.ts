@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { ANSWER_PROMPT, answerMessage, SUMMARY_PROMPT, summaryMessage } from "./lib/claude";
-import { canonicalJson, promptVersion, voteFor, reactionPath, VOTER_DAYS } from "./lib/ratings";
+import { canonicalJson, promptVersion, RATING_EMOJI, voteFor, reactionPath, VOTER_DAYS } from "./lib/ratings";
 import { OLD_PROMPT, PROMPT_VERSIONS } from "./ratings";
 import { addGuild, newBackend, signIn } from "./test.setup";
 
@@ -20,6 +20,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 type Backend = ReturnType<typeof newBackend>;
@@ -292,6 +293,100 @@ test("with rating reactions off, votes on older replies stop counting", async ()
   await t.mutation(api.guilds.updateSettings, { guildId: "g1", bot: asAdmin, ratingReactions: true });
   expect(await vote(t, "u3", "up")).toEqual({ counted: true });
   expect(await reply(t)).toMatchObject({ up: 2, down: 1 });
+});
+
+/**
+ * Fake Discord for taking reactions off. Messages in `gone` answer 404 and
+ * channels in `noAccess` answer 403. Returns every request, as "METHOD path".
+ */
+function fakeDiscord({ gone = [], noAccess = [] }: { gone?: string[]; noAccess?: string[] } = {}) {
+  vi.stubEnv("DISCORD_BOT_TOKEN", "test-token");
+  const calls: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit = {}) => {
+      const path = url.replace("https://discord.com/api/v10", "");
+      calls.push(`${init.method ?? "GET"} ${path}`);
+      const match = /^\/channels\/([^/]+)\/messages\/([^/]+)\/reactions\/[^/]+\/@me$/.exec(path);
+      if (!match || init.method !== "DELETE") return new Response("not faked", { status: 500 });
+      if (noAccess.includes(match[1])) return new Response("Missing Access", { status: 403 });
+      if (gone.includes(match[2])) return new Response("Unknown Message", { status: 404 });
+      return new Response(null, { status: 204 });
+    }),
+  );
+  return calls;
+}
+
+function registerIn(t: Backend, messageId: string, channelId: string) {
+  return t.mutation(api.ratings.register, { secret: SECRET, messageId, guildId: "g1", channelId, feature: "summary" });
+}
+
+const ownReactions = (channelId: string, messageId: string) => [
+  `DELETE /channels/${channelId}/messages/${messageId}/reactions/${reactionPath(RATING_EMOJI.up)}/@me`,
+  `DELETE /channels/${channelId}/messages/${messageId}/reactions/${reactionPath(RATING_EMOJI.down)}/@me`,
+];
+
+test("turning rating reactions off takes Otto's own reactions off replies still open for voting", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await registerIn(t, "closed", "c1");
+  vi.setSystemTime(Date.now() + (VOTER_DAYS + 1) * DAY);
+  await registerIn(t, "m1", "c1");
+  await registerIn(t, "deleted", "c1");
+  await registerIn(t, "hidden", "c2");
+  await vote(t, "u1", "up", "m1");
+  // Another server's reply is left alone.
+  await t.run((ctx) =>
+    ctx.db.insert("ratedReplies", {
+      messageId: "elsewhere",
+      guildId: "g2",
+      channelId: "c9",
+      feature: "summary",
+      prompt: PROMPT_VERSIONS.summary,
+      model: SUMMARY_PROMPT.model,
+      postedAt: Date.now(),
+      up: 0,
+      down: 0,
+    }),
+  );
+  const calls = fakeDiscord({ gone: ["deleted"], noAccess: ["c2"] });
+
+  await t.mutation(api.guilds.updateSettings, { guildId: "g1", bot: asAdmin, ratingReactions: false });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+  // Only Otto's own reactions (@me), only on open replies. A deleted message
+  // or a channel Otto lost access to is skipped after the first try.
+  expect(calls).toEqual([...ownReactions("c1", "m1"), ownReactions("c1", "deleted")[0], ownReactions("c2", "hidden")[0]]);
+  // Counts and votes are untouched, and new votes don't count.
+  expect(await reply(t, "m1")).toMatchObject({ up: 1, down: 0 });
+  expect(await vote(t, "u2", "down", "m1")).toEqual({ counted: false });
+
+  // Back on: old replies don't get reactions back. Only new ones are rated.
+  calls.length = 0;
+  await t.mutation(api.guilds.updateSettings, { guildId: "g1", bot: asAdmin, ratingReactions: true });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(calls).toEqual([]);
+  expect(await registerIn(t, "m2", "c1")).toEqual({ rate: true });
+});
+
+test("reactions come off in batches, and stop if the switch is turned back on", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  for (let i = 0; i < 30; i++) await registerIn(t, `m${i}`, "c1");
+  const calls = fakeDiscord();
+
+  await t.mutation(api.guilds.updateSettings, { guildId: "g1", bot: asAdmin, ratingReactions: false });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(calls).toHaveLength(60);
+  expect(new Set(calls).size).toBe(60);
+
+  // Off, then back on before the job runs: nothing comes off.
+  calls.length = 0;
+  await t.mutation(api.guilds.updateSettings, { guildId: "g1", bot: asAdmin, ratingReactions: true });
+  await t.mutation(api.guilds.updateSettings, { guildId: "g1", bot: asAdmin, ratingReactions: false });
+  await t.mutation(api.guilds.updateSettings, { guildId: "g1", bot: asAdmin, ratingReactions: true });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(calls).toEqual([]);
 });
 
 // ------------------------------------------------------------ prompt versions
