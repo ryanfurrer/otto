@@ -20,6 +20,7 @@ import {
   managerQuery,
 } from "./lib/functions";
 import { isOwner, limit, LIMITS } from "./lib/limits";
+import { noteLimitReached } from "./lib/noticeCenter";
 import { countUse } from "./lib/usage";
 import { failingChannels } from "./lib/postFailures";
 import { deliverAlert, pingRoles, releaseSource, sourceUrl } from "./lib/streams";
@@ -268,6 +269,7 @@ export const upsertSubscription = internalMutation({
         if (count >= max) {
           fail("LIMIT", `A server can follow up to ${max} channels.`);
         }
+        await noteLimitReached(ctx, args.guildId, "liveAlertChannels", max, count + 1);
       }
       await ctx.db.insert("streamSubscriptions", {
         guildId: args.guildId,

@@ -17,6 +17,7 @@ import { DiscordApiError, discordRequest, postMessage } from "./lib/discord";
 import { failingChannels, notePostFailure, notePostSuccess } from "./lib/postFailures";
 import { fail, getGuild, managerAction, managerMutation, managerQuery } from "./lib/functions";
 import { isOwner, limit, LIMITS } from "./lib/limits";
+import { noteLimitReached } from "./lib/noticeCenter";
 import { ratingButtonRow } from "./lib/ratings";
 import { countUse } from "./lib/usage";
 import { describeSchedule, firstWindow, nextRun, type Schedule } from "./lib/schedule";
@@ -210,6 +211,7 @@ export const upsert = internalMutation({
       if (count >= max) {
         fail("LIMIT", `A server can have up to ${max} scheduled summaries.`);
       }
+      await noteLimitReached(ctx, guildId, "schedulesPerServer", max, count + 1);
     }
     const id = await ctx.db.insert("summarySchedules", {
       guildId,
