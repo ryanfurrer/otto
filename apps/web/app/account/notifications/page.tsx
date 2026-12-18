@@ -3,6 +3,7 @@
 import * as React from "react"
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
+import type { FunctionReturnType } from "convex/server"
 import { Alert02Icon, Notification03Icon, Tick02Icon } from "@hugeicons/core-free-icons"
 
 import { NoticeRow, useMarkAllRead } from "@/components/app/notifications"
@@ -47,7 +48,7 @@ export default function NotificationsPage() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex max-w-prose flex-col gap-3">
             <p className="trim-y text-sm text-pretty text-muted-foreground">
-              What Otto told you about the servers you manage. Problems stay here until they&apos;re fixed, and the rest for 30 days.
+              What Otto told you about the servers you manage, and about servers where you saved messages. Problems stay here until they&apos;re fixed, and the rest for 30 days.
             </p>
             <p className="trim-y text-sm text-pretty text-muted-foreground">
               Some also come by DM, or in a channel on the server.{" "}
@@ -90,7 +91,7 @@ export default function NotificationsPage() {
               <EmptyDescription>
                 {show === "unread"
                   ? "Everything Otto told you is marked read."
-                  : "When Otto can't do something on a server you manage, like post an alert, it shows here."}
+                  : "When Otto can't do something on a server you manage, or leaves a server where you saved messages, it shows here."}
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -146,13 +147,15 @@ function DmSettings() {
     }
   }
 
+  const kinds = preferences?.kinds ?? []
+
   return (
     <Card variant="plain" id="dms" className={SECTION_SCROLL_MARGIN}>
       <CardHeader>
         <CardTitle>Discord DMs</CardTitle>
         <CardDescription>
-          Everything shows under the bell either way. Pick what Otto also sends you by DM. Otto only DMs people who
-          manage the server it&apos;s about, and never more than one an hour.
+          Everything shows under the bell either way. Pick what Otto also sends you by DM, never more than one an hour.
+          Problems on a server only go to people who manage it.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
@@ -166,33 +169,57 @@ function DmSettings() {
             </AlertDescription>
           </Alert>
         )}
-        {managed.length === 0 ? (
-          <p className="text-sm text-pretty text-muted-foreground">
-            These are about servers you manage. When you manage one, you can choose here which of them Otto DMs you.
-          </p>
-        ) : (
-          <FieldGroup>
-            <FieldSet>
-              <FieldLegend variant="label">Servers you manage</FieldLegend>
-              <FieldGroup>
-                {preferences?.kinds.map((kind) => (
-                  <Field key={kind.kind} orientation="horizontal">
-                    <FieldContent>
-                      <FieldLabel htmlFor={`dm-${kind.kind}`}>{kind.label}</FieldLabel>
-                      <FieldDescription>{kind.frequency}.</FieldDescription>
-                    </FieldContent>
-                    <Switch
-                      id={`dm-${kind.kind}`}
-                      checked={kind.dm}
-                      onCheckedChange={(on) => void save(kind.kind, on, kind.label)}
-                    />
-                  </Field>
-                ))}
-              </FieldGroup>
-            </FieldSet>
-          </FieldGroup>
-        )}
+        <FieldGroup className="gap-10">
+          <DmGroup legend="For you" kinds={kinds.filter((k) => k.audience === "members")} onChange={(kind, on, label) => void save(kind, on, label)} />
+          {managed.length === 0 ? (
+            <p className="text-sm text-pretty text-muted-foreground">
+              Problems on a server are about servers you manage. When you manage one, you can choose here which of them
+              Otto DMs you.
+            </p>
+          ) : (
+            <DmGroup
+              legend="Servers you manage"
+              kinds={kinds.filter((k) => k.audience === "managers")}
+              onChange={(kind, on, label) => void save(kind, on, label)}
+            />
+          )}
+        </FieldGroup>
       </CardContent>
     </Card>
+  )
+}
+
+type DmKind = NonNullable<FunctionReturnType<typeof api.notifications.preferences>>["kinds"][number]
+
+/** One group of DM switches on the card. Nothing renders for a group with no kinds. */
+function DmGroup({
+  legend,
+  kinds,
+  onChange,
+}: {
+  legend: string
+  kinds: DmKind[]
+  onChange: (kind: DmKind["kind"], on: boolean, label: string) => void
+}) {
+  if (kinds.length === 0) return null
+  return (
+    <FieldSet>
+      <FieldLegend variant="label">{legend}</FieldLegend>
+      <FieldGroup>
+        {kinds.map((kind) => (
+          <Field key={kind.kind} orientation="horizontal">
+            <FieldContent>
+              <FieldLabel htmlFor={`dm-${kind.kind}`}>{kind.label}</FieldLabel>
+              <FieldDescription>{kind.frequency}.</FieldDescription>
+            </FieldContent>
+            <Switch
+              id={`dm-${kind.kind}`}
+              checked={kind.dm}
+              onCheckedChange={(on) => onChange(kind.kind, on, kind.label)}
+            />
+          </Field>
+        ))}
+      </FieldGroup>
+    </FieldSet>
   )
 }

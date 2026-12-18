@@ -677,7 +677,7 @@ test("DMs are off until someone turns them on, per kind", async () => {
   await cache(t, "100");
   const posts = fakeDiscord({ dmsOpen: true, manages: ["100"] });
 
-  expect((await me.as.query(api.notifications.preferences, {}))?.kinds.every((k) => !k.dm)).toBe(true);
+  expect((await me.as.query(api.notifications.preferences, {}))?.kinds.filter((k) => k.audience === "managers").every((k) => !k.dm)).toBe(true);
   await missingViewChannel(t);
   await settle(t);
   expect(posts).toEqual([]);

@@ -10,6 +10,7 @@ import { bucketForDate, bucketLabel, isValidTimezone, localDate, vWeekStart } fr
 import { sourceUrl } from "./lib/streams";
 import { isOwner, limit, type LimitKey } from "./lib/limits";
 import { raiseNotice, resolveNotice } from "./lib/noticeCenter";
+import { NOTICE_LEFT_DELAY_MS } from "./lib/notifications";
 import { missingPermissions, type OttoPermission, type PermissionRule } from "./lib/permissions";
 import { leaderboardVisibility, type LeaderboardVisibility } from "./lib/visibility";
 import { startRemovingReactions } from "./ratings";
@@ -73,6 +74,10 @@ async function upsertGuild(
       // Saved messages search by server name: rewrite theirs, in batches.
       await ctx.scheduler.runAfter(0, internal.saved.fillGuildSearchText, { guildId: info.guildId });
     }
+    if (!existing.active && existing.leftAt !== undefined) {
+      // Back: whoever was told Otto left, and is waiting out the erase, is told it's back.
+      await ctx.scheduler.runAfter(0, internal.saved.resolveServerLeft, { guildId: info.guildId, leftAt: existing.leftAt });
+    }
     await ctx.db.patch(existing._id, {
       name: info.name,
       iconUrl: info.iconUrl,
@@ -102,7 +107,12 @@ async function upsertGuild(
  * doesn't push the date back.
  */
 export async function markLeft(ctx: MutationCtx, guild: Doc<"guilds">) {
-  await ctx.db.patch(guild._id, { active: false, leftAt: guild.active ? Date.now() : (guild.leftAt ?? Date.now()) });
+  const leftAt = guild.active ? Date.now() : (guild.leftAt ?? Date.now());
+  await ctx.db.patch(guild._id, { active: false, leftAt });
+  // Only the first time (hearing about it twice tells no one twice). Everyone who saved a message from it hears about it.
+  if (guild.active) {
+    await ctx.scheduler.runAfter(NOTICE_LEFT_DELAY_MS, internal.saved.notifyServerLeft, { guildId: guild.guildId, leftAt });
+  }
 }
 
 /** Bot joined a server, or a server changed its name/icon. */

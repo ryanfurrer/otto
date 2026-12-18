@@ -32,6 +32,7 @@ export const vNoticeKind = v.union(
   v.literal("missingPermissions"),
   v.literal("postFailure"),
   v.literal("limitReached"),
+  v.literal("savedMessagesLeft"),
 ) satisfies Validator<NoticeKind>;
 export const vPostProblemReason = v.union(
   v.literal("missingAccess"),
@@ -977,7 +978,8 @@ export default defineSchema({
     .index("by_user", ["userId", "savedAt"])
     .index("by_user_guild", ["userId", "guildId", "savedAt"])
     .index("by_user_message", ["userId", "messageId"])
-    .index("by_guild", ["guildId"])
+    // By server then person: a server's saves, and the next person who saved one (notifyServerLeft).
+    .index("by_guild_user", ["guildId", "userId"])
     .searchIndex("search", { searchField: "searchText", filterFields: ["userId", "guildId"] }),
 
   /**

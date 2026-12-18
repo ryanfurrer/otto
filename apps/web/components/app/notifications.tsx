@@ -133,7 +133,7 @@ export function NoticesEmpty() {
       </span>
       <p className="trim-y font-medium">You&apos;re all caught up</p>
       <p className="trim-y text-sm text-pretty text-muted-foreground">
-        When Otto can&apos;t do something on a server you manage, like post an alert, it shows here.
+        When Otto can&apos;t do something on a server you manage, or leaves a server where you saved messages, it shows here.
       </p>
     </div>
   )

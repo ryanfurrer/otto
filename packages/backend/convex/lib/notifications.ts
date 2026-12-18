@@ -2,7 +2,7 @@
  * Notifications: what Otto tells a server's managers when something isn't
  * working, in one typed list.
  *
- * Add an event type by adding one entry to `NOTICE_KINDS`: its label and what
+ * Add an event type by adding one entry to `NOTICE_KINDS`: its audience, label and what
  * it respects, and `build`, which turns the event's data into the words. The
  * center (`raiseNotice` in lib/noticeCenter.ts) does the rest: a row in each
  * manager's bell, a post in the server's notices channel if there is one, and a
@@ -14,6 +14,10 @@
 import { allowOttoText, describePostProblem, FEATURE_POSTS, listWords, type PostFeature, type PostProblemReason } from "./postProblems";
 
 const HOUR_MS = 60 * 60 * 1000;
+/** A date for a sentence ("December 18"), in the default timezone since a notice has no one timezone. */
+function dateWords(at: number) {
+  return new Date(at).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "America/Chicago" });
+}
 export const DAY_MS = 24 * HOUR_MS;
 
 /** The same problem raised again inside this long adds nothing. After it, it alerts again and counts up. */
@@ -28,6 +32,14 @@ export const NOTICE_RETENTION_MS = 30 * DAY_MS;
 export const NOTICE_MAX_PER_PERSON = 200;
 /** Managers a notification fans out to. Only people who've used the dashboard are in the list at all. */
 export const NOTICE_MAX_RECIPIENTS = 25;
+/** People one batch of a member-targeted notice (`raiseUserNotices`) tells. The rest wait for the next batch. */
+export const NOTICE_USER_BATCH = 50;
+/** The most people one event can notify. A server with more savers than this tells the first this many. */
+export const NOTICE_USER_MAX = 5000;
+/** How long after Otto leaves a server its savers are told. A flap (a restart that briefly misses a server) never sends anything. */
+export const NOTICE_LEFT_DELAY_MS = 5 * 60 * 1000;
+/** Gap between the DMs of one batch, so a big server's leave doesn't burst Discord's rate limit. */
+export const NOTICE_USER_DM_SPACING_MS = 1500;
 /**
  * Someone whose manager check is older than this isn't told about new things
  * (they haven't opened the dashboard in a while). When they come back, they're
@@ -51,6 +63,11 @@ export type NoticeText = {
   discord?: string;
   /** Add an Update permissions button to Otto's post in the notices channel. */
   updatePermissions?: boolean;
+  /**
+   * A dashboard path to open instead of the server's page, like "/me/saved" for
+   * a notice that's about the person's own things. Overrides `path`.
+   */
+  href?: string;
 };
 
 /**
@@ -67,17 +84,32 @@ export type NoticeText = {
  */
 export type NoticeSeverity = "high" | "normal";
 
+/**
+ * Who a kind is for.
+ *
+ * - `managers`: a server's managers who use the dashboard, found from the
+ *   server (`raiseNotice`). Its DM is checked with Discord first.
+ * - `members`: people named by the event, like everyone who saved a message
+ *   from a server (`raiseUserNotices`). They needn't manage anything.
+ */
+export type NoticeAudience = "managers" | "members";
+
 export type NoticeKindDef<D> = {
   severity: NoticeSeverity;
+  audience: NoticeAudience;
   /** Shown on the settings card. */
   label: string;
   /** How often it can come, shown under the DM switch. */
   frequency: string;
   /** The notices channel can carry it. */
   channel: boolean;
-  /** People can ask for it by DM. Off for everyone until they do. */
+  /** People can get it by DM, and turn that on or off on the settings card. */
   dm: boolean;
+  /** Whether the DM is on for someone who never chose. Off unless the notice is a one-time, useful heads-up. */
+  dmDefault: boolean;
   build: (data: D) => NoticeText;
+  /** What the notice says once it's fixed (the problem went away), when "Fixed" alone isn't enough. */
+  resolved?: (data: D) => NoticeText;
 };
 
 function kind<D>(def: NoticeKindDef<D>) {
@@ -114,10 +146,12 @@ const POST_FEATURE_PATHS: Record<PostFeature, string> = {
 export const NOTICE_KINDS = {
   missingPermissions: kind<{ labels: string[] }>({
     severity: "high",
+    audience: "managers",
     label: "Otto is missing permissions",
     frequency: "Once when it's found, again if the list changes",
     channel: true,
     dm: true,
+    dmDefault: false,
     build: ({ labels }) => ({
       title: "Otto needs more permissions",
       body: `Missing: ${listWords(labels)}. Someone with Manage Server can update them.`,
@@ -127,10 +161,12 @@ export const NOTICE_KINDS = {
   }),
   postFailure: kind<{ feature: PostFeature; reason: PostProblemReason; missing: string[]; channelId: string }>({
     severity: "high",
+    audience: "managers",
     label: "Otto can't post somewhere",
     frequency: "Once per channel until it's fixed, then a reminder each day it's still broken",
     channel: true,
     dm: true,
+    dmDefault: false,
     build: ({ feature, reason, missing, channelId }) => {
       const what = FEATURE_POSTS[feature];
       const deleted = reason === "unknownChannel";
@@ -149,10 +185,12 @@ export const NOTICE_KINDS = {
   }),
   limitReached: kind<{ subject: LimitSubject; max: number }>({
     severity: "normal",
+    audience: "managers",
     label: "A limit was reached",
     frequency: "Once per limit, then a reminder after a day if it's reached again",
     channel: true,
     dm: true,
+    dmDefault: false,
     build: ({ subject, max }) => {
       const { noun, daily, path } = LIMIT_SUBJECTS[subject];
       return daily
@@ -167,6 +205,29 @@ export const NOTICE_KINDS = {
             path,
           };
     },
+  }),
+  savedMessagesLeft: kind<{ server: string; eraseAt: number }>({
+    severity: "normal",
+    audience: "members",
+    label: "Otto left a server where you saved messages",
+    frequency: "Once each time Otto leaves a server you saved messages from",
+    channel: false,
+    dm: true,
+    dmDefault: true,
+    build: ({ server, eraseAt }) => ({
+      title: `Otto was removed from ${server}`,
+      body:
+        `Your saved messages from it are still on your Saved page. Otto erases the server's data on ${dateWords(eraseAt)} unless it's added back. ` +
+        "After that your saved text stays, but the server's name and picture are gone and files may stop loading. Open or copy what you need before then.",
+      path: "",
+      href: "/me/saved",
+    }),
+    resolved: ({ server }) => ({
+      title: `Otto is back in ${server}`,
+      body: "Your saved messages from it are safe.",
+      path: "",
+      href: "/me/saved",
+    }),
   }),
 } satisfies Record<string, NoticeKindDef<never>>;
 
@@ -185,7 +246,14 @@ export function buildNotice<K extends NoticeKind>(kindName: K, data: NoticeData[
   return def.build(data);
 }
 
-/** A notice's dashboard link, from the server and the page that fixes it. */
-export function noticeHref(guildId: string, path: string) {
-  return path ? `/g/${guildId}/${path}` : `/g/${guildId}`;
+/** What a notice says once it's fixed, for kinds that say more than a Fixed badge. */
+export function buildResolved<K extends NoticeKind>(kindName: K, data: NoticeData[K]): NoticeText | undefined {
+  const def = NOTICE_KINDS[kindName] as unknown as NoticeKindDef<NoticeData[K]>;
+  return def.resolved?.(data);
+}
+
+/** A notice's dashboard link: its own `href` when it has one, else the server's page that fixes it. */
+export function noticeHref(guildId: string, text: Pick<NoticeText, "path" | "href">) {
+  if (text.href) return text.href;
+  return text.path ? `/g/${guildId}/${text.path}` : `/g/${guildId}`;
 }

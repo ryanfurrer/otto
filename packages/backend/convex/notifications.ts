@@ -174,9 +174,12 @@ export const markAllRead = mutation({
 // ------------------------------------------------------------ DM settings
 
 /**
- * Which kinds of notification Otto also DMs, for the settings card. Everything
- * is off until someone turns it on. `dmsClosed` is whether a DM to them failed
- * lately (Discord says their DMs are closed to Otto), so the card can say so.
+ * Which kinds of notification Otto also DMs, for the settings card. A kind is
+ * off until someone turns it on, unless it's a one-time, useful notice
+ * (`dmDefault`), which is on until they turn it off. `audience` is who the kind
+ * is for, so the card can show the managers' ones only to managers.
+ * `dmsClosed` is whether a DM to them failed lately (Discord says their DMs
+ * are closed to Otto), so the card can say so.
  */
 export const preferences = query({
   args: {},
@@ -197,7 +200,8 @@ export const preferences = query({
         kind,
         label: NOTICE_KINDS[kind].label,
         frequency: NOTICE_KINDS[kind].frequency,
-        dm: prefs?.dm.find((p) => p.kind === kind)?.on ?? false,
+        audience: NOTICE_KINDS[kind].audience,
+        dm: prefs?.dm.find((p) => p.kind === kind)?.on ?? NOTICE_KINDS[kind].dmDefault,
       })),
     };
   },
