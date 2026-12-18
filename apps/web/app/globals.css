@@ -26,8 +26,12 @@
     --color-chart-3: var(--chart-3);
     --color-chart-2: var(--chart-2);
     --color-chart-1: var(--chart-1);
+    --color-series-1: var(--series-1);
+    --color-series-2: var(--series-2);
+    --color-series-3: var(--series-3);
     --color-ring: var(--ring);
     --color-input: var(--input);
+    --color-field-border: var(--field-border);
     --color-border: var(--border);
     --color-destructive: var(--destructive);
     --color-info: var(--info);
@@ -80,12 +84,21 @@
     --warning: oklch(0.52 0.13 58);
     --border: oklch(0.922 0.005 325.62);
     --input: oklch(0.922 0.005 325.62);
+    /* The resting edge of a filled field (inputs, selects, pickers), in both modes. The fill alone barely
+       shows on white, or on a dialog or card in dark mode. */
+    --field-border: var(--input);
     --ring: oklch(0.711 0.019 323.02);
     --chart-1: oklch(0.865 0.012 325.68);
     --chart-2: oklch(0.542 0.034 322.5);
     --chart-3: oklch(0.435 0.029 321.78);
     --chart-4: oklch(0.364 0.029 323.89);
     --chart-5: oklch(0.263 0.024 320.12);
+    /* Series colors for charts with several lines (the staff Ratings trend), in a fixed order so an area keeps
+       its color. Checked with the dataviz palette validator: colorblind-safe as a set of three, in both modes.
+       The light steps are under 3:1 on white, so a chart that uses them also has direct labels or a table. */
+    --series-1: #257de0;
+    --series-2: #f47230;
+    --series-3: #00b894;
     --radius: 0;
     --sidebar: oklch(0.985 0 0);
     --sidebar-foreground: oklch(0.145 0.008 326);
@@ -118,12 +131,16 @@
     --warning: oklch(0.83 0.12 72);
     --border: oklch(1 0 0 / 10%);
     --input: oklch(1 0 0 / 15%);
+    --field-border: var(--input);
     --ring: oklch(0.542 0.034 322.5);
     --chart-1: oklch(0.865 0.012 325.68);
     --chart-2: oklch(0.542 0.034 322.5);
     --chart-3: oklch(0.435 0.029 321.78);
     --chart-4: oklch(0.364 0.029 323.89);
     --chart-5: oklch(0.263 0.024 320.12);
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
     --sidebar: oklch(0.212 0.019 322.12);
     --sidebar-foreground: oklch(0.985 0 0);
     --sidebar-primary: oklch(0.488 0.243 264.376);
@@ -158,6 +175,7 @@
     --accent-foreground: oklch(0.205 0 0);
     --border: oklch(0.922 0 0);
     --input: oklch(0.922 0 0);
+    --field-border: var(--input);
     --ring: oklch(0.708 0 0);
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);

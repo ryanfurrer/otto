@@ -184,6 +184,43 @@ test("a phrase tracker's matched messages count once, whatever the bot matched",
   expect(result.counted).toEqual(["Clanker"]);
 });
 
+test("a pattern tracker and an emoji use tracker both count from the same message", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  const clanker = await createPattern(t, "\\bclank(a|er)s?\\b");
+  await t.mutation(api.trackers.create, { guildId: "g1", bot, kind: "emojiUse", name: "Skull", emoji: "💀" });
+  const live = await t.query(api.trackers.liveForBot, { secret: SECRET });
+  expect(live[0].trackers).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ name: "Clanker", kind: "phrase", pattern: "\\bclank(a|er)s?\\b" }),
+      expect.objectContaining({ name: "Skull", kind: "emojiUse", emojis: ["💀"] }),
+    ]),
+  );
+
+  const saw = (trackerIds: (typeof clanker._id)[], emojis: string[]) =>
+    t.mutation(api.trackers.setPhraseMatches, {
+      secret: SECRET,
+      guildId: "g1",
+      messageId: "m1",
+      channelId: "c1",
+      at: Date.UTC(2026, 11, 17),
+      trackerIds,
+      emojis,
+      author: { userId: "u1", username: "u1", displayName: "U1", avatarUrl: "" },
+    });
+  // "that clanka 💀": the bot matched the pattern and the emoji.
+  expect((await saw([clanker._id], ["💀"])).counted.sort()).toEqual(["Clanker", "Skull"]);
+  const board = (tracker: string) =>
+    t.query(api.leaderboards.get, { botSecret: SECRET, guildId: "g1", tracker, period: "all" });
+  expect((await board("clanker")).entries).toMatchObject([{ userId: "u1", count: 1 }]);
+  expect((await board("skull")).entries).toMatchObject([{ userId: "u1", count: 1 }]);
+
+  // Edited to say neither: both are taken back.
+  expect((await saw([], [])).removed).toBe(2);
+  expect((await board("clanker")).entries).toEqual([]);
+  expect((await board("skull")).entries).toEqual([]);
+});
+
 // ------------------------------------------------------------ Build with AI
 
 /** Fake Claude: answers with `outputs` in turn, and keeps what it was asked. */

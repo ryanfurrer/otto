@@ -5,17 +5,19 @@ import {
   Add01Icon,
   Alert02Icon,
   CheckmarkCircle02Icon,
-  Delete02Icon,
   InformationCircleIcon,
+  Link04Icon,
   PencilEdit01Icon,
   TallyFiveIcon,
   TextBoldIcon,
   TextItalicIcon,
   TextUnderlineIcon,
 } from "@hugeicons/core-free-icons"
+import Link from "next/link"
 import { cn } from "cn"
 
-import { RowActions } from "@/components/app/row-actions"
+import { CopyValue } from "@/components/app/copy-button"
+import { TEXT_LINK } from "@/components/app/links"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -37,6 +39,8 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { SITE } from "@/lib/site"
 
 import { BrandSection, SpecimenLabel } from "../parts"
+import { Swatch } from "../swatch"
+import { ListRowActions, ROW, TITLE } from "./list-rows/list-row"
 
 /* Colors */
 
@@ -85,7 +89,7 @@ const TOKEN_GROUPS: { title: string; tokens: Token[] }[] = [
  * page rather than copied here, so the swatches can't drift from globals.css.
  */
 function useTokenValues(element: React.RefObject<HTMLElement | null>, variables: string[]) {
-  const [values, setValues] = React.useState<Record<string, string>>({})
+  const [values, setValues] = React.useState<Record<string, TokenValue>>({})
   const key = variables.join(",")
 
   React.useEffect(() => {
@@ -106,12 +110,19 @@ function useTokenValues(element: React.RefObject<HTMLElement | null>, variables:
   return values
 }
 
+type TokenValue = {
+  /** For reading, like "#FFFFFF at 10%". */
+  label: string
+  /** For pasting into CSS: the same color as hex, with the opacity as two more digits ("#FFFFFF1A"). */
+  hex: string
+}
+
 /**
  * The color as hex, with its opacity when it's see-through (borders are white or black at 10%). The browser
  * hands colors back in whatever space the stylesheet was built to, so this paints a pixel and reads it.
  */
-function toHex(context: CanvasRenderingContext2D, color: string) {
-  if (!color) return ""
+function toHex(context: CanvasRenderingContext2D, color: string): TokenValue {
+  if (!color) return { label: "", hex: "" }
   // Paint it solid and note the opacity separately: a see-through pixel reads back slightly off.
   const alpha = /\s*\/\s*([\d.]+)(%?)\s*\)$/.exec(color)
   const opacity = alpha ? Number(alpha[1]) / (alpha[2] ? 100 : 1) : 1
@@ -120,7 +131,12 @@ function toHex(context: CanvasRenderingContext2D, color: string) {
   context.fillRect(0, 0, 1, 1)
   const [r, g, b] = context.getImageData(0, 0, 1, 1).data
   const hex = `#${[r, g, b].map((n) => n.toString(16).padStart(2, "0")).join("")}`.toUpperCase()
-  return opacity === 1 ? hex : `${hex} at ${Math.round(opacity * 100)}%`
+  if (opacity === 1) return { label: hex, hex }
+  const alphaHex = Math.round(opacity * 255)
+    .toString(16)
+    .padStart(2, "0")
+    .toUpperCase()
+  return { label: `${hex} at ${Math.round(opacity * 100)}%`, hex: `${hex}${alphaHex}` }
 }
 
 const PALETTES = [
@@ -140,7 +156,7 @@ function Colors() {
     <BrandSection
       id="colors"
       title="Colors"
-      description="Read live from the stylesheet, so they're always current. The admin area is tinted mauve and the member area (Server Hubs) is neutral. Switch the theme to see dark mode."
+      description="Read live from the stylesheet, so they're always current. The admin area is tinted mauve and the member area (Server Hubs) is neutral. Switch the theme to see dark mode. Click or tap a color to copy its hex, or a token to copy it as var(--name)."
     >
       <SegmentedControl value={palette} onValueChange={setPalette} options={PALETTES} aria-label="Palette" />
       <div
@@ -154,20 +170,27 @@ function Colors() {
             <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-6">
               {group.tokens.map((token) => (
                 <div key={token.variable} className="flex min-w-0 flex-col gap-3">
-                  <div
-                    className="flex aspect-[3/2] items-end rounded-2xl p-3 inset-ring inset-ring-foreground/10"
+                  <Swatch
+                    name={token.name}
+                    hex={values[token.variable]?.hex ?? ""}
+                    className="aspect-[3/2] inset-ring inset-ring-foreground/10"
                     style={{
                       backgroundColor: `var(${token.variable})`,
                       color: token.text ? `var(${token.text})` : undefined,
                     }}
                   >
                     {token.text && <span className="trim-y text-sm font-medium">Aa</span>}
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <span className="trim-y truncate text-sm font-medium">{token.name}</span>
-                    <span className="trim-y truncate font-mono text-xs text-muted-foreground">
-                      {values[token.variable] || "\u00a0"}
+                  </Swatch>
+                  <div className="flex flex-col items-start gap-2">
+                    <span className="w-full trim-y truncate text-sm font-medium">{token.name}</span>
+                    <span className="w-full trim-y truncate font-mono text-xs text-muted-foreground">
+                      {values[token.variable]?.label || "\u00a0"}
                     </span>
+                    <CopyValue
+                      value={token.variable}
+                      copy={`var(${token.variable})`}
+                      className="font-mono text-xs text-muted-foreground"
+                    />
                   </div>
                 </div>
               ))}
@@ -207,7 +230,7 @@ function Type() {
           >
             <div className="flex flex-col gap-2">
               <SpecimenLabel>{row.label}</SpecimenLabel>
-              <code className="trim-y font-mono text-xs text-muted-foreground/80">{row.className}</code>
+              <CopyValue value={row.className} className="font-mono text-xs text-muted-foreground/80" />
             </div>
             <p className={cn("trim-y min-w-0 text-pretty", row.className)}>{row.sample}</p>
           </div>
@@ -585,25 +608,24 @@ function Alerts() {
 function ListRow({ name, emoji, description, on }: { name: string; emoji: string; description: string; on: boolean }) {
   const [enabled, setEnabled] = React.useState(on)
   return (
-    <Item variant="outline">
+    <Item variant="outline" className={ROW}>
       <ItemMedia>
         <span className="text-xl leading-none">{emoji}</span>
       </ItemMedia>
-      <ItemContent>
-        <ItemTitle>
+      <ItemContent className="min-w-0">
+        <ItemTitle className={TITLE}>
           {name}
           {!enabled && <Badge variant="outline">Off</Badge>}
         </ItemTitle>
         <ItemDescription>{description}</ItemDescription>
       </ItemContent>
-      <RowActions
-        actions={[
-          { label: "Edit", icon: PencilEdit01Icon, onSelect: () => {} },
-          { label: "Delete", icon: Delete02Icon, onSelect: () => {}, destructive: true },
-        ]}
+      <ListRowActions
+        name={name}
+        buttons={[{ label: "Edit", icon: PencilEdit01Icon, onSelect: () => {} }]}
+        more={[{ label: "Copy leaderboard link", icon: Link04Icon, onSelect: () => {} }]}
       >
-        <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={`${name} enabled`} className="ms-2" />
-      </RowActions>
+        <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={`${name} enabled`} />
+      </ListRowActions>
     </Item>
   )
 }
@@ -613,8 +635,16 @@ function Lists() {
     <BrandSection
       id="lists"
       title="Lists"
-      description="A list page's rows, and what it shows when there's nothing yet. Turned-off items keep their place and say Off. On phones the actions move under the text, into one menu."
+      description="A list page's rows, and what it shows when there's nothing yet. Turned-off items keep their place and say Off."
     >
+      <p className="max-w-prose text-sm text-pretty text-muted-foreground">
+        A row ends with its switch, an icon button for each main action, then ⋯ for the rest. They stay on the
+        row&apos;s first line at every size. See every list and its states in{" "}
+        <Link href="/brand/design-system/list-rows" className={TEXT_LINK}>
+          List rows
+        </Link>
+        .
+      </p>
       <ItemGroup>
         <ListRow name="Kudos" emoji="🙌" description="Anyone can react" on />
         <ListRow name="Bans" emoji="🔨" description="Bot managers only" on={false} />

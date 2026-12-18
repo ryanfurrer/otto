@@ -15,15 +15,15 @@ import {
   Logout01Icon,
   Moon02Icon,
   SearchIcon,
-  Settings02Icon,
   ShieldUserIcon,
   Sun03Icon,
+  UserSettings01Icon,
 } from "@hugeicons/core-free-icons"
 
 import type { NavGroup } from "@/components/app/app-shell"
 import { FeedbackDialog } from "@/components/app/feedback-dialog"
 import { GuildAvatar } from "@/components/app/guild-avatar"
-import type { Mode } from "@/components/app/mode"
+import type { Area } from "@/components/app/mode"
 import { Button } from "@/components/ui/button"
 import {
   Command,
@@ -63,7 +63,7 @@ export function CommandPalette({
   groups,
   children,
 }: {
-  mode: Mode | "staff"
+  mode: Area
   guildId?: string
   groups: NavGroup[]
   children: React.ReactNode
@@ -124,7 +124,7 @@ export function CommandPalette({
     ? [
         { href: "/me", label: "Home", icon: Home01Icon },
         { href: "/me/saved", label: "Saved", icon: Bookmark02Icon },
-        { href: "/me/settings", label: "Settings", icon: Settings02Icon },
+        { href: "/account", label: "Account settings", icon: UserSettings01Icon },
         ...(staff ? [{ href: "/staff", label: "Otto staff", icon: ShieldUserIcon }] : []),
       ]
     : []

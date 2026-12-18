@@ -1,6 +1,6 @@
 /**
- * Count past messages: reads a server's message history and counts reactions
- * or phrases that happened before the tracker existed (or while the bot was
+ * Count past messages: reads a server's message history and counts reactions,
+ * phrases or emoji use that happened before the tracker existed (or while the bot was
  * offline).
  *
  * Each run is a scheduled action that reads up to RUN_PAGES pages (100
@@ -36,14 +36,20 @@ import {
 } from "./lib/discord";
 import { countsInChannel } from "./lib/channels";
 import { emojiKey } from "./lib/emoji";
+import { trackerEmojisIn } from "./lib/emojiText";
 import { optionalEnv } from "./lib/env";
 import { fail, managerMutation, managerQuery } from "./lib/functions";
 import { isOwner, limit } from "./lib/limits";
 import { bucketsFor, type Bucket, vWeekStart } from "./lib/periods";
 import { matchesTracker } from "./lib/pattern";
+import { adjustReactorTotals, liveReactorRun } from "./lib/topReactors";
+import { adjustRows } from "./lib/boards";
 import {
   adjustTotals,
+  boardChanges,
+  countsEmoji,
   eachEmoji,
+  flushBoardChanges,
   trackerEmojis,
   trackerKind,
   trackerPhrases,
@@ -398,8 +404,10 @@ const vEvent = v.object({
   reactorId: v.string(),
   targetId: v.string(),
   at: v.number(),
-  /** Reaction trackers: which of the tracker's emoji they reacted with. */
+  /** Reaction and emoji use trackers: which of the tracker's emoji they used. */
   emojis: v.optional(v.array(v.string())),
+  /** Emoji use trackers: from a reaction, not the message's text. */
+  reacted: v.optional(v.boolean()),
 });
 
 /**
@@ -422,10 +430,29 @@ export const record = internalMutation({
     if (!tracker) return null;
 
     let added = 0;
+    // Emoji totals change with the rows; each board's is written once, at the end.
+    const boards = boardChanges(tracker);
     // Add up each leaderboard row's change first, then write each row once.
     // Live counting touches the same rows (an active member's all-time total),
     // so fewer, quicker writes mean fewer write conflicts with it.
     const deltas = new Map<string, { userId: string; bucket: Bucket; count: number; emojis: EmojiDeltas }>();
+    // The same for "Top reactors" rows, while the tracker shows them.
+    const reactorRun = trackerKind(tracker) === "reaction" ? (liveReactorRun(tracker) ?? undefined) : undefined;
+    const reactorTotals = new Map<string, { userId: string; bucket: Bucket; count: number; emojis: EmojiDeltas }>();
+    const addTo = (
+      rows: typeof deltas,
+      userId: string,
+      buckets: Bucket[],
+      emojis: string[],
+    ) => {
+      for (const bucket of buckets) {
+        const key = `${userId}|${bucket.period}|${bucket.bucket}`;
+        const row = rows.get(key) ?? { userId, bucket, count: 0, emojis: {} };
+        row.count++;
+        for (const emoji of emojis) row.emojis[emoji] = (row.emojis[emoji] ?? 0) + 1;
+        rows.set(key, row);
+      }
+    };
     for (const event of events) {
       const duplicate = await ctx.db
         .query("trackerEvents")
@@ -441,31 +468,32 @@ export const record = internalMutation({
           if (merged.length > have.length) {
             await ctx.db.patch(duplicate._id, { emojis: merged });
             const added = merged.filter((e) => !have.includes(e));
-            await adjustTotals(ctx, job.guildId, tracker._id, duplicate.targetId, duplicate.buckets, 0, eachEmoji(added, 1));
+            await adjustTotals(ctx, tracker, duplicate.targetId, duplicate.buckets, 0, eachEmoji(added, 1), boards);
+            await adjustReactorTotals(ctx, tracker, duplicate, 0, eachEmoji(added, 1));
           }
         }
         continue;
       }
       const buckets = bucketsFor(event.at, timezone, weekStart);
       // Same as live counting: a reaction event without emoji means the first one.
-      const emojis = trackerKind(tracker) === "reaction" ? (event.emojis ?? [tracker.emoji]) : [];
+      const emojis = countsEmoji(trackerKind(tracker)) ? (event.emojis ?? [tracker.emoji]) : [];
       await ctx.db.insert("trackerEvents", {
         guildId: job.guildId,
         trackerId: tracker._id,
         ...event,
         buckets,
+        reactorRun,
       });
-      for (const bucket of buckets) {
-        const key = `${event.targetId}|${bucket.period}|${bucket.bucket}`;
-        const row = deltas.get(key) ?? { userId: event.targetId, bucket, count: 0, emojis: {} };
-        row.count++;
-        for (const emoji of emojis) row.emojis[emoji] = (row.emojis[emoji] ?? 0) + 1;
-        deltas.set(key, row);
-      }
+      addTo(deltas, event.targetId, buckets, emojis);
+      if (reactorRun !== undefined) addTo(reactorTotals, event.reactorId, buckets, emojis);
       added++;
     }
     for (const { userId, bucket, count, emojis } of deltas.values()) {
-      await adjustTotals(ctx, job.guildId, tracker._id, userId, [bucket], count, emojis);
+      await adjustTotals(ctx, tracker, userId, [bucket], count, emojis, boards);
+    }
+    await flushBoardChanges(ctx, boards);
+    for (const { userId, bucket, count, emojis } of reactorTotals.values()) {
+      await adjustRows(ctx, "trackerReactorTotals", job.guildId, tracker._id, userId, [bucket], count, emojis);
     }
     // Only fill in people we haven't seen: the bot's live profiles have server nicknames.
     for (const profile of profiles) await upsertProfile(ctx, profile, { overwrite: false });
@@ -749,6 +777,46 @@ export const step = internalAction({
               at: Date.parse(m.timestamp),
             });
             profiles.set(m.author.id, profileOf(m.author));
+          }
+        } else if (trackerKind(tracker) === "emojiUse") {
+          const keys = trackerEmojis(tracker).map((e) => e.emoji);
+          for (const m of countable) {
+            const used = trackerEmojisIn(m.content, keys);
+            if (used.length > 0) {
+              events.push({
+                messageId: m.id,
+                channelId: channel.id,
+                reactorId: m.author.id,
+                targetId: m.author.id,
+                at: Date.parse(m.timestamp),
+                emojis: used,
+              });
+              profiles.set(m.author.id, profileOf(m.author));
+            }
+            if (!tracker.countReactions) continue;
+            // Reactions they added count too: each reactor once, not on their own message.
+            const matching = (m.reactions ?? []).filter((r) => keys.includes(emojiKey(r.emoji)));
+            const reactors = new Map<string, { user: ApiUser; emojis: Set<string> }>();
+            for (const reaction of matching) {
+              for (const user of await reactionUsers(channel.id, m.id, reaction)) {
+                if (user.bot || user.id === m.author.id) continue;
+                const entry = reactors.get(user.id) ?? { user, emojis: new Set<string>() };
+                entry.emojis.add(emojiKey(reaction.emoji));
+                reactors.set(user.id, entry);
+              }
+            }
+            for (const { user, emojis } of reactors.values()) {
+              events.push({
+                messageId: m.id,
+                channelId: channel.id,
+                reactorId: user.id,
+                targetId: user.id,
+                at: Date.parse(m.timestamp),
+                emojis: [...emojis],
+                reacted: true,
+              });
+              profiles.set(user.id, profileOf(user));
+            }
           }
         } else {
           const keys = new Set(trackerEmojis(tracker).map((e) => e.emoji));

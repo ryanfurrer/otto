@@ -5,7 +5,13 @@ import { useQuery } from "convex/react"
 import { useAuthActions } from "@convex-dev/auth/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import { Icon } from "@/components/ui/icon"
-import { BubbleChatAddIcon, Logout01Icon, PaintBoardIcon, ShieldUserIcon } from "@hugeicons/core-free-icons"
+import {
+  BubbleChatAddIcon,
+  Logout01Icon,
+  PaintBoardIcon,
+  ShieldUserIcon,
+  UserSettings01Icon,
+} from "@hugeicons/core-free-icons"
 import { useTheme } from "next-themes"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -29,9 +35,10 @@ import {
 } from "@/components/ui/dropdown-menu"
 
 /**
- * The account menu at the top right: the theme, send feedback, sign out, and
- * the Otto staff area for staff. The theme is saved to their account by
- * ThemeSync, like the Appearance card in settings. Admin and Member mode are the tabs at the top of the
+ * The account menu at the top right, the same in every mode: Account settings,
+ * the theme, send feedback, sign out, and the Otto staff area for staff. The
+ * theme is saved to their account by ThemeSync, like the Appearance card in
+ * Account settings. Admin and Member mode are the tabs at the top of the
  * sidebar.
  */
 export function UserMenu() {
@@ -55,6 +62,10 @@ export function UserMenu() {
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
+            <DropdownMenuItem render={<Link href="/account" />}>
+              <Icon icon={UserSettings01Icon} />
+              Account settings
+            </DropdownMenuItem>
             {staff && (
               <DropdownMenuItem render={<Link href="/staff" />}>
                 <Icon icon={ShieldUserIcon} />

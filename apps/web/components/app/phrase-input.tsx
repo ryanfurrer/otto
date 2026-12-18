@@ -49,7 +49,7 @@ export function PhraseInput({
 
   return (
     <div
-      className="flex min-h-8 w-full flex-wrap items-center gap-1.5 border border-transparent bg-input/50 px-1.5 py-1.5 transition-[color,box-shadow] duration-200 has-focus-visible:ring-3 has-focus-visible:ring-ring/30 has-[input:focus-visible]:border-ring"
+      className="flex min-h-8 w-full flex-wrap items-center gap-1.5 border border-field-border bg-input/50 px-1.5 py-1.5 transition-[color,box-shadow] duration-200 has-focus-visible:ring-3 has-focus-visible:ring-ring/30 has-[input:focus-visible]:border-ring"
       onClick={(e) => {
         if (e.target === e.currentTarget) e.currentTarget.querySelector("input")?.focus()
       }}
