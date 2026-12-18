@@ -15,6 +15,8 @@ export const REPLY_LIMITS = {
    * dashboard and the server both check `.length`, so they agree with Discord.
    */
   reply: 2000,
+  /** Reply variations per saved reply, counting the first. Otto picks one each time. */
+  variants: 10,
 } as const;
 
 /** The first `max` UTF-16 code units of `text`, without cutting an emoji or other pair in half. */
@@ -64,6 +66,55 @@ export function matchReply<T extends Matchable>(text: string, replies: T[]): { r
     }
   }
   return best && { reply: best.reply, trigger: best.trigger };
+}
+
+// ------------------------------------------------------------ variations
+
+/**
+ * A saved reply can have several ways to say it. `reply` is always the first;
+ * `alternatives` (optional, so older rows work as they are) are the others.
+ */
+export function replyVariants(reply: { reply: string; alternatives?: string[] }) {
+  return [reply.reply, ...(reply.alternatives ?? [])];
+}
+
+/**
+ * The index of the variation to send: random, never `last` again when there is
+ * more than one. `random` is injectable for tests (and defaults to Math.random).
+ * Picks among the other n - 1 and skips over `last`, so each is equally likely.
+ */
+export function pickVariant(count: number, last: number | undefined, random: () => number = Math.random) {
+  if (count <= 1) return 0;
+  if (last === undefined || !Number.isInteger(last) || last < 0 || last >= count) return Math.floor(random() * count);
+  const n = Math.floor(random() * (count - 1));
+  return n >= last ? n + 1 : n;
+}
+
+/**
+ * Extra variations as saved: trimmed, empty and repeated ones (or ones that
+ * repeat the first reply) dropped. Returns a reason when there are too many or
+ * one is too long, since cutting a reply short without saying so would lose
+ * someone's words.
+ */
+export function cleanAlternatives(first: string, alternatives: string[]): { ok: true; value: string[] } | { ok: false; message: string } {
+  const seen = new Set([first.trim()]);
+  const out: string[] = [];
+  for (const raw of alternatives) {
+    const text = raw.trim();
+    if (!text || seen.has(text)) continue;
+    if (text.length > REPLY_LIMITS.reply) {
+      return {
+        ok: false,
+        message: `Discord messages can be ${REPLY_LIMITS.reply} characters at most. Reply ${out.length + 2} is ${text.length}.`,
+      };
+    }
+    seen.add(text);
+    out.push(text);
+  }
+  if (out.length + 1 > REPLY_LIMITS.variants) {
+    return { ok: false, message: `A reply can have ${REPLY_LIMITS.variants} variations at most.` };
+  }
+  return { ok: true, value: out };
 }
 
 /** Trimmed, deduped (by how they match) and capped trigger phrases. */
