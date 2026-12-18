@@ -1,9 +1,10 @@
 /**
  * Feedback for Otto's developer: ideas, bugs and anything else, from /feedback,
  * Apps → Send as feedback to Otto, or the dashboard. Each one is filed as a
- * Linear issue, or, when Claude wrote it up and finds an open issue that's the
- * same request, added to that issue as a comment. Until LINEAR_API_KEY and
- * LINEAR_TEAM_ID are set, feedback waits here; run `feedback:sendWaiting` once they are.
+ * Linear issue, or, when Claude wrote it up and finds an open issue in Otto's
+ * project (LINEAR_PROJECT_ID) that's the same request, added to that issue as a
+ * comment. Until LINEAR_API_KEY and LINEAR_TEAM_ID are set, feedback waits here;
+ * run `feedback:sendWaiting` once they are.
  */
 import { v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
@@ -366,17 +367,17 @@ async function createIssue(apiKey: string, input: Record<string, unknown>) {
 type OpenIssue = MatchCandidate & { id: string; url: string };
 
 /**
- * Open issues in the team with any of `words` in their title, most matching
+ * Open issues in Otto's project with any of `words` in their title, most matching
  * words first, at most `max`. Done and canceled issues (duplicates too) are left out.
  */
-async function searchOpenIssues(apiKey: string, teamId: string, words: string[], max = 5): Promise<OpenIssue[]> {
+async function searchOpenIssues(apiKey: string, projectId: string, words: string[], max = 5): Promise<OpenIssue[]> {
   if (!words.length) return [];
   const data = await linear<{ issues: { nodes: (Omit<OpenIssue, "description"> & { description: string | null })[] } }>(
     apiKey,
     `query($filter: IssueFilter) { issues(first: 25, filter: $filter) { nodes { id identifier title url description } } }`,
     {
       filter: {
-        team: { id: { eq: teamId } },
+        project: { id: { eq: projectId } },
         state: { type: { nin: ["completed", "canceled"] } },
         or: words.map((word) => ({ title: { containsIgnoreCase: word } })),
       },
@@ -399,10 +400,10 @@ async function findMatch(
   id: Id<"feedback">,
   feedback: Doc<"feedback">,
   writeUp: FeedbackWriteUp,
-  linearKeys: { apiKey: string; teamId: string },
+  linearKeys: { apiKey: string; projectId: string },
 ): Promise<Match | null> {
   try {
-    const candidates = await searchOpenIssues(linearKeys.apiKey, linearKeys.teamId, searchWords(writeUp.title));
+    const candidates = await searchOpenIssues(linearKeys.apiKey, linearKeys.projectId, searchWords(writeUp.title));
     const identifier = await matchFeedback({ kind: feedback.kind, writeUp }, candidates, {
       ctx,
       feature: "feedbackWriteUp",
@@ -472,7 +473,13 @@ export const send = internalAction({
     if (!found || found.feedback.state === "sent") return;
     const { feedback, guildName } = found;
     const writeUp = feedback.writeUp ?? (await writeUp_(ctx, id, feedback, guildName));
-    const match = writeUp ? (feedback.duplicateOf ?? (await findMatch(ctx, id, feedback, writeUp, { apiKey, teamId }))) : null;
+    // Only Otto's project is searched, so issues filed by hand elsewhere in the
+    // team never match. Without LINEAR_PROJECT_ID there's no check: it's filed
+    // as a new issue, as before.
+    const match =
+      writeUp && projectId
+        ? (feedback.duplicateOf ?? (await findMatch(ctx, id, feedback, writeUp, { apiKey, projectId })))
+        : null;
     if (match && match !== "none") {
       try {
         await addComment(apiKey, match.issueId, commentBody(feedback, guildName, writeUp));

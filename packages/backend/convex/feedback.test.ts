@@ -337,7 +337,7 @@ function fakeApis(claude: "ok" | "error", options: FakeOptions = {}) {
   const madeLabels: { teamId: string; name: string }[] = [];
   const claudeRequests: { model: string; output_config: { effort: string } }[] = [];
   const matchRequests: { model: string; messages: { content: string }[] }[] = [];
-  const searches: { filter: { team: unknown; state: unknown; or: { title: { containsIgnoreCase: string } }[] } }[] = [];
+  const searches: { filter: { project?: unknown; team?: unknown; state: unknown; or: { title: { containsIgnoreCase: string } }[] } }[] = [];
   const comments: { issueId: string; body: string }[] = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
@@ -403,6 +403,7 @@ function fakeApis(claude: "ok" | "error", options: FakeOptions = {}) {
 function linearEnv() {
   vi.stubEnv("LINEAR_API_KEY", "lin-test");
   vi.stubEnv("LINEAR_TEAM_ID", "team");
+  vi.stubEnv("LINEAR_PROJECT_ID", "otto");
   vi.stubEnv("ANTHROPIC_API_KEY", "sk-test");
 }
 
@@ -588,11 +589,12 @@ test("feedback that matches an open issue is added to it as a comment", async ()
   expect(apis.comments).toHaveLength(1);
   expect(apis.comments[0].issueId).toBe("issue-7");
   expect(apis.comments[0].body).toContain("leaderboard broke");
-  // Only open issues in the team, by the write-up title's words.
+  // Only open issues in Otto's project (not the whole team), by the write-up title's words.
   expect(apis.searches[0].filter).toMatchObject({
-    team: { id: { eq: "team" } },
+    project: { id: { eq: "otto" } },
     state: { type: { nin: ["completed", "canceled"] } },
   });
+  expect(apis.searches[0].filter.team).toBeUndefined();
   expect(apis.searches[0].filter.or.map((w) => w.title.containsIgnoreCase)).toEqual(["leaderboard", "shows", "reset"]);
   // The issue with more of those words goes first.
   const asked = apis.matchRequests[0].messages[0].content;
@@ -626,6 +628,22 @@ test("the bot can tell it was added to an existing issue", async () => {
   await t.action(internal.feedback.send, { id });
   expect(await t.query(api.feedback.filing, { secret: SECRET, id })).toEqual({ addedToExisting: true });
   await expect(t.query(api.feedback.filing, { secret: "wrong", id })).rejects.toThrow();
+});
+
+test("without LINEAR_PROJECT_ID, there's no search and no check", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await turnOn(t, 5);
+  linearEnv();
+  vi.stubEnv("LINEAR_PROJECT_ID", "");
+  const apis = fakeApis("ok", { openIssues: [sameIssue], match: "FB-7" });
+  const f = await sendFeedback(t);
+  await t.action(internal.feedback.send, { id: f._id });
+  expect(apis.claudeRequests).toHaveLength(1);
+  expect(apis.searches).toHaveLength(0);
+  expect(apis.matchRequests).toHaveLength(0);
+  expect(apis.comments).toHaveLength(0);
+  expect(apis.created).toHaveLength(1);
 });
 
 test("when Claude finds no match, it's a new issue", async () => {
