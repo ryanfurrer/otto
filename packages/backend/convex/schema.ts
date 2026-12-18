@@ -271,6 +271,8 @@ export default defineSchema({
      * starts up means the bot restarted before posting it.
      */
     waitingSince: v.optional(v.number()),
+    /** Discord threads only: people Otto has told that only the starter can answer (see tellOnce). */
+    toldUserIds: v.optional(v.array(v.string())),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

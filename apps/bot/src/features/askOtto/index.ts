@@ -438,10 +438,42 @@ const setupCommand: SlashCommand = {
 
 // ------------------------------------------------------------ in the thread
 
+/** How long Otto's note to someone else in the thread stays up. */
+const NOTE_MS = 30 * 1000;
+/** Thread and person pairs already told, so their later messages skip the backend. */
+const told = new Set<string>();
+
+/**
+ * Someone other than the starter posted in the thread without @Otto. The first
+ * time, Otto says whose conversation it is, in a note that deletes itself after
+ * 30 seconds (Discord has no private replies to messages). After that it stays
+ * quiet for them; agent.tellOnce remembers, even across restarts.
+ */
+async function tellOthersOnce(message: Message<true>, info: NonNullable<Awaited<ReturnType<typeof forThread>>>) {
+  if (info.status === "saved" || info.status === "closed") return;
+  const key = `${message.channelId}:${message.author.id}`;
+  if (told.has(key)) return;
+  if (told.size > 10_000) told.clear();
+  told.add(key);
+  const first = await convex().mutation(api.agent.tellOnce, {
+    secret: secret(),
+    guildId: message.guildId,
+    threadId: message.channelId,
+    userId: message.author.id,
+  });
+  if (!first) return;
+  const what = info.status === "draft" ? "change this draft" : "answer Otto here";
+  const note = await message
+    .reply({ content: `Only <@${info.userId}> can ${what}. Mention me if you need something else.`, allowedMentions: NO_PINGS })
+    .catch(() => null);
+  if (note) setTimeout(() => void note.delete().catch(() => {}), NOTE_MS);
+}
+
 /**
  * Every message in an Ask Otto thread comes here instead of the @Otto router.
- * The starter's messages answer Otto, with or without @Otto; everyone else's
- * are left alone, unless they @Otto, when Otto says whose conversation it is.
+ * The starter's messages answer Otto, with or without @Otto. Others are told
+ * once that it's the starter's conversation, then left alone so people can chat
+ * there; when they @Otto, it goes to the router like anywhere else.
  */
 async function threadMessage(message: Message<true>): Promise<boolean> {
   const thread = message.channel;
@@ -452,7 +484,8 @@ async function threadMessage(message: Message<true>): Promise<boolean> {
   const reply = (content: string) => message.reply({ content, allowedMentions: NO_PINGS }).catch(() => {});
   const { mentioned, text } = withoutMention(message);
   if (message.author.id !== info.userId) {
-    if (mentioned) await reply(`Only <@${info.userId}> can answer Otto here. ${NEW_ONE}`);
+    if (mentioned) return false;
+    await tellOthersOnce(message, info);
     return true;
   }
   if (info.status === "saved" || info.status === "closed") {

@@ -215,3 +215,30 @@ test("on startup the bot finds threads from the last half hour still waiting, ne
   ]);
   await expect(t.query(api.agent.waitingThreads, { secret: "wrong" })).rejects.toThrow(/Invalid bot secret/);
 });
+
+// ------------------------------------------------------------ others posting in the thread
+
+test("Otto tells each other person once per thread", async () => {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  await t.mutation(api.agent.start, { guildId, bot: manager("42"), text: "a tracker", threadId: "t1" });
+  await t.mutation(api.agent.start, { guildId, bot: manager("42"), text: "a summary", threadId: "t2" });
+  const tell = (userId: string, threadId = "t1") =>
+    t.mutation(api.agent.tellOnce, { secret: SECRET, guildId, threadId, userId });
+
+  expect(await tell("77")).toBe(true);
+  expect(await tell("77")).toBe(false);
+  expect(await tell("88")).toBe(true);
+  // Another thread is a fresh start.
+  expect(await tell("77", "t2")).toBe(true);
+  // Never the starter, another server's thread, or a thread with no conversation.
+  expect(await tell("42")).toBe(false);
+  expect(await tell("99", "nope")).toBe(false);
+  await addGuild(t, "g2");
+  expect(await t.mutation(api.agent.tellOnce, { secret: SECRET, guildId: "g2", threadId: "t1", userId: "99" })).toBe(
+    false,
+  );
+  await expect(
+    t.mutation(api.agent.tellOnce, { secret: "wrong", guildId, threadId: "t1", userId: "99" }),
+  ).rejects.toThrow(/Invalid bot secret/);
+});

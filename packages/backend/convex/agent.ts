@@ -29,6 +29,8 @@ const MAX_TURNS = 12;
 /** When the bot starts, it posts Otto's replies it missed from this far back at most. */
 const RESUME_MS = 30 * 60 * 1000;
 const RESUME_MAX = 10;
+/** People remembered per thread by tellOnce. Past this, Otto stays quiet for anyone new. */
+const MAX_TOLD = 50;
 
 type Draft = typeof vAgentDraft.type;
 type Conversation = Doc<"agentConversations">;
@@ -219,6 +221,26 @@ export const forThread = botQuery({
       .first();
     if (!c || c.guildId !== guildId) return null;
     return { _id: c._id, userId: c.userId, status: c.status };
+  },
+});
+
+/**
+ * For the bot: someone other than the starter posted in the thread. True the
+ * first time for each person, when Otto tells them only the starter can answer;
+ * after that their messages are left alone.
+ */
+export const tellOnce = botMutation({
+  args: { guildId: v.string(), threadId: v.string(), userId: v.string() },
+  handler: async (ctx, { guildId, threadId, userId }) => {
+    const c = await ctx.db
+      .query("agentConversations")
+      .withIndex("by_thread", (q) => q.eq("threadId", threadId))
+      .first();
+    if (!c || c.guildId !== guildId || c.userId === userId) return false;
+    const told = c.toldUserIds ?? [];
+    if (told.includes(userId) || told.length >= MAX_TOLD) return false;
+    await ctx.db.patch(c._id, { toldUserIds: [...told, userId] });
+    return true;
   },
 });
 
