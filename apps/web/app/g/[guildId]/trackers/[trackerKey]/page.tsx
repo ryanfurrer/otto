@@ -17,9 +17,8 @@ import {
   TallyFiveIcon,
 } from "@hugeicons/core-free-icons"
 
-import { PageBar } from "@/components/app/app-shell"
 import { CopyLeaderboardLink } from "@/components/app/copy-leaderboard-link"
-import { ScrollRow } from "@/components/app/scroll-row"
+import { SECTION_SCROLL_MARGIN, SectionNavLayout } from "@/components/app/section-nav"
 import { FIELD_ACTION_BELOW_ON_PHONES } from "@/components/app/row-actions"
 import { EmojiField, EmojiGlyph, EmojiListField } from "@/components/app/emoji"
 import { BackLink } from "@/components/app/links"
@@ -178,17 +177,14 @@ export default function TrackerPage() {
     <div className="flex max-w-4xl flex-col gap-6">
       <title>{`${trackerLabel(tracker)} tracker`}</title>
       <TrackerHeader tracker={tracker} running={running} />
-      <div className="grid gap-6 lg:grid-cols-[10rem_1fr]">
-        <SectionNav sections={sections} />
-        <div className="flex min-w-0 flex-col gap-10">
-          <BasicsCard tracker={tracker} />
-          {!isPhrase && <AccessCard tracker={tracker} />}
-          <ChannelsCard tracker={tracker} />
-          {!isPhrase && <AnnounceCard tracker={tracker} />}
-          <PastMessagesCard tracker={tracker} running={running} job={job} />
-          <DangerCard tracker={tracker} />
-        </div>
-      </div>
+      <SectionNavLayout sections={sections}>
+        <BasicsCard tracker={tracker} />
+        {!isPhrase && <AccessCard tracker={tracker} />}
+        <ChannelsCard tracker={tracker} />
+        {!isPhrase && <AnnounceCard tracker={tracker} />}
+        <PastMessagesCard tracker={tracker} running={running} job={job} />
+        <DangerCard tracker={tracker} />
+      </SectionNavLayout>
     </div>
   )
 }
@@ -254,123 +250,6 @@ function TrackerHeader({ tracker, running }: { tracker: Tracker; running: boolea
   )
 }
 
-/** Briefly outline the card a section link jumped to, so it's clear which one it is. */
-function flash(id: string) {
-  const el = document.getElementById(id)
-  if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
-  el.animate(
-    [
-      { outline: "2px solid var(--primary)", outlineOffset: "4px" },
-      { outline: "2px solid transparent", outlineOffset: "4px" },
-    ],
-    // Starts once the jump has scrolled it into view.
-    { duration: 1200, delay: 150, easing: "ease-out" }
-  )
-}
-
-/**
- * Links to each card, highlighting the one in view. Wide screens get a list
- * beside the cards; narrower ones get a tab bar that sticks to the top.
- */
-function SectionNav({ sections }: { sections: { id: string; label: string }[] }) {
-  const [active, setActive] = React.useState(sections[0]?.id)
-  /** A tapped section stays chosen while the page jumps to it. */
-  const chosen = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  /** The last section tapped, so the bottom of the page doesn't override it. */
-  const tapped = React.useRef<string | undefined>(undefined)
-  const ids = sections.map((s) => s.id).join(",")
-
-  // The section in view: the last one whose top has passed under the tab bar,
-  // or the last one once the page can't scroll any further.
-  React.useEffect(() => {
-    const list = ids.split(",")
-    let frame = 0
-    const update = () => {
-      frame = 0
-      if (chosen.current) return
-      let current = list[0]
-      for (const id of list) {
-        const el = document.getElementById(id)
-        if (el && el.getBoundingClientRect().top <= 120) current = id
-      }
-      const page = document.scrollingElement
-      if (page && page.scrollTop > 0 && page.scrollTop + page.clientHeight >= page.scrollHeight - 2) {
-        const mark = tapped.current
-        const top = mark ? document.getElementById(mark)?.getBoundingClientRect().top : undefined
-        current = mark && top !== undefined && top >= 0 && top < page.clientHeight ? mark : list[list.length - 1]
-      }
-      setActive(current)
-    }
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(update)
-    }
-    onScroll()
-    window.addEventListener("scroll", onScroll, { passive: true })
-    window.addEventListener("resize", onScroll)
-    return () => {
-      cancelAnimationFrame(frame)
-      clearTimeout(chosen.current)
-      window.removeEventListener("scroll", onScroll)
-      window.removeEventListener("resize", onScroll)
-    }
-  }, [ids])
-
-  const go = (id: string) => {
-    tapped.current = id
-    clearTimeout(chosen.current)
-    chosen.current = setTimeout(() => (chosen.current = undefined), 800)
-    setActive(id)
-    flash(id)
-  }
-
-  return (
-    <>
-      <PageBar>
-        <nav aria-label="Sections" className="min-w-0 border-b bg-background px-4 md:px-6 lg:hidden">
-          <ScrollRow activeKey={active}>
-            <ul className="flex gap-5">
-              {sections.map((s) => (
-                <li key={s.id} className="flex-none">
-                  <a
-                    href={`#${s.id}`}
-                    aria-current={active === s.id ? "location" : undefined}
-                    onClick={() => go(s.id)}
-                    className={cn(
-                      "block py-3 text-sm whitespace-nowrap text-muted-foreground hover:text-foreground",
-                      active === s.id && "text-foreground shadow-[inset_0_-2px_0_var(--primary)]"
-                    )}
-                  >
-                    {s.label}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </ScrollRow>
-        </nav>
-      </PageBar>
-      <nav aria-label="Sections" className="hidden lg:block">
-        <ul className="sticky top-6 flex flex-col">
-          {sections.map((s) => (
-            <li key={s.id}>
-              <a
-                href={`#${s.id}`}
-                aria-current={active === s.id ? "location" : undefined}
-                onClick={() => go(s.id)}
-                className={cn(
-                  "block border-s-2 px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground",
-                  active === s.id ? "border-primary bg-muted/50 text-foreground" : "border-transparent"
-                )}
-              >
-                {s.label}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </nav>
-    </>
-  )
-}
-
 /** Saves a card's changes; shared by every card. */
 function useSave(tracker: Tracker) {
   const { guildId } = useGuild()
@@ -411,7 +290,7 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
     setDraft({ ...draft, phrases: draft.phrases.map((p, j) => (j === i ? phrase : p)) })
 
   return (
-    <Card variant="plain" id="basics" className="scroll-mt-16 lg:scroll-mt-6">
+    <Card variant="plain" id="basics" className={SECTION_SCROLL_MARGIN}>
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -570,7 +449,7 @@ function AccessCard({ tracker }: { tracker: Tracker }) {
   const { save, pending } = useSave(tracker)
 
   return (
-    <Card variant="plain" id="access" className="scroll-mt-16 lg:scroll-mt-6">
+    <Card variant="plain" id="access" className={SECTION_SCROLL_MARGIN}>
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -634,7 +513,7 @@ function ChannelsCard({ tracker }: { tracker: Tracker }) {
   const { save, pending } = useSave(tracker)
 
   return (
-    <Card variant="plain" id="channels" className="scroll-mt-16 lg:scroll-mt-6">
+    <Card variant="plain" id="channels" className={SECTION_SCROLL_MARGIN}>
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -675,7 +554,7 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
   const invalid = draft.on && (!draft.channelId || !draft.template.trim() || !draft.rescindTemplate.trim())
 
   return (
-    <Card variant="plain" id="announcements" className="scroll-mt-16 lg:scroll-mt-6">
+    <Card variant="plain" id="announcements" className={SECTION_SCROLL_MARGIN}>
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -739,7 +618,7 @@ function PastMessagesCard({
   job: Parameters<typeof JobStatus>[0]["job"]
 }) {
   return (
-    <Card variant="plain" id="past-messages" className="scroll-mt-16 lg:scroll-mt-6">
+    <Card variant="plain" id="past-messages" className={SECTION_SCROLL_MARGIN}>
       <CardHeader>
         <CardTitle>Past messages</CardTitle>
         <CardDescription>
@@ -766,7 +645,7 @@ function DangerCard({ tracker }: { tracker: Tracker }) {
   const router = useRouter()
   const remove = useMutation(api.trackers.remove)
   return (
-    <DangerZone id="danger" className="scroll-mt-16 lg:scroll-mt-6" description="Delete this tracker and its counts.">
+    <DangerZone id="danger" className={SECTION_SCROLL_MARGIN} description="Delete this tracker and its counts.">
       <Field orientation="horizontal" className={FIELD_ACTION_BELOW_ON_PHONES}>
         <FieldContent>
           <FieldLabel>Delete this tracker</FieldLabel>

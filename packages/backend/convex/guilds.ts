@@ -136,6 +136,7 @@ export const getSettings = managerQuery({
       personalActions: guild.personalActions ?? true,
       aiAnswers: guild.aiAnswers ?? false,
       aiAnswersUseReplies: guild.aiAnswersUseReplies ?? false,
+      aiPerDay: await limit(ctx, "aiAnswersPerDay", guild.guildId),
       ratingReactions: guild.ratingReactions ?? true,
       feedbackWriteUps: guild.feedbackWriteUps ?? true,
       viewer: { discordId: actor.discordId, isAdmin: actor.isAdmin },

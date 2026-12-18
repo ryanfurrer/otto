@@ -35,10 +35,14 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { month: "long", day: "num
 const ADMIN_ONLY = "Only the server owner and members with Administrator or Manage Server can do this."
 
 /** Settings' last section: remove Otto, delete data. */
-export function DangerZone({ guildName }: { guildName: string }) {
+export function DangerZone({ guildName, id, className }: { guildName: string; id?: string; className?: string }) {
   const { isAdmin } = useGuild()
   return (
-    <FoldedDangerZone description={isAdmin ? "Remove Otto from the server, or delete its data." : ADMIN_ONLY}>
+    <FoldedDangerZone
+      id={id}
+      className={className}
+      description={isAdmin ? "Remove Otto from the server, or delete its data." : ADMIN_ONLY}
+    >
       <FieldGroup>
         <Field orientation="horizontal" className={FIELD_ACTION_BELOW_ON_PHONES}>
           <FieldContent>

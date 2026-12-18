@@ -237,6 +237,14 @@ test("only the owner can change AI models or the budget; other staff can see the
   expect(await t.run((ctx) => ctx.db.query("staffAudit").collect())).toEqual([]);
 });
 
+test("staff see whether AI is set up on this bot", async () => {
+  const t = newBackend();
+  const owner = await signInOwner(t);
+  expect((await owner.as.query(api.staff.aiSettingsView, {})).available).toBe(false);
+  vi.stubEnv("ANTHROPIC_API_KEY", "sk-test");
+  expect((await owner.as.query(api.staff.aiSettingsView, {})).available).toBe(true);
+});
+
 test("AI answers use the model staff picked, and their usage is recorded", async () => {
   const t = newBackend();
   await addGuild(t);

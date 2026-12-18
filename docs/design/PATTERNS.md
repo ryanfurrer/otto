@@ -30,9 +30,44 @@ the same `flex flex-wrap items-end justify-between gap-4` row as a list's New bu
 are for things side by side in a grid (Overview's leaderboards, Member Home's servers)
 and for a card on its own, like sign-in.
 
+**Groups of cards.** When several cards on a settings page belong together, put them
+in `PageSection` (`components/app/page-section.tsx`): an h2 (`text-lg font-semibold`)
+over the cards, `gap-6` below the heading and `gap-10` between the cards. Settings'
+"AI" section is the example. Cards that don't fit a group stay above the sections, and
+the Danger zone stays last.
+
+**Section nav.** A settings-style page with five or more cards, where people come to
+change one thing, gets a link to each card: `SectionNavLayout`
+(`components/app/section-nav.tsx`). On wide screens it's a sticky list beside the cards;
+on phones it's a row of tabs in `PageBar` that scrolls sideways. The section in view is
+highlighted, and a tapped one briefly gets an outline. Settings and the tracker page use
+it. To add it:
+- Wrap the cards in `<SectionNavLayout sections={...} className="max-w-4xl">`. It sets
+  the `gap-10` between the cards, so they go straight inside.
+- Give each card (or `PageSection`) an `id` and `SECTION_SCROLL_MARGIN`, so a jump
+  clears the tab bar on phones. `PageSection` has the margin already.
+- One entry per card, labeled like its title, shortened if it's long ("Server Hub" for
+  "Who can see the Server Hub"). A `PageSection` is one entry, named like its heading;
+  its cards don't get their own. The Danger zone is the last entry.
+- Notices like `RestoreDataNotice` go first inside the layout, with no entry.
+
+Lists, forms in a dialog and pages with three cards or fewer don't get one.
+
+**Linking to a card.** Give the card an `id` and `SECTION_SCROLL_MARGIN`, and link to
+`page#id`. A page that shows a skeleton while it loads calls
+`useScrollToHash(loaded)` (`lib/use-scroll-to-hash.ts`), so the link still lands on the
+card. Saved replies links to `settings#ai-answers` this way.
+
+**Link related pages both ways.** When a setting on one page shapes another page, link
+them in both directions, so a manager never has to hunt for it:
+- The page it affects shows one muted line with the setting's current state and a link
+  to it ("AI answers are off. Turn them on in Settings.").
+- The setting's card links back to the page it shapes (AI answers links to Saved replies).
+Add these whenever a feature's controls and its content live on different pages.
+
 **A bar under the top bar.** A page's section tabs go in `PageBar`
 (`components/app/app-shell.tsx`): a full-width slot under the top bar that sticks as the
-page scrolls. The tracker page's tabs on phones use it.
+page scrolls. `SectionNavLayout`'s tabs on phones use it.
 
 **Spacing.**
 

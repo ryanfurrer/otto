@@ -12,6 +12,8 @@ import { LinkSquare02Icon } from "@hugeicons/core-free-icons"
 
 import { CopyLeaderboardLink, type LeaderboardVisibility } from "@/components/app/copy-leaderboard-link"
 import { useGuild } from "@/components/app/guild-context"
+import { PageSection } from "@/components/app/page-section"
+import { SECTION_SCROLL_MARGIN, SectionNavLayout, type Section } from "@/components/app/section-nav"
 import { DangerZone, RestoreDataNotice } from "@/components/app/server-data"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -23,13 +25,14 @@ import {
   ComboboxItem,
   ComboboxList,
 } from "@/components/ui/combobox"
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { ChoiceCards } from "@/components/ui/choice-cards"
 import { toast } from "@/components/ui/toast"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { errorMessage } from "@/lib/errors"
+import { useScrollToHash } from "@/lib/use-scroll-to-hash"
 
 const TIMEZONES = Intl.supportedValuesOf("timeZone")
 
@@ -45,6 +48,15 @@ const VISIBILITY_OPTIONS: { value: LeaderboardVisibility; label: string; descrip
     label: "Managers only",
     description: "Bot managers on this dashboard. No link in /kudos and friends.",
   },
+]
+
+/** Settings' cards, in order. The AI cards share one entry, like the heading over them. */
+const SECTIONS: Section[] = [
+  { id: "leaderboard-periods", label: "Leaderboard periods" },
+  { id: "server-hub", label: "Server Hub" },
+  { id: "personal-actions", label: "Personal actions" },
+  { id: "ai", label: "AI" },
+  { id: "danger", label: "Danger zone" },
 ]
 
 const VISIBILITY_SAVED: Record<LeaderboardVisibility, string> = {
@@ -77,6 +89,7 @@ export default function SettingsPage() {
   const settings = useQuery(api.guilds.getSettings, { guildId })
   const limits = useQuery(api.guilds.listLimits, { guildId })
   const update = useMutation(api.guilds.updateSettings)
+  useScrollToHash(!!settings && !!limits)
 
   const save = async (changes: Omit<Parameters<typeof update>[0], "guildId">, message: string) => {
     try {
@@ -87,12 +100,12 @@ export default function SettingsPage() {
     }
   }
 
-  if (!settings || !limits) return <Skeleton className="h-80 max-w-2xl" />
+  if (!settings || !limits) return <Skeleton className="h-80 max-w-4xl" />
 
   return (
-    <div className="flex max-w-2xl flex-col gap-10">
+    <SectionNavLayout sections={SECTIONS} className="max-w-4xl">
       <RestoreDataNotice />
-      <Card variant="plain">
+      <Card variant="plain" id="leaderboard-periods" className={SECTION_SCROLL_MARGIN}>
         <CardHeader>
           <CardTitle>Leaderboard periods</CardTitle>
           <CardDescription>
@@ -146,7 +159,7 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      <Card variant="plain">
+      <Card variant="plain" id="server-hub" className={SECTION_SCROLL_MARGIN}>
         <CardHeader>
           <CardTitle>Who can see the Server Hub</CardTitle>
           <CardDescription>
@@ -185,48 +198,7 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      <Card variant="plain">
-        <CardHeader>
-          <CardTitle>AI summaries</CardTitle>
-          <CardDescription>
-            Let members catch up on a channel with a short AI summary of what they missed.
-          </CardDescription>
-          <CardAction>
-            <Switch
-              aria-label="AI summaries"
-              checked={settings.summaries}
-              onCheckedChange={(on) =>
-                void save({ summaries: on }, on ? "AI summaries are on" : "AI summaries are off")
-              }
-            />
-          </CardAction>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3 text-sm text-muted-foreground">
-          <p>
-            Members can run <code className="text-foreground">/summarize</code>, pick{" "}
-            <MenuPath steps={["Apps", "Summarize from here"]} /> on a message, or mention{" "}
-            <span className="text-foreground">@Otto summarize</span>. Summaries are posted in the channel;{" "}
-            <code className="text-foreground">/summarize private:True</code> keeps one to yourself.
-          </p>
-          <p>
-            To post a summary of a channel every day or week, set one up on the{" "}
-            <Link href={`/g/${guildId}/summaries`} className={TEXT_LINK}>
-              Summaries
-            </Link>{" "}
-            page or with <code className="text-foreground">/auto-summary</code>.
-          </p>
-          <p>
-            The messages being summarized are sent to Anthropic&apos;s Claude to write the summary. Otto doesn&apos;t
-            store the messages or the summaries. {summaryLimits(limits)}
-          </p>
-          <p>
-            To limit who can use <code className="text-foreground">/summarize</code>, use Discord&apos;s{" "}
-            <MenuPath steps={["Server Settings", "Integrations", "Otto"]} />.
-          </p>
-        </CardContent>
-      </Card>
-
-      <Card variant="plain">
+      <Card variant="plain" id="personal-actions" className={SECTION_SCROLL_MARGIN}>
         <CardHeader>
           <CardTitle>Personal actions</CardTitle>
           <CardDescription>Let members react 🔖 to a message to save it to their own saved board.</CardDescription>
@@ -250,63 +222,156 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      <Card variant="plain">
-        <CardHeader>
-          <CardTitle>Rating reactions</CardTitle>
-          <CardDescription className="text-pretty">
-            Otto adds 👍 and 👎 to its AI summaries and answers, so members can say whether they helped.
-          </CardDescription>
-          <CardAction>
-            <Switch
-              aria-label="Rating reactions"
-              checked={settings.ratingReactions}
-              onCheckedChange={(on) =>
-                void save({ ratingReactions: on }, on ? "Rating reactions are on" : "Rating reactions are off")
-              }
-            />
-          </CardAction>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3 text-sm text-muted-foreground">
-          <p>
-            Votes help Otto&apos;s developer make the AI replies better. They only see how many people voted each way,
-            never who. Otto forgets who voted after {VOTER_DAYS} days and keeps only the counts.
-          </p>
-          <p>Each member has one vote per reply: their latest.</p>
-          <p>Turning this off removes Otto&apos;s 👍 and 👎 from recent replies.</p>
-        </CardContent>
-      </Card>
+      <PageSection id="ai" title="AI">
+        <Card variant="plain" id="ai-answers" className={SECTION_SCROLL_MARGIN}>
+          <CardHeader>
+            <CardTitle>AI answers</CardTitle>
+            <CardDescription className="text-pretty">
+              Members can ask @Otto anything. Otto checks your saved replies first, and answers with AI when none of
+              them match.
+            </CardDescription>
+            <CardAction>
+              <Switch
+                aria-label="AI answers"
+                checked={settings.aiAnswers}
+                onCheckedChange={(on) => void save({ aiAnswers: on }, on ? "AI answers are on" : "AI answers are off")}
+              />
+            </CardAction>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-6">
+            <div className="flex flex-col gap-3 text-sm text-pretty text-muted-foreground">
+              <p className="trim-t">
+                To answer, Otto reads the last 10 messages in the channel, which are sent to Anthropic, Otto&apos;s AI
+                provider. Up to {settings.aiPerDay.toLocaleString()} answers a day. While this is off, Otto shows what
+                it can do instead.
+              </p>
+              <p className="trim-b">
+                Set up answers that never use AI on the{" "}
+                <Link href={`/g/${guildId}/replies`} className={TEXT_LINK}>
+                  Saved replies
+                </Link>{" "}
+                page.
+              </p>
+            </div>
+            <Field orientation="horizontal" data-disabled={!settings.aiAnswers}>
+              <FieldContent>
+                <FieldLabel htmlFor="ai-answers-replies">Use your saved replies</FieldLabel>
+                <FieldDescription>AI answers can use your saved replies as facts about this server.</FieldDescription>
+              </FieldContent>
+              <Switch
+                id="ai-answers-replies"
+                checked={settings.aiAnswersUseReplies}
+                disabled={!settings.aiAnswers}
+                onCheckedChange={(on) =>
+                  void save(
+                    { aiAnswersUseReplies: on },
+                    on ? "AI answers use your saved replies" : "AI answers don't use your saved replies"
+                  )
+                }
+              />
+            </Field>
+          </CardContent>
+        </Card>
 
-      <Card variant="plain">
-        <CardHeader>
-          <CardTitle>Feedback write-ups</CardTitle>
-          <CardDescription className="text-pretty">
-            Have AI turn feedback from this server into a clear write-up for the people who make Otto.
-          </CardDescription>
-          <CardAction>
-            <Switch
-              aria-label="Feedback write-ups"
-              checked={settings.feedbackWriteUps}
-              onCheckedChange={(on) =>
-                void save({ feedbackWriteUps: on }, on ? "Feedback write-ups are on" : "Feedback write-ups are off")
-              }
-            />
-          </CardAction>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3 text-sm text-muted-foreground">
-          <p>
-            When someone sends feedback with <code className="text-foreground">/feedback</code> or{" "}
-            <MenuPath steps={["Apps", "Send as feedback to Otto"]} />, it&apos;s sent to
-            Anthropic&apos;s Claude to write a short summary. With a message sent as feedback, the 4 messages people
-            wrote before it go too, so Claude can tell what it&apos;s about. Messages by bots are left out.
-          </p>
-          <p>
-            Their own words always go along with the write-up. Otto doesn&apos;t keep any of it once it&apos;s filed.
-            Otto&apos;s staff also cap how many write-ups run each day.
-          </p>
-        </CardContent>
-      </Card>
+        <Card variant="plain">
+          <CardHeader>
+            <CardTitle>AI summaries</CardTitle>
+            <CardDescription>
+              Let members catch up on a channel with a short AI summary of what they missed.
+            </CardDescription>
+            <CardAction>
+              <Switch
+                aria-label="AI summaries"
+                checked={settings.summaries}
+                onCheckedChange={(on) =>
+                  void save({ summaries: on }, on ? "AI summaries are on" : "AI summaries are off")
+                }
+              />
+            </CardAction>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3 text-sm text-muted-foreground">
+            <p>
+              Members can run <code className="text-foreground">/summarize</code>, pick{" "}
+              <MenuPath steps={["Apps", "Summarize from here"]} /> on a message, or mention{" "}
+              <span className="text-foreground">@Otto summarize</span>. Summaries are posted in the channel;{" "}
+              <code className="text-foreground">/summarize private:True</code> keeps one to yourself.
+            </p>
+            <p>
+              To post a summary of a channel every day or week, set one up on the{" "}
+              <Link href={`/g/${guildId}/summaries`} className={TEXT_LINK}>
+                Summaries
+              </Link>{" "}
+              page or with <code className="text-foreground">/auto-summary</code>.
+            </p>
+            <p>
+              The messages being summarized are sent to Anthropic&apos;s Claude to write the summary. Otto doesn&apos;t
+              store the messages or the summaries. {summaryLimits(limits)}
+            </p>
+            <p>
+              To limit who can use <code className="text-foreground">/summarize</code>, use Discord&apos;s{" "}
+              <MenuPath steps={["Server Settings", "Integrations", "Otto"]} />.
+            </p>
+          </CardContent>
+        </Card>
 
-      <DangerZone guildName={settings.name} />
-    </div>
+        <Card variant="plain">
+          <CardHeader>
+            <CardTitle>Rating reactions</CardTitle>
+            <CardDescription className="text-pretty">
+              Otto adds 👍 and 👎 to its AI summaries and answers, so members can say whether they helped.
+            </CardDescription>
+            <CardAction>
+              <Switch
+                aria-label="Rating reactions"
+                checked={settings.ratingReactions}
+                onCheckedChange={(on) =>
+                  void save({ ratingReactions: on }, on ? "Rating reactions are on" : "Rating reactions are off")
+                }
+              />
+            </CardAction>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3 text-sm text-muted-foreground">
+            <p>
+              Votes help Otto&apos;s developer make the AI replies better. They only see how many people voted each way,
+              never who. Otto forgets who voted after {VOTER_DAYS} days and keeps only the counts.
+            </p>
+            <p>Each member has one vote per reply: their latest.</p>
+            <p>Turning this off removes Otto&apos;s 👍 and 👎 from recent replies.</p>
+          </CardContent>
+        </Card>
+
+        <Card variant="plain">
+          <CardHeader>
+            <CardTitle>Feedback write-ups</CardTitle>
+            <CardDescription className="text-pretty">
+              Have AI turn feedback from this server into a clear write-up for the people who make Otto.
+            </CardDescription>
+            <CardAction>
+              <Switch
+                aria-label="Feedback write-ups"
+                checked={settings.feedbackWriteUps}
+                onCheckedChange={(on) =>
+                  void save({ feedbackWriteUps: on }, on ? "Feedback write-ups are on" : "Feedback write-ups are off")
+                }
+              />
+            </CardAction>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3 text-sm text-muted-foreground">
+            <p>
+              When someone sends feedback with <code className="text-foreground">/feedback</code> or{" "}
+              <MenuPath steps={["Apps", "Send as feedback to Otto"]} />, it&apos;s sent to
+              Anthropic&apos;s Claude to write a short summary. With a message sent as feedback, the 4 messages people
+              wrote before it go too, so Claude can tell what it&apos;s about. Messages by bots are left out.
+            </p>
+            <p>
+              Their own words always go along with the write-up. Otto doesn&apos;t keep any of it once it&apos;s filed.
+              Otto&apos;s staff also cap how many write-ups run each day.
+            </p>
+          </CardContent>
+        </Card>
+      </PageSection>
+
+      <DangerZone id="danger" className={SECTION_SCROLL_MARGIN} guildName={settings.name} />
+    </SectionNavLayout>
   )
 }

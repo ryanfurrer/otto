@@ -5,10 +5,11 @@ import { useMutation, useQuery } from "convex/react"
 import type { FunctionReturnType } from "convex/server"
 import { api } from "@repo/backend/convex/_generated/api"
 import { Icon } from "@/components/ui/icon"
-import { Cancel01Icon, Add01Icon } from "@hugeicons/core-free-icons"
+import { Alert02Icon, Cancel01Icon, Add01Icon } from "@hugeicons/core-free-icons"
 
 import { GuildAvatar } from "@/components/app/guild-avatar"
 import { TEXT_LINK } from "@/components/app/links"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import {
@@ -316,6 +317,16 @@ function AiCard() {
         {!ai.canEdit && <CardDescription className="text-xs">Only the owner can change these.</CardDescription>}
       </CardHeader>
       <CardContent className="flex flex-col gap-12">
+        {!ai.available && (
+          <Alert variant="warning">
+            <Icon icon={Alert02Icon} />
+            <AlertTitle>AI isn&apos;t set up on this bot</AlertTitle>
+            <AlertDescription className="text-pretty">
+              Set <code>ANTHROPIC_API_KEY</code> on the Convex deployment. Until then, every AI feature is off:
+              summaries, AI answers, Ask Otto, suggestions and feedback write-ups. Saved replies still work.
+            </AlertDescription>
+          </Alert>
+        )}
         {ai.features.map((feature) => (
           <AiChoiceRow
             key={feature.feature}
