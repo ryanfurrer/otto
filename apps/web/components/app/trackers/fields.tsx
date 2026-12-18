@@ -76,6 +76,8 @@ export type AnnounceDraft = {
   rescindTemplate: string
   /** Only shown, and only used, while the tracker counts pile-ons against the reactor. */
   pileOnTemplate: string
+  /** Same: only while the tracker counts pile-ons against the reactor. */
+  pileOnRescindTemplate: string
   ping: boolean
   quote: boolean
 }
@@ -122,13 +124,22 @@ export function AnnounceEditor({
         sample={sample}
       />
       {pileOns && (
-        <TemplateField
-          id="tracker-announce-pile-on"
-          label="When someone piles on"
-          value={value.pileOnTemplate}
-          onChange={(pileOnTemplate) => onChange({ ...value, pileOnTemplate })}
-          sample={{ ...sample, target: sample.reactor, count: ordinal(3) }}
-        />
+        <>
+          <TemplateField
+            id="tracker-announce-pile-on"
+            label="When someone piles on"
+            value={value.pileOnTemplate}
+            onChange={(pileOnTemplate) => onChange({ ...value, pileOnTemplate })}
+            sample={{ ...sample, target: sample.reactor, count: ordinal(3) }}
+          />
+          <TemplateField
+            id="tracker-announce-pile-on-rescind"
+            label="When someone takes back a pile-on"
+            value={value.pileOnRescindTemplate}
+            onChange={(pileOnRescindTemplate) => onChange({ ...value, pileOnRescindTemplate })}
+            sample={{ ...sample, target: sample.reactor, count: ordinal(2) }}
+          />
+        </>
       )}
       <TemplateField
         id="tracker-announce-rescind"

@@ -408,6 +408,7 @@ const tracker: SlashCommand = {
             rescindTemplate: rescind ?? t.announce?.rescindTemplate ?? DEFAULT_RESCIND_TEMPLATE,
             // Dashboard only; keep whatever is set there.
             pileOnTemplate: t.announce?.pileOnTemplate,
+            pileOnRescindTemplate: t.announce?.pileOnRescindTemplate,
             ping: ping ?? t.announce?.ping ?? false,
             quote: quote ?? t.announce?.quote ?? false,
           },

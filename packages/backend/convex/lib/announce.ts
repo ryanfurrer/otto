@@ -17,16 +17,26 @@ export const DEFAULT_RESCIND_TEMPLATE = "{reactor} has rescinded one {emoji} {na
  */
 export const DEFAULT_PILE_ON_TEMPLATE = "{emoji} {target} piled on and got a {name} ({count})";
 
-/** Which announcement to post: a reaction counted, a pile-on counted, or one was taken back. */
-export type AnnounceKind = "count" | "pileOn" | "rescind";
+/**
+ * Posted when someone takes back a pile-on: "🚩 @B took back a pile-on and lost
+ * one Flags." Like the take-back message, it says "one" rather than a count.
+ */
+export const DEFAULT_PILE_ON_RESCIND_TEMPLATE = "{emoji} {target} took back a pile-on and lost one {name}.";
+
+/**
+ * Which announcement to post: a reaction counted, a pile-on counted, a
+ * reaction was taken back, or a pile-on was taken back.
+ */
+export type AnnounceKind = "count" | "pileOn" | "rescind" | "pileOnRescind";
 
 /** The template a tracker's announcement uses for this kind, with defaults for ones never set. */
 export function announceTemplate(
-  announce: { template: string; rescindTemplate?: string; pileOnTemplate?: string },
+  announce: { template: string; rescindTemplate?: string; pileOnTemplate?: string; pileOnRescindTemplate?: string },
   kind: AnnounceKind = "count",
 ): string {
   if (kind === "rescind") return announce.rescindTemplate ?? DEFAULT_RESCIND_TEMPLATE;
   if (kind === "pileOn") return announce.pileOnTemplate ?? DEFAULT_PILE_ON_TEMPLATE;
+  if (kind === "pileOnRescind") return announce.pileOnRescindTemplate ?? DEFAULT_PILE_ON_RESCIND_TEMPLATE;
   return announce.template;
 }
 

@@ -9,6 +9,7 @@ import type { Id } from "./_generated/dataModel";
 import {
   announceTemplate,
   DEFAULT_ANNOUNCE_TEMPLATE,
+  DEFAULT_PILE_ON_RESCIND_TEMPLATE,
   DEFAULT_PILE_ON_TEMPLATE,
   DEFAULT_RESCIND_TEMPLATE,
 } from "./lib/announce";
@@ -30,7 +31,11 @@ const ANNOUNCE_CHANNEL = "announce-channel";
 async function addFlags(
   t: Backend,
   guildId: string,
-  fields: { pileOns?: boolean; allowSelf?: boolean; announce?: { template: string; pileOnTemplate?: string } } = {},
+  fields: {
+    pileOns?: boolean;
+    allowSelf?: boolean;
+    announce?: { template: string; pileOnTemplate?: string; pileOnRescindTemplate?: string };
+  } = {},
 ) {
   return await t.run((ctx) =>
     ctx.db.insert("trackers", {
@@ -204,15 +209,22 @@ test("managers turn it on from the dashboard, and it's audited", async () => {
 });
 
 test("each kind of announcement picks its own template, with defaults for ones never set", () => {
-  const announce = { template: "counted", rescindTemplate: "taken back", pileOnTemplate: "piled on" };
+  const announce = {
+    template: "counted",
+    rescindTemplate: "taken back",
+    pileOnTemplate: "piled on",
+    pileOnRescindTemplate: "pile-on taken back",
+  };
   expect(announceTemplate(announce)).toBe("counted");
   expect(announceTemplate(announce, "count")).toBe("counted");
   expect(announceTemplate(announce, "pileOn")).toBe("piled on");
   expect(announceTemplate(announce, "rescind")).toBe("taken back");
+  expect(announceTemplate(announce, "pileOnRescind")).toBe("pile-on taken back");
 
   const bare = { template: DEFAULT_ANNOUNCE_TEMPLATE };
   expect(announceTemplate(bare, "pileOn")).toBe(DEFAULT_PILE_ON_TEMPLATE);
   expect(announceTemplate(bare, "rescind")).toBe(DEFAULT_RESCIND_TEMPLATE);
+  expect(announceTemplate(bare, "pileOnRescind")).toBe(DEFAULT_PILE_ON_RESCIND_TEMPLATE);
 });
 
 /** Fake Discord. Returns the messages posted in the announcement channel. */
@@ -285,6 +297,78 @@ test("with pile-ons off, every reaction posts the normal message", async () => {
   ]);
 });
 
+test("taking back a pile-on posts the pile-on take-back message", async () => {
+  vi.useFakeTimers();
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const posted = fakeDiscord(guildId);
+  await addFlags(t, guildId, { pileOns: true, announce: { template: DEFAULT_ANNOUNCE_TEMPLATE } });
+  await react(t, guildId, "first");
+  await react(t, guildId, "second");
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  posted.length = 0;
+  await unreact(t, guildId, "second");
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(posted).toEqual(["🚩 <@second> took back a pile-on and lost one Flags."]);
+});
+
+test("taking back a pile-on uses the tracker's own message when it has one", async () => {
+  vi.useFakeTimers();
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const posted = fakeDiscord(guildId);
+  await addFlags(t, guildId, {
+    pileOns: true,
+    announce: { template: DEFAULT_ANNOUNCE_TEMPLATE, pileOnRescindTemplate: "{reactor} backed off {link} ({count})" },
+  });
+  // "third" piles on two messages, then takes one back: {count} is what they have left.
+  for (const messageId of ["m1", "m2"]) {
+    await react(t, guildId, "first", { messageId });
+    await react(t, guildId, "third", { messageId });
+  }
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  posted.length = 0;
+  await unreact(t, guildId, "third", { messageId: "m2" });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(posted).toEqual([`<@third> backed off https://discord.com/channels/${guildId}/c1/m2 (1st)`]);
+});
+
+test("taking back the first reaction still posts the normal take-back message", async () => {
+  vi.useFakeTimers();
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const posted = fakeDiscord(guildId);
+  await addFlags(t, guildId, {
+    pileOns: true,
+    announce: { template: DEFAULT_ANNOUNCE_TEMPLATE, pileOnRescindTemplate: "pile-on taken back" },
+  });
+  await react(t, guildId, "first");
+  await react(t, guildId, "second");
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  posted.length = 0;
+  await unreact(t, guildId, "first");
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(posted).toEqual(["<@first> has rescinded one 🚩 Flags from <@author>."]);
+});
+
+test("the author taking back their own first reaction isn't a pile-on take-back", async () => {
+  vi.useFakeTimers();
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const posted = fakeDiscord(guildId);
+  await addFlags(t, guildId, {
+    pileOns: true,
+    allowSelf: true,
+    announce: { template: DEFAULT_ANNOUNCE_TEMPLATE, pileOnRescindTemplate: "pile-on taken back" },
+  });
+  await react(t, guildId, "author");
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  posted.length = 0;
+  await unreact(t, guildId, "author");
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(posted).toEqual(["<@author> has rescinded one 🚩 Flags from <@author>."]);
+});
+
 test("managers set the pile-on message from the dashboard, and an empty one is refused", async () => {
   const t = newBackend();
   const guildId = await addGuild(t);
@@ -312,4 +396,18 @@ test("managers set the pile-on message from the dashboard, and an empty one is r
   await expect(
     as.mutation(api.trackers.update, { guildId, trackerId: flags, announce: { ...announce, pileOnTemplate: " " } }),
   ).rejects.toThrow("The pile-on message can't be empty.");
+
+  const withTakeBack = await as.mutation(api.trackers.update, {
+    guildId,
+    trackerId: flags,
+    announce: { ...announce, pileOnRescindTemplate: " {target} backed off " },
+  });
+  expect(withTakeBack.announce?.pileOnRescindTemplate).toBe("{target} backed off");
+  await expect(
+    as.mutation(api.trackers.update, {
+      guildId,
+      trackerId: flags,
+      announce: { ...announce, pileOnRescindTemplate: "" },
+    }),
+  ).rejects.toThrow("The pile-on take-back message can't be empty.");
 });

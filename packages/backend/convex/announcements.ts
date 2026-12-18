@@ -46,9 +46,12 @@ export const send = internalAction({
     targetId: v.string(),
     /**
      * "pileOn": it counted against the reactor for piling on. "rescind": the
-     * reactor took their reaction back. Default: it counted.
+     * reactor took their reaction back. "pileOnRescind": they took back a
+     * pile-on. Default: it counted.
      */
-    kind: v.optional(v.union(v.literal("count"), v.literal("pileOn"), v.literal("rescind"))),
+    kind: v.optional(
+      v.union(v.literal("count"), v.literal("pileOn"), v.literal("rescind"), v.literal("pileOnRescind")),
+    ),
   },
   handler: async (ctx, args) => {
     const data = await ctx.runQuery(internal.announcements.context, {

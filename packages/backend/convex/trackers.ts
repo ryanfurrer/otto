@@ -90,6 +90,7 @@ function checkAnnounce(announce: {
   template: string
   rescindTemplate?: string
   pileOnTemplate?: string
+  pileOnRescindTemplate?: string
   ping: boolean
   quote?: boolean
 }) {
@@ -108,11 +109,18 @@ function checkAnnounce(announce: {
     if (!checked.ok) fail("INVALID", checked.error.replace("announcement message", "pile-on message"));
     pileOnTemplate = checked.template;
   }
+  let pileOnRescindTemplate: string | undefined;
+  if (announce.pileOnRescindTemplate !== undefined) {
+    const checked = checkAnnounceTemplate(announce.pileOnRescindTemplate);
+    if (!checked.ok) fail("INVALID", checked.error.replace("announcement message", "pile-on take-back message"));
+    pileOnRescindTemplate = checked.template;
+  }
   return {
     channelId: announce.channelId,
     template: template.template,
     ...(rescindTemplate !== undefined ? { rescindTemplate } : {}),
     ...(pileOnTemplate !== undefined ? { pileOnTemplate } : {}),
+    ...(pileOnRescindTemplate !== undefined ? { pileOnRescindTemplate } : {}),
     ping: announce.ping,
     ...(announce.quote ? { quote: true } : {}),
   };
@@ -749,6 +757,7 @@ export const recordReaction = botMutation({
         at,
         emojis: [key],
         buckets,
+        ...(pileOn ? { pileOn: true as const } : {}),
       });
       await adjustTotals(ctx, args.guildId, tracker._id, targetId, buckets, 1, { [key]: 1 });
       counted.push(pileOn ? `${tracker.name} (pile-on)` : tracker.name);
@@ -803,7 +812,7 @@ export const removeReaction = botMutation({
           messageId: args.messageId,
           reactorId: args.reactorId,
           targetId: event.targetId,
-          kind: "rescind",
+          kind: event.pileOn ? "pileOnRescind" : "rescind",
         });
       }
     }

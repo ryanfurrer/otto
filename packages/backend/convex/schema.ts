@@ -72,6 +72,8 @@ export const vAnnounce = v.object({
   rescindTemplate: v.optional(v.string()),
   /** Posted for a pile-on (see `trackers.pileOns`). Missing = DEFAULT_PILE_ON_TEMPLATE. */
   pileOnTemplate: v.optional(v.string()),
+  /** Posted when someone takes back a pile-on. Missing = DEFAULT_PILE_ON_RESCIND_TEMPLATE. */
+  pileOnRescindTemplate: v.optional(v.string()),
   /** Ping the person who got the point. Default: show their name without pinging. */
   ping: v.boolean(),
   /** Quote the message that got the reaction under the announcement (skipped for private channels). */
@@ -428,6 +430,8 @@ export default defineSchema({
     emojis: v.optional(v.array(v.string())),
     /** The buckets this event was counted into, so removal undoes exactly that. */
     buckets: v.array(vBucket),
+    /** A pile-on, counted against its reactor (see `trackers.pileOns`), so taking it back says so. */
+    pileOn: v.optional(v.literal(true)),
   })
     .index("by_tracker_message_reactor", ["trackerId", "messageId", "reactorId"])
     .index("by_tracker", ["trackerId", "at"]),

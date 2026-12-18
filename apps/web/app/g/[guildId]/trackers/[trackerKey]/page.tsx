@@ -7,6 +7,7 @@ import { useAction, useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import {
   DEFAULT_ANNOUNCE_TEMPLATE,
+  DEFAULT_PILE_ON_RESCIND_TEMPLATE,
   DEFAULT_PILE_ON_TEMPLATE,
   DEFAULT_RESCIND_TEMPLATE,
 } from "@repo/backend/convex/lib/announce"
@@ -566,6 +567,7 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
     template: tracker.announce?.template ?? DEFAULT_ANNOUNCE_TEMPLATE,
     rescindTemplate: tracker.announce?.rescindTemplate ?? DEFAULT_RESCIND_TEMPLATE,
     pileOnTemplate: tracker.announce?.pileOnTemplate ?? DEFAULT_PILE_ON_TEMPLATE,
+    pileOnRescindTemplate: tracker.announce?.pileOnRescindTemplate ?? DEFAULT_PILE_ON_RESCIND_TEMPLATE,
     ping: tracker.announce?.ping ?? false,
     quote: tracker.announce?.quote ?? false,
   }
@@ -576,7 +578,7 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
     (!draft.channelId ||
       !draft.template.trim() ||
       !draft.rescindTemplate.trim() ||
-      (tracker.pileOns && !draft.pileOnTemplate.trim()))
+      (tracker.pileOns && (!draft.pileOnTemplate.trim() || !draft.pileOnRescindTemplate.trim())))
 
   return (
     <Card variant="plain" id="announcements" className={SECTION_SCROLL_MARGIN}>
@@ -591,6 +593,7 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
                     template: draft.template,
                     rescindTemplate: draft.rescindTemplate,
                     pileOnTemplate: draft.pileOnTemplate,
+                    pileOnRescindTemplate: draft.pileOnRescindTemplate,
                     ping: draft.ping,
                     quote: draft.quote,
                   }
