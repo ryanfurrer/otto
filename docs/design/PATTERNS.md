@@ -230,6 +230,11 @@ in its label row: `EmojiField compact animated`, the same picker trackers use, w
 `finalFocus` sending focus back to the field. Show saved text with `EmojiText`
 (`components/app/emoji.tsx`) so emoji are images, like the preview, not the OS font.
 
+**Chips in a list row.** Chips that could fill a row (phrases) wrap into at most two rows, then a
+"+N more" badge counts the ones left out (`ClampedChips`, `components/app/clamped-chips.tsx`). It
+measures before paint and when the width changes, so it holds at any width. The full list is
+the badge's tooltip and is read out to screen readers.
+
 **Pickers.** Roles, channels and members use `RolePicker`, `ChannelPicker` and
 `MemberPicker` (`components/app/pickers.tsx`): chips in a box, with a list to add more.
 `MemberPicker` searches Discord as you type, since a server can have too many members to
