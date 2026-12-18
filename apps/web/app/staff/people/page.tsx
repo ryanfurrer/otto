@@ -44,7 +44,10 @@ import { errorMessage } from "@/lib/errors"
 
 type Person = FunctionReturnType<typeof api.staff.people>["people"][number]
 
-/** Who's on Otto's staff, and each one's role. Only the owner adds and removes people and changes roles. */
+/**
+ * Who's on Otto's staff, and each one's role. Admins and the owner add and remove people and change roles, for
+ * everyone but the owner and themselves.
+ */
 export default function StaffPeoplePage() {
   const data = useQuery(api.staff.people)
   const status = useQuery(api.staff.status)
@@ -58,12 +61,13 @@ export default function StaffPeoplePage() {
     <div className="flex flex-col gap-10">
       <div className="flex flex-col gap-6">
         <p className="max-w-prose text-sm text-muted-foreground">
-          Viewers see everything in the staff area and change nothing. Admins also change limits and retry feedback.
-          Only the owner adds and removes staff, changes roles, picks AI models and skips limits.
+          Viewers see everything in the staff area and change nothing. Editors also change limits and retry feedback.
+          Admins also add and remove staff and change roles, for everyone but the owner. Only the owner picks AI
+          models and skips limits.
         </p>
         <ItemGroup>
           {data.people.map((person) => (
-            <PersonRow key={person.staffId} person={person} canEdit={data.canEdit} now={now} onCode={setCode} />
+            <PersonRow key={person.staffId} person={person} now={now} onCode={setCode} />
           ))}
         </ItemGroup>
       </div>
@@ -76,12 +80,10 @@ export default function StaffPeoplePage() {
 
 function PersonRow({
   person,
-  canEdit,
   now,
   onCode,
 }: {
   person: Person
-  canEdit: boolean
   now: number
   onCode: (code: { code: string; name: string }) => void
 }) {
@@ -110,9 +112,9 @@ function PersonRow({
     }
   }
   const status = person.ready ? null : expired ? "Code expired" : person.invited ? "Invited" : "Not set up yet"
-  // The role shows unless the owner's role picker already does. One badge per row: until they're set up, their
-  // status takes the badge and the role moves to the line under the name.
-  const showRole = person.isOwner || !person.canChangeRole
+  // The role shows unless a role picker already does. One badge per row: until they're set up, their status
+  // takes the badge and the role moves to the line under the name.
+  const showRole = !person.canManage
   const details = [
     showRole && status && ROLE_LABELS[person.role],
     [person.email, person.username && (person.email ? `(@${person.username})` : `@${person.username}`)]
@@ -139,7 +141,7 @@ function PersonRow({
         </ItemTitle>
         {details && <ItemDescription className="truncate">{details}</ItemDescription>}
       </ItemContent>
-      {canEdit && !person.isOwner && (
+      {person.canManage && (
         <>
           <RowActions
             actions={[
@@ -147,7 +149,7 @@ function PersonRow({
               { label: "Remove", icon: Delete02Icon, onSelect: () => setRemoving(true), destructive: true },
             ]}
           >
-            {person.canChangeRole && <RolePicker name={person.name} role={person.role} onChange={changeRole} />}
+            <RolePicker name={person.name} role={person.role} onChange={changeRole} />
           </RowActions>
           <AlertDialog open={removing} onOpenChange={setRemoving}>
             <AlertDialogContent>
@@ -181,7 +183,7 @@ function PersonRow({
   )
 }
 
-const ROLE_ITEMS = (["viewer", "admin"] as const).map((role) => ({ value: role, label: ROLE_LABELS[role] }))
+const ROLE_ITEMS = (["viewer", "editor", "admin"] as const).map((role) => ({ value: role, label: ROLE_LABELS[role] }))
 
 /** A staff member's role, saved the moment it changes. Last in the row, like a list's on/off switch. */
 function RolePicker({
@@ -215,8 +217,8 @@ function AddStaff({ onCode }: { onCode: (code: { code: string; name: string }) =
   const add = useMutation(api.staff.add)
   const [who, setWho] = React.useState("")
   const [email, setEmail] = React.useState("")
-  // Admin is what every staff member could do before roles.
-  const [role, setRole] = React.useState<GivenRole>("admin")
+  // Editor is what every staff member could do before roles.
+  const [role, setRole] = React.useState<GivenRole>("editor")
   const [pending, setPending] = React.useState(false)
 
   return (
@@ -237,7 +239,7 @@ function AddStaff({ onCode }: { onCode: (code: { code: string; name: string }) =
               onCode({ code, name: who.trim().replace(/^@/, "") })
               setWho("")
               setEmail("")
-              setRole("admin")
+              setRole("editor")
             } catch (error) {
               toast.add({ title: "Couldn't add them", description: errorMessage(error), type: "error" })
             } finally {

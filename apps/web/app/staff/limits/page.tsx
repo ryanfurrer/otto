@@ -329,7 +329,7 @@ const usd = (value: number) =>
  */
 function AiCard() {
   const ai = useQuery(api.staff.aiSettingsView)
-  // Viewers already read why in the page's intro, so the owner-only line is for admins.
+  // Viewers already read why in the page's intro, so the owner-only line is for editors and admins.
   const { canChange } = useStaffRole()
   if (!ai) return <Skeleton className="h-64" />
   return (

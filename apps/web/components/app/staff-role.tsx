@@ -7,16 +7,22 @@ import { api } from "@repo/backend/convex/_generated/api"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 
-export type StaffRole = "viewer" | "admin" | "owner"
-/** The roles the owner gives out. The owner's own role comes from the deployment. */
+export type StaffRole = "viewer" | "editor" | "admin" | "owner"
+/** The roles admins and the owner give out. The owner's own role comes from the deployment. */
 export type GivenRole = Exclude<StaffRole, "owner">
 
-export const ROLE_LABELS: Record<StaffRole, string> = { viewer: "Viewer", admin: "Admin", owner: "Owner" }
+export const ROLE_LABELS: Record<StaffRole, string> = {
+  viewer: "Viewer",
+  editor: "Editor",
+  admin: "Admin",
+  owner: "Owner",
+}
 
 /** What each role can do, in a few words, for the role picker and the People page. */
 export const ROLE_HELP: Record<GivenRole, string> = {
   viewer: "Sees everything in the staff area and changes nothing.",
-  admin: "Sees everything in the staff area, changes limits and retries feedback.",
+  editor: "Sees everything in the staff area, changes limits and retries feedback.",
+  admin: "Does what editors do, and adds and removes staff and changes their roles.",
 }
 
 /**
@@ -29,6 +35,7 @@ export function useStaffRole() {
     role: status?.role,
     /** Viewers can't; everyone else can. True while loading. */
     canChange: status?.canChange ?? true,
+    /** Admins and the owner. */
     managesStaff: status?.managesStaff ?? false,
   }
 }
