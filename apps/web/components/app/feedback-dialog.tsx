@@ -22,13 +22,22 @@ import { SegmentedControl } from "@/components/ui/segmented-control"
 import { track } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
 
-type Kind = "idea" | "bug" | "other"
+type Kind = "idea" | "improvement" | "bug" | "other"
 
+// Short labels so all four fit at 390px.
 const KINDS: { value: Kind; label: string }[] = [
   { value: "idea", label: "Idea" },
-  { value: "bug", label: "Something's broken" },
+  { value: "improvement", label: "Improvement" },
+  { value: "bug", label: "Bug" },
   { value: "other", label: "Other" },
 ]
+
+const PLACEHOLDER: Record<Kind, string> = {
+  idea: "What should Otto do that it doesn't yet?",
+  improvement: "What does Otto do that could work better?",
+  bug: "What happened, and what did you expect?",
+  other: "What's on your mind?",
+}
 
 const NOTE_MAX = 1000
 
@@ -74,13 +83,14 @@ export function FeedbackDialog({ open, onOpenChange }: { open: boolean; onOpenCh
           <DialogHeader>
             <DialogTitle>Send feedback</DialogTitle>
             <DialogDescription>
-              Ideas, bugs, anything at all. It goes to the people who make Otto, with your Discord name.
+              Ideas, improvements, bugs, anything at all. It goes to the people who make Otto, with your Discord name.
             </DialogDescription>
           </DialogHeader>
           <FieldGroup>
             <Field>
               <FieldLabel>What is it?</FieldLabel>
               <SegmentedControl aria-label="What is it?" value={kind} onValueChange={setKind} options={KINDS} />
+              <FieldDescription>Idea: something new. Improvement: make something that exists better.</FieldDescription>
             </Field>
             <Field>
               <FieldLabel htmlFor="feedback-note">Tell us about it</FieldLabel>
@@ -91,9 +101,7 @@ export function FeedbackDialog({ open, onOpenChange }: { open: boolean; onOpenCh
                 maxLength={NOTE_MAX}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder={
-                  kind === "bug" ? "What happened, and what did you expect?" : "What would make Otto better?"
-                }
+                placeholder={PLACEHOLDER[kind]}
               />
               <FieldDescription>
                 In Discord, use /feedback, or right-click a message and pick Apps, then Send as feedback to Otto.
