@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { useAction, useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import type { FunctionReturnType } from "convex/server"
@@ -9,7 +10,6 @@ import { Icon } from "@/components/ui/icon"
 import {
   Add01Icon,
   AiMagicIcon,
-  Alert02Icon,
   Cancel01Icon,
   Delete02Icon,
   Message01Icon,
@@ -18,9 +18,9 @@ import {
 } from "@hugeicons/core-free-icons"
 
 import { DiscordReplyPreview } from "@/components/app/discord-preview"
+import { TEXT_LINK } from "@/components/app/links"
 import { useGuild } from "@/components/app/guild-context"
 import { RowActions } from "@/components/app/row-actions"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { ListLimitFooter } from "@/components/app/list-limit"
 import {
   AlertDialog,
@@ -34,7 +34,6 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardDescription, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
 import {
   Dialog,
   DialogContent,
@@ -119,8 +118,29 @@ export default function SavedRepliesPage() {
         )}
       </div>
 
-      {data && <AiAnswers data={data} />}
+      {data && <AiAnswersStatus data={data} />}
     </div>
+  )
+}
+
+// ------------------------------------------------------------ AI answers
+
+/** Whether "@Otto" questions no reply covers get an AI answer. The switch is on Settings. */
+function AiAnswersStatus({ data }: { data: Data }) {
+  const { guildId } = useGuild()
+  const [status, link] = !data.aiAnswers
+    ? ["AI answers are off.", "Turn them on in Settings"]
+    : data.aiAvailable
+      ? ["AI answers are on for questions no reply matches.", "Change this in Settings"]
+      : ["AI answers are on, but AI isn't set up on this bot.", "See Settings"]
+  return (
+    <p className="max-w-prose text-sm text-pretty text-muted-foreground">
+      {status}{" "}
+      <Link href={`/g/${guildId}/settings#ai-answers`} className={TEXT_LINK}>
+        {link}
+      </Link>
+      .
+    </p>
   )
 }
 
@@ -531,74 +551,5 @@ function RemoveReply({
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
-  )
-}
-
-// ------------------------------------------------------------ AI answers
-
-function AiAnswers({ data }: { data: Data }) {
-  const { guildId } = useGuild()
-  const update = useMutation(api.guilds.updateSettings)
-  const save = async (changes: { aiAnswers?: boolean; aiAnswersUseReplies?: boolean }, message: string) => {
-    try {
-      await update({ guildId, ...changes })
-      toast.add({ title: message, type: "success" })
-    } catch (error) {
-      toast.add({ title: "Couldn't save", description: errorMessage(error), type: "error" })
-    }
-  }
-
-  return (
-    <Card variant="plain">
-      <CardHeader>
-        <CardTitle>AI answers</CardTitle>
-        <CardDescription>For questions none of your saved replies cover.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        {!data.aiAvailable ? (
-          <Alert variant="warning">
-            <Icon icon={Alert02Icon} />
-            <AlertTitle>AI isn&apos;t set up on this bot</AlertTitle>
-            <AlertDescription>
-              Saved replies still work. Otto shows what it can do when nothing matches.
-            </AlertDescription>
-          </Alert>
-        ) : (
-          <FieldGroup>
-            <Field orientation="horizontal">
-              <FieldContent>
-                <FieldLabel htmlFor="ai-answers">Answer with AI</FieldLabel>
-                <FieldDescription>
-                  When nothing matches, Otto answers with AI. It reads the last 10 messages in the channel, which are
-                  sent to Anthropic, Otto&apos;s AI provider. Up to {data.aiPerDay.toLocaleString()} answers a day.
-                </FieldDescription>
-              </FieldContent>
-              <Switch
-                id="ai-answers"
-                checked={data.aiAnswers}
-                onCheckedChange={(on) => void save({ aiAnswers: on }, on ? "AI answers are on" : "AI answers are off")}
-              />
-            </Field>
-            <Field orientation="horizontal" data-disabled={!data.aiAnswers}>
-              <FieldContent>
-                <FieldLabel htmlFor="ai-answers-replies">Use your saved replies</FieldLabel>
-                <FieldDescription>AI answers can use your saved replies as facts about this server.</FieldDescription>
-              </FieldContent>
-              <Switch
-                id="ai-answers-replies"
-                checked={data.aiAnswersUseReplies}
-                disabled={!data.aiAnswers}
-                onCheckedChange={(on) =>
-                  void save(
-                    { aiAnswersUseReplies: on },
-                    on ? "AI answers use your saved replies" : "AI answers don't use your saved replies"
-                  )
-                }
-              />
-            </Field>
-          </FieldGroup>
-        )}
-      </CardContent>
-    </Card>
   )
 }

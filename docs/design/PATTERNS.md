@@ -30,6 +30,17 @@ the same `flex flex-wrap items-end justify-between gap-4` row as a list's New bu
 are for things side by side in a grid (Overview's leaderboards, Member Home's servers)
 and for a card on its own, like sign-in.
 
+**Groups of cards.** When several cards on a settings page belong together, put them
+in `PageSection` (`components/app/page-section.tsx`): an h2 (`text-lg font-semibold`)
+over the cards, `gap-6` below the heading and `gap-10` between the cards. Settings'
+"AI" section is the example. Cards that don't fit a group stay above the sections, and
+the Danger zone stays last.
+
+**Linking to a card.** Give the card an `id` and `scroll-mt-6`, and link to
+`page#id`. A page that shows a skeleton while it loads calls
+`useScrollToHash(loaded)` (`lib/use-scroll-to-hash.ts`), so the link still lands on the
+card. Saved replies links to `settings#ai-answers` this way.
+
 **A bar under the top bar.** A page's section tabs go in `PageBar`
 (`components/app/app-shell.tsx`): a full-width slot under the top bar that sticks as the
 page scrolls. The tracker page's tabs on phones use it.
