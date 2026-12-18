@@ -527,6 +527,41 @@ describe("embeds", () => {
     ]);
   });
 
+  test("keeps Discord's proxy for images from other sites", () => {
+    const imgur = "https://i.imgur.com/cat.png";
+    const proxy = "https://images-ext-1.discordapp.net/external/abc123/https/i.imgur.com/cat.png";
+    const own = cdn("cat.png", NOW + HOUR);
+    const [embed] = trimEmbeds([
+      {
+        type: "image",
+        url: imgur,
+        thumbnail: { url: imgur, proxy_url: proxy, width: 640, height: 480 },
+        image: { url: own, proxy_url: cdn("cat.png", NOW + HOUR, "media.discordapp.net") },
+        video: { url: "https://example.com/clip.mp4", proxy_url: "https://evil.example/external/clip.mp4" },
+      },
+    ]);
+    expect(embed.thumbnail).toEqual({ url: imgur, proxyUrl: proxy, width: 640, height: 480 });
+    // Discord's own files are shown from their own (refreshed) link.
+    expect(embed.image).toEqual({ url: own });
+    // Only Discord's proxy counts.
+    expect(embed.video).toEqual({ url: "https://example.com/clip.mp4" });
+    // Our own shape passes through again unchanged.
+    expect(trimEmbeds([embed])).toEqual([embed]);
+  });
+
+  test("lists the proxy link alongside the original", async () => {
+    const t = newBackend();
+    await addGuild(t);
+    const { as } = await signIn(t, { discordId: "1000" });
+    const proxy = "https://media.discordapp.net/external/abc123/https/i.imgur.com/cat.png";
+    await save(t, {
+      embeds: [{ type: "image", url: "https://i.imgur.com/cat.png", thumbnail: { url: "https://i.imgur.com/cat.png", proxyUrl: proxy } }],
+    });
+    const [item] = await listFor(as);
+    expect(item.embeds[0].thumbnail).toEqual({ url: "https://i.imgur.com/cat.png", proxyUrl: proxy });
+    expect(item.mediaExpiresAt).toBeUndefined();
+  });
+
   test("saves embeds with the message and lists them", async () => {
     const t = newBackend();
     await addGuild(t);

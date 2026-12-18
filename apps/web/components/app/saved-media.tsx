@@ -78,6 +78,14 @@ function playable(url: string) {
   return isRefreshable(url) || /\.(mp4|webm|mov|m4v)(\?|$)/i.test(url)
 }
 
+/**
+ * Where to load an image or video from: Discord's copy for one from another
+ * site, so that site doesn't see who's looking, or the link itself.
+ */
+function source(media: { url: string; proxyUrl?: string }) {
+  return media.proxyUrl ?? media.url
+}
+
 /** Images and videos fit in this box, like Discord's. */
 const BOX = { width: 400, height: 300 }
 const MEDIA = "h-auto max-w-full rounded-lg border bg-muted"
@@ -106,7 +114,7 @@ function MediaImage({
   href,
   fallback,
 }: {
-  media: { url: string; width?: number; height?: number }
+  media: { url: string; proxyUrl?: string; width?: number; height?: number }
   alt: string
   href?: string
   fallback: React.ReactNode
@@ -117,7 +125,7 @@ function MediaImage({
     <a href={href ?? media.url} target="_blank" rel="noreferrer" className="block max-w-full">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={media.url}
+        src={source(media)}
         width={media.width}
         height={media.height}
         alt={alt}
@@ -134,7 +142,7 @@ function MediaVideo({
   fallback,
   loop,
 }: {
-  media: { url: string; width?: number; height?: number }
+  media: { url: string; proxyUrl?: string; width?: number; height?: number }
   fallback: React.ReactNode
   loop?: boolean
 }) {
@@ -142,7 +150,7 @@ function MediaVideo({
   if (broken) return fallback
   return (
     <video
-      src={media.url}
+      src={source(media)}
       width={media.width}
       height={media.height}
       controls
@@ -383,7 +391,7 @@ function EmbedCard({
         <a href={embed.url ?? thumbnail.url} target="_blank" rel="noreferrer" className="shrink-0">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={thumbnail.url}
+            src={source(thumbnail)}
             alt=""
             loading="lazy"
             className="size-16 rounded-md bg-muted object-cover"

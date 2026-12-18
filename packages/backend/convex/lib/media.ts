@@ -105,7 +105,12 @@ export function chunks<T>(list: T[], size: number): T[][] {
 
 // ------------------------------------------------------------------ embeds
 
-export type SavedMedia = { url: string; width?: number; height?: number };
+/**
+ * An image or video on an embed. `proxyUrl` is Discord's copy of an image
+ * from another site, which the board shows instead, so that site doesn't see
+ * who's looking and can't block it.
+ */
+export type SavedMedia = { url: string; proxyUrl?: string; width?: number; height?: number };
 
 /** What the saved board keeps of an embed. */
 export type SavedEmbed = {
@@ -131,11 +136,13 @@ export type ApiEmbed = {
   color?: number;
   author?: { name?: string };
   provider?: { name?: string };
-  image?: { url?: string; width?: number; height?: number };
-  thumbnail?: { url?: string; width?: number; height?: number };
-  video?: { url?: string; width?: number; height?: number };
+  image?: ApiMedia;
+  thumbnail?: ApiMedia;
+  video?: ApiMedia;
   footer?: { text?: string };
 };
+
+type ApiMedia = { url?: string; proxy_url?: string; width?: number; height?: number };
 
 function cut(text: string | undefined, max: number) {
   if (!text) return undefined;
@@ -152,10 +159,28 @@ function size(n: number | undefined) {
   return typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.round(n) : undefined;
 }
 
-function media(m: { url?: string; width?: number; height?: number } | undefined): SavedMedia | undefined {
+/** Discord's image proxy: `images-ext-1.discordapp.net/external/...` and `media.discordapp.net/external/...`. */
+const PROXY_HOST = /^(images-ext-\d+|media)\.discordapp\.net$/;
+
+/**
+ * Discord's proxied copy of an image from another site, if it's one. Its own
+ * files are left out: their links are the file itself, and they expire.
+ */
+export function externalProxy(url: string, proxyUrl: string | undefined) {
+  const parsed = proxyUrl && link(proxyUrl) ? parse(proxyUrl) : null;
+  if (!parsed || parsed.protocol !== "https:" || isRefreshable(url)) return undefined;
+  return PROXY_HOST.test(parsed.hostname) && parsed.pathname.startsWith("/external/") ? proxyUrl : undefined;
+}
+
+function media(m: (ApiMedia & { proxyUrl?: string }) | undefined): SavedMedia | undefined {
   const url = link(m?.url);
   if (!url) return undefined;
-  return dropEmpty({ url, width: size(m?.width), height: size(m?.height) });
+  return dropEmpty({
+    url,
+    proxyUrl: externalProxy(url, m?.proxyUrl ?? m?.proxy_url),
+    width: size(m?.width),
+    height: size(m?.height),
+  });
 }
 
 function dropEmpty<T extends object>(value: T): T {

@@ -102,6 +102,8 @@ export const vSavedFile = v.object({
 /** An image or video on a saved embed. */
 const vSavedMedia = v.object({
   url: v.string(),
+  /** Discord's copy of an image from another site, which the board shows instead (`externalProxy`). */
+  proxyUrl: v.optional(v.string()),
   width: v.optional(v.number()),
   height: v.optional(v.number()),
 });
