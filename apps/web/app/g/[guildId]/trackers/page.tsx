@@ -288,8 +288,8 @@ function NewTrackerDialog({
                   {
                     value: "soundboard",
                     label: "Soundboard sounds",
-                    description:
-                      "Members earn a point for each soundboard sound they play in voice. Otto joins a voice channel to hear them.",
+                    // How Otto joins voice is explained on the tracker's Channels card, kept short here to fit a phone.
+                    description: "Members earn a point for each soundboard sound they play in voice.",
                   },
                 ]}
               />
