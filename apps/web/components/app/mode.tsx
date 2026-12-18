@@ -38,11 +38,14 @@ export function useMode(mode: Mode | "staff") {
 
   React.useLayoutEffect(() => {
     const root = document.documentElement
-    // The staff area uses the member grays too.
+    // The staff area uses the member grays too, on a lifted dark background (see globals.css).
     if (mode === "member" || mode === "staff") root.dataset.mode = "member"
     else delete root.dataset.mode
+    if (mode === "staff") root.dataset.area = "staff"
+    else delete root.dataset.area
     return () => {
       delete root.dataset.mode
+      delete root.dataset.area
     }
   }, [mode])
 
