@@ -676,7 +676,12 @@ function ChannelsCard({ tracker }: { tracker: Tracker }) {
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <ChannelFilterField mode={draft.mode} ids={draft.ids} onChange={(mode, ids) => setDraft({ mode, ids })} />
+          <ChannelFilterField
+            mode={draft.mode}
+            ids={draft.ids}
+            onChange={(mode, ids) => setDraft({ mode, ids })}
+            kind={tracker.kind}
+          />
           {/* That's about reading message history, which soundboard trackers don't. */}
           {tracker.kind !== "soundboard" && <UnreadableChannels />}
         </CardContent>

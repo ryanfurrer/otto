@@ -22,48 +22,75 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 
 export type ChannelMode = "all" | "only" | "except"
 
-/** Where a tracker counts: everywhere, only some channels, or all but some. */
+/**
+ * Where a tracker counts: everywhere, only some channels, or all but some.
+ * Soundboard trackers count in voice channels, so they pick and talk about
+ * voice channels only.
+ */
 export function ChannelFilterField({
   mode,
   ids,
   onChange,
+  kind,
 }: {
   mode: ChannelMode
   ids: string[]
   onChange: (mode: ChannelMode, ids: string[]) => void
+  kind?: string
 }) {
+  const voice = kind === "soundboard"
   const picker = (
     <>
       <ChannelPicker
         id="tracker-channels"
-        aria-label="Channels"
+        aria-label={voice ? "Voice channels" : "Channels"}
         value={ids}
         onChange={(next) => onChange(mode, next)}
+        voice={voice}
       />
       <FieldDescription>
-        A category covers every channel in it, including new ones. Threads and forum posts follow their channel.
+        {voice
+          ? "A category covers every voice channel in it, including new ones."
+          : "A category covers every channel in it, including new ones. Threads and forum posts follow their channel."}
       </FieldDescription>
     </>
   )
   return (
     <Field>
       <ChoiceCards
-        aria-label="Channels"
+        aria-label={voice ? "Voice channels" : "Channels"}
         value={mode}
         onValueChange={(next) => onChange(next, ids)}
         options={[
-          { value: "all", label: "All channels", description: "Counts everywhere Otto can read." },
-          { value: "only", label: "Only these", description: "Counts only in the channels you pick.", reveal: picker },
+          voice
+            ? {
+                value: "all",
+                label: "All voice channels",
+                description: "Counts sounds in any voice channel Otto can join.",
+              }
+            : { value: "all", label: "All channels", description: "Counts everywhere Otto can read." },
+          {
+            value: "only",
+            label: "Only these",
+            description: voice
+              ? "Counts only in the voice channels you pick."
+              : "Counts only in the channels you pick.",
+            reveal: picker,
+          },
           {
             value: "except",
             label: "All except these",
-            description: "Counts everywhere but the channels you pick.",
+            description: voice
+              ? "Counts in every voice channel but the ones you pick."
+              : "Counts everywhere but the channels you pick.",
             reveal: picker,
           },
         ]}
       />
       <FieldDescription>
-        Channels hidden from Otto aren&apos;t counted, whichever you pick. Changing this keeps counts already made.
+        {voice
+          ? "Otto needs View Channel and Connect in a voice channel to count sounds there, whichever you pick. Changing this keeps counts already made."
+          : "Channels hidden from Otto aren't counted, whichever you pick. Changing this keeps counts already made."}
       </FieldDescription>
     </Field>
   )

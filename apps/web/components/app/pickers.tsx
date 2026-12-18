@@ -75,22 +75,26 @@ export function RolePicker({
 }
 
 const CATEGORY = 4
+const VOICE = 2
 const KIND_LABELS: Record<number, string> = { 2: "voice", 13: "stage", 15: "forum", 16: "media" }
 
 /**
  * Pick any number of channels and categories, for channel filters. Listed in
- * Discord's order, and marked when Otto can't read them.
+ * Discord's order, and marked when Otto can't read them. With `voice`, only
+ * voice channels and the categories that hold them, for soundboard trackers.
  */
 export function ChannelPicker({
   value,
   onChange,
   id,
   "aria-label": ariaLabel,
+  voice = false,
 }: {
   value: string[]
   onChange: (value: string[]) => void
   id?: string
   "aria-label"?: string
+  voice?: boolean
 }) {
   const { resources } = useGuild()
   const anchor = useComboboxAnchor()
@@ -101,10 +105,18 @@ export function ChannelPicker({
       Number(a.type === 2 || a.type === 13) - Number(b.type === 2 || b.type === 13) || a.position - b.position
     const categories = all.filter((c) => c.type === CATEGORY).sort((a, b) => a.position - b.position)
     const inside = (parentId: string | null) =>
-      all.filter((c) => c.type !== CATEGORY && c.parentId === parentId).sort(byPosition)
-    return [...inside(null), ...categories.flatMap((c) => [c, ...inside(c.id)])]
-  }, [resources])
-  const byId = React.useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels])
+      all.filter((c) => c.type !== CATEGORY && c.parentId === parentId && (!voice || c.type === VOICE)).sort(byPosition)
+    return [
+      ...inside(null),
+      ...categories.flatMap((c) => {
+        const children = inside(c.id)
+        // A category with no voice channels in it has nothing to count sounds in.
+        return voice && children.length === 0 ? [] : [c, ...children]
+      }),
+    ]
+  }, [resources, voice])
+  // Every channel, so ones picked before (or of another type) still show their name.
+  const byId = React.useMemo(() => new Map((resources?.allChannels ?? []).map((c) => [c.id, c])), [resources])
   const label = (channelId: string) => {
     const c = byId.get(channelId)
     if (!c) return "#unknown channel"
@@ -130,20 +142,25 @@ export function ChannelPicker({
               <ComboboxChipsInput
                 id={id}
                 aria-label={ariaLabel}
-                placeholder={values.length ? "" : "Add channels or categories…"}
+                placeholder={
+                  values.length ? "" : voice ? "Add voice channels or categories…" : "Add channels or categories…"
+                }
               />
             </React.Fragment>
           )}
         </ComboboxValue>
       </ComboboxChips>
       <ComboboxContent anchor={anchor}>
-        <ComboboxEmpty>{resources ? "No channels found." : "Loading channels…"}</ComboboxEmpty>
+        <ComboboxEmpty>
+          {!resources ? "Loading channels…" : voice ? "No voice channels found." : "No channels found."}
+        </ComboboxEmpty>
         <ComboboxList>
           {(channelId: string) => {
             const c = byId.get(channelId)!
             const notes = [
-              c.type === CATEGORY ? "category" : KIND_LABELS[c.type],
-              c.readable ? undefined : "Otto can't read it",
+              c.type === CATEGORY ? "category" : voice ? undefined : KIND_LABELS[c.type],
+              // Readable means reading message history. Joining voice needs Connect, which this doesn't know.
+              c.readable || voice ? undefined : "Otto can't read it",
             ].filter(Boolean)
             return (
               <ComboboxItem key={channelId} value={channelId} className={c.parentId ? "pl-6" : undefined}>
