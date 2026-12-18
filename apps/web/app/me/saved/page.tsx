@@ -42,6 +42,7 @@ const REFRESH_IDS_MAX = 50
  * Discord's links to files expire after about a day. When the board shows
  * messages whose links expire within the hour, it asks for fresh ones, once
  * per message per visit. Until they come, expired images show a gray box.
+ * A file whose refresh failed shows its name, with "Try again" to ask now.
  */
 function useFreshMedia(results: Saved[]): MediaContext {
   const refresh = useAction(api.saved.refreshMedia)
@@ -63,7 +64,32 @@ function useFreshMedia(results: Saved[]): MediaContext {
     }
   }, [results, refresh])
 
-  return React.useMemo(() => ({ now, refreshFailed }), [now, refreshFailed])
+  const retry = React.useCallback(
+    async (id: Saved["_id"], url: string) => {
+      try {
+        const result = await refresh({ ids: [id], retry: [url] })
+        if (result.rateLimitedUntil !== undefined) {
+          const minutes = Math.max(1, Math.ceil((result.rateLimitedUntil - Date.now()) / 60_000))
+          toast.add({
+            title: "Couldn't load it yet",
+            description: `Discord asked Otto to slow down. Try again in ${minutes === 1 ? "a minute" : `${minutes} minutes`}.`,
+            type: "error",
+          })
+        } else if (result.failed > 0) {
+          toast.add({
+            title: "Couldn't load it",
+            description: "Discord couldn't find the file. Open the message to see it.",
+            type: "error",
+          })
+        }
+      } catch (error) {
+        toast.add({ title: "Couldn't load it", description: errorMessage(error), type: "error" })
+      }
+    },
+    [refresh]
+  )
+
+  return React.useMemo(() => ({ now, refreshFailed, retry }), [now, refreshFailed, retry])
 }
 
 /**

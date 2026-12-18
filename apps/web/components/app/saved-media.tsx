@@ -9,12 +9,15 @@ import {
   File01Icon,
   Image01Icon,
   MusicNote01Icon,
+  Refresh01Icon,
   Video01Icon,
 } from "@hugeicons/core-free-icons"
 
 import { DiscordMarkdown, type MentionNames } from "@/components/app/discord-markdown"
+import { Button } from "@/components/ui/button"
 import { Icon } from "@/components/ui/icon"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 
 type Saved = FunctionReturnType<typeof api.saved.list>["page"][number]
@@ -22,8 +25,15 @@ type SavedFile = Saved["files"][number]
 type SavedEmbed = Saved["embeds"][number]
 type Media = NonNullable<SavedEmbed["image"]>
 
-/** What the board knows about the page it's drawing: when it opened, and whether refreshing links failed. */
-export type MediaContext = { now: number; refreshFailed: boolean }
+/**
+ * What the board knows about the page it's drawing: when it opened, whether
+ * refreshing links failed, and how to ask Discord again for one file now.
+ */
+export type MediaContext = {
+  now: number
+  refreshFailed: boolean
+  retry: (id: Saved["_id"], url: string) => Promise<void>
+}
 
 /**
  * Whether to show a link: "show" it, "wait" for a fresh one (it expired and
@@ -36,6 +46,31 @@ function linkState(link: { url?: string; expiresAt?: number; failed?: boolean },
     return link.failed || ctx.refreshFailed ? "gone" : "wait"
   }
   return "show"
+}
+
+/** Whether a link that's "gone" is one Discord might still refresh: its own file link, expired. */
+function canRetry(link: { url?: string }) {
+  return !!link.url && isRefreshable(link.url)
+}
+
+/** Asks Discord for a fresh link to one file now, skipping the wait after a failure. */
+function TryAgain({ name, onRetry }: { name: string; onRetry: () => Promise<void> }) {
+  const [busy, setBusy] = React.useState(false)
+  return (
+    <Button
+      variant="ghost"
+      size="xs"
+      disabled={busy}
+      aria-label={`Try again to load ${name}`}
+      onClick={() => {
+        setBusy(true)
+        onRetry().finally(() => setBusy(false))
+      }}
+    >
+      {busy ? <Spinner data-icon="inline-start" /> : <Icon icon={Refresh01Icon} data-icon="inline-start" />}
+      Try again
+    </Button>
+  )
 }
 
 /** Files Discord plays itself: its own uploads, or a link straight to a video file. */
@@ -183,8 +218,11 @@ export function SavedFiles({ item, ctx }: { item: Saved; ctx: MediaContext }) {
       {(others.length > 0 || unnamed > 0) && (
         <ul className="flex flex-wrap gap-2" aria-label="Files">
           {others.map((file, i) => (
-            <li key={i} className="max-w-full">
+            <li key={i} className="flex max-w-full items-center gap-1">
               {chipFor(file)}
+              {linkState(file, ctx) === "gone" && canRetry(file) && (
+                <TryAgain name={file.name} onRetry={() => ctx.retry(item._id, file.url!)} />
+              )}
             </li>
           ))}
           {unnamed > 0 && (
@@ -208,7 +246,7 @@ export function SavedEmbeds({ item, ctx }: { item: Saved; ctx: MediaContext }) {
     <ul className="flex flex-col items-start gap-2" aria-label="Embeds">
       {item.embeds.map((embed, i) => (
         <li key={i} className="max-w-full">
-          <Embed embed={embed} mentions={item.mentions} ctx={ctx} />
+          <Embed embed={embed} mentions={item.mentions} ctx={ctx} onRetry={(url) => ctx.retry(item._id, url)} />
         </li>
       ))}
     </ul>
@@ -228,36 +266,57 @@ function PlainLink({ url }: { url: string }) {
   )
 }
 
+type Retry = (url: string) => Promise<void>
+
 /** One image or video from an embed, or a link to it if it can't be shown. */
-function EmbedMedia({ media, kind, href, ctx, alt }: {
+function EmbedMedia({ media, kind, href, ctx, alt, onRetry }: {
   media: Media
   kind: "image" | "video" | "gifv"
   href?: string
   ctx: MediaContext
   alt: string
+  onRetry: Retry
 }) {
   const state = linkState(media, ctx)
   const fallback = <PlainLink url={href ?? media.url} />
-  if (state === "gone") return fallback
+  if (state === "gone") {
+    if (!canRetry(media)) return fallback
+    return (
+      <div className="flex max-w-full items-center gap-1">
+        <div className="min-w-0">{fallback}</div>
+        <TryAgain name={alt || "this"} onRetry={() => onRetry(media.url)} />
+      </div>
+    )
+  }
   if (state === "wait") return <Waiting media={media} />
   if (kind === "image") return <MediaImage media={media} alt={alt} href={href} fallback={fallback} />
   return <MediaVideo media={media} loop={kind === "gifv"} fallback={fallback} />
 }
 
-function Embed({ embed, mentions, ctx }: { embed: SavedEmbed; mentions: MentionNames; ctx: MediaContext }) {
+function Embed({
+  embed,
+  mentions,
+  ctx,
+  onRetry,
+}: {
+  embed: SavedEmbed
+  mentions: MentionNames
+  ctx: MediaContext
+  onRetry: Retry
+}) {
   const picture = embed.image ?? embed.thumbnail
   const hasText = !!(embed.title || embed.description || embed.authorName || embed.footerText)
 
   // A posted image or GIF: Discord shows just the picture.
   if (embed.type === "image" && picture) {
-    return <EmbedMedia media={picture} kind="image" href={embed.url} ctx={ctx} alt={embed.title ?? ""} />
+    return <EmbedMedia media={picture} kind="image" href={embed.url} ctx={ctx} alt={embed.title ?? ""} onRetry={onRetry} />
   }
   if ((embed.type === "gifv" || embed.type === "video") && embed.video && playable(embed.video.url) && !hasText) {
-    return <EmbedMedia media={embed.video} kind={embed.type} ctx={ctx} alt={embed.title ?? ""} />
+    return <EmbedMedia media={embed.video} kind={embed.type} ctx={ctx} alt={embed.title ?? ""} onRetry={onRetry} />
   }
-  if (hasText || embed.providerName) return <EmbedCard embed={embed} mentions={mentions} ctx={ctx} />
+  if (hasText || embed.providerName) return <EmbedCard embed={embed} mentions={mentions} ctx={ctx} onRetry={onRetry} />
   if (embed.url) return <PlainLink url={embed.url} />
-  if (picture) return <EmbedMedia media={picture} kind="image" ctx={ctx} alt="" />
+  if (picture) return <EmbedMedia media={picture} kind="image" ctx={ctx} alt="" onRetry={onRetry} />
   return null
 }
 
@@ -265,7 +324,17 @@ function Embed({ embed, mentions, ctx }: { embed: SavedEmbed; mentions: MentionN
  * A link preview or bot embed: a card with the embed's color down the left,
  * the site, the title linked, three lines of description and a thumbnail.
  */
-function EmbedCard({ embed, mentions, ctx }: { embed: SavedEmbed; mentions: MentionNames; ctx: MediaContext }) {
+function EmbedCard({
+  embed,
+  mentions,
+  ctx,
+  onRetry,
+}: {
+  embed: SavedEmbed
+  mentions: MentionNames
+  ctx: MediaContext
+  onRetry: Retry
+}) {
   const color = embed.color ? `#${embed.color.toString(16).padStart(6, "0")}` : undefined
   const thumbnail = embed.thumbnail && linkState(embed.thumbnail, ctx) === "show" ? embed.thumbnail : undefined
   const video = embed.video && playable(embed.video.url) ? embed.video : undefined
@@ -299,12 +368,12 @@ function EmbedCard({ embed, mentions, ctx }: { embed: SavedEmbed; mentions: Ment
         )}
         {video ? (
           <div className="mt-1">
-            <EmbedMedia media={video} kind="video" href={embed.url} ctx={ctx} alt={embed.title ?? ""} />
+            <EmbedMedia media={video} kind="video" href={embed.url} ctx={ctx} alt={embed.title ?? ""} onRetry={onRetry} />
           </div>
         ) : (
           image && (
             <div className="mt-1">
-              <EmbedMedia media={image} kind="image" href={embed.url} ctx={ctx} alt={embed.title ?? ""} />
+              <EmbedMedia media={image} kind="image" href={embed.url} ctx={ctx} alt={embed.title ?? ""} onRetry={onRetry} />
             </div>
           )
         )}
