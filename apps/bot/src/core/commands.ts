@@ -1,4 +1,5 @@
 import { DiscordAPIError, type Client } from "discord.js";
+import { inviteLink } from "@repo/backend/convex/lib/permissions";
 import { env } from "./env";
 import type { Feature, MessageMenuCommand, SlashCommand } from "./types";
 
@@ -126,7 +127,7 @@ export class CommandRegistry {
       if (error instanceof DiscordAPIError && error.code === 50001) {
         console.error(
           `[${guild.name}] Can't register commands: the bot was invited without the ` +
-            `applications.commands scope. Re-invite it with:\n  https://discord.com/oauth2/authorize?client_id=${client.user.id}&scope=bot+applications.commands&permissions=309237869632`,
+            `applications.commands scope. Re-invite it with:\n  ${inviteLink({ clientId: client.user.id })}`,
         );
       } else {
         console.error(`[${guild.name}] Registering commands failed`, error);
