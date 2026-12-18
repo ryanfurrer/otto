@@ -20,6 +20,7 @@ const SECTIONS = [
   { id: "liability", title: "Limitation of liability", label: "Liability" },
   { id: "changes-to-otto", title: "Changing or stopping Otto", label: "Stopping Otto" },
   { id: "changes-to-terms", title: "Changes to these terms", label: "Changes" },
+  { id: "governing-law", title: "Governing law" },
   { id: "contact", title: "Contact" },
 ]
 
@@ -31,7 +32,7 @@ export default function TermsPage() {
   return (
     <LegalPage
       title="Terms of Service"
-      intro={`The rules for using ${SITE.name}, the Discord bot and this website. By adding ${SITE.name} to a server, using it in Discord, or signing in here, you agree to them.`}
+      intro={`The rules for using ${SITE.name}, the Discord bot and this website. ${SITE.name} is run by Ryan Furrer. By adding ${SITE.name} to a server, using it in Discord, or signing in here, you agree to them, and they're an agreement between you and Ryan Furrer.`}
       updated="December 18, 2026"
       sections={SECTIONS}
     >
@@ -39,7 +40,7 @@ export default function TermsPage() {
         <p>
           {SITE.name} is a Discord bot with a website. It turns reactions and phrases into leaderboards, posts when
           streamers go live, saves messages, sets reminders, and can summarize and answer questions with AI. &quot;
-          {SITE.name}&quot;, &quot;we&quot; and &quot;us&quot; mean the bot, this website, and the people who run them.
+          {SITE.name}&quot;, &quot;we&quot; and &quot;us&quot; mean Ryan Furrer, who runs the bot and this website.
         </p>
         <p>{SITE.name} isn&apos;t made by or affiliated with Discord, Twitch or YouTube. It&apos;s free to use.</p>
       </LegalSection>
@@ -122,10 +123,10 @@ export default function TermsPage() {
 
       <LegalSection id="liability" title="Limitation of liability">
         <p>
-          As far as the law allows, we aren&apos;t liable for any indirect, incidental or consequential loss from using{" "}
-          {SITE.name}, or from not being able to use it. That includes lost data, missed reminders or alerts, and
-          anything an AI feature wrote. Our total liability is limited to what you paid us to use {SITE.name} in the
-          last 12 months.
+          As far as the law allows, Ryan Furrer isn&apos;t liable for any indirect, incidental or consequential loss
+          from using {SITE.name}, or from not being able to use it. That includes lost data, missed reminders or alerts,
+          and anything an AI feature wrote. Our total liability is limited to what you paid Ryan Furrer to use{" "}
+          {SITE.name} in the last 12 months.
         </p>
         <p>Some places don&apos;t allow these limits, so they may not all apply to you.</p>
       </LegalSection>
@@ -141,6 +142,14 @@ export default function TermsPage() {
         <p>
           When these terms change, we&apos;ll update this page and the date at the top. If you keep using {SITE.name}{" "}
           after that, you agree to the new terms.
+        </p>
+      </LegalSection>
+
+      <LegalSection id="governing-law" title="Governing law">
+        <p>
+          These terms are governed by the laws of the State of Texas, USA, without regard to its conflict of law rules.
+          Any dispute about them or about {SITE.name} will go to the state or federal courts located in Texas, and you
+          and Ryan Furrer agree to those courts.
         </p>
       </LegalSection>
 
