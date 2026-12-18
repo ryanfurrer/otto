@@ -75,10 +75,11 @@ export type Feature = {
   /** Replies to "@Otto <something>". */
   mentions?: MentionCommand[];
   /**
-   * What to do when someone starts a message with "@Otto" and nothing matches.
-   * One feature sets this (help).
+   * What to do when someone starts a message with "@Otto" and nothing matches
+   * (`how` is "mention"), or replies to one of Otto's replies and nothing matches
+   * ("reply"). One feature sets this (help).
    */
-  mentionFallback?: (message: Message<true>, text: string) => Promise<unknown>;
+  mentionFallback?: (message: Message<true>, text: string, how: "mention" | "reply") => Promise<unknown>;
   events?: EventHandler<any>[];
 };
 
