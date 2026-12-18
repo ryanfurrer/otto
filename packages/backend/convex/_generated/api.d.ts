@@ -11,6 +11,7 @@
 import type * as access from "../access.js";
 import type * as agent from "../agent.js";
 import type * as aiHelpers from "../aiHelpers.js";
+import type * as aiUsage from "../aiUsage.js";
 import type * as announcements from "../announcements.js";
 import type * as auth from "../auth.js";
 import type * as autoSummaries from "../autoSummaries.js";
@@ -24,6 +25,7 @@ import type * as help from "../help.js";
 import type * as http from "../http.js";
 import type * as leaderboards from "../leaderboards.js";
 import type * as lib_agent from "../lib/agent.js";
+import type * as lib_aiCost from "../lib/aiCost.js";
 import type * as lib_announce from "../lib/announce.js";
 import type * as lib_audit from "../lib/audit.js";
 import type * as lib_boards from "../lib/boards.js";
@@ -37,6 +39,7 @@ import type * as lib_favorites from "../lib/favorites.js";
 import type * as lib_feedbackIssue from "../lib/feedbackIssue.js";
 import type * as lib_functions from "../lib/functions.js";
 import type * as lib_limits from "../lib/limits.js";
+import type * as lib_media from "../lib/media.js";
 import type * as lib_periods from "../lib/periods.js";
 import type * as lib_phrase from "../lib/phrase.js";
 import type * as lib_ratings from "../lib/ratings.js";
@@ -75,6 +78,7 @@ declare const fullApi: ApiFromModules<{
   access: typeof access;
   agent: typeof agent;
   aiHelpers: typeof aiHelpers;
+  aiUsage: typeof aiUsage;
   announcements: typeof announcements;
   auth: typeof auth;
   autoSummaries: typeof autoSummaries;
@@ -88,6 +92,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   leaderboards: typeof leaderboards;
   "lib/agent": typeof lib_agent;
+  "lib/aiCost": typeof lib_aiCost;
   "lib/announce": typeof lib_announce;
   "lib/audit": typeof lib_audit;
   "lib/boards": typeof lib_boards;
@@ -101,6 +106,7 @@ declare const fullApi: ApiFromModules<{
   "lib/feedbackIssue": typeof lib_feedbackIssue;
   "lib/functions": typeof lib_functions;
   "lib/limits": typeof lib_limits;
+  "lib/media": typeof lib_media;
   "lib/periods": typeof lib_periods;
   "lib/phrase": typeof lib_phrase;
   "lib/ratings": typeof lib_ratings;

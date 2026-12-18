@@ -14,6 +14,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { featureLabel } from "@/lib/feature-labels"
 import { fullTime, shortTime } from "@/lib/time"
 
 type Ratings = FunctionReturnType<typeof api.staff.ratings>
@@ -22,7 +23,22 @@ type Tally = Group["month"]
 
 const number = new Intl.NumberFormat()
 
-const label = (feature: string) => feature.charAt(0).toUpperCase() + feature.slice(1)
+/** Each area gets its own table, so summaries and AI answers are read apart. */
+const AREAS = [
+  { title: "Summaries", features: ["summary", "scheduled summary"] },
+  { title: "AI answers", features: ["ai answer"] },
+]
+
+function areaGroups(groups: Group[]) {
+  const known = new Set(AREAS.flatMap((a) => a.features))
+  const areas = AREAS.map((area) => ({
+    title: area.title,
+    groups: groups.filter((g) => area.features.includes(g.feature)),
+  }))
+  const other = groups.filter((g) => !known.has(g.feature))
+  if (other.length > 0) areas.push({ title: "Other", groups: other })
+  return areas.filter((area) => area.groups.length > 0)
+}
 
 /** Share of votes that said useful, 0 to 100, or null with no votes. */
 function usefulShare(tally: Tally) {
@@ -55,7 +71,7 @@ export default function RatingsPage() {
           </EmptyMedia>
           <EmptyTitle>No ratings yet</EmptyTitle>
           <EmptyDescription>
-            Otto adds 👍 and 👎 to the summaries it posts. Votes show up here, by UTC day.
+            Otto adds 👍 and 👎 to the summaries and AI answers it posts. Votes show up here, by UTC day.
           </EmptyDescription>
         </EmptyHeader>
       </Empty>
@@ -82,19 +98,20 @@ export default function RatingsPage() {
         <Stat label="Votes, 30 days" value={number.format(total.up + total.down)} />
         <Stat label="Useful, 30 days" value={share === null ? "None yet" : `${share}%`} />
       </div>
-      {ratings.groups.length > 0 && (
-        <Card>
+      {areaGroups(ratings.groups).map((area) => (
+        <Card key={area.title}>
           <CardHeader>
-            <CardTitle>By prompt</CardTitle>
+            <CardTitle>{area.title}</CardTitle>
             <CardDescription>
-              A new prompt or model gets its own row, so it can be compared with the last one.
+              By prompt. The prompt&apos;s code changes whenever its text does, so a new prompt or model gets its own
+              row next to the last one.
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <PromptTable groups={ratings.groups} />
+            <PromptTable groups={area.groups} />
           </CardContent>
         </Card>
-      )}
+      ))}
       <Card>
         <CardHeader>
           <CardTitle>Recently not useful</CardTitle>
@@ -139,7 +156,7 @@ function PromptTable({ groups }: { groups: Group[] }) {
           <TableRow key={`${g.feature}/${g.prompt}/${g.model}`}>
             <TableCell className="whitespace-normal">
               <div className="flex flex-col gap-0.5">
-                <span className="font-medium">{label(g.feature)}</span>
+                <span className="font-medium">{featureLabel(g.feature)}</span>
                 <span className="font-mono text-xs text-muted-foreground">
                   {g.prompt} <span className="whitespace-nowrap">({g.model})</span>
                 </span>
@@ -232,7 +249,7 @@ function NotUsefulTable({ replies }: { replies: Ratings["notUseful"] }) {
             <TableRow key={reply.id}>
               <TableCell className="whitespace-normal">
                 <div className="flex flex-col gap-0.5">
-                  <span className="font-medium">{label(reply.feature)}</span>
+                  <span className="font-medium">{featureLabel(reply.feature)}</span>
                   <span className="text-muted-foreground">{reply.guildName}</span>
                   <div className="mt-1 sm:hidden">{votes}</div>
                 </div>

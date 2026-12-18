@@ -21,6 +21,17 @@ import { on, type Feature, type MentionCommand, type MessageMenuCommand, type Sl
 
 type Created = FunctionReturnType<typeof api.reminders.create>;
 type Deliver = "dm" | "channel";
+type Confirm = "me" | "everyone";
+type Prefs = FunctionReturnType<typeof api.reminders.preferences>;
+
+const DELIVER_CHOICES = [
+  { name: "By DM", value: "dm" },
+  { name: "In this channel", value: "channel" },
+] as const;
+const CONFIRM_CHOICES = [
+  { name: "Only me", value: "me" },
+  { name: "Everyone in this channel", value: "everyone" },
+] as const;
 
 const WHEN_EXAMPLES = `"in 2 hours", "tomorrow at 9am" or "friday 5pm"`;
 
@@ -34,6 +45,29 @@ function confirmation(r: Created) {
     lines.push(`-# Times are read in ${r.timeZone} time. [Set your own timezone](<${env.dashboardUrl}/me/settings>)`);
   }
   return lines.join("\n");
+}
+
+/** Otto's reply to /remind and the Apps menu: just for them, or for the channel if they chose. */
+function confirmationReply(r: Created) {
+  return r.confirm === "everyone"
+    ? { content: confirmation(r), allowedMentions: { parse: [] } }
+    : { content: confirmation(r), flags: MessageFlags.Ephemeral as const };
+}
+
+function describePrefs(prefs: Prefs, changed: boolean) {
+  return [
+    changed ? "**Saved your reminder settings**" : "**Your reminder settings**",
+    `Where they go off: ${prefs.deliver === "dm" ? "by DM" : "in the channel you set them in"}`,
+    `Who sees Otto's reply when you set one: ${prefs.confirm === "me" ? "only you" : "everyone in the channel"}`,
+    `Hide the note when it goes off (channel reminders only): ${
+      prefs.confirm === "everyone"
+        ? "off while Otto's reply is for everyone, since it already shows your note"
+        : prefs.private
+          ? "on, so Otto only pings you"
+          : "off"
+    }`,
+    `-# Change them with \`/remind settings\`, or on the [dashboard](<${env.dashboardUrl}/me/settings>). "@Otto remind me" always replies for everyone.`,
+  ].join("\n");
 }
 
 function shorten(text: string, max: number) {
@@ -58,11 +92,36 @@ const remind: SlashCommand = {
         .addStringOption((o) =>
           o
             .setName("where")
-            .setDescription("Where to remind you (default: your dashboard setting, or by DM)")
-            .addChoices({ name: "By DM", value: "dm" }, { name: "In this channel", value: "channel" }),
+            .setDescription("Where to remind you (default: your setting, or by DM)")
+            .addChoices(...DELIVER_CHOICES),
+        )
+        .addStringOption((o) =>
+          o
+            .setName("reply")
+            .setDescription("Who sees Otto's reply. Everyone also shows your note when it goes off (default: your setting)")
+            .addChoices(...CONFIRM_CHOICES),
         ),
     )
     .addSubcommand((s) => s.setName("list").setDescription("See your reminders that haven't gone off yet."))
+    .addSubcommand((s) =>
+      s
+        .setName("settings")
+        .setDescription("See or change your reminder settings. Leave the options out to just see them.")
+        .addStringOption((o) =>
+          o.setName("where").setDescription("Where reminders go off when you don't say").addChoices(...DELIVER_CHOICES),
+        )
+        .addStringOption((o) =>
+          o
+            .setName("reply")
+            .setDescription("Who sees Otto's reply when you set one. Everyone also shows your note when it goes off")
+            .addChoices(...CONFIRM_CHOICES),
+        )
+        .addBooleanOption((o) =>
+          o
+            .setName("private")
+            .setDescription("Hide your note when a reminder goes off in a channel. Off while Otto's reply is for everyone."),
+        ),
+    )
     .addSubcommand((s) =>
       s
         .setName("cancel")
@@ -102,8 +161,26 @@ const remind: SlashCommand = {
         when: interaction.options.getString("when", true),
         what: interaction.options.getString("what") ?? undefined,
         deliver: (interaction.options.getString("where") ?? undefined) as Deliver | undefined,
+        confirm: (interaction.options.getString("reply") ?? undefined) as Confirm | undefined,
       });
-      return interaction.reply({ content: confirmation(created), flags: MessageFlags.Ephemeral });
+      return interaction.reply(confirmationReply(created));
+    }
+
+    if (sub === "settings") {
+      const changes = {
+        deliver: (interaction.options.getString("where") ?? undefined) as Deliver | undefined,
+        confirm: (interaction.options.getString("reply") ?? undefined) as Confirm | undefined,
+        private: interaction.options.getBoolean("private") ?? undefined,
+      };
+      const changed = Object.values(changes).some((value) => value !== undefined);
+      const prefs = changed
+        ? await convex().mutation(api.reminders.updatePreferences, {
+            secret: secret(),
+            userId: interaction.user.id,
+            ...changes,
+          })
+        : await convex().query(api.reminders.preferences, { secret: secret(), userId: interaction.user.id });
+      return interaction.reply({ content: describePrefs(prefs, changed), flags: MessageFlags.Ephemeral });
     }
 
     if (sub === "list") {
@@ -148,8 +225,7 @@ const remindAboutThis: MessageMenuCommand = {
     // Start on where they usually want reminders. A quick read, well inside Discord's 3 seconds.
     const usual = await convex()
       .query(api.reminders.preferences, { secret: secret(), userId: interaction.user.id })
-      .then((p) => p.deliver)
-      .catch((): Deliver => "dm");
+      .catch((): Pick<Prefs, "deliver" | "confirm"> => ({ deliver: "dm", confirm: "me" }));
     await interaction.showModal(
       new ModalBuilder()
         .setCustomId(modalId)
@@ -177,8 +253,17 @@ const remindAboutThis: MessageMenuCommand = {
               new StringSelectMenuBuilder()
                 .setCustomId("where")
                 .addOptions(
-                  { label: "By DM", value: "dm", default: usual === "dm" },
-                  { label: "In this channel", value: "channel", default: usual === "channel" },
+                  DELIVER_CHOICES.map((c) => ({ label: c.name, value: c.value, default: usual.deliver === c.value })),
+                ),
+            ),
+          new LabelBuilder()
+            .setLabel("Who sees Otto's reply")
+            .setDescription("Otto's reply shows your note. If it's for everyone, so does the reminder when it goes off.")
+            .setStringSelectMenuComponent(
+              new StringSelectMenuBuilder()
+                .setCustomId("reply")
+                .addOptions(
+                  CONFIRM_CHOICES.map((c) => ({ label: c.name, value: c.value, default: usual.confirm === c.value })),
                 ),
             ),
         ),
@@ -197,9 +282,10 @@ const remindAboutThis: MessageMenuCommand = {
         when: submitted.fields.getTextInputValue("when"),
         what: submitted.fields.getTextInputValue("what") || undefined,
         linkUrl: interaction.targetMessage.url,
-        deliver: (submitted.fields.getStringSelectValues("where")[0] ?? usual) as Deliver,
+        deliver: (submitted.fields.getStringSelectValues("where")[0] ?? usual.deliver) as Deliver,
+        confirm: (submitted.fields.getStringSelectValues("reply")[0] ?? usual.confirm) as Confirm,
       });
-      await submitted.reply({ content: confirmation(created), flags: MessageFlags.Ephemeral });
+      await submitted.reply(confirmationReply(created));
     } catch (error) {
       await submitted.reply({ content: errorMessage(error), flags: MessageFlags.Ephemeral });
     }
@@ -212,7 +298,8 @@ const remindAboutThis: MessageMenuCommand = {
  * "@Otto remind me in 2 hours to stretch". As a reply to a message, the
  * reminder links to that message ("@Otto remind me about this tomorrow").
  * Goes where they chose on the dashboard (by DM if they haven't) unless they
- * say "here" or "by DM" ("@Otto remind me here in 10 minutes").
+ * say "here" or "by DM" ("@Otto remind me here in 10 minutes"). Otto replies
+ * for everyone, so the note isn't hidden when it goes off either.
  */
 const remindMention: MentionCommand = {
   name: "remind",
@@ -239,6 +326,8 @@ const remindMention: MentionCommand = {
         text,
         linkUrl: replyTo,
         deliver,
+        // The reply below is for everyone, so the note shows when it goes off too.
+        confirm: "everyone",
       });
       await message.reply({ content: confirmation(created), allowedMentions: { parse: [], repliedUser: false } });
     } catch (error) {

@@ -11,7 +11,8 @@ import { fail, getGuild } from "./lib/functions";
 import { favoritesFirst, FAVORITES_MAX } from "./lib/favorites";
 import { bucketForDate, bucketLabel, isValidTimezone, localDate, vPeriod } from "./lib/periods";
 import { leaderboardVisibility } from "./lib/visibility";
-import { vMode, vReminderDeliver, vTheme } from "./schema";
+import { reminderPrefsFor, saveReminderPrefs } from "./reminders";
+import { vMode, vReminderConfirm, vReminderDeliver, vTheme } from "./schema";
 import { trackerKind } from "./trackers";
 
 export const settings = query({
@@ -20,13 +21,15 @@ export const settings = query({
     const userId = await getAuthUserId(ctx);
     const user = userId === null ? null : await ctx.db.get(userId);
     if (!user) return null;
+    const reminders = await reminderPrefsFor(ctx, user.discordId);
     return {
       timezone: user.timezone ?? null,
       /** "device" when Otto filled it in from their browser, so the page can say so. */
       timezoneSource: user.timezoneSource ?? (user.timezone ? "chosen" : null),
       hideFromLeaderboards: user.hideFromLeaderboards ?? false,
-      reminderDeliver: user.reminderDeliver ?? "dm",
-      privateReminders: user.privateReminders ?? false,
+      reminderDeliver: reminders.deliver,
+      reminderConfirm: reminders.confirm,
+      privateReminders: reminders.private,
     };
   },
 });
@@ -37,21 +40,28 @@ export const updateSettings = mutation({
     timezone: v.optional(v.union(v.string(), v.null())),
     hideFromLeaderboards: v.optional(v.boolean()),
     reminderDeliver: v.optional(vReminderDeliver),
+    reminderConfirm: v.optional(vReminderConfirm),
     privateReminders: v.optional(v.boolean()),
   },
-  handler: async (ctx, { timezone, hideFromLeaderboards, reminderDeliver, privateReminders }) => {
+  handler: async (ctx, { timezone, hideFromLeaderboards, reminderDeliver, reminderConfirm, privateReminders }) => {
     const userId = await getAuthUserId(ctx);
-    if (userId === null) fail("UNAUTHENTICATED", "Sign in first.");
+    const user = userId === null ? null : await ctx.db.get(userId);
+    if (!user) fail("UNAUTHENTICATED", "Sign in first.");
+    const reminderChanges = {
+      ...(reminderDeliver !== undefined ? { deliver: reminderDeliver } : {}),
+      ...(reminderConfirm !== undefined ? { confirm: reminderConfirm } : {}),
+      ...(privateReminders !== undefined ? { private: privateReminders } : {}),
+    };
+    // Reminder settings live by Discord id, so /remind settings sees the same ones.
+    if (Object.keys(reminderChanges).length > 0) await saveReminderPrefs(ctx, user.discordId, reminderChanges);
     if (typeof timezone === "string" && !isValidTimezone(timezone)) {
       fail("INVALID", `"${timezone}" isn't a valid timezone, e.g. America/Chicago.`);
     }
-    await ctx.db.patch(userId, {
+    await ctx.db.patch(user._id, {
       ...(timezone !== undefined
         ? { timezone: timezone ?? undefined, timezoneSource: timezone === null ? "servers" : "chosen" }
         : {}),
       ...(hideFromLeaderboards !== undefined ? { hideFromLeaderboards } : {}),
-      ...(reminderDeliver !== undefined ? { reminderDeliver } : {}),
-      ...(privateReminders !== undefined ? { privateReminders } : {}),
     });
   },
 });
