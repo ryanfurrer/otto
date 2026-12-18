@@ -8,7 +8,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
 import { buildTrackerPattern, claudeConfigured, suggestTriggers, writeTrackerDescription, type BuiltPattern } from "./lib/claude";
-import { PATTERN_MAX } from "./lib/pattern";
+import { PATTERN_MAX, PATTERN_REQUEST_MAX } from "./lib/pattern";
 import { cleanTriggers, normalizeForMatch, REPLY_LIMITS } from "./lib/replies";
 import { fail, managerAction } from "./lib/functions";
 import { isOwner, limit } from "./lib/limits";
@@ -105,9 +105,6 @@ export const replyTriggers = managerAction({
     return { phrases: cleanTriggers(suggested).filter((p) => !have.has(normalizeForMatch(p))) };
   },
 });
-
-/** What a "Build with AI" description can be: a short line like "clanker, clanka and plurals". */
-export const PATTERN_REQUEST_MAX = 200;
 
 /**
  * "Build with AI" on a phrase tracker: a pattern from a plain-language

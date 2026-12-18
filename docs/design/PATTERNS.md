@@ -137,7 +137,9 @@ A status badge always says the status in words, so color is never the only signa
 | A setting | Saves the moment it changes (switches, segmented controls, pickers) |
 | A group of fields that only make sense together | A card with `SaveFooter`: Discard (while there are changes) and Save |
 
-Forms use `Field`, `FieldLabel`, `FieldDescription` and `FieldGroup`. A switch beside its
+Forms use `Field`, `FieldLabel`, `FieldDescription` and `FieldGroup`. A list of short
+text items (trigger phrases, a tracker's phrases) is a `PhraseInput`
+(`components/app/phrase-input.tsx`): chips, with Enter or a comma adding one. A switch beside its
 label uses `Field orientation="horizontal"`.
 
 **Tall dialogs.** `DialogContent` fits the screen and scrolls inside. Put the buttons in
@@ -189,6 +191,9 @@ Ghost, `size="xs"`, `AiMagicIcon`:
 
 - **"Write with AI"**, then **"Try another"**, fills in a text field.
 - **"Suggest with AI"** adds items to a list (like trigger phrases).
+- **"Build with AI"** opens a box under the field's label to describe what you want in
+  plain words, then fills the field (a tracker's pattern). Its button says "Build", then
+  "Try another" for the same description.
 
 **Chat (Ask Otto, not built yet).** Build it from shadcn's
 [AI Elements](https://ui.shadcn.com/docs/ai-elements), in their Base UI versions, added

@@ -6,16 +6,9 @@ import { useParams, useRouter } from "next/navigation"
 import { useAction, useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import { DEFAULT_ANNOUNCE_TEMPLATE, DEFAULT_RESCIND_TEMPLATE } from "@repo/backend/convex/lib/announce"
-import { DESCRIPTION_MAX, MAX_EMOJIS, MAX_PHRASES } from "@repo/backend/convex/lib/trackerLists"
+import { DESCRIPTION_MAX, MAX_EMOJIS } from "@repo/backend/convex/lib/trackerLists"
 import { Icon } from "@/components/ui/icon"
-import {
-  Add01Icon,
-  AiMagicIcon,
-  Alert02Icon,
-  Cancel01Icon,
-  Delete02Icon,
-  TallyFiveIcon,
-} from "@hugeicons/core-free-icons"
+import { AiMagicIcon, Alert02Icon, Delete02Icon, TallyFiveIcon } from "@hugeicons/core-free-icons"
 
 import { CopyLeaderboardLink } from "@/components/app/copy-leaderboard-link"
 import { SECTION_SCROLL_MARGIN, SectionNavLayout } from "@/components/app/section-nav"
@@ -24,7 +17,7 @@ import { EmojiField, EmojiGlyph, EmojiListField } from "@/components/app/emoji"
 import { BackLink } from "@/components/app/links"
 import { DangerZone } from "@/components/app/danger-zone"
 import { useGuild } from "@/components/app/guild-context"
-import { phraseList, reactionsText, trackerLabel } from "@/components/app/leaderboard-view"
+import { phraseCountText, reactionsText, trackerLabel } from "@/components/app/leaderboard-view"
 import { RolePicker } from "@/components/app/pickers"
 import { BackfillDialog, JobStatus, type Tracker } from "@/components/app/trackers/backfill"
 import {
@@ -33,6 +26,7 @@ import {
   UnreadableChannels,
   type AnnounceDraft,
 } from "@/components/app/trackers/fields"
+import { matchChanges, matchDraft, MatchFields, matchProblem, savedMatch } from "@/components/app/trackers/match-fields"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -75,14 +69,14 @@ function WriteWithAI({
   onWritten,
 }: {
   tracker: Tracker
-  draft: { name: string; description: string; emoji: string; emojis: string[]; phrases: string[] }
+  draft: { name: string; description: string; emoji: string; emojis: string[]; phrases: string[]; pattern: string }
   onWritten: (description: string) => void
 }) {
   const { guildId } = useGuild()
   const write = useAction(api.aiHelpers.trackerDescription)
   const [pending, setPending] = React.useState(false)
   const isPhrase = tracker.kind === "phrase"
-  const ready = draft.name.trim() && (isPhrase ? draft.phrases.length > 0 : draft.emojis.length > 0)
+  const ready = draft.name.trim() && (isPhrase ? draft.phrases.length > 0 || !!draft.pattern : draft.emojis.length > 0)
 
   return (
     <Button
@@ -99,6 +93,7 @@ function WriteWithAI({
             kind: tracker.kind,
             emojis: isPhrase ? [draft.emoji] : draft.emojis,
             phrases: isPhrase ? draft.phrases : [],
+            pattern: isPhrase && draft.pattern ? draft.pattern : undefined,
             current: draft.description || undefined,
           })
           onWritten(description)
@@ -276,33 +271,22 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
     description: tracker.description ?? "",
     emoji: tracker.emojiDisplay,
     emojis: tracker.emojis.map((e) => e.emojiDisplay),
-    phrases: tracker.phrases,
-    matchCase: tracker.matchCase,
+    match: matchDraft(tracker),
   })
   const { save, pending } = useSave(tracker)
-  const phrases = draft.phrases.map((p) => p.trim()).filter(Boolean)
   const invalid =
     !draft.name.trim() ||
-    (isPhrase
-      ? !draft.emoji.trim() || phrases.length === 0 || phrases.some((p) => p.length < 2)
-      : draft.emojis.length === 0)
-  const setPhrase = (i: number, phrase: string) =>
-    setDraft({ ...draft, phrases: draft.phrases.map((p, j) => (j === i ? phrase : p)) })
+    (isPhrase ? !draft.emoji.trim() || matchProblem(draft.match) !== null : draft.emojis.length === 0)
 
   return (
     <Card variant="plain" id="basics" className={SECTION_SCROLL_MARGIN}>
       <form
         onSubmit={(e) => {
           e.preventDefault()
+          if (isPhrase) setDraft({ ...draft, match: savedMatch(draft.match) })
           void save(
             isPhrase
-              ? {
-                  name: draft.name,
-                  description: draft.description,
-                  emoji: draft.emoji,
-                  phrases,
-                  matchCase: draft.matchCase,
-                }
+              ? { name: draft.name, description: draft.description, emoji: draft.emoji, ...matchChanges(draft.match) }
               : { name: draft.name, description: draft.description, emojis: draft.emojis }
           )
         }}
@@ -345,7 +329,11 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
                 </FieldLabel>
                 <WriteWithAI
                   tracker={tracker}
-                  draft={{ ...draft, phrases }}
+                  draft={{
+                    ...draft,
+                    phrases: draft.match.mode === "phrases" ? draft.match.phrases : [],
+                    pattern: draft.match.mode === "pattern" ? draft.match.pattern.trim() : "",
+                  }}
                   onWritten={(description) => setDraft({ ...draft, description })}
                 />
               </div>
@@ -376,61 +364,7 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
               </Field>
             )}
             {isPhrase && (
-              <>
-                <Field>
-                  <FieldLabel htmlFor="tracker-phrase-0">{draft.phrases.length > 1 ? "Phrases" : "Phrase"}</FieldLabel>
-                  <div className="flex flex-col gap-2">
-                    {draft.phrases.map((phrase, i) => (
-                      <div key={i} className="flex gap-2">
-                        <Input
-                          id={`tracker-phrase-${i}`}
-                          aria-label={`Phrase ${i + 1}`}
-                          maxLength={100}
-                          value={phrase}
-                          onChange={(e) => setPhrase(i, e.target.value)}
-                        />
-                        {draft.phrases.length > 1 && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            aria-label={`Remove "${phrase}"`}
-                            onClick={() => setDraft({ ...draft, phrases: draft.phrases.filter((_, j) => j !== i) })}
-                          >
-                            <Icon icon={Cancel01Icon} />
-                          </Button>
-                        )}
-                      </div>
-                    ))}
-                    {draft.phrases.length < MAX_PHRASES && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="w-fit"
-                        onClick={() => setDraft({ ...draft, phrases: [...draft.phrases, ""] })}
-                      >
-                        <Icon icon={Add01Icon} data-icon="inline-start" />
-                        Add phrase
-                      </Button>
-                    )}
-                  </div>
-                  <FieldDescription>
-                    Matches whole words anywhere in a message, once per message, even if it says several of them.
-                    &quot;ayo wtf&quot; matches &quot;bro ayo wtf?!&quot; but not &quot;kayo wtf&quot;.
-                  </FieldDescription>
-                </Field>
-                <Field orientation="horizontal">
-                  <FieldContent>
-                    <FieldLabel htmlFor="tracker-case">Match case</FieldLabel>
-                    <FieldDescription>Only count them with this exact capitalization.</FieldDescription>
-                  </FieldContent>
-                  <Switch
-                    id="tracker-case"
-                    checked={draft.matchCase}
-                    onCheckedChange={(matchCase) => setDraft({ ...draft, matchCase })}
-                  />
-                </Field>
-              </>
+              <MatchFields idPrefix="tracker" value={draft.match} onChange={(match) => setDraft({ ...draft, match })} />
             )}
           </FieldGroup>
         </CardContent>
@@ -622,9 +556,8 @@ function PastMessagesCard({
       <CardHeader>
         <CardTitle>Past messages</CardTitle>
         <CardDescription>
-          Count {tracker.kind === "phrase" ? `every ${phraseList(tracker.phrases)}` : reactionsText(tracker)} from
-          before Otto was watching. Nothing is counted twice, so it&apos;s safe to run again, and it never posts
-          announcements.
+          Count {tracker.kind === "phrase" ? phraseCountText(tracker) : reactionsText(tracker)} from before Otto was
+          watching. Nothing is counted twice, so it&apos;s safe to run again, and it never posts announcements.
         </CardDescription>
       </CardHeader>
       {job && (

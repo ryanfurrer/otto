@@ -27,6 +27,8 @@
 import { phraseRegex } from "./phrase";
 
 export const PATTERN_MAX = 200;
+/** How long a "Build with AI" description can be: a short line like "clanker, clanka and plurals". */
+export const PATTERN_REQUEST_MAX = 200;
 /** Discord's longest message (with Nitro). Longer text is cut before matching. */
 export const MATCH_TEXT_MAX = 4000;
 

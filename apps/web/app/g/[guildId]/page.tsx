@@ -99,7 +99,9 @@ export default function OverviewPage() {
                   {top.length === 0 ? (
                     <p className="text-sm text-muted-foreground">
                       {tracker.kind === "phrase"
-                        ? `Nobody has said ${phraseList(tracker.phrases)} yet this week.`
+                        ? tracker.pattern
+                          ? `No messages match /${tracker.pattern}/ yet this week.`
+                          : `Nobody has said ${phraseList(tracker.phrases)} yet this week.`
                         : "Nobody yet this week."}
                     </p>
                   ) : (
