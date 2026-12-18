@@ -364,6 +364,12 @@ export default defineSchema({
     phrase: v.optional(v.string()),
     /** Phrase trackers: more phrases that count the same as `phrase`. */
     extraPhrases: v.optional(v.array(v.string())),
+    /**
+     * Phrase trackers in pattern mode: a regular expression to look for
+     * instead of phrases (then `phrase` and `extraPhrases` are unset). Checked
+     * for speed before it's saved; see lib/pattern.ts.
+     */
+    pattern: v.optional(v.string()),
     /** Phrase trackers: match upper/lower case exactly. Default: ignore case. */
     matchCase: v.optional(v.boolean()),
     /**

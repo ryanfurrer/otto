@@ -1,0 +1,260 @@
+/**
+ * Phrase trackers in pattern mode: saving a pattern (checked for safety),
+ * switching between phrases and a pattern, and "Build with AI".
+ */
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { api } from "./_generated/api";
+import { addGuild, newBackend } from "./test.setup";
+
+const SECRET = "test-bot-secret";
+beforeEach(() => vi.stubEnv("BOT_SECRET", SECRET));
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+type Backend = ReturnType<typeof newBackend>;
+
+/** A manager running a /tracker command. */
+const bot = { secret: SECRET, userId: "manager", isAdmin: true, roleIds: [] };
+
+const createPattern = (t: Backend, pattern: string, name = "Clanker") =>
+  t.mutation(api.trackers.create, { guildId: "g1", bot, kind: "phrase", name, emoji: "🤖", pattern });
+
+test("a pattern tracker saves the pattern and no phrases", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  const tracker = await createPattern(t, "  \\bclank(a|er)s?\\b ");
+  expect(tracker.pattern).toBe("\\bclank(a|er)s?\\b");
+  expect(tracker.phrases).toEqual([]);
+  expect(tracker.matchCase).toBe(false);
+
+  const live = await t.query(api.trackers.liveForBot, { secret: SECRET });
+  expect(live[0].trackers[0]).toMatchObject({ kind: "phrase", pattern: "\\bclank(a|er)s?\\b", phrases: [] });
+
+  const log = await t.run((ctx) => ctx.db.query("auditLog").collect());
+  expect(log.at(-1)?.details).toBe("🤖 Clanker (/\\bclank(a|er)s?\\b/)");
+});
+
+test("unsafe, broken and too-broad patterns are refused", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await expect(createPattern(t, "(a+)+b")).rejects.toThrow(/repeat a group/);
+  await expect(createPattern(t, ".*.*x")).rejects.toThrow(/only one open-ended repeat/);
+  await expect(createPattern(t, "clank(")).rejects.toThrow(/isn't a valid pattern/);
+  await expect(createPattern(t, "x?")).rejects.toThrow(/empty messages/);
+  await expect(createPattern(t, "x".repeat(201))).rejects.toThrow(/up to 200/);
+  expect(await t.run((ctx) => ctx.db.query("trackers").collect())).toHaveLength(0);
+});
+
+test("phrases and a pattern can't both be given", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await expect(
+    t.mutation(api.trackers.create, {
+      guildId: "g1",
+      bot,
+      kind: "phrase",
+      name: "Both",
+      emoji: "🤖",
+      phrases: ["clanker"],
+      pattern: "\\bclanka\\b",
+    }),
+  ).rejects.toThrow(/not both/);
+});
+
+test("two trackers can't use the same pattern", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await createPattern(t, "\\bbru+h\\b", "Bruh");
+  await expect(createPattern(t, "\\bbru+h\\b", "Bruh 2")).rejects.toThrow(/Bruh.*already looks for that pattern/);
+});
+
+test("editing switches between phrases and a pattern", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  const made = await t.mutation(api.trackers.create, {
+    guildId: "g1",
+    bot,
+    kind: "phrase",
+    name: "Clanker",
+    emoji: "🤖",
+    phrases: ["clanker", "clanka"],
+  });
+  expect(made.pattern).toBeNull();
+
+  const toPattern = await t.mutation(api.trackers.update, {
+    guildId: "g1",
+    bot,
+    trackerId: made._id,
+    pattern: "\\bclank(a|er)s?\\b",
+  });
+  expect(toPattern).toMatchObject({ pattern: "\\bclank(a|er)s?\\b", phrases: [] });
+  const stored = await t.run((ctx) => ctx.db.get(made._id));
+  expect(stored?.phrase).toBeUndefined();
+  expect(stored?.extraPhrases).toBeUndefined();
+
+  // An unsafe edit changes nothing.
+  await expect(
+    t.mutation(api.trackers.update, { guildId: "g1", bot, trackerId: made._id, pattern: "(\\w+)+$" }),
+  ).rejects.toThrow(/repeat a group/);
+  expect((await t.run((ctx) => ctx.db.get(made._id)))?.pattern).toBe("\\bclank(a|er)s?\\b");
+
+  const back = await t.mutation(api.trackers.update, {
+    guildId: "g1",
+    bot,
+    trackerId: made._id,
+    phrases: ["clanker"],
+  });
+  expect(back).toMatchObject({ pattern: null, phrases: ["clanker"] });
+
+  const notes = (await t.run((ctx) => ctx.db.query("auditLog").collect())).map((row) => row.details);
+  expect(notes).toContain("Clanker: pattern → /\\bclank(a|er)s?\\b/");
+  expect(notes).toContain('Clanker: phrase → "clanker"');
+});
+
+test("changing match case checks the pattern again", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  // With case ignored, o+ can match the O after it, so this has two open-ended repeats.
+  const made = await t.mutation(api.trackers.create, {
+    guildId: "g1",
+    bot,
+    kind: "phrase",
+    name: "Loud",
+    emoji: "📢",
+    pattern: "Xo+O.*",
+    matchCase: true,
+  });
+  await expect(
+    t.mutation(api.trackers.update, { guildId: "g1", bot, trackerId: made._id, matchCase: false }),
+  ).rejects.toThrow(/only one open-ended repeat/);
+  expect((await t.run((ctx) => ctx.db.get(made._id)))?.matchCase).toBe(true);
+});
+
+test("a phrase tracker's matched messages count once, whatever the bot matched", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  const tracker = await createPattern(t, "\\bclank(a|er)s?\\b");
+  const result = await t.mutation(api.trackers.setPhraseMatches, {
+    secret: SECRET,
+    guildId: "g1",
+    messageId: "m1",
+    channelId: "c1",
+    at: Date.UTC(2026, 11, 17),
+    trackerIds: [tracker._id],
+    author: { userId: "u1", username: "u1", displayName: "U1", avatarUrl: "" },
+  });
+  expect(result.counted).toEqual(["Clanker"]);
+});
+
+// ------------------------------------------------------------ Build with AI
+
+/** Fake Claude: answers with `outputs` in turn, and keeps what it was asked. */
+function fakeClaude(outputs: { pattern: string; matches: string[]; nonMatches: string[] }[]) {
+  const requests: Record<string, unknown>[] = [];
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (!url.includes("anthropic.com")) throw new Error(`Unexpected fetch: ${url}`);
+    const body = JSON.parse(String(init?.body ?? "{}"));
+    requests.push(body);
+    const output = outputs[Math.min(requests.length - 1, outputs.length - 1)];
+    return new Response(
+      JSON.stringify({
+        id: `msg_${requests.length}`,
+        type: "message",
+        role: "assistant",
+        model: body.model,
+        content: [{ type: "text", text: JSON.stringify(output) }],
+        stop_reason: "end_turn",
+        stop_sequence: null,
+        usage: { input_tokens: 300, output_tokens: 80 },
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  });
+  return requests;
+}
+
+test("Build with AI returns a checked pattern and re-checked examples", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  vi.stubEnv("ANTHROPIC_API_KEY", "sk-test");
+  const requests = fakeClaude([
+    {
+      pattern: "\\bclank(?:a|er)s?\\b",
+      matches: ["you clanka", "clankers everywhere", "clank clank"],
+      nonMatches: ["clankerific", "you clanka"],
+    },
+  ]);
+  const built = await t.action(api.aiHelpers.trackerPattern, {
+    guildId: "g1",
+    bot,
+    description: "clanker, clanka, and plurals",
+    matchCase: false,
+  });
+  expect(built.pattern).toBe("\\bclank(?:a|er)s?\\b");
+  // Each example once, marked by what the pattern really does ("clank clank" doesn't count).
+  expect(built.examples).toEqual([
+    { text: "you clanka", counts: true },
+    { text: "clankers everywhere", counts: true },
+    { text: "clank clank", counts: false },
+    { text: "clankerific", counts: false },
+  ]);
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).toMatchObject({ model: "claude-haiku-5-5", output_config: { effort: "low" } });
+  expect(requests[0]).not.toHaveProperty("temperature");
+  expect(JSON.stringify(requests[0].messages)).toContain("clanker, clanka, and plurals");
+  // It counts toward the server's AI suggestions.
+  expect(await t.run((ctx) => ctx.db.query("aiHelperUsage").collect())).toHaveLength(1);
+});
+
+test("Build with AI tries once more when its pattern is refused", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  vi.stubEnv("ANTHROPIC_API_KEY", "sk-test");
+  const requests = fakeClaude([
+    { pattern: "(ha|he)+", matches: [], nonMatches: [] },
+    { pattern: "\\bh[ae](?:h[ae])+\\b", matches: ["hahaha"], nonMatches: ["ha"] },
+  ]);
+  const built = await t.action(api.aiHelpers.trackerPattern, {
+    guildId: "g1",
+    bot,
+    description: "laughing",
+    matchCase: false,
+  });
+  expect(built.pattern).toBe("\\bh[ae](?:h[ae])+\\b");
+  expect(requests).toHaveLength(2);
+  expect(JSON.stringify(requests[1].messages)).toContain("was refused");
+});
+
+test("Build with AI gives up after two refused patterns", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  vi.stubEnv("ANTHROPIC_API_KEY", "sk-test");
+  const requests = fakeClaude([{ pattern: ".*.*", matches: [], nonMatches: [] }]);
+  await expect(
+    t.action(api.aiHelpers.trackerPattern, { guildId: "g1", bot, description: "anything", matchCase: false }),
+  ).rejects.toThrow(/couldn't make a pattern/);
+  expect(requests).toHaveLength(2);
+});
+
+test("Build with AI needs Claude set up, a description, and stays within the limits", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await expect(
+    t.action(api.aiHelpers.trackerPattern, { guildId: "g1", bot, description: "clanker", matchCase: false }),
+  ).rejects.toThrow(/aren't set up/);
+
+  vi.stubEnv("ANTHROPIC_API_KEY", "sk-test");
+  await expect(
+    t.action(api.aiHelpers.trackerPattern, { guildId: "g1", bot, description: " ", matchCase: false }),
+  ).rejects.toThrow(/Describe what to count/);
+
+  fakeClaude([{ pattern: "\\bclanker\\b", matches: [], nonMatches: [] }]);
+  await t.action(api.aiHelpers.trackerPattern, { guildId: "g1", bot, description: "clanker", matchCase: false });
+  // The cooldown between AI suggestions applies here too.
+  await expect(
+    t.action(api.aiHelpers.trackerPattern, { guildId: "g1", bot, description: "clanker", matchCase: false }),
+  ).rejects.toThrow(/Try again in a few seconds/);
+});

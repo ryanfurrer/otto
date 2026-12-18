@@ -18,6 +18,7 @@ import { audit } from "./lib/audit";
 import { answerQuestion, claudeConfigured } from "./lib/claude";
 import { botAction, fail, getGuild, managerMutation, managerQuery } from "./lib/functions";
 import { isOwner, limit } from "./lib/limits";
+import { matchText } from "./lib/pattern";
 import { cleanTriggers, matchReply, REPLY_LIMITS } from "./lib/replies";
 import { countUse } from "./lib/usage";
 import { trackerEmojis, trackerKind, trackerPhrases } from "./trackers";
@@ -173,7 +174,7 @@ export const forAnswer = internalQuery({
     const setup = trackers.map((t) => {
       const how =
         trackerKind(t) === "phrase"
-          ? `counts messages that say ${trackerPhrases(t).map((p) => `"${p}"`).join(" or ")}`
+          ? `counts messages that ${matchText({ phrases: trackerPhrases(t), pattern: t.pattern })}`
           : `counts ${trackerEmojis(t).map((e) => e.emojiDisplay).join(" or ")} reactions`;
       const about = t.description ? ` ${t.description.replace(/\s+/g, " ").slice(0, 200)}` : "";
       return `Tracker ${t.emojiDisplay} ${t.name}: ${how}. Leaderboard: /${t.key}.${about}`;

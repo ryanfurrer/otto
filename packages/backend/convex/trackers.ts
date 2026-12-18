@@ -21,6 +21,7 @@ import {
   requireGuild,
 } from "./lib/functions";
 import { bucketsFor, type Bucket } from "./lib/periods";
+import { checkPattern } from "./lib/pattern";
 import { PHRASE_MAX, PHRASE_MIN } from "./lib/phrase";
 import { DESCRIPTION_MAX, MAX_EMOJIS, MAX_PHRASES } from "./lib/trackerLists";
 
@@ -39,7 +40,7 @@ export function trackerEmojis(t: Doc<"trackers">): ParsedEmoji[] {
   return trackerKind(t) === "reaction" ? [first, ...(t.extraEmojis ?? [])] : [first];
 }
 
-/** The phrases a phrase tracker counts, first one first. Empty for reaction trackers. */
+/** The phrases a phrase tracker counts, first one first. Empty for reaction trackers and patterns. */
 export function trackerPhrases(t: Doc<"trackers">): string[] {
   return t.phrase ? [t.phrase, ...(t.extraPhrases ?? [])] : [];
 }
@@ -55,7 +56,12 @@ function emojiFields([first, ...rest]: ParsedEmoji[]) {
 }
 
 function phraseFields([first, ...rest]: string[]) {
-  return { phrase: first, extraPhrases: rest.length > 0 ? rest : undefined };
+  return { phrase: first, extraPhrases: rest.length > 0 ? rest : undefined, pattern: undefined };
+}
+
+/** Pattern mode: the pattern, and no phrases. */
+function patternFields(pattern: string) {
+  return { phrase: undefined, extraPhrases: undefined, pattern };
 }
 
 export function publicTracker(t: Doc<"trackers">) {
@@ -67,6 +73,8 @@ export function publicTracker(t: Doc<"trackers">) {
     kind: trackerKind(t),
     phrase: t.phrase,
     phrases: trackerPhrases(t),
+    /** Phrase trackers in pattern mode: the regular expression they look for instead. */
+    pattern: t.pattern ?? null,
     emojis: trackerEmojis(t),
     matchCase: t.matchCase ?? false,
     emoji: t.emoji,
@@ -216,6 +224,7 @@ export const liveForBot = botQuery({
             kind: trackerKind(t),
             phrase: t.phrase,
             phrases: trackerPhrases(t),
+            pattern: t.pattern ?? null,
             matchCase: t.matchCase ?? false,
           })),
       })),
@@ -289,6 +298,18 @@ function checkPhrases(existing: Doc<"trackers">[], inputs: string[], selfId?: Id
   return phrases;
 }
 
+/**
+ * Check a phrase tracker's pattern: it has to be valid and safe to run on
+ * every message (lib/pattern.ts). Two trackers can't use the same pattern.
+ */
+function checkTrackerPattern(existing: Doc<"trackers">[], input: string, matchCase: boolean, selfId?: Id<"trackers">) {
+  const checked = checkPattern(input, matchCase);
+  if (!checked.ok) fail("INVALID", checked.error);
+  const clash = existing.find((t) => t._id !== selfId && t.pattern === checked.pattern);
+  if (clash) fail("CONFLICT", `"${clash.name}" already looks for that pattern.`);
+  return checked.pattern;
+}
+
 /** Tidy a description. Empty means none. */
 function checkDescription(input: string) {
   const description = input.trim().replace(/\s+/g, " ");
@@ -313,6 +334,8 @@ export const create = managerMutation({
     phrase: v.optional(v.string()),
     /** Phrase trackers: every phrase to count. Replaces `phrase`. */
     phrases: v.optional(v.array(v.string())),
+    /** Phrase trackers: a regular expression to look for instead of phrases. */
+    pattern: v.optional(v.string()),
     matchCase: v.optional(v.boolean()),
     access: v.optional(vTrackerAccess),
     roleIds: v.optional(v.array(v.string())),
@@ -330,8 +353,11 @@ export const create = managerMutation({
       kind === "reaction"
         ? checkEmojis(existing, args.emojis ?? (args.emoji !== undefined ? [args.emoji] : []))
         : [checkEmoji(args.emoji ?? "💬")];
-    const phrases =
-      kind === "phrase" ? checkPhrases(existing, args.phrases ?? (args.phrase !== undefined ? [args.phrase] : [])) : [];
+    const phraseInputs = args.phrases ?? (args.phrase !== undefined ? [args.phrase] : []);
+    const usePattern = kind === "phrase" && !!args.pattern?.trim();
+    if (usePattern && phraseInputs.some((p) => p.trim())) fail("INVALID", "Give phrases or a pattern, not both.");
+    const pattern = usePattern ? checkTrackerPattern(existing, args.pattern!, args.matchCase ?? false) : undefined;
+    const phrases = kind === "phrase" && !usePattern ? checkPhrases(existing, phraseInputs) : [];
 
     const id = await ctx.db.insert("trackers", {
       guildId,
@@ -339,7 +365,9 @@ export const create = managerMutation({
       name,
       description: args.description === undefined ? undefined : checkDescription(args.description),
       kind,
-      ...(kind === "phrase" ? { ...phraseFields(phrases), matchCase: args.matchCase ?? false } : {}),
+      ...(kind === "phrase"
+        ? { ...(pattern !== undefined ? patternFields(pattern) : phraseFields(phrases)), matchCase: args.matchCase ?? false }
+        : {}),
       ...emojiFields(emojis),
       // Phrase trackers count whoever says it.
       access: kind === "reaction" ? (args.access ?? "everyone") : "everyone",
@@ -354,7 +382,9 @@ export const create = managerMutation({
       guildId,
       ctx.actor,
       "tracker.create",
-      kind === "phrase" ? `${emojis[0].emojiDisplay} ${name} (${quoted(phrases)})` : `${displayed(emojis)} ${name}`,
+      kind === "phrase"
+        ? `${emojis[0].emojiDisplay} ${name} (${pattern !== undefined ? `/${pattern}/` : quoted(phrases)})`
+        : `${displayed(emojis)} ${name}`,
     );
     return publicTracker((await ctx.db.get(id))!);
   },
@@ -378,8 +408,10 @@ export const update = managerMutation({
     emojis: v.optional(v.array(v.string())),
     /** Phrase trackers: the new first phrase (the others stay). */
     phrase: v.optional(v.string()),
-    /** Phrase trackers: every phrase to count. */
+    /** Phrase trackers: every phrase to count. Switches a pattern tracker back to phrases. */
     phrases: v.optional(v.array(v.string())),
+    /** Phrase trackers: a regular expression to look for instead of phrases. Switches to pattern mode. */
+    pattern: v.optional(v.string()),
     matchCase: v.optional(v.boolean()),
     access: v.optional(vTrackerAccess),
     roleIds: v.optional(v.array(v.string())),
@@ -436,12 +468,23 @@ export const update = managerMutation({
       const current = trackerPhrases(tracker);
       const inputs =
         changes.phrases ?? (changes.phrase !== undefined ? [changes.phrase, ...current.slice(1)] : undefined);
-      if (inputs !== undefined) {
+      const matchCase = changes.matchCase ?? tracker.matchCase ?? false;
+      if (changes.pattern?.trim()) {
+        if (inputs?.some((p) => p.trim())) fail("INVALID", "Give phrases or a pattern, not both.");
+        const pattern = checkTrackerPattern(await trackersFor(ctx, guildId), changes.pattern, matchCase, trackerId);
+        if (pattern !== tracker.pattern) {
+          Object.assign(patch, patternFields(pattern));
+          notes.push(`pattern → /${pattern}/`);
+        }
+      } else if (inputs !== undefined) {
         const phrases = checkPhrases(await trackersFor(ctx, guildId), inputs, trackerId);
-        if (quoted(phrases) !== quoted(current)) {
+        if (tracker.pattern !== undefined || quoted(phrases) !== quoted(current)) {
           Object.assign(patch, phraseFields(phrases));
           notes.push(`${phrases.length === 1 ? "phrase" : "phrases"} → ${quoted(phrases)}`);
         }
+      } else if (tracker.pattern !== undefined && changes.matchCase !== undefined) {
+        // Matching case changes how the pattern reads, so check it again.
+        checkTrackerPattern(await trackersFor(ctx, guildId), tracker.pattern, matchCase, trackerId);
       }
       if (changes.matchCase !== undefined && changes.matchCase !== (tracker.matchCase ?? false)) {
         patch.matchCase = changes.matchCase;
