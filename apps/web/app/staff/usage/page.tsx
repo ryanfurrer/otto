@@ -13,6 +13,7 @@ import { Icon } from "@/components/ui/icon"
 import { Analytics01Icon } from "@hugeicons/core-free-icons"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { featureLabel } from "@/lib/feature-labels"
 
 type Usage = FunctionReturnType<typeof api.staff.usage>
 type AiSpend = FunctionReturnType<typeof api.staff.aiSpend>
@@ -36,7 +37,7 @@ function labelOf(feature: string) {
   if (prefix === "command") return name === "tracker" ? "Tracker commands" : name
   if (prefix === "app") return name
   if (prefix === "mention") return name === "other" ? "@Otto (anything else)" : `@Otto ${name}`
-  return feature.charAt(0).toUpperCase() + feature.slice(1)
+  return featureLabel(feature)
 }
 
 const number = new Intl.NumberFormat()
