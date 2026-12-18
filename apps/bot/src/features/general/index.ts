@@ -7,6 +7,7 @@ import {
 } from "discord.js";
 import { api, convex, secret } from "../../core/convex";
 import { env } from "../../core/env";
+import { forgetPermissions, reportPermissions } from "../../core/permissions";
 import { on, type Feature } from "../../core/types";
 
 function guildInfo(guild: Guild) {
@@ -58,6 +59,8 @@ export const general: Feature = {
           secret: secret(),
           guilds: client.guilds.cache.map(guildInfo),
         });
+        // After the sync, which makes the servers' rows.
+        for (const guild of client.guilds.cache.values()) await reportPermissions(guild);
       },
       true,
     ),
@@ -67,12 +70,22 @@ export const general: Feature = {
         guild: guildInfo(guild),
       });
       console.log(`${created ? "Joined" : "Rejoined"} ${guild.name} (${guild.id})`);
+      await reportPermissions(guild);
+    }),
+    // Someone changed what Otto's role can do (a manager approving "Update permissions" does).
+    on(Events.GuildRoleUpdate, async (_old, role) => {
+      if (role.managed && role.guild.members.me?.roles.botRole?.id === role.id) await reportPermissions(role.guild);
+    }),
+    // ...or gave Otto or took away one of its roles.
+    on(Events.GuildMemberUpdate, async (_old, member) => {
+      if (member.id === member.client.user.id) await reportPermissions(member.guild);
     }),
     on(Events.GuildUpdate, async (_old, guild) => {
       await convex().mutation(api.guilds.syncFromBot, { secret: secret(), guild: guildInfo(guild) });
     }),
     on(Events.GuildDelete, async (guild) => {
       if (!guild.available) return; // Outage, not a removal.
+      forgetPermissions(guild.id);
       await convex().mutation(api.guilds.leaveFromBot, { secret: secret(), guildId: guild.id });
       console.log(`Removed from ${guild.name} (${guild.id})`);
     }),

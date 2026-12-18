@@ -2,6 +2,7 @@
 
 import { useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
+import { channelNeedsText } from "@repo/backend/convex/lib/postProblems"
 import { hourLabel, WEEKDAYS, type Frequency } from "@repo/backend/convex/lib/schedule"
 
 import { useGuild } from "@/components/app/guild-context"
@@ -102,8 +103,7 @@ export function ScheduleFields({ value, onChange }: { value: ScheduleForm; onCha
         <FieldDescription>
           {limits?.postChannels != null &&
             `Up to ${limits.postChannels} ${limits.postChannels === 1 ? "channel" : "channels"}. `}
-          Leave it empty to post in the channel being summarized. Otto needs Send Messages and Embed Links wherever it
-          posts.
+          Leave it empty to post in the channel being summarized. {channelNeedsText("summaries")}
         </FieldDescription>
       </Field>
       <Field>

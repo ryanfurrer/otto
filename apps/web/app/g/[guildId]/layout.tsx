@@ -21,6 +21,7 @@ import {
 import { AppShell, type NavGroup } from "@/components/app/app-shell"
 import { ASK_OTTO_ICON, AskOttoLink } from "@/components/app/ask-otto/ask-otto-link"
 import { GuildProvider } from "@/components/app/guild-context"
+import { PermissionNotice } from "@/components/app/permission-notice"
 import { ServerSwitcher } from "@/components/app/server-switcher"
 import { SignInCard } from "@/components/app/sign-in-card"
 import { Button } from "@/components/ui/button"
@@ -184,6 +185,8 @@ function ManageShell({ guildId, children }: { guildId: string; children: React.R
       title={current.label}
     >
       <title>{settings ? `${current.label} for ${settings.name}` : current.label}</title>
+      {/* Ask Otto shows its own, which also covers the permissions only it needs. */}
+      {current.href !== "/ask" && <PermissionNotice className="max-w-3xl" />}
       {children}
       <AskOttoLink guildId={guildId} />
     </AppShell>

@@ -11,6 +11,7 @@ import { internalAction, internalMutation, internalQuery } from "./_generated/se
 import { announceTemplate, ordinal, renderAnnouncement } from "./lib/announce";
 import { DiscordApiError, discordRequest, everyoneCanView, postMessage, userAvatarUrl } from "./lib/discord";
 import { failingChannels, notePostFailure, notePostSuccess } from "./lib/postFailures";
+import { allowOttoText, FEATURE_NEEDS } from "./lib/postProblems";
 import { SUMMARY_COLOR } from "./lib/summaryEmbed";
 
 export const context = internalQuery({
@@ -156,7 +157,7 @@ async function quoteEmbed(
 function failure(error: unknown) {
   if (error instanceof DiscordApiError) {
     if (error.status === 403) {
-      return "Otto isn't allowed to post in the announcement channel. Give it View Channel and Send Messages there.";
+      return `Otto can't post in the announcement channel. ${allowOttoText(FEATURE_NEEDS.announcements)}`;
     }
     if (error.status === 404) return "The announcement channel no longer exists. Pick another one.";
   }

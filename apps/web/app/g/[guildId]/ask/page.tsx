@@ -13,6 +13,7 @@ import { DraftCard, useDraftForm, type AgentDraft, type Saved } from "@/componen
 import { useGuild } from "@/components/app/guild-context"
 import { TEXT_LINK } from "@/components/app/links"
 import { ListLimitFooter } from "@/components/app/list-limit"
+import { PermissionNotice } from "@/components/app/permission-notice"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
 import { Button } from "@/components/ui/button"
@@ -56,6 +57,9 @@ const STARTERS = ["Count 🙌 reactions as kudos", "Alert when a streamer goes l
  */
 const FILL_WINDOW = "h-[calc(100svh-5.5rem)] md:h-[calc(100svh-6.5rem)] min-h-96"
 
+/** Inside that, below the permissions notice when there is one. */
+const FILL = "min-h-0 flex-1"
+
 /**
  * Unlike other admin pages, Ask Otto is centered: it's a chat, and its empty
  * state sits in the middle. The draft layout is wider, so it fills the page.
@@ -74,6 +78,15 @@ const KIND_PAGES: Record<AgentDraft["kind"], [path: string, name: string]> = {
  * it's Otto's last message. Either way it's the feature's normal form.
  */
 export default function AskOttoPage() {
+  return (
+    <div className={cn("flex flex-col gap-4", FILL_WINDOW)}>
+      <PermissionNotice context="askOtto" className={cn(COLUMN, "shrink-0")} />
+      <AskOtto />
+    </div>
+  )
+}
+
+function AskOtto() {
   const { guildId } = useGuild()
   const current = useQuery(api.agent.current, { guildId })
   const wide = useMediaQuery("(min-width: 64rem)")
@@ -99,7 +112,7 @@ export default function AskOttoPage() {
   const close = useMutation(api.agent.close)
 
   if (current === undefined || conversationId === undefined) {
-    return <Skeleton className={cn(COLUMN, FILL_WINDOW)} />
+    return <Skeleton className={cn(COLUMN, FILL)} />
   }
   if (!current.available || current.perDay === 0) return <Unavailable off={current.available} />
 
@@ -152,7 +165,7 @@ export default function AskOttoPage() {
   // Nothing started yet (or the last one is done): what Otto can do, and the day's count.
   if (conversationId === null || conversation === null) {
     return (
-      <div className={cn("flex flex-col gap-4", COLUMN, FILL_WINDOW)}>
+      <div className={cn("flex flex-col gap-4", COLUMN, FILL)}>
         <Empty className="min-h-0 flex-1">
           <EmptyHeader>
             <EmptyMedia>
@@ -178,7 +191,7 @@ export default function AskOttoPage() {
     )
   }
 
-  if (conversation === undefined) return <Skeleton className={cn(COLUMN, FILL_WINDOW)} />
+  if (conversation === undefined) return <Skeleton className={cn(COLUMN, FILL)} />
 
   const draft = conversation.draft
   const draftCard = draft && draftForm && (
@@ -209,7 +222,7 @@ export default function AskOttoPage() {
 
   if (!wide) {
     return (
-      <div className={cn("flex flex-col gap-4", COLUMN, FILL_WINDOW)}>
+      <div className={cn("flex flex-col gap-4", COLUMN, FILL)}>
         {thread}
         {box}
         {lowOnConversations && <UsageLine usage={current} />}
@@ -218,7 +231,7 @@ export default function AskOttoPage() {
   }
 
   return (
-    <div className={cn("mx-auto grid w-full max-w-6xl grid-cols-2 grid-rows-[minmax(0,1fr)] gap-6", FILL_WINDOW)}>
+    <div className={cn("mx-auto grid w-full max-w-6xl grid-cols-2 grid-rows-[minmax(0,1fr)] gap-6", FILL)}>
       <div className="flex min-h-0 flex-col gap-4">
         {thread}
         {box}

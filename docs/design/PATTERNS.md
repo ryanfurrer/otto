@@ -357,12 +357,30 @@ The backend checks the role on every change too; the UI only explains it.
 **When Otto can't post.** If Discord refuses a post Otto makes on its own (a live alert,
 a scheduled summary, a tracker announcement), it's recorded in
 `postFailures` and shown with `PostProblems` (`components/app/post-problems.tsx`): a
-warning Alert naming the channel and the permissions Otto needs there. Overview shows
+warning Alert naming the channel and how to allow what Otto is missing there. Overview shows
 every problem, each with a link to the page that fixes it; a feature's page passes
 `feature` to show only its own. A new feature that posts on its own calls
 `notePostFailure` and `notePostSuccess` (`convex/lib/postFailures.ts`) around the post.
 Only channels a manager picks count: reminders go where members set them, so a refused
 one falls back to a DM instead of showing here.
+
+**When Otto needs a permission.** The Discord permissions Otto asks for live in one list,
+`packages/backend/convex/lib/permissions.ts`. When a feature needs a new one, add an
+entry there with the feature it's for and when a server needs it (`relevant`), and
+nothing else. The invite link, the README link, the bot's own links, the "Update
+permissions" button on Otto's "can't do that here" replies and the dashboard's "Otto
+needs more permissions" banner (`PermissionNotice`, at the top of every server page) all
+read that list. The banner only lists what Otto's role is missing and the server needs,
+and goes away once the bot reports the new permissions. A new `relevant` rule is one
+case in `ruleApplies` (`convex/guilds.ts`), from data the backend already has. Where Otto
+says it's missing a permission, use `missingPermissionReply` (`apps/bot/src/core/permissions.ts`)
+so the reply says who can approve it and carries the button. That's only for permissions
+on Otto's role; a channel's own settings (like Send Messages in one channel) can't be
+fixed by re-authorizing, so those get no button. They say what to do instead, in the
+one sentence from `allowOttoText` (`convex/lib/postProblems.ts`): "Open #live's
+settings, go to Permissions, and allow Otto's role to Send Messages and Embed Links."
+Use it, or `cantPostInText` and `channelNeedsText`, in bot replies and the dashboard
+alike, and name the exact permissions that are missing.
 
 ## Feature switches
 
