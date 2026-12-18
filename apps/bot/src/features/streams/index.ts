@@ -91,20 +91,19 @@ const streams: SlashCommand = {
             ?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks]);
 
         let channel = interaction.options.getChannel("channel");
-        // No channel given: the server's default, unless it's gone or Otto can't post there.
+        // No channel given: the server's default, unless Otto can't post there.
+        // A deleted default counts as none, so this channel is used without a note.
         let note = "";
         if (!channel) {
           const { liveAlertChannelId } = await convex().query(api.guilds.getSettings, base);
-          if (liveAlertChannelId) {
-            const fallback = interaction.guild.channels.cache.get(liveAlertChannelId);
+          const fallback = liveAlertChannelId ? interaction.guild.channels.cache.get(liveAlertChannelId) : undefined;
+          if (fallback) {
             const postsHere =
-              fallback?.type === ChannelType.GuildText || fallback?.type === ChannelType.GuildAnnouncement;
-            if (fallback && postsHere && canPost(fallback)) {
+              fallback.type === ChannelType.GuildText || fallback.type === ChannelType.GuildAnnouncement;
+            if (postsHere && canPost(fallback)) {
               channel = fallback;
             } else {
-              note = fallback
-                ? ` I can't post in <#${liveAlertChannelId}>, the default live alert channel, so I used this one.`
-                : " The default live alert channel is gone, so I used this one. Pick a new default on the dashboard's Live alerts page.";
+              note = ` I can't post in <#${fallback.id}>, the default live alert channel, so I used this one.`;
             }
           }
         }
