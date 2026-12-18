@@ -8,6 +8,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { vAnnounce, vChannelMode, vTrackerAccess, vTrackerKind } from "./schema";
 import { checkAnnounceTemplate } from "./lib/announce";
+import { boardEmojiTotals } from "./lib/boards";
 import { countsInChannel, MAX_FILTER_CHANNELS, type ChannelMode } from "./lib/channels";
 import { audit } from "./lib/audit";
 import { normalizeEmoji, parseEmoji, type ParsedEmoji } from "./lib/emoji";
@@ -180,17 +181,26 @@ export const list = managerQuery({
   },
 });
 
-/** How much a tracker has counted, for its dashboard page. */
+/**
+ * How much a tracker has counted, for its dashboard page. `emojis` is each
+ * emoji's all-time uses across everyone, added up from the rows this already
+ * reads, so it costs no extra reads or writes. Null for phrase trackers, and
+ * while older rows have no breakdown.
+ */
 export const summary = managerQuery({
   args: { trackerId: v.id("trackers") },
   handler: async (ctx, { guildId, trackerId }) => {
-    await requireTracker(ctx, guildId, trackerId);
+    const tracker = await requireTracker(ctx, guildId, trackerId);
     const rows = await ctx.db
       .query("trackerTotals")
       .withIndex("by_board", (q) => q.eq("trackerId", trackerId).eq("period", "all").eq("bucket", "all"))
       .collect();
     const counted = rows.filter((r) => r.count > 0);
-    return { total: counted.reduce((sum, r) => sum + r.count, 0), people: counted.length };
+    return {
+      total: counted.reduce((sum, r) => sum + r.count, 0),
+      people: counted.length,
+      emojis: trackerKind(tracker) === "reaction" ? boardEmojiTotals(counted) : null,
+    };
   },
 });
 

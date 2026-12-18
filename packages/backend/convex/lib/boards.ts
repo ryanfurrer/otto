@@ -66,3 +66,19 @@ export async function standingOn(
   }
   return { count, rank: ahead + 1 };
 }
+
+/**
+ * A whole board's uses of each emoji, from its per-person rows: "🚩 412, 🟨 98
+ * across everyone". Hidden people count here (they aren't named). Null when a
+ * counted row has no breakdown yet (from before breakdowns; see
+ * `trackers.fillEmojiBreakdowns`), since the sum would come up short.
+ */
+export function boardEmojiTotals(rows: { count: number; emojis?: { emoji: string; count: number }[] }[]) {
+  const totals = new Map<string, number>();
+  for (const row of rows) {
+    if (row.count <= 0) continue;
+    if (!row.emojis) return null;
+    for (const { emoji, count } of row.emojis) totals.set(emoji, (totals.get(emoji) ?? 0) + count);
+  }
+  return [...totals].filter(([, count]) => count > 0).map(([emoji, count]) => ({ emoji, count }));
+}

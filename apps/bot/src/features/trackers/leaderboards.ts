@@ -36,6 +36,8 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
     tracker: tracker.key,
     period,
     limit: 10,
+    // One read of the whole board per command; live pages don't ask for it.
+    emojiTotals: true,
   });
   // Opens the web leaderboard on this same tracker and period.
   const url =
@@ -51,6 +53,8 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
       .filter((e) => e.count > 0)
       .map((e) => `${e.display} ${e.count}`)
       .join("  ");
+  // "🙌 412  👏 98 across everyone" in this period, for trackers with more than one emoji.
+  const totals = breakdown ? byEmoji(board.emojiTotals ?? undefined) : "";
   const rows = (withBreakdown: boolean) =>
     board.entries.map((e) => {
       const line = `${medal(e.rank)} <@${e.userId}> (**${e.count}**)`;
@@ -78,6 +82,7 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
       [
         ...(board.tracker.description ? [`-# ${board.tracker.description}`] : []),
         ...(breakdown ? [`-# Counts ${emojis.map((e) => e.emojiDisplay).join(" ")}`] : []),
+        ...(totals ? [`-# ${totals} across everyone`] : []),
         ...(board.tracker.description || breakdown ? [""] : []),
         ...lines,
       ].join("\n"),

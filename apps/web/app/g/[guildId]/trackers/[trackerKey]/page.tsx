@@ -24,7 +24,7 @@ import { EmojiField, EmojiGlyph, EmojiListField } from "@/components/app/emoji"
 import { BackLink } from "@/components/app/links"
 import { DangerZone } from "@/components/app/danger-zone"
 import { useGuild } from "@/components/app/guild-context"
-import { phraseList, reactionsText, trackerLabel } from "@/components/app/leaderboard-view"
+import { EmojiBreakdown, phraseList, reactionsText, trackerLabel } from "@/components/app/leaderboard-view"
 import { RolePicker } from "@/components/app/pickers"
 import { BackfillDialog, JobStatus, type Tracker } from "@/components/app/trackers/backfill"
 import {
@@ -195,6 +195,10 @@ function TrackerHeader({ tracker, running }: { tracker: Tracker; running: boolea
   const summary = useQuery(api.trackers.summary, { guildId, trackerId: tracker._id })
   const settings = useQuery(api.guilds.getSettings, { guildId })
   const countFormat = new Intl.NumberFormat()
+  // Trackers with more than one emoji also show each one's uses across everyone.
+  const emojiTotals = tracker.emojis.length > 1 && summary?.total ? summary.emojis : null
+  // One person reacting with two of the emoji counts once in the total.
+  const overlaps = emojiTotals && emojiTotals.reduce((sum, e) => sum + e.count, 0) > (summary?.total ?? 0)
 
   const toggle = async (enabled: boolean) => {
     try {
@@ -218,7 +222,7 @@ function TrackerHeader({ tracker, running }: { tracker: Tracker; running: boolea
               </Badge>
               <Badge variant="outline">{tracker.kind === "phrase" ? "Phrase" : "Emoji reactions"}</Badge>
             </h2>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm text-pretty text-muted-foreground">
               {summary === undefined
                 ? " "
                 : summary.total === 0
@@ -226,6 +230,12 @@ function TrackerHeader({ tracker, running }: { tracker: Tracker; running: boolea
                   : `${countFormat.format(summary.total)} counted all-time, for ${countFormat.format(summary.people)} ${summary.people === 1 ? "person" : "people"}.`}
               {!tracker.enabled && " Counting is off."}
             </p>
+            {emojiTotals && <EmojiBreakdown emojis={tracker.emojis} counts={emojiTotals} />}
+            {overlaps && (
+              <p className="text-xs text-pretty text-muted-foreground">
+                Someone reacting with more than one of these on a message counts once in the total.
+              </p>
+            )}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">

@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { addGuild, newBackend } from "./test.setup";
+import { addGuild, newBackend, signIn } from "./test.setup";
 
 const SECRET = "test-bot-secret";
 beforeEach(() => vi.stubEnv("BOT_SECRET", SECRET));
@@ -218,6 +218,138 @@ test("recounting a tracker keeps the breakdown", async () => {
   const row = await allTime(t, kudos);
   expect(row?.count).toBe(2);
   expect(sorted(row?.emojis)).toEqual([
+    { emoji: "👏", count: 2 },
+    { emoji: "🙌", count: 1 },
+  ]);
+});
+
+// ------------------------------------------------------- board-wide totals
+
+/** A manager signed in to the dashboard. */
+async function asManager(t: Backend, guildId: string) {
+  const { as, discordId } = await signIn(t);
+  await t.run((ctx) =>
+    ctx.db.insert("permissionCache", {
+      guildId,
+      discordId,
+      isMember: true,
+      canManage: true,
+      isAdmin: false,
+      checkedAt: Date.now(),
+    }),
+  );
+  return as;
+}
+
+/** Two authors, so totals have to add up more than one row. */
+const reactTo = (t: Backend, guildId: string, emoji: string, reactorId: string, targetId: string, messageId: string) =>
+  t.mutation(api.trackers.recordReaction, {
+    secret: SECRET,
+    guildId,
+    emoji,
+    messageId,
+    channelId: "c1",
+    reactor: { userId: reactorId, isAdmin: false, roleIds: [] },
+    targetId,
+    profiles: [],
+  });
+
+test("the tracker page adds up each emoji across everyone", async () => {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const kudos = await addKudos(t, guildId);
+  await reactTo(t, guildId, "🙌", "fan1", "author1", "m1");
+  await reactTo(t, guildId, "👏", "fan1", "author1", "m1");
+  await reactTo(t, guildId, "🙌", "fan2", "author2", "m2");
+  await reactTo(t, guildId, "🙌", "fan3", "author2", "m3");
+
+  const as = await asManager(t, guildId);
+  const summary = await as.query(api.trackers.summary, { guildId, trackerId: kudos });
+  expect(summary.total).toBe(3);
+  expect(summary.people).toBe(2);
+  // fan1 used both on one message: once in the total, once each here.
+  expect(sorted(summary.emojis ?? undefined)).toEqual([
+    { emoji: "👏", count: 1 },
+    { emoji: "🙌", count: 3 },
+  ]);
+});
+
+test("hidden people still count toward the totals", async () => {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const kudos = await addKudos(t, guildId);
+  await t.run((ctx) =>
+    ctx.db.insert("users", {
+      discordId: "shy",
+      username: "shy",
+      name: "Shy",
+      avatarUrl: "",
+      hideFromLeaderboards: true,
+    }),
+  );
+  await reactTo(t, guildId, "👏", "fan1", "shy", "m1");
+  await reactTo(t, guildId, "🙌", "fan1", "author", "m2");
+
+  const as = await asManager(t, guildId);
+  const summary = await as.query(api.trackers.summary, { guildId, trackerId: kudos });
+  expect(sorted(summary.emojis ?? undefined)).toEqual([
+    { emoji: "👏", count: 1 },
+    { emoji: "🙌", count: 1 },
+  ]);
+});
+
+test("no totals while older rows have no breakdown", async () => {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const kudos = await addKudos(t, guildId);
+  await addOldCount(t, guildId, kudos);
+  await reactTo(t, guildId, "👏", "fan", "author2", "m1");
+
+  const as = await asManager(t, guildId);
+  const summary = await as.query(api.trackers.summary, { guildId, trackerId: kudos });
+  expect(summary.total).toBe(2);
+  expect(summary.emojis).toBeNull();
+});
+
+test("phrase trackers have no emoji totals", async () => {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const ayo = await t.run((ctx) =>
+    ctx.db.insert("trackers", {
+      guildId,
+      key: "ayo",
+      name: "Ayo",
+      kind: "phrase",
+      phrase: "ayo",
+      emoji: "😳",
+      emojiDisplay: "😳",
+      access: "everyone",
+      roleIds: [],
+      allowSelf: true,
+      enabled: true,
+      createdAt: 0,
+    }),
+  );
+  const as = await asManager(t, guildId);
+  const summary = await as.query(api.trackers.summary, { guildId, trackerId: ayo });
+  expect(summary).toEqual({ total: 0, people: 0, emojis: null });
+});
+
+test("the bot's leaderboard gets board totals only when it asks", async () => {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  await addKudos(t, guildId);
+  await reactTo(t, guildId, "🙌", "fan1", "author1", "m1");
+  await reactTo(t, guildId, "👏", "fan2", "author2", "m2");
+  await reactTo(t, guildId, "👏", "fan3", "author3", "m3");
+  const get = (emojiTotals?: boolean, limit?: number) =>
+    t.query(api.leaderboards.get, { botSecret: SECRET, guildId, tracker: "kudos", period: "week", emojiTotals, limit });
+
+  expect((await get()).emojiTotals).toBeNull();
+  // Totals cover everyone, not just the people shown.
+  const board = await get(true, 1);
+  expect(board.entries).toHaveLength(1);
+  expect(sorted(board.emojiTotals ?? undefined)).toEqual([
     { emoji: "👏", count: 2 },
     { emoji: "🙌", count: 1 },
   ]);

@@ -228,7 +228,7 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
 }
 
 /** How many times each of a tracker's emoji was used, in the tracker's order. Unused ones are left out. */
-function EmojiBreakdown({ emojis, counts }: { emojis: TrackerEmoji[]; counts: { emoji: string; count: number }[] }) {
+export function EmojiBreakdown({ emojis, counts }: { emojis: TrackerEmoji[]; counts: { emoji: string; count: number }[] }) {
   const byEmoji = new Map(counts.map((c) => [c.emoji, c.count]))
   const used = emojis.filter((e) => (byEmoji.get(e.emoji) ?? 0) > 0)
   if (used.length === 0) return null
@@ -237,7 +237,7 @@ function EmojiBreakdown({ emojis, counts }: { emojis: TrackerEmoji[]; counts: { 
       {used.map((e) => (
         <li key={e.emoji} className="flex items-center gap-1 tabular-nums">
           <EmojiGlyph display={e.emojiDisplay} imageUrl={e.emojiImageUrl} className="size-3.5" />
-          {byEmoji.get(e.emoji)}
+          {byEmoji.get(e.emoji)?.toLocaleString()}
         </li>
       ))}
     </ul>

@@ -14,7 +14,7 @@ import {
   PERMISSION_TTL_MS,
 } from "./lib/functions";
 import { leaderboardVisibility } from "./lib/visibility";
-import { topRows } from "./lib/boards";
+import { boardEmojiTotals, topRows } from "./lib/boards";
 import {
   PERIODS,
   bucketForDate,
@@ -280,6 +280,12 @@ export const get = query({
     /** Any date inside the wanted period: "2025", "2025-11" or "2025-11-03". Defaults to today. */
     date: v.optional(v.string()),
     limit: v.optional(v.number()),
+    /**
+     * Also add up each emoji's uses across the whole board (`emojiTotals`).
+     * That reads every row of the board, so only one-off reads (the bot's
+     * command) ask for it, not live pages. Multi-emoji reaction trackers only.
+     */
+    emojiTotals: v.optional(v.boolean()),
     botSecret: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
@@ -290,14 +296,28 @@ export const get = query({
     const limit = Math.min(Math.max(args.limit ?? 10, 1), 100);
 
     const entries = await rankedEntries(ctx, tracker._id, args.period, bucket, limit);
+    const board = boardTracker(tracker);
+    const emojiTotals =
+      args.emojiTotals && board.kind === "reaction" && board.emojis.length > 1
+        ? boardEmojiTotals(
+            await ctx.db
+              .query("trackerTotals")
+              .withIndex("by_board", (q) =>
+                q.eq("trackerId", tracker._id).eq("period", args.period).eq("bucket", bucket),
+              )
+              .collect(),
+          )
+        : null;
 
     return {
-      tracker: boardTracker(tracker),
+      tracker: board,
       period: args.period,
       bucket,
       label: bucketLabel(args.period, bucket),
       leaderboardVisibility: leaderboardVisibility(guild),
       entries,
+      /** Each emoji's uses across everyone on this board, when asked for. Null if not asked or not complete. */
+      emojiTotals,
     };
   },
 });
