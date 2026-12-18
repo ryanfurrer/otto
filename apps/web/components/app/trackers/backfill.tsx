@@ -13,7 +13,7 @@ import {
 } from "@hugeicons/core-free-icons"
 
 import { useGuild } from "@/components/app/guild-context"
-import { phraseList, reactionsText, trackerLabel } from "@/components/app/leaderboard-view"
+import { countedText, trackerLabel } from "@/components/app/leaderboard-view"
 import { ChannelSelect } from "@/components/app/pickers"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -242,7 +242,7 @@ export function BackfillDialog({
           <DialogTitle>Count past messages for {trackerLabel(tracker)}</DialogTitle>
           <DialogDescription>
             Otto reads the server&apos;s message history and counts{" "}
-            {tracker.kind === "phrase" ? `every ${phraseList(tracker.phrases)}` : reactionsText(tracker)} it finds.
+            {countedText(tracker)} it finds.
             Nothing is counted twice, so it&apos;s safe to run again.
           </DialogDescription>
         </DialogHeader>

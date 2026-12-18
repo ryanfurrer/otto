@@ -15,6 +15,13 @@ import { toast } from "@/components/ui/toast"
 export type Mode = "manage" | "member"
 
 /** The small tag next to the page title. */
+/**
+ * Where a page sits: one of the two modes, or an area off to the side of them that anyone can open from
+ * the account menu (the Otto staff area, Account settings). Side areas use the member grays and aren't
+ * remembered as a mode.
+ */
+export type Area = Mode | "staff" | "account"
+
 export const MODE_LABEL: Record<Mode, string> = { manage: "Admin", member: "Member" }
 
 /**
@@ -29,26 +36,26 @@ export function homeFor(mode: Mode | null | undefined) {
 }
 
 /**
- * Put the page in a mode (or the Otto staff area): sets the colors (on <html>, so menus and dialogs
+ * Put the page in a mode (or an area off to the side, like the Otto staff area): sets the colors (on <html>, so menus and dialogs
  * that open over the page match) and remembers it on the account.
  */
-export function useMode(mode: Mode | "staff") {
+export function useMode(mode: Area) {
   const { isAuthenticated } = useConvexAuth()
   const setMode = useMutation(api.member.setMode)
 
   React.useLayoutEffect(() => {
     const root = document.documentElement
-    // The staff area uses the member grays too.
-    if (mode === "member" || mode === "staff") root.dataset.mode = "member"
+    // The side areas use the member grays too.
+    if (mode !== "manage") root.dataset.mode = "member"
     else delete root.dataset.mode
     return () => {
       delete root.dataset.mode
     }
   }, [mode])
 
-  // The staff area isn't a mode people land in, so it isn't remembered.
+  // The side areas aren't modes people land in, so they aren't remembered.
   React.useEffect(() => {
-    if (isAuthenticated && mode !== "staff") setMode({ mode }).catch(() => {})
+    if (isAuthenticated && (mode === "manage" || mode === "member")) setMode({ mode }).catch(() => {})
   }, [isAuthenticated, mode, setMode])
 
   useDeviceTimezone(isAuthenticated)
@@ -74,7 +81,7 @@ function useDeviceTimezone(isAuthenticated: boolean) {
         if (set) {
           toast.add({
             title: `Your timezone is ${set}`,
-            description: "Otto set it from this device, for reminders. You can change it in your settings.",
+            description: "Otto set it from this device, for reminders. You can change it in Account settings.",
           })
         }
       })

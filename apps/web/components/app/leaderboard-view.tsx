@@ -27,9 +27,10 @@ type Tracker = {
   description?: string
   emojiDisplay: string
   emojiImageUrl?: string
-  /** Every emoji a reaction tracker counts. */
+  /** What it counts. Older callers leave it out. */
+  kind?: string
+  /** Every emoji a reaction or emoji use tracker counts. */
   emojis?: TrackerEmoji[]
-  kind?: "reaction" | "phrase"
   /** Reaction trackers: there's also a "Top reactors" view, ranking who reacts the most. */
   showTopReactors?: boolean
 }
@@ -53,6 +54,19 @@ export function phraseList(phrases: string[]) {
 export function reactionsText(t: { emojis: { emojiDisplay: string }[] }) {
   const displays = t.emojis.map((e) => e.emojiDisplay)
   return displays.some((d) => d.startsWith("<")) ? "reactions" : `${displays.join(" ")} reactions`
+}
+
+/** "messages with 💀 or 😭", or "messages with its emoji" when it uses server emoji. */
+export function usesText(t: { emojis: { emojiDisplay: string }[] }) {
+  const displays = t.emojis.map((e) => e.emojiDisplay)
+  return displays.some((d) => d.startsWith("<")) ? "messages with its emoji" : `messages with ${displays.join(" or ")}`
+}
+
+/** What a tracker counts, for a sentence: "every \"ayo wtf\"", "🙌 reactions" or "messages with 💀". */
+export function countedText(t: { kind: string; phrases: string[]; emojis: { emojiDisplay: string }[] }) {
+  if (t.kind === "phrase") return `every ${phraseList(t.phrases)}`
+  if (t.kind === "emojiUse") return usesText(t)
+  return reactionsText(t)
 }
 
 /**
@@ -261,7 +275,9 @@ function LeaderboardViewInner({
           )}
           {overlaps && (
             <p className="mt-3 text-xs text-muted-foreground">
-              Someone reacting with more than one of these on a message counts once in the total.
+              {(board?.tracker.kind ?? tracker.kind) === "emojiUse"
+                ? "A message using more than one of these counts once in the total."
+                : "Someone reacting with more than one of these on a message counts once in the total."}
             </p>
           )}
         </CardContent>

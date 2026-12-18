@@ -1,6 +1,6 @@
 /**
- * Count past messages: reads a server's message history and counts reactions
- * or phrases that happened before the tracker existed (or while the bot was
+ * Count past messages: reads a server's message history and counts reactions,
+ * phrases or emoji use that happened before the tracker existed (or while the bot was
  * offline).
  *
  * Each run is a scheduled action that reads up to RUN_PAGES pages (100
@@ -36,6 +36,7 @@ import {
 } from "./lib/discord";
 import { countsInChannel } from "./lib/channels";
 import { emojiKey } from "./lib/emoji";
+import { trackerEmojisIn } from "./lib/emojiText";
 import { optionalEnv } from "./lib/env";
 import { fail, managerMutation, managerQuery } from "./lib/functions";
 import { isOwner, limit } from "./lib/limits";
@@ -45,6 +46,7 @@ import { adjustReactorTotals, liveReactorRun } from "./lib/topReactors";
 import { adjustRows } from "./lib/boards";
 import {
   adjustTotals,
+  countsEmoji,
   eachEmoji,
   trackerEmojis,
   trackerKind,
@@ -400,8 +402,10 @@ const vEvent = v.object({
   reactorId: v.string(),
   targetId: v.string(),
   at: v.number(),
-  /** Reaction trackers: which of the tracker's emoji they reacted with. */
+  /** Reaction and emoji use trackers: which of the tracker's emoji they used. */
   emojis: v.optional(v.array(v.string())),
+  /** Emoji use trackers: from a reaction, not the message's text. */
+  reacted: v.optional(v.boolean()),
 });
 
 /**
@@ -468,7 +472,7 @@ export const record = internalMutation({
       }
       const buckets = bucketsFor(event.at, timezone, weekStart);
       // Same as live counting: a reaction event without emoji means the first one.
-      const emojis = trackerKind(tracker) === "reaction" ? (event.emojis ?? [tracker.emoji]) : [];
+      const emojis = countsEmoji(trackerKind(tracker)) ? (event.emojis ?? [tracker.emoji]) : [];
       await ctx.db.insert("trackerEvents", {
         guildId: job.guildId,
         trackerId: tracker._id,
@@ -764,6 +768,46 @@ export const step = internalAction({
               at: Date.parse(m.timestamp),
             });
             profiles.set(m.author.id, profileOf(m.author));
+          }
+        } else if (trackerKind(tracker) === "emojiUse") {
+          const keys = trackerEmojis(tracker).map((e) => e.emoji);
+          for (const m of countable) {
+            const used = trackerEmojisIn(m.content, keys);
+            if (used.length > 0) {
+              events.push({
+                messageId: m.id,
+                channelId: channel.id,
+                reactorId: m.author.id,
+                targetId: m.author.id,
+                at: Date.parse(m.timestamp),
+                emojis: used,
+              });
+              profiles.set(m.author.id, profileOf(m.author));
+            }
+            if (!tracker.countReactions) continue;
+            // Reactions they added count too: each reactor once, not on their own message.
+            const matching = (m.reactions ?? []).filter((r) => keys.includes(emojiKey(r.emoji)));
+            const reactors = new Map<string, { user: ApiUser; emojis: Set<string> }>();
+            for (const reaction of matching) {
+              for (const user of await reactionUsers(channel.id, m.id, reaction)) {
+                if (user.bot || user.id === m.author.id) continue;
+                const entry = reactors.get(user.id) ?? { user, emojis: new Set<string>() };
+                entry.emojis.add(emojiKey(reaction.emoji));
+                reactors.set(user.id, entry);
+              }
+            }
+            for (const { user, emojis } of reactors.values()) {
+              events.push({
+                messageId: m.id,
+                channelId: channel.id,
+                reactorId: user.id,
+                targetId: user.id,
+                at: Date.parse(m.timestamp),
+                emojis: [...emojis],
+                reacted: true,
+              });
+              profiles.set(user.id, profileOf(user));
+            }
           }
         } else {
           const keys = new Set(trackerEmojis(tracker).map((e) => e.emoji));
