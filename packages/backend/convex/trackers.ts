@@ -11,7 +11,7 @@ import { checkAnnounceTemplate } from "./lib/announce";
 import { countsInChannel, MAX_FILTER_CHANNELS, type ChannelMode } from "./lib/channels";
 import { audit } from "./lib/audit";
 import { adjustRows, eachEmoji, type EmojiDeltas } from "./lib/boards";
-import { adjustGiven, giversCatchingUp, liveGiverRun, startGivers, stopGivers } from "./lib/givers";
+import { adjustReactorTotals, topReactorsCatchingUp, liveReactorRun, startTopReactors, stopTopReactors } from "./lib/topReactors";
 import { normalizeEmoji, parseEmoji, type ParsedEmoji } from "./lib/emoji";
 import { countReaction, vEmojiInfo } from "./lib/emojiStats";
 import {
@@ -81,10 +81,10 @@ export function publicTracker(t: Doc<"trackers">) {
     channelIds: t.channelIds ?? [],
     announce: t.announce ?? null,
     announceError: t.announceError,
-    /** Reaction trackers: the leaderboard also ranks who gives them. */
-    showGivers: t.showGivers ?? false,
-    /** Still counting reactions from before "Show who gives them" was turned on. */
-    giversCatchingUp: giversCatchingUp(t),
+    /** Reaction trackers: the leaderboard also ranks top reactors. */
+    showTopReactors: t.showTopReactors ?? false,
+    /** Still counting reactions from before "Show top reactors" was turned on. */
+    topReactorsCatchingUp: topReactorsCatchingUp(t),
     enabled: t.enabled,
   };
 }
@@ -223,7 +223,7 @@ export const liveForBot = botQuery({
             phrase: t.phrase,
             phrases: trackerPhrases(t),
             matchCase: t.matchCase ?? false,
-            showGivers: trackerKind(t) === "reaction" && t.showGivers === true,
+            showTopReactors: trackerKind(t) === "reaction" && t.showTopReactors === true,
           })),
       })),
     );
@@ -395,8 +395,8 @@ export const update = managerMutation({
     channelIds: v.optional(v.array(v.string())),
     /** Reaction trackers: announce each counted reaction. `null` turns it off. */
     announce: v.optional(v.union(v.null(), vAnnounce)),
-    /** Reaction trackers: also rank who gives them. */
-    showGivers: v.optional(v.boolean()),
+    /** Reaction trackers: also rank top reactors. */
+    showTopReactors: v.optional(v.boolean()),
     enabled: v.optional(v.boolean()),
   },
   handler: async (ctx, { guildId, trackerId, ...changes }) => {
@@ -461,7 +461,7 @@ export const update = managerMutation({
       delete changes.roleIds;
       delete changes.allowSelf;
       delete changes.announce;
-      delete changes.showGivers;
+      delete changes.showTopReactors;
     }
     if (changes.access !== undefined && changes.access !== tracker.access) {
       patch.access = changes.access;
@@ -503,15 +503,15 @@ export const update = managerMutation({
       patch.enabled = changes.enabled;
       notes.push(changes.enabled ? "enabled" : "disabled");
     }
-    const givers = changes.showGivers !== undefined && changes.showGivers !== (tracker.showGivers ?? false);
-    if (givers) notes.push(changes.showGivers ? "shows top reactors" : "stopped showing top reactors");
+    const topReactors = changes.showTopReactors !== undefined && changes.showTopReactors !== (tracker.showTopReactors ?? false);
+    if (topReactors) notes.push(changes.showTopReactors ? "shows top reactors" : "stopped showing top reactors");
     if (notes.length === 0) return publicTracker(tracker);
 
     await ctx.db.patch(trackerId, patch);
-    if (givers) {
+    if (topReactors) {
       // Turning it on counts every past reaction in the background.
-      if (changes.showGivers) await startGivers(ctx, tracker);
-      else await stopGivers(ctx, tracker);
+      if (changes.showTopReactors) await startTopReactors(ctx, tracker);
+      else await stopTopReactors(ctx, tracker);
     }
     await audit(ctx, guildId, ctx.actor, "tracker.update", `${tracker.name}: ${notes.join(", ")}`);
     return publicTracker((await ctx.db.get(trackerId))!);
@@ -604,11 +604,11 @@ async function dropEmoji(
     await ctx.db.patch(event._id, { emojis: left });
     const gone = had.filter((e) => !left.includes(e));
     await adjustTotals(ctx, tracker.guildId, tracker._id, event.targetId, event.buckets, 0, eachEmoji(gone, -1));
-    await adjustGiven(ctx, tracker, event, 0, eachEmoji(gone, -1));
+    await adjustReactorTotals(ctx, tracker, event, 0, eachEmoji(gone, -1));
     return false;
   }
   await adjustTotals(ctx, tracker.guildId, tracker._id, event.targetId, event.buckets, -1, eachEmoji(had, -1));
-  await adjustGiven(ctx, tracker, event, -1, eachEmoji(had, -1));
+  await adjustReactorTotals(ctx, tracker, event, -1, eachEmoji(had, -1));
   await ctx.db.delete(event._id);
   return true;
 }
@@ -672,14 +672,14 @@ export const recordReaction = botMutation({
           await adjustTotals(ctx, args.guildId, tracker._id, duplicate.targetId, duplicate.buckets, 0, {
             [key]: 1,
           });
-          await adjustGiven(ctx, tracker, duplicate, 0, { [key]: 1 });
+          await adjustReactorTotals(ctx, tracker, duplicate, 0, { [key]: 1 });
         }
         continue;
       }
 
       const at = Date.now();
       const buckets = bucketsFor(at, guild.timezone, guild.weekStart);
-      const giverRun = liveGiverRun(tracker) ?? undefined;
+      const reactorRun = liveReactorRun(tracker) ?? undefined;
       await ctx.db.insert("trackerEvents", {
         guildId: args.guildId,
         trackerId: tracker._id,
@@ -690,10 +690,10 @@ export const recordReaction = botMutation({
         at,
         emojis: [key],
         buckets,
-        giverRun,
+        reactorRun,
       });
       await adjustTotals(ctx, args.guildId, tracker._id, args.targetId, buckets, 1, { [key]: 1 });
-      await adjustGiven(ctx, tracker, { reactorId: args.reactor.userId, buckets, giverRun }, 1, { [key]: 1 });
+      await adjustReactorTotals(ctx, tracker, { reactorId: args.reactor.userId, buckets, reactorRun }, 1, { [key]: 1 });
       counted.push(tracker.name);
       if (tracker.announce) {
         await ctx.scheduler.runAfter(0, internal.announcements.send, {
@@ -832,8 +832,8 @@ export const purge = internalMutation({
       .query("trackerTotals")
       .withIndex("by_tracker", (q) => q.eq("trackerId", trackerId))
       .take(PAGE);
-    const given = await ctx.db
-      .query("trackerGiverTotals")
+    const reactorTotals = await ctx.db
+      .query("trackerReactorTotals")
       .withIndex("by_tracker", (q) => q.eq("trackerId", trackerId))
       .take(PAGE);
     const events = await ctx.db
@@ -844,8 +844,8 @@ export const purge = internalMutation({
       .query("backfills")
       .withIndex("by_tracker", (q) => q.eq("trackerId", trackerId))
       .take(PAGE);
-    for (const row of [...totals, ...given, ...events, ...backfills]) await ctx.db.delete(row._id);
-    if (totals.length === PAGE || given.length === PAGE || events.length === PAGE || backfills.length === PAGE) {
+    for (const row of [...totals, ...reactorTotals, ...events, ...backfills]) await ctx.db.delete(row._id);
+    if (totals.length === PAGE || reactorTotals.length === PAGE || events.length === PAGE || backfills.length === PAGE) {
       await ctx.scheduler.runAfter(0, internal.trackers.purge, { trackerId });
     }
   },
@@ -908,9 +908,9 @@ export const rebuildTracker = internalMutation({
         phase: "count",
         cursor: page.continueCursor,
       });
-    } else if (tracker.showGivers) {
-      // The events moved to new days and weeks: count "Given" again from them.
-      await startGivers(ctx, tracker);
+    } else if (tracker.showTopReactors) {
+      // The events moved to new days and weeks: count "Top reactors" again from them.
+      await startTopReactors(ctx, tracker);
     }
   },
 });

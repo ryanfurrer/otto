@@ -4,14 +4,14 @@
  * counts and still see their own stats, but aren't listed or ranked.
  *
  * A board is either side of a tracker: `trackerTotals` ranks who got the most,
- * `trackerGiverTotals` who gave the most (reaction trackers with "Show who
- * gives them" on). Both tables have the same fields and indexes.
+ * `trackerReactorTotals` who reacted the most (reaction trackers with "Show
+ * top reactors" on). Both tables have the same fields and indexes.
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Bucket, Period } from "./periods";
 
-export type BoardTable = "trackerTotals" | "trackerGiverTotals";
+export type BoardTable = "trackerTotals" | "trackerReactorTotals";
 
 /**
  * The tables are the same shape, so one set of code reads and writes both.

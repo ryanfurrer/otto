@@ -31,7 +31,7 @@ type Tracker = {
   emojis?: TrackerEmoji[]
   kind?: "reaction" | "phrase"
   /** Reaction trackers: there's also a "Top reactors" view, ranking who reacts the most. */
-  showGivers?: boolean
+  showTopReactors?: boolean
 }
 
 /** Who got the most ("Top"), or (reaction trackers that show it) who reacted the most ("Top reactors"). */
@@ -102,7 +102,7 @@ function LeaderboardViewInner({
 
   const tracker = trackers.find((t) => t.key === trackerKey) ?? trackers[0]
   // An old link can ask for "reactors" after it's turned off: show the usual board then.
-  const view: View = tracker?.showGivers && searchParams.get("view") === "reactors" ? "reactors" : "top"
+  const view: View = tracker?.showTopReactors && searchParams.get("view") === "reactors" ? "reactors" : "top"
   const board = useQuery(
     api.leaderboards.get,
     tracker ? { guildId, tracker: tracker.key, period, date, limit: 25, view } : "skip"
@@ -145,7 +145,7 @@ function LeaderboardViewInner({
             ))}
           </TabsList>
         </Tabs>
-        {tracker.showGivers && (
+        {tracker.showTopReactors && (
           <Tabs value={view} onValueChange={(v) => setParams({ view: v as View })}>
             <TabsList aria-label="Ranking">
               <TabsTrigger value="top">Top</TabsTrigger>
@@ -266,7 +266,7 @@ function LeaderboardViewInner({
           )}
         </CardContent>
       </Card>
-      {settingsHref && tracker.kind === "reaction" && !tracker.showGivers && (
+      {settingsHref && tracker.kind === "reaction" && !tracker.showTopReactors && (
         <p className="max-w-prose text-sm text-pretty text-muted-foreground">
           {trackerLabel(tracker)} doesn&apos;t show top reactors.{" "}
           <Link href={settingsHref(tracker.key)} className={TEXT_LINK}>

@@ -1,6 +1,6 @@
 /**
- * "Show who gives them": a reaction tracker's "Given" leaderboard, ranking who
- * gave the most counted reactions. Off by default; turning it on counts past
+ * "Show top reactors": a reaction tracker's "Top reactors" leaderboard, ranking who
+ * reacted the most (counted reactions). Off by default; turning it on counts past
  * reactions in the background and new ones as they happen.
  */
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -60,9 +60,9 @@ const unreact = (t: Backend, guildId: string, emoji: string, reactorId: string, 
 
 const manager = { secret: SECRET, userId: "boss", isAdmin: true, roleIds: [] };
 
-/** Turn "Show who gives them" on or off, as a manager. Doesn't run the background job. */
-const setGivers = (t: Backend, guildId: string, trackerId: Id<"trackers">, showGivers: boolean) =>
-  t.mutation(api.trackers.update, { guildId, bot: manager, trackerId, showGivers });
+/** Turn "Show top reactors" on or off, as a manager. Doesn't run the background job. */
+const setTopReactors = (t: Backend, guildId: string, trackerId: Id<"trackers">, showTopReactors: boolean) =>
+  t.mutation(api.trackers.update, { guildId, bot: manager, trackerId, showTopReactors });
 
 const runJobs = (t: Backend) => t.finishAllScheduledFunctions(vi.runAllTimers);
 
@@ -78,24 +78,24 @@ const counts = (b: Awaited<ReturnType<typeof board>>) =>
 const sorted = (emojis: { emoji: string; count: number }[] | undefined) =>
   [...(emojis ?? [])].sort((a, b) => a.emoji.localeCompare(b.emoji));
 
-const giverRows = (t: Backend, trackerId: Id<"trackers">) =>
+const reactorRows = (t: Backend, trackerId: Id<"trackers">) =>
   t.run((ctx) =>
     ctx.db
-      .query("trackerGiverTotals")
+      .query("trackerReactorTotals")
       .withIndex("by_tracker", (q) => q.eq("trackerId", trackerId))
       .collect(),
   );
 
-test("it's off by default: no Given rows, and asking for them shows who got them", async () => {
+test("it's off by default: no Top reactors rows, and asking for them shows who got them", async () => {
   const t = newBackend();
   const guildId = await addGuild(t);
   const kudos = await addKudos(t, guildId);
   await react(t, guildId, "🙌", "fan");
 
-  expect(await giverRows(t, kudos)).toEqual([]);
+  expect(await reactorRows(t, kudos)).toEqual([]);
   const b = await board(t, guildId, "reactors");
   expect(b.view).toBe("top");
-  expect(b.tracker.showGivers).toBe(false);
+  expect(b.tracker.showTopReactors).toBe(false);
   expect(counts(b)).toEqual(["author: 1"]);
 });
 
@@ -107,7 +107,7 @@ test("turning it on counts past reactions, then new ones as they happen", async 
   await react(t, guildId, "🙌", "fan1", "m2");
   await react(t, guildId, "🙌", "fan2", "m1");
 
-  await setGivers(t, guildId, kudos, true);
+  await setTopReactors(t, guildId, kudos, true);
   expect((await board(t, guildId, "reactors")).catchingUp).toBe(true);
   await runJobs(t);
 
@@ -128,14 +128,14 @@ test("turning it on counts past reactions, then new ones as they happen", async 
   expect(counts(await board(t, guildId, "reactors"))).toEqual(["fan2: 2", "fan1: 1"]);
 });
 
-test("each giver's breakdown shows which emoji they used", async () => {
+test("each reactor's breakdown shows which emoji they used", async () => {
   const t = newBackend();
   const guildId = await addGuild(t);
   const kudos = await addKudos(t, guildId);
   // Past: both emoji on one message counts once, and once each in the breakdown.
   await react(t, guildId, "🙌", "fan", "m1");
   await react(t, guildId, "👏", "fan", "m1");
-  await setGivers(t, guildId, kudos, true);
+  await setTopReactors(t, guildId, kudos, true);
   await runJobs(t);
   // Live: the same again on another message.
   await react(t, guildId, "👏", "fan", "m2");
@@ -165,7 +165,7 @@ test("each giver's breakdown shows which emoji they used", async () => {
   ]);
 });
 
-test("Given counts land in the same days, weeks and months as the rest", async () => {
+test("Top reactors counts land in the same days, weeks and months as the rest", async () => {
   // Wednesday of the week before (counted by the job).
   vi.setSystemTime(new Date("2026-12-09T18:00:00Z"));
   const t = newBackend();
@@ -176,7 +176,7 @@ test("Given counts land in the same days, weeks and months as the rest", async (
   // Monday (the job runs, then fan2 reacts live).
   vi.setSystemTime(new Date("2026-12-14T18:00:00Z"));
   await react(t, guildId, "🙌", "fan1", "m2");
-  await setGivers(t, guildId, kudos, true);
+  await setTopReactors(t, guildId, kudos, true);
   await runJobs(t);
   await react(t, guildId, "🙌", "fan2", "m3");
   await react(t, guildId, "🙌", "fan2", "m4");
@@ -190,7 +190,7 @@ test("Given counts land in the same days, weeks and months as the rest", async (
   expect(counts(await board(t, guildId, "reactors", "year", "2025"))).toEqual([]);
 });
 
-test("people hidden from leaderboards are left off Given too", async () => {
+test("people hidden from leaderboards are left off Top reactors too", async () => {
   const t = newBackend();
   const guildId = await addGuild(t);
   const kudos = await addKudos(t, guildId);
@@ -203,7 +203,7 @@ test("people hidden from leaderboards are left off Given too", async () => {
       hideFromLeaderboards: true,
     }),
   );
-  await setGivers(t, guildId, kudos, true);
+  await setTopReactors(t, guildId, kudos, true);
   await runJobs(t);
   await react(t, guildId, "🙌", "shy", "m1");
   await react(t, guildId, "🙌", "shy", "m2");
@@ -222,13 +222,13 @@ test("reactions while it's catching up are counted once", async () => {
   await react(t, guildId, "🙌", "fan2", "m1");
 
   // Turned on, but the job hasn't run: a reaction now, and an old one taken back.
-  await setGivers(t, guildId, kudos, true);
+  await setTopReactors(t, guildId, kudos, true);
   await react(t, guildId, "🙌", "fan1", "m2");
   await unreact(t, guildId, "🙌", "fan2", "m1");
   // Clearing done, catching up not yet: these count live.
-  await t.mutation(internal.givers.fill, {
+  await t.mutation(internal.topReactors.fill, {
     trackerId: kudos,
-    run: (await t.run((ctx) => ctx.db.get(kudos)))!.givers!.run,
+    run: (await t.run((ctx) => ctx.db.get(kudos)))!.topReactors!.run,
     phase: "clear",
   });
   await react(t, guildId, "🙌", "fan1", "m3");
@@ -244,23 +244,23 @@ test("turning it off deletes the rows; turning it back on counts again", async (
   const guildId = await addGuild(t);
   const kudos = await addKudos(t, guildId);
   await react(t, guildId, "🙌", "fan", "m1");
-  await setGivers(t, guildId, kudos, true);
+  await setTopReactors(t, guildId, kudos, true);
   await runJobs(t);
-  expect(await giverRows(t, kudos)).not.toEqual([]);
+  expect(await reactorRows(t, kudos)).not.toEqual([]);
 
-  await setGivers(t, guildId, kudos, false);
+  await setTopReactors(t, guildId, kudos, false);
   await runJobs(t);
-  expect(await giverRows(t, kudos)).toEqual([]);
+  expect(await reactorRows(t, kudos)).toEqual([]);
   // While it's off, reactions only count toward who got them.
   await react(t, guildId, "🙌", "fan", "m2");
-  expect(await giverRows(t, kudos)).toEqual([]);
+  expect(await reactorRows(t, kudos)).toEqual([]);
 
-  await setGivers(t, guildId, kudos, true);
+  await setTopReactors(t, guildId, kudos, true);
   await runJobs(t);
   expect(counts(await board(t, guildId, "reactors"))).toEqual(["fan: 2"]);
 });
 
-test("phrase trackers can't show givers", async () => {
+test("phrase trackers can't show top reactors", async () => {
   const t = newBackend();
   const guildId = await addGuild(t);
   const phrase = await t.run((ctx) =>
@@ -279,15 +279,15 @@ test("phrase trackers can't show givers", async () => {
       createdAt: 0,
     }),
   );
-  const result = await setGivers(t, guildId, phrase, true);
-  expect(result.showGivers).toBe(false);
+  const result = await setTopReactors(t, guildId, phrase, true);
+  expect(result.showTopReactors).toBe(false);
 });
 
-test("recounting after a timezone change counts Given again", async () => {
+test("recounting after a timezone change counts Top reactors again", async () => {
   const t = newBackend();
   const guildId = await addGuild(t);
   const kudos = await addKudos(t, guildId);
-  await setGivers(t, guildId, kudos, true);
+  await setTopReactors(t, guildId, kudos, true);
   await runJobs(t);
   await react(t, guildId, "🙌", "fan", "m1");
   await react(t, guildId, "👏", "fan", "m2");
@@ -300,11 +300,11 @@ test("recounting after a timezone change counts Given again", async () => {
   expect(counts(b)).toEqual(["fan: 2"]);
 });
 
-test("past messages counted while it's on count toward Given", async () => {
+test("past messages counted while it's on count toward Top reactors", async () => {
   const t = newBackend();
   const guildId = await addGuild(t);
   const kudos = await addKudos(t, guildId);
-  await setGivers(t, guildId, kudos, true);
+  await setTopReactors(t, guildId, kudos, true);
   await runJobs(t);
   await react(t, guildId, "🙌", "fan1", "m1");
 

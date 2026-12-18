@@ -15,7 +15,7 @@ import {
 } from "./lib/functions";
 import { leaderboardVisibility } from "./lib/visibility";
 import { topRows, type BoardTable } from "./lib/boards";
-import { giversCatchingUp } from "./lib/givers";
+import { topReactorsCatchingUp } from "./lib/topReactors";
 import {
   PERIODS,
   bucketForDate,
@@ -136,7 +136,7 @@ function boardTracker(t: Doc<"trackers">) {
     /** Every emoji a reaction tracker counts, first one first. Just the shown one for phrases. */
     emojis: trackerEmojis(t),
     /** Reaction trackers: there's also a "Top reactors" view, ranking who reacts the most. */
-    showGivers: trackerKind(t) === "reaction" && t.showGivers === true,
+    showTopReactors: trackerKind(t) === "reaction" && t.showTopReactors === true,
   };
 }
 
@@ -298,7 +298,7 @@ export const get = query({
     const bucket = resolveBucket(guild, args.period, args.date);
     const limit = Math.min(Math.max(args.limit ?? 10, 1), 100);
     // An old link or command can ask for "reactors" after it's turned off: show the usual board instead.
-    const view = args.view === "reactors" && boardTracker(tracker).showGivers ? "reactors" : "top";
+    const view = args.view === "reactors" && boardTracker(tracker).showTopReactors ? "reactors" : "top";
 
     const entries = await rankedEntries(
       ctx,
@@ -306,14 +306,14 @@ export const get = query({
       args.period,
       bucket,
       limit,
-      view === "reactors" ? "trackerGiverTotals" : "trackerTotals",
+      view === "reactors" ? "trackerReactorTotals" : "trackerTotals",
     );
 
     return {
       tracker: boardTracker(tracker),
       view,
       /** "Top reactors" is still counting reactions from before it was turned on, so it may be low. */
-      catchingUp: view === "reactors" && giversCatchingUp(tracker),
+      catchingUp: view === "reactors" && topReactorsCatchingUp(tracker),
       period: args.period,
       bucket,
       label: bucketLabel(args.period, bucket),

@@ -27,7 +27,7 @@ function leaderboardCommand(tracker: LiveTracker): SlashCommand {
         .setDescription("Time period (default: all-time)")
         .addChoices(...PERIOD_CHOICES),
     );
-  if (tracker.showGivers) {
+  if (tracker.showTopReactors) {
     data.addStringOption((o) =>
       o
         .setName("view")

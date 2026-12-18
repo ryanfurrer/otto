@@ -396,17 +396,17 @@ export default defineSchema({
     /** Why the last announcement couldn't be posted. Cleared when one works. */
     announceError: v.optional(v.string()),
     /**
-     * Reaction trackers: also rank who gives the reactions (a "Given" view on
-     * its leaderboard). Off by default. See givers.ts.
+     * Reaction trackers: also rank who reacts the most (a "Top reactors" view on
+     * its leaderboard). Off by default. See topReactors.ts.
      */
-    showGivers: v.optional(v.boolean()),
+    showTopReactors: v.optional(v.boolean()),
     /**
-     * The "Given" counts while `showGivers` is on. `run` names the job that
+     * The "Top reactors" counts while `showTopReactors` is on. `run` names the job that
      * fills them in: it clears old rows ("clearing"), then counts every past
      * reaction ("catchingUp") while new ones count as they happen, then it's
-     * "ready". See givers.ts.
+     * "ready". See topReactors.ts.
      */
-    givers: v.optional(
+    topReactors: v.optional(
       v.object({
         run: v.number(),
         stage: v.union(v.literal("clearing"), v.literal("catchingUp"), v.literal("ready")),
@@ -439,10 +439,10 @@ export default defineSchema({
     /** The buckets this event was counted into, so removal undoes exactly that. */
     buckets: v.array(vBucket),
     /**
-     * Reaction events: the `trackers.givers.run` that counted it toward its
-     * reactor's "Given" total. Removal only uncounts it there if it matches.
+     * Reaction events: the `trackers.topReactors.run` that counted it toward its
+     * reactor's "Top reactors" total. Removal only uncounts it there if it matches.
      */
-    giverRun: v.optional(v.number()),
+    reactorRun: v.optional(v.number()),
   })
     .index("by_tracker_message_reactor", ["trackerId", "messageId", "reactorId"])
     .index("by_tracker", ["trackerId", "at"]),
@@ -520,11 +520,11 @@ export default defineSchema({
     .index("by_tracker", ["trackerId"]),
 
   /**
-   * The "Given" side of a reaction tracker's leaderboard: one row per
+   * The "Top reactors" side of a reaction tracker's leaderboard: one row per
    * (tracker, period, bucket, reactor), counting the reactions they gave. Same
-   * shape as `trackerTotals`. Only kept while the tracker's `showGivers` is on.
+   * shape as `trackerTotals`. Only kept while the tracker's `showTopReactors` is on.
    */
-  trackerGiverTotals: defineTable({
+  trackerReactorTotals: defineTable({
     guildId: v.string(),
     trackerId: v.id("trackers"),
     period: vPeriod,

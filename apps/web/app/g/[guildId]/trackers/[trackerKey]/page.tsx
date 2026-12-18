@@ -186,7 +186,7 @@ export default function TrackerPage() {
         {!isPhrase && <AccessCard tracker={tracker} />}
         <ChannelsCard tracker={tracker} />
         {!isPhrase && <AnnounceCard tracker={tracker} />}
-        {!isPhrase && <GiversCard tracker={tracker} />}
+        {!isPhrase && <TopReactorsCard tracker={tracker} />}
         <PastMessagesCard tracker={tracker} running={running} job={job} />
         <DangerCard tracker={tracker} />
       </SectionNavLayout>
@@ -614,13 +614,13 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
 }
 
 /** "Show top reactors": a Top reactors tab on its leaderboard. Saves the moment it's switched. */
-function GiversCard({ tracker }: { tracker: Tracker }) {
+function TopReactorsCard({ tracker }: { tracker: Tracker }) {
   const { guildId } = useGuild()
   const update = useMutation(api.trackers.update)
-  const toggle = async (showGivers: boolean) => {
+  const toggle = async (showTopReactors: boolean) => {
     try {
-      await update({ guildId, trackerId: tracker._id, showGivers })
-      toast.add({ title: showGivers ? "Showing top reactors" : "Not showing top reactors", type: "success" })
+      await update({ guildId, trackerId: tracker._id, showTopReactors })
+      toast.add({ title: showTopReactors ? "Showing top reactors" : "Not showing top reactors", type: "success" })
     } catch (error) {
       toast.add({ title: "Couldn't update", description: errorMessage(error), type: "error" })
     }
@@ -637,19 +637,19 @@ function GiversCard({ tracker }: { tracker: Tracker }) {
         <CardAction>
           <Switch
             aria-label="Show top reactors"
-            checked={tracker.showGivers}
+            checked={tracker.showTopReactors}
             onCheckedChange={(on) => void toggle(on)}
           />
         </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-3 text-sm text-pretty text-muted-foreground">
-        <p className={tracker.showGivers ? "trim-t" : "trim-y"}>
+        <p className={tracker.showTopReactors ? "trim-t" : "trim-y"}>
           Everyone who can see the leaderboard sees it, here, on the Server Hub and with /{tracker.key} in Discord.
           Members who hide themselves from leaderboards stay hidden. Turning it on counts past reactions too.
         </p>
-        {tracker.showGivers && (
+        {tracker.showTopReactors && (
           <p className="trim-b">
-            {tracker.giversCatchingUp ? (
+            {tracker.topReactorsCatchingUp ? (
               <span className="inline-flex items-center gap-2">
                 <Spinner />
                 Counting past reactions. The Top reactors tab fills in as it goes.
