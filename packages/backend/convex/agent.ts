@@ -15,7 +15,7 @@ import { internalAction, internalMutation, internalQuery } from "./_generated/se
 import { agentStep, MAX_QUESTIONS, type AgentStep } from "./lib/agent";
 import { claudeConfigured } from "./lib/claude";
 import { fetchGuildResources, type GuildResources } from "./lib/discord";
-import { fail, getGuild, managerMutation, managerQuery } from "./lib/functions";
+import { botQuery, fail, getGuild, managerMutation, managerQuery } from "./lib/functions";
 import { isOwner, limit } from "./lib/limits";
 import { countUse } from "./lib/usage";
 import { vAgentDraft } from "./schema";
@@ -193,6 +193,24 @@ export const close = managerMutation({
   handler: async (ctx, { guildId, conversationId }) => {
     const c = await mine(ctx, guildId, ctx.actor.discordId, conversationId);
     if (c.status !== "saved") await ctx.db.patch(c._id, { status: "closed", updatedAt: Date.now() });
+  },
+});
+
+/**
+ * For the bot: who started the conversation in a Discord thread, and whether
+ * it's over. Anyone can post in the thread or press its buttons, so the bot
+ * looks this up before it knows whether they're allowed to: only the starter
+ * may continue, and they still go through the manager functions above.
+ */
+export const forThread = botQuery({
+  args: { guildId: v.string(), threadId: v.string() },
+  handler: async (ctx, { guildId, threadId }) => {
+    const c = await ctx.db
+      .query("agentConversations")
+      .withIndex("by_thread", (q) => q.eq("threadId", threadId))
+      .first();
+    if (!c || c.guildId !== guildId) return null;
+    return { _id: c._id, userId: c.userId, status: c.status };
   },
 });
 
