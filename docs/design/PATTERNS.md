@@ -357,7 +357,7 @@ The backend checks the role on every change too; the UI only explains it.
 **When Otto can't post.** If Discord refuses a post Otto makes on its own (a live alert,
 a scheduled summary, a tracker announcement), it's recorded in
 `postFailures` and shown with `PostProblems` (`components/app/post-problems.tsx`): a
-warning Alert naming the channel and the permissions Otto needs there. Overview shows
+warning Alert naming the channel and how to allow what Otto is missing there. Overview shows
 every problem, each with a link to the page that fixes it; a feature's page passes
 `feature` to show only its own. A new feature that posts on its own calls
 `notePostFailure` and `notePostSuccess` (`convex/lib/postFailures.ts`) around the post.
@@ -376,7 +376,11 @@ case in `ruleApplies` (`convex/guilds.ts`), from data the backend already has. W
 says it's missing a permission, use `missingPermissionReply` (`apps/bot/src/core/permissions.ts`)
 so the reply says who can approve it and carries the button. That's only for permissions
 on Otto's role; a channel's own settings (like Send Messages in one channel) can't be
-fixed by re-authorizing, so those keep their "fix it in Discord" text.
+fixed by re-authorizing, so those get no button. They say what to do instead, in the
+one sentence from `allowOttoText` (`convex/lib/postProblems.ts`): "Open #live's
+settings, go to Permissions, and allow Otto's role to Send Messages and Embed Links."
+Use it, or `cantPostInText` and `channelNeedsText`, in bot replies and the dashboard
+alike, and name the exact permissions that are missing.
 
 ## Feature switches
 

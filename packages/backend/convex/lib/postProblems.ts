@@ -53,7 +53,36 @@ export type PostProblemText = {
   missing: string[];
 };
 
-/** "Otto can't post live alerts in #live: it needs Send Messages and Embed Links." */
+/**
+ * What to do when a channel's own settings stop Otto, in one sentence: "Open
+ * #live's settings, go to Permissions, and allow Otto's role to Send Messages
+ * and Embed Links." Re-authorizing Otto can't fix a channel's settings, so
+ * every refusal for one channel says this instead of offering a button.
+ * `channel` is how to name it: "#live", "<#123>", "this channel" or "each
+ * channel". Left out, it's "the channel".
+ */
+export function allowOttoText(permissions: readonly string[], channel?: string) {
+  return `Open ${channel ?? "the channel"}'s settings, go to Permissions, and allow Otto's role to ${listWords([...permissions])}.`;
+}
+
+/** The permissions in a Discord bitfield that Otto needs to post and doesn't have. */
+export function missingPostPermissions(bitfield: bigint): PostPermission[] {
+  return (Object.keys(POST_PERMISSIONS) as PostPermission[]).filter(
+    (name) => (bitfield & POST_PERMISSIONS[name]) !== POST_PERMISSIONS[name],
+  );
+}
+
+/** "Otto can't post in #live. Open #live's settings, go to Permissions, and allow Otto's role to Send Messages." */
+export function cantPostInText(channel: string, missing: readonly string[]) {
+  return `Otto can't post in ${channel}. ${allowOttoText(missing, channel)}`;
+}
+
+/** The standing note under a channel picker for `feature`: what Otto needs, and where to allow it. */
+export function channelNeedsText(feature: PostFeature) {
+  return `Otto needs ${listWords(FEATURE_NEEDS[feature])} in the channel. If a post is refused, open the channel's settings, go to Permissions, and allow Otto's role.`;
+}
+
+/** "Otto can't post live alerts in #live. Open #live's settings, go to Permissions, and allow Otto's role to Send Messages and Embed Links." */
 export function describePostProblem(problem: PostProblemText, channel: string) {
   const what = FEATURE_POSTS[problem.feature];
   if (problem.reason === "unknownChannel") {
@@ -61,5 +90,5 @@ export function describePostProblem(problem: PostProblemText, channel: string) {
     return `Otto can't post ${what}: a channel it posts in was deleted. Pick another one.`;
   }
   const needs = problem.missing.length > 0 ? problem.missing : FEATURE_NEEDS[problem.feature];
-  return `Otto can't post ${what} in ${channel}: it needs ${listWords(needs)} there.`;
+  return `Otto can't post ${what} in ${channel}. ${allowOttoText(needs, channel)}`;
 }

@@ -3,6 +3,7 @@
 import * as React from "react"
 import { useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
+import { allowOttoText, FEATURE_NEEDS } from "@repo/backend/convex/lib/postProblems"
 import { Alert02Icon } from "@hugeicons/core-free-icons"
 
 import { useGuild } from "@/components/app/guild-context"
@@ -116,7 +117,7 @@ export function LiveAlertDefaultSetting({
           <AlertTitle>{problem}</AlertTitle>
           <AlertDescription>
             {value.status === "noAccess"
-              ? "Give Otto Send Messages and Embed Links there, or pick another channel. Until then, new alerts start with no channel."
+              ? `${allowOttoText(FEATURE_NEEDS.liveAlerts, channelName(value.channelId))} Or pick another channel. Until then, new alerts start with no channel.`
               : "Pick another one, or clear it."}
           </AlertDescription>
           {value.status === "missing" && (

@@ -7,7 +7,13 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { DiscordApiError } from "./lib/discord";
 import { postProblemReason } from "./lib/postFailures";
-import { describePostProblem } from "./lib/postProblems";
+import {
+  allowOttoText,
+  cantPostInText,
+  channelNeedsText,
+  describePostProblem,
+  missingPostPermissions,
+} from "./lib/postProblems";
 import { POST_FAILURE_TTL_MS, RECHECK_MS } from "./postFailures";
 import { addGuild, newBackend } from "./test.setup";
 
@@ -332,12 +338,39 @@ test("only Discord's refusals count as post problems", () => {
   expect(postProblemReason(new Error("network"))).toBeNull();
 });
 
-test("problems read as one plain sentence", () => {
+test("one helper words every channel refusal", () => {
+  expect(allowOttoText(["Send Messages"])).toBe(
+    "Open the channel's settings, go to Permissions, and allow Otto's role to Send Messages.",
+  );
+  expect(allowOttoText(["View Channel", "Read Message History"], "this channel")).toBe(
+    "Open this channel's settings, go to Permissions, and allow Otto's role to View Channel and Read Message History.",
+  );
+  expect(cantPostInText("<#1>", ["Embed Links"])).toBe(
+    "Otto can't post in <#1>. Open <#1>'s settings, go to Permissions, and allow Otto's role to Embed Links.",
+  );
+  expect(channelNeedsText("liveAlerts")).toBe(
+    "Otto needs View Channel, Send Messages and Embed Links in the channel. If a post is refused, open the channel's settings, go to Permissions, and allow Otto's role.",
+  );
+});
+
+test("missing post permissions come from the channel's bitfield", () => {
+  const view = BigInt(1) << BigInt(10);
+  const send = BigInt(1) << BigInt(11);
+  const embed = BigInt(1) << BigInt(14);
+  expect(missingPostPermissions(view | send | embed)).toEqual([]);
+  expect(missingPostPermissions(view | send)).toEqual(["Embed Links"]);
+  expect(missingPostPermissions(view)).toEqual(["Send Messages", "Embed Links"]);
+  expect(missingPostPermissions(BigInt(0))).toEqual(["View Channel", "Send Messages", "Embed Links"]);
+});
+
+test("problems read as plain sentences that say how to fix the channel", () => {
   expect(
     describePostProblem({ feature: "liveAlerts", reason: "missingPermissions", missing: ["Send Messages", "Embed Links"] }, "#live"),
-  ).toBe("Otto can't post live alerts in #live: it needs Send Messages and Embed Links there.");
+  ).toBe(
+    "Otto can't post live alerts in #live. Open #live's settings, go to Permissions, and allow Otto's role to Send Messages and Embed Links.",
+  );
   expect(describePostProblem({ feature: "announcements", reason: "missingAccess", missing: [] }, "#kudos")).toBe(
-    "Otto can't post tracker announcements in #kudos: it needs View Channel, Send Messages and Embed Links there.",
+    "Otto can't post tracker announcements in #kudos. Open #kudos's settings, go to Permissions, and allow Otto's role to View Channel, Send Messages and Embed Links.",
   );
   expect(describePostProblem({ feature: "summaries", reason: "unknownChannel", missing: [] }, "#unknown channel")).toBe(
     "Otto can't post scheduled summaries: a channel it posts in was deleted. Pick another one.",

@@ -9,6 +9,7 @@ import {
   ordinal,
   renderAnnouncement,
 } from "@repo/backend/convex/lib/announce"
+import { allowOttoText } from "@repo/backend/convex/lib/postProblems"
 import { MAX_PHRASES } from "@repo/backend/convex/lib/trackerLists"
 
 import { useGuild } from "@/components/app/guild-context"
@@ -375,8 +376,9 @@ export function UnreadableChannels() {
         Otto can&apos;t read {hidden.length} channel{hidden.length === 1 ? "" : "s"}
       </AlertTitle>
       <AlertDescription>
-        Reactions and messages in {list} aren&apos;t counted. To count them, give Otto&apos;s role View Channel and Read
-        Message History there. If they&apos;re private on purpose, you can ignore this.
+        Reactions and messages in {list} aren&apos;t counted.{" "}
+        {allowOttoText(["View Channel", "Read Message History"], hidden.length === 1 ? shown[0] : "each channel")} If
+        they&apos;re private on purpose, you can ignore this.
       </AlertDescription>
     </Alert>
   )
