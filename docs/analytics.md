@@ -120,15 +120,28 @@ location.
 
 The home page footer says analytics is on, only when it is.
 
-## Not done yet: the bot
+## The bot
 
-The bot sends nothing. A later step could use `posthog-node` from `apps/bot`,
-one shared client for the process, `shutdown()` on exit:
+The bot sends one event, `command_used`, each time a slash command, mention
+command or context menu command runs. It's off unless `POSTHOG_PROJECT_TOKEN`
+is set on the bot's host.
 
-- `command_used`, with `command` (`/tracker`, `/summary`...) and `subcommand`.
-- `distinctId`: a hash of the server id, so usage can be counted per server
-  without the id itself, and no person profiles (`$process_person_profile: false`).
-- Nothing about who ran it, which channel, or any text they typed.
+| Variable | Value |
+| --- | --- |
+| `POSTHOG_PROJECT_TOKEN` | The same project token as the dashboard |
+| `POSTHOG_HOST` | Optional. Defaults to `https://us.i.posthog.com` (US cloud). |
 
-It would need `POSTHOG_PROJECT_TOKEN` and `POSTHOG_HOST` on the bot's host and its own
-switch, off by default.
+| Property | Value |
+| --- | --- |
+| `command` | The command, like `/remind set`, `tracker` (every server's tracker commands together), a mention command's name, or a context menu command's name |
+| `kind` | `slash`, `mention` or `context_menu` |
+
+Totals only. There's no server, channel or user id, no distinct id of our own
+(PostHog makes a random one for each event), no person profile, no location,
+and nothing anyone typed.
+
+It's sent from `recordUse` in `apps/bot/src/core/convex.ts`, the same place the
+staff Usage page counts come from. `apps/bot/src/core/analytics.ts` holds one
+shared `posthog-node` client. `capture()` only queues the event, so it never
+slows or breaks a command; batches go out every 20 events or 10 seconds, and
+the bot flushes the queue on SIGINT and SIGTERM.
