@@ -151,8 +151,8 @@ const FEATURES: Feature[] = [
     value: "answers",
     label: "Saved replies",
     icon: Message01Icon,
-    title: "Ask @Otto anything",
-    body: "Managers save answers to the questions people ask most. When someone @mentions Otto, it replies with the right one.",
+    title: "Saved replies",
+    body: "Managers save answers to the questions people ask most. Members ask @Otto and get the saved answer.",
     points: [
       "Saved replies match trigger phrases, with no AI involved.",
       "Turn on AI answers and Otto answers the rest, using the channel's recent messages and the server's trackers.",
