@@ -110,7 +110,7 @@ const tracker: SlashCommand = {
         .addBooleanOption((o) =>
           o
             .setName("count-reactions")
-            .setDescription("Reacting to someone else's message with it counts too, once per message (default: no)"),
+            .setDescription("Reacting to someone else's message with it counts too, once per message (default: yes)"),
         ),
     )
     .addSubcommand((s) =>
@@ -322,7 +322,7 @@ const tracker: SlashCommand = {
           name: interaction.options.getString("name", true),
           description: interaction.options.getString("description") ?? undefined,
           emojis: splitEmojis(interaction.options.getString("emoji", true)),
-          countReactions: interaction.options.getBoolean("count-reactions") ?? false,
+          countReactions: interaction.options.getBoolean("count-reactions") ?? true,
         });
         return reply(`Created ${describe(created)}\nWant earlier messages counted too? Try \`/tracker backfill\`.`);
       }
