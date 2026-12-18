@@ -90,3 +90,21 @@ export function reactionPath(emoji: string) {
   const custom = /^<a?:(\w+):(\d+)>$/.exec(emoji);
   return encodeURIComponent(custom ? `${custom[1]}:${custom[2]}` : emoji);
 }
+
+/**
+ * The areas the staff Ratings page reads apart: one table and one trend line
+ * each. Every rated feature belongs to one, and the order is fixed, so an
+ * area keeps its color on the chart whatever else has votes.
+ */
+export const RATING_AREAS = [
+  { key: "summaries", label: "Summaries" },
+  { key: "ai answers", label: "AI answers" },
+] as const;
+export type RatingArea = (typeof RATING_AREAS)[number]["key"];
+
+/** Which area each rated feature counts toward. */
+export const FEATURE_AREAS: Record<RatedFeature, RatingArea> = {
+  summary: "summaries",
+  "scheduled summary": "summaries",
+  "ai answer": "ai answers",
+};
