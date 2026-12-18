@@ -1,9 +1,9 @@
 /**
  * The Otto staff area: limits, staff and usage across every server.
  *
- * Who's in: the owner (OTTO_OWNER_DISCORD_ID) and the staff they add. The
- * first time, each sets an email and password while signed in with Discord;
- * staff also need a one-time setup code from the owner. After that, signing
+ * Who's in: the owner (OTTO_OWNER_DISCORD_ID) and the staff they and admins
+ * add. The first time, each sets an email and password while signed in with
+ * Discord; staff also need a one-time setup code from an admin or the owner. After that, signing
  * in with Discord or with the email and password both get them in (the
  * password belongs to the same account; see `signInWithUsernamePassword` in
  * auth.ts, where the email is the username).
@@ -48,22 +48,34 @@ const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
  * What someone can do in the staff area, each role able to do everything the
  * one before it can:
  * - viewer: sees every staff page, changes nothing.
- * - admin: also changes limits and retries feedback. A staff row with no role
- *   is an admin, which is what every staff member could do before roles.
- * - owner: also manages staff and their roles, picks AI models and the
- *   budget, and skips limits. One person, OTTO_OWNER_DISCORD_ID.
+ * - editor: also changes limits and retries feedback. A staff row with no
+ *   role is an editor, which is what every staff member could do before roles.
+ * - admin: also adds and removes staff, makes setup codes and changes roles,
+ *   for everyone but the owner and never their own role.
+ * - owner: also picks AI models and the budget, and skips limits. One person,
+ *   OTTO_OWNER_DISCORD_ID.
  */
-export type StaffRole = "viewer" | "admin" | "owner";
-const RANK: Record<StaffRole, number> = { viewer: 0, admin: 1, owner: 2 };
-const vGivenRole = v.union(v.literal("admin"), v.literal("viewer"));
+export type StaffRole = "viewer" | "editor" | "admin" | "owner";
+const RANK: Record<StaffRole, number> = { viewer: 0, editor: 1, admin: 2, owner: 3 };
+/** The roles admins and the owner give out. Nobody is made the owner. */
+const vGivenRole = v.union(v.literal("viewer"), v.literal("editor"), v.literal("admin"));
+/** What a staff row with no role gets: what every staff member could do before roles. */
+const NO_ROLE: StaffRole = "editor";
+/** New staff, when the person adding them doesn't pick. */
+const DEFAULT_ROLE = "editor" as const;
 
 /** Who adds and removes staff and changes their roles. */
-const MANAGES_STAFF: StaffRole = "owner";
+const MANAGES_STAFF: StaffRole = "admin";
+/** Who sees other staff members' emails. */
+const SEES_EMAILS: StaffRole = "admin";
 
 const DENIED: Record<Exclude<StaffRole, "viewer">, string> = {
-  admin: "Viewers can't change that. Ask Otto's owner to make you an admin.",
+  editor: "Viewers can't change that. Ask an admin to make you an editor.",
+  admin: "Only admins and Otto's owner can do that.",
   owner: "Only Otto's owner can do that.",
 };
+
+const atLeast = (role: StaffRole, need: StaffRole) => RANK[role] >= RANK[need];
 
 /** An invite waiting for this Discord account: by user id, or by username. */
 async function inviteFor(ctx: QueryCtx, user: Doc<"users">) {
@@ -86,7 +98,7 @@ async function whoAmI(ctx: QueryCtx) {
       .query("staff")
       .withIndex("by_user", (q) => q.eq("userId", user._id))
       .unique()) ?? (await inviteFor(ctx, user));
-  const role: StaffRole | null = isOwner(user.discordId) ? "owner" : row ? (row.role ?? "admin") : null;
+  const role: StaffRole | null = isOwner(user.discordId) ? "owner" : row ? (row.role ?? NO_ROLE) : null;
   return { user, row, role, ready: !!role && !!row?.passwordSet };
 }
 
@@ -95,7 +107,7 @@ async function requireStaff(ctx: QueryCtx, need: StaffRole = "viewer") {
   const me = await whoAmI(ctx);
   if (!me?.role) fail("FORBIDDEN", "This is for Otto staff.");
   if (!me.ready) fail("SETUP", "Set up your staff sign-in first.");
-  if (need !== "viewer" && RANK[me.role] < RANK[need]) fail("FORBIDDEN", DENIED[need]);
+  if (need !== "viewer" && !atLeast(me.role, need)) fail("FORBIDDEN", DENIED[need]);
   return { me: me.user, role: me.role };
 }
 
@@ -104,9 +116,9 @@ const staffQuery = customQuery(query, {
   args: {},
   input: async (ctx) => ({ ctx: await requireStaff(ctx), args: {} }),
 });
-const adminMutation = customMutation(mutation, {
+const editorMutation = customMutation(mutation, {
   args: {},
-  input: async (ctx) => ({ ctx: await requireStaff(ctx, "admin"), args: {} }),
+  input: async (ctx) => ({ ctx: await requireStaff(ctx, "editor"), args: {} }),
 });
 const ownerMutation = customMutation(mutation, {
   args: {},
@@ -183,16 +195,16 @@ export const status = query({
       /** Staff who haven't set up need a code; the owner doesn't. */
       needsCode: me.role !== "owner" && !me.ready,
       /** Whether they can change limits and retry feedback. */
-      canChange: RANK[me.role] >= RANK.admin,
+      canChange: atLeast(me.role, "editor"),
       /** Whether they add and remove staff and change roles. */
-      managesStaff: RANK[me.role] >= RANK[MANAGES_STAFF],
+      managesStaff: atLeast(me.role, MANAGES_STAFF),
     };
   },
 });
 
 /**
  * Set your staff email and password, or change them later. The first time,
- * staff give the setup code from the owner (and must be signed in with
+ * staff give the setup code from an admin or the owner (and must be signed in with
  * Discord to have reached this); the owner never needs one.
  */
 export const setUp = mutation({
@@ -203,17 +215,17 @@ export const setUp = mutation({
     const email = normalizeEmail(args.email);
 
     const row = me.row;
-    // A first setup needs the owner's code. Once set up, staff can already get
+    // A first setup needs a setup code. Once set up, staff can already get
     // in with Discord alone, so changing the email or password needs nothing more.
     if (me.role !== "owner" && !row?.passwordSet) {
       if (!row?.setupCodeHash || !row.setupExpiresAt || row.setupExpiresAt < Date.now()) {
-        return { ok: false, message: "Your setup code has expired. Ask the owner for a new one." };
+        return { ok: false, message: "Your setup code has expired. Ask an admin for a new one." };
       }
       if ((await sha256(normalizeCode(args.code ?? ""))) !== row.setupCodeHash) {
         return { ok: false, message: "That setup code isn't right. Check it and try again." };
       }
       if (row.email !== email) {
-        return { ok: false, message: "Use the email the owner added you with." };
+        return { ok: false, message: "Use the email you were added with." };
       }
     }
 
@@ -289,7 +301,7 @@ async function profileFor(ctx: QueryCtx, discordId: string) {
 }
 
 /** A staff member's role; the owner's row says owner whatever it holds. */
-const roleOf = (row: Doc<"staff">): StaffRole => (isOwner(row.discordId) ? "owner" : (row.role ?? "admin"));
+const roleOf = (row: Doc<"staff">): StaffRole => (isOwner(row.discordId) ? "owner" : (row.role ?? NO_ROLE));
 
 /** A name for the audit log: their Discord name, or the username they were invited by. */
 async function nameOf(ctx: QueryCtx, row: Doc<"staff">) {
@@ -300,7 +312,7 @@ export const people = staffQuery({
   args: {},
   handler: async (ctx) => {
     const rows = await ctx.db.query("staff").take(200);
-    const manages = RANK[ctx.role] >= RANK[MANAGES_STAFF];
+    const manages = atLeast(ctx.role, MANAGES_STAFF);
     const list = await Promise.all(
       rows.map(async (row) => {
         const isMe = row.userId === ctx.me._id;
@@ -311,8 +323,8 @@ export const people = staffQuery({
           email: ctx.role === "viewer" && !isMe ? null : row.email,
           role,
           isMe,
-          /** Nobody changes their own role or the owner's. */
-          canChangeRole: manages && !isMe && role !== "owner",
+          /** Their role, setup codes and removal. Never your own row, and never the owner's. */
+          canManage: manages && !isMe && role !== "owner",
           ready: row.passwordSet,
           /** Hasn't signed in with Discord since they were added. */
           invited: !row.discordId,
@@ -348,7 +360,7 @@ const DISCORD_USERNAME = /^[a-z0-9_.]{2,32}$/;
  * setup code, shown once.
  */
 export const add = staffManagerMutation({
-  /** `role` is admin when left out, as before roles. */
+  /** `role` is editor when left out. */
   args: { who: v.string(), email: v.string(), role: v.optional(vGivenRole) },
   handler: async (ctx, args): Promise<{ code: string }> => {
     const who = args.who.trim().replace(/^@/, "").toLowerCase();
@@ -387,7 +399,7 @@ export const add = staffManagerMutation({
       .first();
     if (taken) fail("DUPLICATE", "Another staff member uses that email.");
 
-    const role = args.role ?? "admin";
+    const role = args.role ?? DEFAULT_ROLE;
     const id = await ctx.db.insert("staff", {
       ...(user ? { userId: user._id, discordId: user.discordId } : { invite: who }),
       email,
@@ -402,10 +414,11 @@ export const add = staffManagerMutation({
   },
 });
 
-/** Someone else's staff row, never the owner's. */
-async function otherStaff(ctx: QueryCtx, staffId: Id<"staff">) {
+/** Someone else's staff row: never the owner's, and never your own. */
+async function otherStaff(ctx: QueryCtx & { me: Doc<"users"> }, staffId: Id<"staff">, own: string) {
   const row = await ctx.db.get(staffId);
   if (!row || isOwner(row.discordId)) fail("NOT_FOUND", "Staff member not found.");
+  if (row.userId === ctx.me._id) fail("FORBIDDEN", own);
   return row;
 }
 
@@ -413,19 +426,18 @@ async function otherStaff(ctx: QueryCtx, staffId: Id<"staff">) {
 export const newSetupCode = staffManagerMutation({
   args: { staffId: v.id("staff") },
   handler: async (ctx, { staffId }): Promise<{ code: string }> => {
-    const row = await otherStaff(ctx, staffId);
+    const row = await otherStaff(ctx, staffId, "Change your own password under Your sign-in instead.");
     const code = await setCode(ctx, row);
     await staffLog(ctx, ctx.me.discordId, "staff.code", `${await nameOf(ctx, row)} (${row.email})`);
     return { code };
   },
 });
 
-/** Make someone a viewer or an admin. Not your own role, and never the owner's. */
+/** Make someone a viewer, an editor or an admin. Not your own role, and never the owner's. */
 export const setRole = staffManagerMutation({
   args: { staffId: v.id("staff"), role: vGivenRole },
   handler: async (ctx, { staffId, role }) => {
-    const row = await otherStaff(ctx, staffId);
-    if (row.userId === ctx.me._id) fail("FORBIDDEN", "You can't change your own role.");
+    const row = await otherStaff(ctx, staffId, "You can't change your own role.");
     const before = roleOf(row);
     if (before === role) return;
     await ctx.db.patch(row._id, { role });
@@ -437,7 +449,7 @@ export const setRole = staffManagerMutation({
 export const remove = staffManagerMutation({
   args: { staffId: v.id("staff") },
   handler: async (ctx, { staffId }) => {
-    const row = await otherStaff(ctx, staffId);
+    const row = await otherStaff(ctx, staffId, "You can't remove yourself. Ask another admin or Otto's owner.");
     if (row.userId) {
       await ctx.runMutation(components.authUsername.public.deleteUsername, { userId: row.userId });
     }
@@ -501,7 +513,7 @@ export const findServers = staffQuery({
  * Change a limit for every server (no `guildId`) or one server. `value: null`
  * goes back: a server to the default, the default to Otto's built-in one.
  */
-export const setLimit = adminMutation({
+export const setLimit = editorMutation({
   args: { key: v.string(), guildId: v.optional(v.string()), value: v.union(v.number(), v.null()) },
   handler: async (ctx, { key, guildId, value }) => {
     if (!isLimitKey(key)) fail("INVALID", "Unknown limit.");
@@ -658,7 +670,7 @@ export const home = staffQuery({
 });
 
 /** Send feedback that's waiting for Linear now, instead of at the next hourly try. */
-export const retryFeedback = adminMutation({
+export const retryFeedback = editorMutation({
   args: {},
   handler: async (ctx) => {
     if (!optionalEnv("LINEAR_API_KEY") || !optionalEnv("LINEAR_TEAM_ID")) {

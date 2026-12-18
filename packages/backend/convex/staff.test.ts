@@ -1,7 +1,8 @@
 /**
- * Staff roles: viewers see the staff area and change nothing, admins also
- * change limits and retry feedback, and the owner also manages staff, their
- * roles and AI spend. A staff row with no role is an admin.
+ * Staff roles: viewers see the staff area and change nothing, editors also
+ * change limits and retry feedback, admins also manage staff (everyone but
+ * the owner, and never their own role), and the owner also picks AI models
+ * and the budget. A staff row with no role is an editor.
  */
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
@@ -22,7 +23,7 @@ type Member = Awaited<ReturnType<typeof signIn>> & { staffId: Id<"staff"> };
 async function addStaff(
   t: Backend,
   discordId: string,
-  role: "admin" | "viewer" | undefined,
+  role: "viewer" | "editor" | "admin" | undefined,
   passwordSet = true,
 ): Promise<Member> {
   const person = await signIn(t, { discordId });
@@ -57,6 +58,7 @@ async function team(t: Backend) {
     admin: await addStaff(t, "2000", "admin"),
     viewer: await addStaff(t, "3000", "viewer"),
     legacy: await addStaff(t, "4000", undefined),
+    editor: await addStaff(t, "6000", "editor"),
   };
 }
 
@@ -67,10 +69,10 @@ const setLimit = { key: "summariesPerDay", value: 12 };
 
 test("status says what each role can do", async () => {
   const t = newBackend();
-  const { owner, admin, viewer, legacy } = await team(t);
+  const { owner, admin, editor, viewer } = await team(t);
   expect(await owner.as.query(api.staff.status, {})).toMatchObject({ role: "owner", canChange: true, managesStaff: true });
-  expect(await admin.as.query(api.staff.status, {})).toMatchObject({ role: "admin", canChange: true, managesStaff: false });
-  expect(await legacy.as.query(api.staff.status, {})).toMatchObject({ role: "admin", canChange: true, managesStaff: false });
+  expect(await admin.as.query(api.staff.status, {})).toMatchObject({ role: "admin", canChange: true, managesStaff: true });
+  expect(await editor.as.query(api.staff.status, {})).toMatchObject({ role: "editor", canChange: true, managesStaff: false });
   expect(await viewer.as.query(api.staff.status, {})).toMatchObject({
     role: "viewer",
     canChange: false,
@@ -79,6 +81,20 @@ test("status says what each role can do", async () => {
   });
   const notSetUp = await addStaff(t, "5000", "viewer", false);
   expect(await notSetUp.as.query(api.staff.status, {})).toMatchObject({ role: "viewer", ready: false, needsCode: true });
+});
+
+test("a staff row with no role is an editor, so nothing changes on deploy", async () => {
+  const t = newBackend();
+  const { owner, legacy } = await team(t);
+  expect(await legacy.as.query(api.staff.status, {})).toMatchObject({ role: "editor", canChange: true, managesStaff: false });
+  const { people } = await owner.as.query(api.staff.people, {});
+  expect(people.find((p) => p.staffId === legacy.staffId)?.role).toBe("editor");
+  await legacy.as.mutation(api.staff.setLimit, setLimit);
+  await expect(
+    legacy.as.mutation(api.staff.add, { who: "newperson", email: "new@example.com" }),
+  ).rejects.toThrow(/Only admins and Otto's owner/);
+  // Read as editor, never written: the row still has no role.
+  expect((await t.run((ctx) => ctx.db.get(legacy.staffId)))?.role).toBeUndefined();
 });
 
 test("viewers see every staff page", async () => {
@@ -104,29 +120,30 @@ test("viewers can't change limits or retry feedback", async () => {
   expect(await auditActions(t)).toEqual([]);
 });
 
-test("admins, staff from before roles, and the owner change limits", async () => {
+test("editors, admins, staff from before roles, and the owner change limits", async () => {
   const t = newBackend();
-  const { owner, admin, legacy } = await team(t);
-  await admin.as.mutation(api.staff.setLimit, setLimit);
-  await legacy.as.mutation(api.staff.setLimit, { ...setLimit, value: 13 });
-  await owner.as.mutation(api.staff.setLimit, { ...setLimit, value: 14 });
+  const { owner, admin, editor, legacy } = await team(t);
+  await editor.as.mutation(api.staff.setLimit, setLimit);
+  await admin.as.mutation(api.staff.setLimit, { ...setLimit, value: 13 });
+  await legacy.as.mutation(api.staff.setLimit, { ...setLimit, value: 14 });
+  await owner.as.mutation(api.staff.setLimit, { ...setLimit, value: 15 });
   const [row] = await t.run((ctx) => ctx.db.query("limitOverrides").collect());
-  expect(row).toMatchObject({ key: "summariesPerDay", value: 14, updatedBy: "owner" });
-  expect(await auditActions(t)).toEqual(["limit.update", "limit.update", "limit.update"]);
+  expect(row).toMatchObject({ key: "summariesPerDay", value: 15, updatedBy: "owner" });
+  expect(await auditActions(t)).toEqual(["limit.update", "limit.update", "limit.update", "limit.update"]);
 });
 
-test("admins get past the role check to retry feedback", async () => {
+test("editors get past the role check to retry feedback", async () => {
   const t = newBackend();
-  const { admin } = await team(t);
+  const { editor } = await team(t);
   // Linear isn't set up in tests, so getting this far is the role check passing.
-  await expect(admin.as.mutation(api.staff.retryFeedback, {})).rejects.toThrow(/Linear isn't set up/);
+  await expect(editor.as.mutation(api.staff.retryFeedback, {})).rejects.toThrow(/Linear isn't set up/);
 });
 
-test("only the owner manages staff, roles and AI spend", async () => {
+test("editors and viewers can't manage staff", async () => {
   const t = newBackend();
-  const { admin, viewer, legacy } = await team(t);
-  for (const person of [admin, viewer]) {
-    const denied = /Only Otto's owner/;
+  const { editor, viewer, legacy } = await team(t);
+  for (const person of [editor, viewer]) {
+    const denied = /Only admins and Otto's owner/;
     await expect(
       person.as.mutation(api.staff.add, { who: "newperson", email: "new@example.com", role: "viewer" }),
     ).rejects.toThrow(denied);
@@ -135,43 +152,120 @@ test("only the owner manages staff, roles and AI spend", async () => {
       denied,
     );
     await expect(person.as.mutation(api.staff.remove, { staffId: legacy.staffId })).rejects.toThrow(denied);
+  }
+  expect((await t.run((ctx) => ctx.db.get(legacy.staffId)))?.role).toBeUndefined();
+  expect(await t.run((ctx) => ctx.db.query("staff").collect())).toHaveLength(5);
+  expect(await auditActions(t)).toEqual([]);
+});
+
+test("only the owner picks AI models and the budget", async () => {
+  const t = newBackend();
+  const { admin, editor, viewer } = await team(t);
+  for (const person of [admin, editor, viewer]) {
+    const denied = /Only Otto's owner/;
     await expect(person.as.mutation(api.staff.setAiBudget, { monthlyBudget: 10 })).rejects.toThrow(denied);
     await expect(
       person.as.mutation(api.staff.setAiChoice, { feature: "aiAnswer", model: "claude-opus-5-5", effort: "high" }),
     ).rejects.toThrow(denied);
   }
-  expect((await t.run((ctx) => ctx.db.get(legacy.staffId)))?.role).toBeUndefined();
   expect(await auditActions(t)).toEqual([]);
 });
 
-test("the owner adds staff with a role; admin when none is given", async () => {
+test("new staff are editors unless a role is picked", async () => {
   const t = newBackend();
   const { owner } = await team(t);
   await owner.as.mutation(api.staff.add, { who: "newviewer", email: "nv@example.com", role: "viewer" });
-  await owner.as.mutation(api.staff.add, { who: "newadmin", email: "na@example.com" });
+  await owner.as.mutation(api.staff.add, { who: "neweditor", email: "ne@example.com" });
   const rows = await t.run((ctx) => ctx.db.query("staff").collect());
   expect(rows.find((r) => r.invite === "newviewer")?.role).toBe("viewer");
-  expect(rows.find((r) => r.invite === "newadmin")?.role).toBe("admin");
+  expect(rows.find((r) => r.invite === "neweditor")?.role).toBe("editor");
   const log = await t.run((ctx) => ctx.db.query("staffAudit").collect());
-  expect(log.map((r) => r.details)).toEqual(["newviewer (nv@example.com) as viewer", "newadmin (na@example.com) as admin"]);
+  expect(log.map((r) => r.details)).toEqual([
+    "newviewer (nv@example.com) as viewer",
+    "neweditor (ne@example.com) as editor",
+  ]);
+});
+
+test("admins add staff, make codes, change roles and remove staff", async () => {
+  const t = newBackend();
+  const { admin, editor, viewer } = await team(t);
+  const { code } = await admin.as.mutation(api.staff.add, { who: "newadmin", email: "na@example.com", role: "admin" });
+  expect(code).toMatch(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+  await admin.as.mutation(api.staff.setRole, { staffId: editor.staffId, role: "viewer" });
+  await admin.as.mutation(api.staff.setRole, { staffId: viewer.staffId, role: "admin" });
+  await admin.as.mutation(api.staff.newSetupCode, { staffId: editor.staffId });
+
+  expect(await editor.as.query(api.staff.status, {})).toMatchObject({ role: "viewer", canChange: false });
+  expect(await viewer.as.query(api.staff.status, {})).toMatchObject({ role: "admin", managesStaff: true });
+  // An admin manages other admins too.
+  await viewer.as.mutation(api.staff.setRole, { staffId: admin.staffId, role: "editor" });
+  expect(await admin.as.query(api.staff.status, {})).toMatchObject({ role: "editor", managesStaff: false });
+  // An invite, since removing a signed-in person needs the username component tests don't have.
+  const invite = await t.run((ctx) =>
+    ctx.db
+      .query("staff")
+      .withIndex("by_invite", (q) => q.eq("invite", "newadmin"))
+      .unique(),
+  );
+  await viewer.as.mutation(api.staff.remove, { staffId: invite!._id });
+  expect(await t.run((ctx) => ctx.db.get(invite!._id))).toBeNull();
+
+  const log = await t.run((ctx) => ctx.db.query("staffAudit").collect());
+  expect(log.map((r) => [r.actorId, r.action, r.details])).toEqual([
+    ["2000", "staff.add", "newadmin (na@example.com) as admin"],
+    ["2000", "staff.role", "6000: editor → viewer"],
+    ["2000", "staff.role", "3000: viewer → admin"],
+    ["2000", "staff.code", "6000 (6000@example.com)"],
+    ["3000", "staff.role", "2000: admin → editor"],
+    ["3000", "staff.remove", "newadmin (na@example.com)"],
+  ]);
+});
+
+test("admins can't touch the owner or their own row", async () => {
+  const t = newBackend();
+  const { owner, admin } = await team(t);
+  await expect(admin.as.mutation(api.staff.setRole, { staffId: owner.staffId, role: "viewer" })).rejects.toThrow(
+    /not found/,
+  );
+  await expect(admin.as.mutation(api.staff.newSetupCode, { staffId: owner.staffId })).rejects.toThrow(/not found/);
+  await expect(admin.as.mutation(api.staff.remove, { staffId: owner.staffId })).rejects.toThrow(/not found/);
+  await expect(admin.as.mutation(api.staff.add, { who: "owner", email: "o2@example.com" })).rejects.toThrow(
+    /That's you, the owner/,
+  );
+
+  await expect(admin.as.mutation(api.staff.setRole, { staffId: admin.staffId, role: "viewer" })).rejects.toThrow(
+    /your own role/,
+  );
+  await expect(admin.as.mutation(api.staff.remove, { staffId: admin.staffId })).rejects.toThrow(/remove yourself/);
+  await expect(admin.as.mutation(api.staff.newSetupCode, { staffId: admin.staffId })).rejects.toThrow(
+    /your own password/,
+  );
+  // Nobody is made the owner.
+  await expect(
+    admin.as.mutation(api.staff.setRole, { staffId: owner.staffId, role: "owner" as "admin" }),
+  ).rejects.toThrow();
+
+  expect(await admin.as.query(api.staff.status, {})).toMatchObject({ role: "admin" });
+  expect(await owner.as.query(api.staff.status, {})).toMatchObject({ role: "owner" });
+  expect(await auditActions(t)).toEqual([]);
 });
 
 test("the owner changes roles, and the change goes in the audit log", async () => {
   const t = newBackend();
   const { owner, admin, viewer } = await team(t);
-  await owner.as.mutation(api.staff.setRole, { staffId: viewer.staffId, role: "admin" });
+  await owner.as.mutation(api.staff.setRole, { staffId: viewer.staffId, role: "editor" });
   await owner.as.mutation(api.staff.setRole, { staffId: admin.staffId, role: "viewer" });
   // No change, no log.
   await owner.as.mutation(api.staff.setRole, { staffId: admin.staffId, role: "viewer" });
 
-  expect(await viewer.as.query(api.staff.status, {})).toMatchObject({ role: "admin", canChange: true });
+  expect(await viewer.as.query(api.staff.status, {})).toMatchObject({ role: "editor", canChange: true });
   expect(await admin.as.query(api.staff.status, {})).toMatchObject({ role: "viewer", canChange: false });
   await expect(admin.as.mutation(api.staff.setLimit, setLimit)).rejects.toThrow(/Viewers can't change that/);
   await viewer.as.mutation(api.staff.setLimit, setLimit);
 
   const log = await t.run((ctx) => ctx.db.query("staffAudit").collect());
   expect(log.filter((r) => r.action === "staff.role").map((r) => r.details)).toEqual([
-    "3000: viewer → admin",
+    "3000: viewer → editor",
     "2000: admin → viewer",
   ]);
 });
@@ -202,22 +296,29 @@ test("the owner removes staff", async () => {
   expect(log.at(-1)).toMatchObject({ action: "staff.remove", details: "leaving (leaving@example.com)" });
 });
 
-test("People shows roles, and who can change them", async () => {
+test("People shows roles, and who can manage each row", async () => {
   const t = newBackend();
-  const { owner, admin, viewer, legacy } = await team(t);
+  const { owner, admin, editor, viewer, legacy } = await team(t);
 
   const asOwner = await owner.as.query(api.staff.people, {});
   expect(asOwner.canEdit).toBe(true);
   const byId = new Map(asOwner.people.map((p) => [p.staffId, p]));
-  expect(byId.get(owner.staffId)).toMatchObject({ role: "owner", isMe: true, canChangeRole: false });
-  expect(byId.get(admin.staffId)).toMatchObject({ role: "admin", canChangeRole: true, email: "2000@example.com" });
-  expect(byId.get(viewer.staffId)).toMatchObject({ role: "viewer", canChangeRole: true });
-  expect(byId.get(legacy.staffId)).toMatchObject({ role: "admin", canChangeRole: true });
+  expect(byId.get(owner.staffId)).toMatchObject({ role: "owner", isMe: true, canManage: false });
+  expect(byId.get(admin.staffId)).toMatchObject({ role: "admin", canManage: true });
+  expect(byId.get(editor.staffId)).toMatchObject({ role: "editor", canManage: true });
+  expect(byId.get(viewer.staffId)).toMatchObject({ role: "viewer", canManage: true });
+  expect(byId.get(legacy.staffId)).toMatchObject({ role: "editor", canManage: true });
 
+  // Admins manage everyone but the owner and themselves.
   const asAdmin = await admin.as.query(api.staff.people, {});
-  expect(asAdmin.canEdit).toBe(false);
-  expect(asAdmin.people.every((p) => !p.canChangeRole)).toBe(true);
-  expect(asAdmin.people.every((p) => p.email !== null)).toBe(true);
+  expect(asAdmin.canEdit).toBe(true);
+  expect(asAdmin.people.filter((p) => p.canManage).map((p) => p.staffId).sort()).toEqual(
+    [editor.staffId, viewer.staffId, legacy.staffId].sort(),
+  );
+
+  const asEditor = await editor.as.query(api.staff.people, {});
+  expect(asEditor.canEdit).toBe(false);
+  expect(asEditor.people.every((p) => !p.canManage)).toBe(true);
 });
 
 test("viewers see their own email, not other staff members'", async () => {
