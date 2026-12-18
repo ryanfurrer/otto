@@ -58,7 +58,7 @@ export default function LimitsPage() {
     <div className="flex flex-col gap-10">
       <p className="trim-y text-sm text-muted-foreground">
         Changes save right away and apply to every server unless a server has its own. Otto&apos;s owner skips every
-        limit.{readOnly && " You're a viewer, so you can see them but not change them."}
+        limit.{readOnly && " You're a viewer, so you can see these limits and AI settings but can't change them."}
       </p>
       <AiCard />
       {groups.map((group) => (

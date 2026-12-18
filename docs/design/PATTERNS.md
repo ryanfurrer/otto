@@ -191,8 +191,9 @@ owner on AI models):
   hover or focus, so the wrapper carries the tooltip.
 - Links and buttons whose only job is a change ("Go back to it", "Set for one server") go
   away instead of turning off.
-- The page's intro says it once, in words ("You're a viewer, so you can see them but not
-  change them.").
+- The page's intro says it once, in words, and names what can't change ("You're a viewer,
+  so you can see these limits and AI settings but can't change them."). The tooltip only
+  shows on hover or focus, so the intro is the reason everyone sees.
 - One reason per place. A card that only some roles can change (AI models, owner only)
   says so under its title, but not to someone the intro has already told.
 
