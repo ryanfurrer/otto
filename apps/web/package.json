@@ -20,7 +20,6 @@
     "@hugeicons/react": "^1.1.11",
     "@repo/backend": "workspace:*",
     "class-variance-authority": "^0.7.1",
-    "cmdk": "^1.1.1",
     "cn": "^0.5.2",
     "convex": "^1.51.2",
     "frimousse": "^0.4.0",

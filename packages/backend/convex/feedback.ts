@@ -19,7 +19,7 @@ import { claudeConfigured, writeUpFeedback } from "./lib/claude";
 import { CONTEXT_LIMITS, issueBody, issueTitle, vFeedbackWriteUp } from "./lib/feedbackIssue";
 import { botMutation, fail, getDashboardDiscordId, getGuild } from "./lib/functions";
 import { optionalEnv } from "./lib/env";
-import { isOwner, limit } from "./lib/limits";
+import { DASHBOARD_WRITE_UPS_PER_DAY, isOwner, limit } from "./lib/limits";
 import { countUse } from "./lib/usage";
 
 export const FEEDBACK_LIMITS = {
@@ -33,7 +33,8 @@ const DAY = 24 * 60 * 60 * 1000;
 const vKind = v.union(v.literal("idea"), v.literal("bug"), v.literal("other"));
 type Kind = Infer<typeof vKind>;
 const vQuote = v.object({ authorName: v.string(), content: v.string(), url: v.string() });
-const vContext = v.array(v.object({ authorName: v.string(), content: v.string() }));
+/** `bot`: written by a bot. Those are left out, so Claude only reads what people said. */
+const vContext = v.array(v.object({ authorName: v.string(), content: v.string(), bot: v.optional(v.boolean()) }));
 
 async function submit(
   ctx: MutationCtx,
@@ -86,7 +87,10 @@ async function submit(
     quote,
     // Only with a quoted message: it's what the context is for.
     context: quote
-      ? args.context?.slice(-CONTEXT_LIMITS.messages).map((m) => ({
+      ? args.context
+          ?.filter((m) => !m.bot)
+          .slice(-CONTEXT_LIMITS.messages)
+          .map((m) => ({
           authorName: m.authorName.slice(0, CONTEXT_LIMITS.nameMax),
           content: m.content.slice(0, CONTEXT_LIMITS.contentMax),
         }))
@@ -166,26 +170,50 @@ export const markSent = internalMutation({
 });
 
 /**
- * May Claude write this one up? Off while feedbackAiPerDay is 0 (the default),
- * and at most that many across every server in any 24 hours. Counts it when yes.
+ * May Claude write this one up? Counts it when yes.
+ * - From a server (Discord): unless the server turned off Feedback write-ups
+ *   (on by default), and while staff's feedbackAiPerDay is above 0 (0 turns
+ *   it off). At most that many across every server in any 24 hours.
+ * - From the dashboard: product support, so always, up to
+ *   DASHBOARD_WRITE_UPS_PER_DAY per person. It doesn't use up feedbackAiPerDay.
  */
 export const claimWriteUp = internalMutation({
   args: { id: v.id("feedback") },
   handler: async (ctx, { id }) => {
     const feedback = await ctx.db.get(id);
     if (!feedback || feedback.writeUp) return false;
+    if (feedback.source === "dashboard") return await claimDashboardWriteUp(ctx, feedback);
+    if (!feedback.guildId) return false;
+    const guild = await getGuild(ctx, feedback.guildId);
+    if (!guild || guild.feedbackWriteUps === false) return false;
     const perDay = await limit(ctx, "feedbackAiPerDay");
     if (perDay === 0) return false;
     if (feedback.writeUpAt) return true; // Claimed before, but the write-up didn't come back.
     const recent = await ctx.db
       .query("feedback")
       .withIndex("by_write_up", (q) => q.gt("writeUpAt", Date.now() - DAY))
+      .filter((q) => q.neq(q.field("source"), "dashboard"))
       .take(perDay);
     if (recent.length >= perDay) return false;
     await ctx.db.patch(id, { writeUpAt: Date.now() });
     return true;
   },
 });
+
+async function claimDashboardWriteUp(ctx: MutationCtx, feedback: Doc<"feedback">) {
+  if (feedback.writeUpAt) return true; // Claimed before, but the write-up didn't come back.
+  if (!isOwner(feedback.userId)) {
+    const since = Date.now() - DAY;
+    const theirs = await ctx.db
+      .query("feedback")
+      .withIndex("by_user", (q) => q.eq("userId", feedback.userId).gt("createdAt", since))
+      .filter((q) => q.and(q.eq(q.field("source"), "dashboard"), q.gt(q.field("writeUpAt"), since)))
+      .take(DASHBOARD_WRITE_UPS_PER_DAY);
+    if (theirs.length >= DASHBOARD_WRITE_UPS_PER_DAY) return false;
+  }
+  await ctx.db.patch(feedback._id, { writeUpAt: Date.now() });
+  return true;
+}
 
 export const saveWriteUp = internalMutation({
   args: { id: v.id("feedback"), writeUp: vFeedbackWriteUp },
@@ -216,25 +244,102 @@ async function linear<T>(apiKey: string, query: string, variables: Record<string
   return body.data;
 }
 
+type LinearLabel = { id: string; name: string };
+
+/** The team's labels (the first 250), or none if Linear won't say. */
+async function teamLabels(apiKey: string, teamId: string): Promise<LinearLabel[]> {
+  const data = await linear<{ team: { labels: { nodes: LinearLabel[] } } }>(
+    apiKey,
+    `query($teamId: String!) { team(id: $teamId) { labels(first: 250) { nodes { id name } } } }`,
+    { teamId },
+  );
+  return data.team.labels.nodes;
+}
+
 /**
  * Label ids for the issue: the team's label named like the kind ("Bug", "Feature"/"Idea"),
  * plus LINEAR_EXTRA_LABEL (like "Test" on dev), if the team has them.
  */
-async function labelsFor(apiKey: string, teamId: string, kind: Kind) {
+function kindLabels(labels: LinearLabel[], kind: Kind) {
   const names = kind === "bug" ? ["bug"] : kind === "idea" ? ["feature", "idea", "feature request"] : ["feedback"];
   const extra = optionalEnv("LINEAR_EXTRA_LABEL")?.toLowerCase();
-  const data = await linear<{ team: { labels: { nodes: { id: string; name: string }[] } } }>(
-    apiKey,
-    `query($teamId: String!) { team(id: $teamId) { labels(first: 100) { nodes { id name } } } }`,
-    { teamId },
-  );
-  const labels = data.team.labels.nodes;
   const kindLabel = labels.find((l) => names.includes(l.name.toLowerCase()));
   const extraLabel = extra ? labels.find((l) => l.name.toLowerCase() === extra) : undefined;
   return [kindLabel?.id, extraLabel?.id].filter((id): id is string => !!id);
 }
 
-/** Claude's write-up, if it's on and under today's cap. Never stops the filing: null on any failure. */
+export const cachedLabel = internalQuery({
+  args: { teamId: v.string(), name: v.string() },
+  handler: async (ctx, { teamId, name }): Promise<string | null> => {
+    const row = await ctx.db
+      .query("linearLabels")
+      .withIndex("by_team_name", (q) => q.eq("teamId", teamId).eq("name", name))
+      .unique();
+    return row?.labelId ?? null;
+  },
+});
+
+/** Remember a label's id, or forget it (`labelId: null`) when Linear no longer takes it. */
+export const cacheLabel = internalMutation({
+  args: { teamId: v.string(), name: v.string(), labelId: v.union(v.string(), v.null()) },
+  handler: async (ctx, { teamId, name, labelId }) => {
+    const row = await ctx.db
+      .query("linearLabels")
+      .withIndex("by_team_name", (q) => q.eq("teamId", teamId).eq("name", name))
+      .unique();
+    if (labelId === null) {
+      if (row) await ctx.db.delete(row._id);
+    } else if (row) {
+      if (row.labelId !== labelId) await ctx.db.patch(row._id, { labelId });
+    } else {
+      await ctx.db.insert("linearLabels", { teamId, name, labelId });
+    }
+  },
+});
+
+/**
+ * The label for a write-up's area, like "Trackers and leaderboards" or "Other": the cached id,
+ * else the team's label with that name, else a new one. Undefined if it can't.
+ */
+async function areaLabel(
+  ctx: ActionCtx,
+  apiKey: string,
+  teamId: string,
+  area: string,
+  labels: LinearLabel[],
+): Promise<string | undefined> {
+  const name = area.toLowerCase();
+  try {
+    const cached = await ctx.runQuery(internal.feedback.cachedLabel, { teamId, name });
+    if (cached) return cached;
+    let labelId = labels.find((l) => l.name.toLowerCase() === name)?.id;
+    if (!labelId) {
+      const data = await linear<{ issueLabelCreate: { success: boolean; issueLabel: { id: string } | null } }>(
+        apiKey,
+        `mutation($input: IssueLabelCreateInput!) { issueLabelCreate(input: $input) { success issueLabel { id } } }`,
+        { input: { teamId, name: area } },
+      );
+      labelId = data.issueLabelCreate.issueLabel?.id;
+    }
+    if (labelId) await ctx.runMutation(internal.feedback.cacheLabel, { teamId, name, labelId });
+    return labelId;
+  } catch (error) {
+    console.warn(`Couldn't find or make the Linear label "${area}"`, error);
+    return undefined;
+  }
+}
+
+async function createIssue(apiKey: string, input: Record<string, unknown>) {
+  const data = await linear<{ issueCreate: { success: boolean; issue: { url: string } | null } }>(
+    apiKey,
+    `mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { url } } }`,
+    { input },
+  );
+  if (!data.issueCreate.success || !data.issueCreate.issue) throw new Error("Linear didn't create the issue");
+  return data.issueCreate.issue.url;
+}
+
+/** Claude's write-up, if it's allowed (see claimWriteUp). Never stops the filing: null on any failure. */
 async function writeUp_(
   ctx: ActionCtx,
   id: Id<"feedback">,
@@ -249,6 +354,11 @@ async function writeUp_(
       quote: feedback.quote,
       context: feedback.context,
       server: guildName,
+    }, {
+      ctx,
+      feature: "feedbackWriteUp",
+      // Dashboard feedback is product support, not the server's use, even from its pages.
+      guildId: feedback.source === "dashboard" ? undefined : feedback.guildId,
     });
     await ctx.runMutation(internal.feedback.saveWriteUp, { id, writeUp });
     return writeUp;
@@ -272,22 +382,27 @@ export const send = internalAction({
     const { feedback, guildName } = found;
     const writeUp = feedback.writeUp ?? (await writeUp_(ctx, id, feedback, guildName));
     try {
-      const labelIds = await labelsFor(apiKey, teamId, feedback.kind).catch(() => []);
-      const data = await linear<{ issueCreate: { success: boolean; issue: { url: string } | null } }>(
-        apiKey,
-        `mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { url } } }`,
-        {
-          input: {
-            teamId,
-            ...(projectId ? { projectId } : {}),
-            title: issueTitle(feedback, writeUp),
-            description: issueBody(feedback, guildName, writeUp),
-            ...(labelIds.length ? { labelIds } : {}),
-          },
-        },
-      );
-      if (!data.issueCreate.success || !data.issueCreate.issue) throw new Error("Linear didn't create the issue");
-      await ctx.runMutation(internal.feedback.markSent, { id, linearUrl: data.issueCreate.issue.url });
+      const labels = await teamLabels(apiKey, teamId).catch(() => []);
+      const labelIds = kindLabels(labels, feedback.kind);
+      const areaId = writeUp ? await areaLabel(ctx, apiKey, teamId, writeUp.area, labels) : undefined;
+      const input = {
+        teamId,
+        ...(projectId ? { projectId } : {}),
+        title: issueTitle(feedback, writeUp),
+        description: issueBody(feedback, guildName, writeUp),
+      };
+      const withLabels = (ids: string[]) => (ids.length ? { ...input, labelIds: ids } : input);
+      let url: string;
+      try {
+        url = await createIssue(apiKey, withLabels(areaId ? [...labelIds, areaId] : labelIds));
+      } catch (error) {
+        if (!areaId) throw error;
+        // The cached area label may be gone from Linear: forget it and file without it.
+        console.warn(`Filing feedback ${id} with its area label failed; trying without it`, error);
+        await ctx.runMutation(internal.feedback.cacheLabel, { teamId, name: writeUp!.area.toLowerCase(), labelId: null });
+        url = await createIssue(apiKey, withLabels(labelIds));
+      }
+      await ctx.runMutation(internal.feedback.markSent, { id, linearUrl: url });
     } catch (error) {
       console.error(`Filing feedback ${id} in Linear failed`, error);
       await ctx.runMutation(internal.feedback.markFailed, { id, error: String(error) });

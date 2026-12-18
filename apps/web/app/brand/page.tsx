@@ -6,7 +6,8 @@ import { SITE } from "@/lib/site"
 import { BrandSection, Rule, SpecimenLabel } from "./parts"
 
 /** The production artwork, whatever the environment, so the guide always shows the real logo. */
-const LOGO = "/brand/otto-logo.png"
+/** The real logo, even in `next dev` (where BRAND.logo is the test bot's). */
+const LOGO = "/otto-logo.png"
 
 const TRAITS = [
   { name: "Friendly", body: "Glad to be there. Celebrates people, never scolds them." },

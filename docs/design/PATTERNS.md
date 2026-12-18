@@ -20,9 +20,19 @@ staff areas.
 | Tables and logs | `max-w-4xl` | Audit log, staff audit |
 | Overview grids | `max-w-5xl` | Overview |
 
-**Header.** The shell shows the page title (h1). Pages don't repeat it. An admin page
-starts with an intro paragraph: `max-w-prose text-sm text-muted-foreground`, saying what
-the feature does in one or two sentences.
+**Header.** The shell shows the page title (h1). Pages don't repeat it, in any area
+(admin, member or staff). A page starts with an intro paragraph:
+`max-w-prose text-sm text-muted-foreground`, saying what the feature does in one or two
+sentences. A control for the whole page (a period, a server filter) sits beside it, in
+the same `flex flex-wrap items-end justify-between gap-4` row as a list's New button.
+
+**Cards.** Sections of settings are `Card variant="plain"`, in every area. Bordered cards
+are for things side by side in a grid (Overview's leaderboards, Member Home's servers)
+and for a card on its own, like sign-in.
+
+**A bar under the top bar.** A page's section tabs go in `PageBar`
+(`components/app/app-shell.tsx`): a full-width slot under the top bar that sticks as the
+page scrolls. The tracker page's tabs on phones use it.
 
 **Spacing.**
 
@@ -31,11 +41,20 @@ the feature does in one or two sentences.
 | A label and its control | `gap-2` (built into Field) |
 | Rows in a list | `gap-4` (built into ItemGroup) |
 | Blocks inside a section (intro, list, footer) | `gap-6` |
-| Sections of a page | `gap-10` |
+| Sections of a page | `gap-10`, everywhere |
 
 **Text trim.** Text blocks use `trim-y` (or `trim-t`/`trim-b`) so padding around text
 looks the same as padding beside it. Clamped and truncated text clips with a margin, so
 descenders show and the next line doesn't. Never use negative margins to line text up.
+
+**Text wrap.** Descriptions (`CardDescription`, `DialogDescription`, `FieldDescription`,
+`ItemDescription` and the rest in `components/ui`) use `text-pretty`, so a short last line
+isn't left stranded. Use it on any other paragraph of muted help text too.
+
+**Negative margins** are only for ghost buttons whose box shows only on hover, pulled out
+so their text or icon lines up with the content around them. Use `GHOST_BLEED`
+(`components/app/ghost-bleed.ts`); `MoreLink` and Overview's leaderboard chevrons do.
+Anything else that needs to reach the edge gets a slot for it, like `PageBar`.
 
 ## Lists
 
@@ -49,7 +68,10 @@ A list page (Trackers is the reference):
 4. The rows: `ItemGroup` of `<Item variant="outline">`. Each row has the feature's icon
    (or the item's emoji) in `ItemMedia`, the name in `ItemTitle`, and one or two lines of
    `ItemDescription`.
-5. Under the list: "*N* of *M* *things*." in muted text, when there's a limit.
+5. Under the list: "*N* of *M* *things*." with `ListLimitFooter`
+   (`components/app/list-limit.tsx`), when there's a limit. The limits come from
+   `api.guilds.listLimits`; turn the New button off with `atLimit`. The owner skips some
+   limits, so the footer hides for them there.
 
 **Row actions** use `RowActions` (`components/app/row-actions.tsx`): icon buttons with
 tooltips on wider screens and a ⋯ menu on phones. Order: extra actions, then Edit
@@ -59,11 +81,23 @@ switch goes last, as a child with `className="ms-2"`, labelled with the item's n
 **Off.** A turned-off item keeps its place in the list and shows
 `<Badge variant="outline">Off</Badge>` after its name.
 
+**Paging.** A feed (newest first, read top down, like Saved messages) ends with a
+"Show more" button. A log (the audit logs) pages with Newer and Older under the table.
+
+## Badges
+
+A badge's color means a state: `destructive` for Live, `warning` for something that needs
+a look (Code expired), `info` for waiting on someone (Invited), `success` and
+`destructive` for a change up or down. Types and labels (Weekly, Twitch, Owner, a
+tracker's `/key`) and switched-off items (Off) stay neutral: `outline` or `secondary`.
+A status badge always says the status in words, so color is never the only signal.
+
 ## Creating and editing
 
 | What | How |
 | --- | --- |
 | A small thing (a live alert, a scheduled summary) | A Dialog, for both New and Edit |
+| A small thing with a Discord preview (a saved reply) | A wide Dialog (`sm:max-w-4xl`), the preview beside the form on wider screens and under it on phones |
 | A big thing with several topics (a tracker) | A Dialog to create it, then its own page with a card per topic |
 | A setting | Saves the moment it changes (switches, segmented controls, pickers) |
 | A group of fields that only make sense together | A card with `SaveFooter`: Discard (while there are changes) and Save |
@@ -71,8 +105,20 @@ switch goes last, as a child with `className="ms-2"`, labelled with the item's n
 Forms use `Field`, `FieldLabel`, `FieldDescription` and `FieldGroup`. A switch beside its
 label uses `Field orientation="horizontal"`.
 
-**Words.** The list button says "New *thing*". The dialog's button says "Add *thing*"
-when creating and "Save" when editing.
+**Tall dialogs.** `DialogContent` fits the screen and scrolls inside. Put the buttons in
+`DialogFooter`, last: it sticks to the bottom, so Save is always in view, even on a phone.
+Don't add your own `max-h` or `overflow` to a dialog.
+
+**Words.** The list button says "New *thing*", and so does the command palette. The
+dialog's title matches it: "New *thing*" when creating, "Edit *name*" when editing. The
+dialog's button says "Add *thing*" when creating and "Save" when editing.
+
+| Thing | List button and dialog title | Dialog button |
+| --- | --- | --- |
+| Tracker | New tracker | Create and set up |
+| Live alert | New live alert | Add live alert |
+| Scheduled summary | New summary | Add summary |
+| Saved reply | New reply | Add reply |
 
 ## Removing
 
@@ -127,6 +173,9 @@ The draft Otto proposes is the feature's normal form, filled in, not a chat bubb
 - "All *things* ›" at the end of a heading row uses `MoreLink`. "‹ *Page*" above a
   heading uses `BackLink`.
 - Icons are Hugeicons through `Icon`, with a 2px stroke. Add buttons use `Add01Icon`.
+- A path through a menu ("Apps, then Summarize from here") uses `MenuPath`
+  (`components/app/menu-path.tsx`), with an arrow icon between the steps. Never type
+  "→". Discord bot text keeps plain words, since Discord can't show icons.
 
 ## Writing
 
@@ -138,30 +187,26 @@ The draft Otto proposes is the feature's normal form, filled in, not a chat bubb
 ## Checking a design
 
 Before a page ships, look at it at 1280px and at 390px, in dark and light mode. On
-phones, row actions and field actions move under the content
-(`ROW_ACTIONS_BELOW_ON_PHONES`, `FIELD_ACTION_BELOW_ON_PHONES`).
+phones, row actions, field actions and card actions move under the content
+(`ROW_ACTIONS_BELOW_ON_PHONES`, `FIELD_ACTION_BELOW_ON_PHONES`,
+`CARD_ACTION_BELOW_ON_PHONES`, all in `components/app/row-actions.tsx`).
+`CARD_ACTION_BELOW_ON_PHONES` has two parts: `.header` goes on the CardHeader and
+`.action` on the CardAction, so a long title isn't cut short by the action beside it.
 
-## Still to decide
+## Decided
 
-These came out of the [page audit](audit-2026-12-16.md). Each has a suggestion.
+These came out of the [page audit](audit-2026-12-16.md). The owner decided each on
+2026-12-17, and they're applied above.
 
-1. **Saved replies edit in place**, not in a Dialog. Suggestion: a Dialog, wide enough
-   for the Discord preview beside the form, so it matches live alerts and summaries.
-2. **Words for creating.** Live alerts say "Add channel" and summaries "Schedule it".
-   Suggestion: "New live alert" and "Add summary", per the Words rule above.
-3. **Section spacing.** Overview uses `gap-8` and staff Limits `gap-12`/`gap-16`.
-   Suggestion: `gap-10` everywhere, unless Limits needs its extra room.
-4. **Member pages repeat the title** as an h2, and Member Settings uses bordered cards.
-   Suggestion: match the admin pages (no h2, plain cards), unless the member area should
-   look different on purpose.
-5. **Staff list** is a card with dividers and text buttons. Suggestion: a list with
-   `RowActions`, like every other list.
-6. **Ghost buttons pulled out to line up** (`MoreLink`, the Overview chevrons, the tracker
-   page's tab bar) use negative margins. Suggestion: keep them for ghost buttons whose box
-   only shows on hover, with one shared helper, and give the page shell a full-width slot
-   for the tab bar.
-7. **Paging.** Saved messages use "Show more", the audit logs use Newer and Older.
-   Suggestion: keep both. "Show more" for feeds, pages for logs.
-8. **List limits.** Trackers and Live alerts don't show "*N* of *M*" or stop at their
-   limit, and Summaries has its limit written into the page. Needs one small query for
-   the limits, then a shared footer.
+1. **Saved replies edit in a Dialog**, wide enough for the Discord preview beside the
+   form, like live alerts and summaries. Resolved.
+2. **Words for creating.** "New live alert" and "New summary", with dialog titles to
+   match. Resolved.
+3. **Section spacing** is `gap-10` everywhere, staff Limits included. Resolved.
+4. **Member pages** match the admin pages: no repeated title, plain cards. Resolved.
+5. **Staff list** uses `RowActions`, like every other list. Resolved.
+6. **Negative margins** only for hover-only ghost buttons, through `GHOST_BLEED`. The
+   tracker page's tab bar uses `PageBar` instead. Resolved.
+7. **Paging.** "Show more" for feeds, Newer and Older for logs. Resolved.
+8. **List limits.** `api.guilds.listLimits` and `ListLimitFooter`, on Trackers, Live
+   alerts, Summaries and Saved replies. Resolved.

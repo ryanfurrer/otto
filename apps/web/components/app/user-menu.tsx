@@ -5,7 +5,8 @@ import { useQuery } from "convex/react"
 import { useAuthActions } from "@convex-dev/auth/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import { Icon } from "@/components/ui/icon"
-import { BubbleChatAddIcon, Logout01Icon, ShieldUserIcon } from "@hugeicons/core-free-icons"
+import { BubbleChatAddIcon, Logout01Icon, PaintBoardIcon, ShieldUserIcon } from "@hugeicons/core-free-icons"
+import { useTheme } from "next-themes"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 
@@ -18,13 +19,19 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 
 /**
- * The account menu at the top right: send feedback, sign out, and the Otto
- * staff area for staff. Admin and Member mode are the tabs at the top of the
+ * The account menu at the top right: the theme, send feedback, sign out, and
+ * the Otto staff area for staff. The theme is saved to their account by
+ * ThemeSync, like the Appearance card in settings. Admin and Member mode are the tabs at the top of the
  * sidebar.
  */
 export function UserMenu() {
@@ -33,6 +40,7 @@ export function UserMenu() {
   const { signOut } = useAuthActions()
   const router = useRouter()
   const [feedbackOpen, setFeedbackOpen] = React.useState(false)
+  const { theme, setTheme } = useTheme()
   if (!me) return null
 
   return (
@@ -53,6 +61,19 @@ export function UserMenu() {
                 Otto staff
               </DropdownMenuItem>
             )}
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <Icon icon={PaintBoardIcon} />
+                Appearance
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <DropdownMenuRadioGroup value={theme ?? "system"} onValueChange={(value) => setTheme(value)}>
+                  <DropdownMenuRadioItem value="system">System</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="light">Light</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="dark">Dark</DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
             <DropdownMenuItem onClick={() => setFeedbackOpen(true)}>
               <Icon icon={BubbleChatAddIcon} />
               Send feedback

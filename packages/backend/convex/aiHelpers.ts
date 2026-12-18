@@ -74,7 +74,7 @@ export const trackerDescription = managerAction({
       emojis: args.emojis.slice(0, 10).map((e) => e.slice(0, 64)),
       phrases: args.phrases.slice(0, 10).map((p) => p.slice(0, 100)),
       current: args.current?.slice(0, 200) || undefined,
-    });
+    }, { ctx, feature: "aiSuggestion", guildId: args.guildId });
     return { description };
   },
 });
@@ -94,7 +94,10 @@ export const replyTriggers = managerAction({
     await ctx.runMutation(internal.aiHelpers.reserve, { guildId: args.guildId, userId: ctx.actor.discordId });
     const current = cleanTriggers(args.current);
     const have = new Set(current.map(normalizeForMatch));
-    const suggested = await suggestTriggers({ name, reply, current });
+    const suggested = await suggestTriggers(
+      { name, reply, current },
+      { ctx, feature: "aiSuggestion", guildId: args.guildId },
+    );
     return { phrases: cleanTriggers(suggested).filter((p) => !have.has(normalizeForMatch(p))) };
   },
 });

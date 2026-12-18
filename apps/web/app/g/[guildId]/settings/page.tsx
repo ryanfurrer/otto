@@ -4,8 +4,10 @@ import * as React from "react"
 import Link from "next/link"
 import { useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
+import { VOTER_DAYS } from "@repo/backend/convex/lib/ratings"
 import { Icon } from "@/components/ui/icon"
 import { TEXT_LINK } from "@/components/app/links"
+import { MenuPath } from "@/components/app/menu-path"
 import { LinkSquare02Icon } from "@hugeicons/core-free-icons"
 
 import { CopyLeaderboardLink, type LeaderboardVisibility } from "@/components/app/copy-leaderboard-link"
@@ -51,9 +53,29 @@ const VISIBILITY_SAVED: Record<LeaderboardVisibility, string> = {
   managers: "Leaderboard is managers only",
 }
 
+/**
+ * "Each summary reads up to 500 messages, each person can make one every 30
+ * seconds, and the server can make 50 a day." with the limits in force. The
+ * owner has none, so they only see the first part.
+ */
+function summaryLimits({
+  summaryCooldownSeconds: cooldown,
+  summariesPerDay: perDay,
+}: {
+  summaryCooldownSeconds: number | null
+  summariesPerDay: number | null
+}) {
+  const parts = ["each summary reads up to 500 messages"]
+  if (cooldown) parts.push(`each person can make one every ${cooldown} ${cooldown === 1 ? "second" : "seconds"}`)
+  if (perDay != null) parts.push(`the server can make ${perDay} a day`)
+  const text = parts.length > 1 ? `${parts.slice(0, -1).join(", ")}, and ${parts.at(-1)}` : parts[0]
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`
+}
+
 export default function SettingsPage() {
   const { guildId } = useGuild()
   const settings = useQuery(api.guilds.getSettings, { guildId })
+  const limits = useQuery(api.guilds.listLimits, { guildId })
   const update = useMutation(api.guilds.updateSettings)
 
   const save = async (changes: Omit<Parameters<typeof update>[0], "guildId">, message: string) => {
@@ -65,7 +87,7 @@ export default function SettingsPage() {
     }
   }
 
-  if (!settings) return <Skeleton className="h-80 max-w-2xl" />
+  if (!settings || !limits) return <Skeleton className="h-80 max-w-2xl" />
 
   return (
     <div className="flex max-w-2xl flex-col gap-10">
@@ -182,7 +204,7 @@ export default function SettingsPage() {
         <CardContent className="flex flex-col gap-3 text-sm text-muted-foreground">
           <p>
             Members can run <code className="text-foreground">/summarize</code>, pick{" "}
-            <span className="text-foreground">Apps → Summarize from here</span> on a message, or mention{" "}
+            <MenuPath steps={["Apps", "Summarize from here"]} /> on a message, or mention{" "}
             <span className="text-foreground">@Otto summarize</span>. Summaries are posted in the channel;{" "}
             <code className="text-foreground">/summarize private:True</code> keeps one to yourself.
           </p>
@@ -195,12 +217,11 @@ export default function SettingsPage() {
           </p>
           <p>
             The messages being summarized are sent to Anthropic&apos;s Claude to write the summary. Otto doesn&apos;t
-            store the messages or the summaries. Each summary reads up to 500 messages, each person can make one every
-            30 seconds, and the server can make 50 a day.
+            store the messages or the summaries. {summaryLimits(limits)}
           </p>
           <p>
-            To limit who can use <code className="text-foreground">/summarize</code>, use Discord&apos;s Server Settings
-            → Integrations → Otto.
+            To limit who can use <code className="text-foreground">/summarize</code>, use Discord&apos;s{" "}
+            <MenuPath steps={["Server Settings", "Integrations", "Otto"]} />.
           </p>
         </CardContent>
       </Card>
@@ -226,6 +247,62 @@ export default function SettingsPage() {
             un-saves it.
           </p>
           <p>Turning this off stops new saves. Messages members already saved stay on their boards.</p>
+        </CardContent>
+      </Card>
+
+      <Card variant="plain">
+        <CardHeader>
+          <CardTitle>Rating reactions</CardTitle>
+          <CardDescription className="text-pretty">
+            Otto adds 👍 and 👎 to its AI summaries and answers, so members can say whether they helped.
+          </CardDescription>
+          <CardAction>
+            <Switch
+              aria-label="Rating reactions"
+              checked={settings.ratingReactions}
+              onCheckedChange={(on) =>
+                void save({ ratingReactions: on }, on ? "Rating reactions are on" : "Rating reactions are off")
+              }
+            />
+          </CardAction>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3 text-sm text-muted-foreground">
+          <p>
+            Votes help Otto&apos;s developer make the AI replies better. They only see how many people voted each way,
+            never who. Otto forgets who voted after {VOTER_DAYS} days and keeps only the counts.
+          </p>
+          <p>Each member has one vote per reply: their latest.</p>
+          <p>Turning this off removes Otto&apos;s 👍 and 👎 from recent replies.</p>
+        </CardContent>
+      </Card>
+
+      <Card variant="plain">
+        <CardHeader>
+          <CardTitle>Feedback write-ups</CardTitle>
+          <CardDescription className="text-pretty">
+            Have AI turn feedback from this server into a clear write-up for the people who make Otto.
+          </CardDescription>
+          <CardAction>
+            <Switch
+              aria-label="Feedback write-ups"
+              checked={settings.feedbackWriteUps}
+              onCheckedChange={(on) =>
+                void save({ feedbackWriteUps: on }, on ? "Feedback write-ups are on" : "Feedback write-ups are off")
+              }
+            />
+          </CardAction>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3 text-sm text-muted-foreground">
+          <p>
+            When someone sends feedback with <code className="text-foreground">/feedback</code> or{" "}
+            <MenuPath steps={["Apps", "Send as feedback to Otto"]} />, it&apos;s sent to
+            Anthropic&apos;s Claude to write a short summary. With a message sent as feedback, the 4 messages people
+            wrote before it go too, so Claude can tell what it&apos;s about. Messages by bots are left out.
+          </p>
+          <p>
+            Their own words always go along with the write-up. Otto doesn&apos;t keep any of it once it&apos;s filed.
+            Otto&apos;s staff also cap how many write-ups run each day.
+          </p>
         </CardContent>
       </Card>
 

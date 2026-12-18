@@ -17,6 +17,7 @@ import {
   TallyFiveIcon,
 } from "@hugeicons/core-free-icons"
 
+import { PageBar } from "@/components/app/app-shell"
 import { CopyLeaderboardLink } from "@/components/app/copy-leaderboard-link"
 import { ScrollRow } from "@/components/app/scroll-row"
 import { FIELD_ACTION_BELOW_ON_PHONES } from "@/components/app/row-actions"
@@ -324,30 +325,29 @@ function SectionNav({ sections }: { sections: { id: string; label: string }[] })
 
   return (
     <>
-      <nav
-        aria-label="Sections"
-        className="sticky top-0 z-10 -mx-4 min-w-0 border-b bg-background px-4 md:-mx-6 md:px-6 lg:hidden"
-      >
-        <ScrollRow activeKey={active}>
-          <ul className="flex gap-5">
-            {sections.map((s) => (
-              <li key={s.id} className="flex-none">
-                <a
-                  href={`#${s.id}`}
-                  aria-current={active === s.id ? "location" : undefined}
-                  onClick={() => go(s.id)}
-                  className={cn(
-                    "block py-3 text-sm whitespace-nowrap text-muted-foreground hover:text-foreground",
-                    active === s.id && "text-foreground shadow-[inset_0_-2px_0_var(--primary)]"
-                  )}
-                >
-                  {s.label}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </ScrollRow>
-      </nav>
+      <PageBar>
+        <nav aria-label="Sections" className="min-w-0 border-b bg-background px-4 md:px-6 lg:hidden">
+          <ScrollRow activeKey={active}>
+            <ul className="flex gap-5">
+              {sections.map((s) => (
+                <li key={s.id} className="flex-none">
+                  <a
+                    href={`#${s.id}`}
+                    aria-current={active === s.id ? "location" : undefined}
+                    onClick={() => go(s.id)}
+                    className={cn(
+                      "block py-3 text-sm whitespace-nowrap text-muted-foreground hover:text-foreground",
+                      active === s.id && "text-foreground shadow-[inset_0_-2px_0_var(--primary)]"
+                    )}
+                  >
+                    {s.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </ScrollRow>
+        </nav>
+      </PageBar>
       <nav aria-label="Sections" className="hidden lg:block">
         <ul className="sticky top-6 flex flex-col">
           {sections.map((s) => (

@@ -307,7 +307,7 @@ export const answer = botAction({
         replyingTo: args.replyingTo && line(args.replyingTo),
         facts: server.useReplies ? factsFrom(server.replies) : [],
         setup: server.setup,
-      });
+      }, { ctx, feature: "aiAnswer", guildId: args.guildId });
       return { kind: "ai", text };
     } catch (error) {
       if (usageId) await ctx.runMutation(internal.replies.release, { usageId });

@@ -93,15 +93,18 @@ async function askAndSend(
 }
 
 /**
- * The few messages before a quoted one, oldest first, so Claude can tell what
- * it's about when it writes the issue up. Skipped if they can't be read.
+ * The few messages people sent before a quoted one, oldest first, so Claude
+ * can tell what it's about when it writes the issue up. Messages by bots are
+ * left out (the backend drops any marked `bot` too), so it reads a few extra
+ * to still find `count`. Skipped if they can't be read.
  */
-async function contextBefore(message: Message, count = 8) {
-  const before = await message.channel.messages.fetch({ before: message.id, limit: count }).catch(() => null);
+async function contextBefore(message: Message, count = 4) {
+  const before = await message.channel.messages.fetch({ before: message.id, limit: count * 3 }).catch(() => null);
   if (!before) return undefined;
   return [...before.values()]
     .reverse()
-    .filter((m) => !m.system)
+    .filter((m) => !m.system && !m.author.bot)
+    .slice(-count)
     .map((m) => ({
       authorName: m.member?.displayName ?? m.author.displayName,
       content: quotedText(m).slice(0, 400),

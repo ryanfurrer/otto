@@ -68,7 +68,11 @@ function CardTitle({ className, children, ...props }: React.ComponentProps<"div"
 
 function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
   return (
-    <div data-slot="card-description" className={cn("trim-y text-sm text-muted-foreground", className)} {...props} />
+    <div
+      data-slot="card-description"
+      className={cn("trim-y text-sm text-pretty text-muted-foreground", className)}
+      {...props}
+    />
   )
 }
 

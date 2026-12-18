@@ -264,11 +264,12 @@ export const step = internalAction({
         messages: c.messages,
       };
 
-      let result = await agentStep(base);
+      const caller = { ctx, feature: "askOtto" as const, guildId: c.guildId };
+      let result = await agentStep(base, caller);
       let checked = check(result, resources);
       if (checked.problem) {
         // One more try with what was wrong, like a channel that doesn't exist.
-        result = await agentStep({ ...base, correction: checked.problem });
+        result = await agentStep({ ...base, correction: checked.problem }, caller);
         checked = check(result, resources);
       }
 
