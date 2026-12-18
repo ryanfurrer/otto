@@ -127,6 +127,7 @@ export function MatchFields({
               type="button"
               variant="ghost"
               size="xs"
+              className="text-foreground"
               aria-expanded={building}
               aria-controls={`${idPrefix}-describe`}
               onClick={() => setBuilding(!building)}
