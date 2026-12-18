@@ -1,4 +1,5 @@
 import type { Id, TableNames } from "@repo/backend/convex/_generated/dataModel"
+import { KEPT_DAYS } from "@repo/backend/convex/lib/keptAnswers"
 import { OTTO_PERMISSIONS } from "@repo/backend/convex/lib/permissions"
 import { buildNotice, noticeHref, type NoticeData, type NoticeKind } from "@repo/backend/convex/lib/notifications"
 
@@ -59,12 +60,30 @@ export type DemoGuild = {
   pendingDeletion: null
 }
 
+/** A Not-useful AI answer waiting for review on the staff Ratings page. Made up, like everything here. */
+export type DemoKeptAnswer = {
+  id: string
+  guildName: string
+  question: string
+  answer: string
+  prompt: string
+  model: string
+  effort: string | null
+  keptAt: number
+  url: string | null
+}
+
 export type DemoWorld = {
   scenario: DemoScenario
   now: number
   signedIn: boolean
   viewer: { discordId: string; username: string; name: string; avatarUrl: string; mode: "member" | "manage" | null }
   staff: StaffStatus | null
+  /** The staff Ratings page's review queue, and how many were closed each way in the last 30 days. */
+  kept: {
+    items: DemoKeptAnswer[]
+    outcomes: { fixPrompt: number; savedReply: number; ignore: number; expired: number }
+  }
   theme: "system" | "light" | "dark" | null
   memberSettings: MemberSettings
   favorites: string[]
@@ -576,6 +595,52 @@ function notice<K extends NoticeKind>(
   }
 }
 
+function keptFor(scenario: DemoScenario, now: number): DemoWorld["kept"] {
+  const outcomes = { fixPrompt: 4, savedReply: 2, ignore: 5, expired: 1 }
+  if (scenario === "staff-empty") return { items: [], outcomes }
+  const chan = "1000000000000000512"
+  return {
+    outcomes,
+    items: [
+      {
+        id: "demo_kept_1",
+        guildName: "Demo Server",
+        question: "how do I get the points for a tracker to reset every week instead of every month?",
+        answer:
+          "Open the tracker, go to Settings and change the period to Weekly. Points reset on Monday, and the leaderboard shows the new week as soon as you save.",
+        prompt: "a3f9c2d1",
+        model: "claude-haiku-5-5",
+        effort: "low",
+        keptAt: now - 12 * DAY,
+        url: `https://discord.com/channels/${DEMO_IDS.guild}/${chan}/1000000000000000901`,
+      },
+      {
+        id: "demo_kept_2",
+        guildName: "Moonlight Club",
+        question: "can [someone] see who gave them kudos?",
+        answer:
+          "Yes. Members can run /kudos to see their own total, and managers can see who gave what on the Trackers page.\n\nIf you want the list in a channel, turn on the leaderboard post.",
+        prompt: "a3f9c2d1",
+        model: "claude-haiku-5-5",
+        effort: "low",
+        keptAt: now - 4 * DAY,
+        url: `https://discord.com/channels/${DEMO_IDS.guild2}/${chan}/1000000000000000902`,
+      },
+      {
+        id: "demo_kept_3",
+        guildName: "Demo Server",
+        question: "",
+        answer: "I don't have a saved reply for that, and I'm not sure. Try asking a manager.",
+        prompt: "7be10c44",
+        model: "claude-sonnet-5-5",
+        effort: null,
+        keptAt: now - 1 * DAY,
+        url: null,
+      },
+    ],
+  }
+}
+
 function noticesFor(scenario: DemoScenario, guilds: DemoGuild[], now: number): Notice[] {
   const [g1, g2, g3] = guilds
   if (scenario === "empty" || scenario === "member" || scenario === "signed-out") return []
@@ -608,6 +673,7 @@ function noticesFor(scenario: DemoScenario, guilds: DemoGuild[], now: number): N
     ]
   }
   return [
+    notice(4, "notUsefulKept", g1, { days: KEPT_DAYS }, now - 20 * 60 * 1000),
     notice(1, "limitReached", g1, { subject: "aiAnswersPerDay", max: 20 }, now - 2 * HOUR),
     notice(
       2,
@@ -754,7 +820,7 @@ export function createWorld(scenario: DemoScenario, now = Date.now()): DemoWorld
   }
 
   const staff: StaffStatus | null =
-    scenario === "staff"
+    scenario === "staff" || scenario === "staff-empty"
       ? {
           role: "admin",
           ready: true,
@@ -777,6 +843,7 @@ export function createWorld(scenario: DemoScenario, now = Date.now()): DemoWorld
       mode: scenario === "member" ? "member" : "manage",
     },
     staff,
+    kept: keptFor(scenario, now),
     theme: null,
     memberSettings: { ...MEMBER_SETTINGS },
     favorites: [DEMO_IDS.guild],

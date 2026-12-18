@@ -152,7 +152,15 @@ export function withoutRatingRow<Row extends ApiRow>(rows: Row[]) {
 
 /** How a press came out, from ratings.press and ratings.setVote. */
 export type PressResult =
-  | { status: "counted"; vote: Vote | null; previous: Vote | null; up: number; down: number }
+  | {
+      status: "counted";
+      vote: Vote | null;
+      previous: Vote | null;
+      up: number;
+      down: number;
+      /** A Not-useful vote on an AI answer nothing is kept for yet: the bot sends the text to keptAnswers.keep. */
+      keep?: true;
+    }
   | { status: "closed" | "off" | "unknown" };
 
 /** What Otto tells the person who pressed, only them. */

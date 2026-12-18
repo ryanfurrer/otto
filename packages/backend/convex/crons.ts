@@ -69,6 +69,12 @@ crons.daily(
   internal.ratings.clearOldVoters,
 );
 
+crons.daily(
+  "delete not-useful answers kept 30 days without a review",
+  { hourUTC: 11, minuteUTC: 10 },
+  internal.keptAnswers.prune,
+);
+
 crons.hourly(
   "file waiting feedback in linear",
   { minuteUTC: 15 },

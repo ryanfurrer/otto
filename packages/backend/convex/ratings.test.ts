@@ -561,7 +561,15 @@ test("pressing a button votes, and the reply and its day count it", async () => 
   expect(await reply(t)).toMatchObject({ buttons: true, up: 0, down: 0 });
 
   expect(await press(t, "u1", "up")).toEqual({ status: "counted", vote: "up", previous: null, up: 1, down: 0 });
-  expect(await press(t, "u2", "down")).toEqual({ status: "counted", vote: "down", previous: null, up: 1, down: 1 });
+  expect(await press(t, "u2", "down")).toEqual({
+    status: "counted",
+    vote: "down",
+    previous: null,
+    up: 1,
+    down: 1,
+    // A Not-useful vote on an AI answer asks the bot for the text to keep (keptAnswers.test.ts).
+    keep: true,
+  });
   const after = await reply(t);
   expect(after).toMatchObject({ up: 1, down: 1 });
   expect(after?.lastDownAt).toBeDefined();
@@ -573,7 +581,14 @@ test("pressing the other button switches the vote", async () => {
   await addGuild(t);
   await registerWithButtons(t);
   await press(t, "u1", "up");
-  expect(await press(t, "u1", "down")).toEqual({ status: "counted", vote: "down", previous: "up", up: 0, down: 1 });
+  expect(await press(t, "u1", "down")).toEqual({
+    status: "counted",
+    vote: "down",
+    previous: "up",
+    up: 0,
+    down: 1,
+    keep: true,
+  });
   expect(await t.run((ctx) => ctx.db.query("replyVotes").collect())).toMatchObject([{ userId: "u1", vote: "down" }]);
   expect(await days(t)).toMatchObject([{ up: 0, down: 1 }]);
 });

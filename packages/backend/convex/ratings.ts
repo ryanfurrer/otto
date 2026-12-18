@@ -11,6 +11,11 @@
  * the reply keeps its counts and new votes don't count. The staff page shows
  * counts, never voters.
  *
+ * An AI answer someone marks Not useful is also kept, question and answer
+ * with names and mentions removed, for KEPT_DAYS or until staff review it
+ * (keptAnswers.ts). The first Not-useful press tells the bot to send the text
+ * (`keep` on the press result), since only the bot can read the messages.
+ *
  * Servers can turn rating off in their settings (on by default; the stored
  * field is still `ratingReactions`). Every eligible reply gets buttons while
  * it's on: there's no sampling. Turning it off takes the buttons, and Otto's
@@ -39,6 +44,7 @@ import {
   vVote,
   withoutRatingRow,
 } from "./lib/ratings";
+import { dropKept, hasKept } from "./lib/keptStore";
 import { usageDay } from "./lib/usage";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -74,7 +80,7 @@ type Change = { replies?: number; up?: number; down?: number };
 /** Add to the day's counts for a reply's feature, prompt and model. */
 async function addToDay(
   ctx: MutationCtx,
-  reply: Pick<Doc<"ratedReplies">, "postedAt" | "feature" | "prompt" | "model">,
+  reply: Pick<Doc<"ratedReplies">, "postedAt" | "feature" | "prompt" | "model" | "effort">,
   change: Change,
 ) {
   const day = usageDay(reply.postedAt);
@@ -89,8 +95,17 @@ async function addToDay(
     up: Math.max(0, (row?.up ?? 0) + (change.up ?? 0)),
     down: Math.max(0, (row?.down ?? 0) + (change.down ?? 0)),
   };
-  if (row) await ctx.db.patch(row._id, next);
-  else await ctx.db.insert("ratingDaily", { day, feature: reply.feature, prompt: reply.prompt, model: reply.model, ...next });
+  if (row) await ctx.db.patch(row._id, { ...next, ...(row.effort === undefined && reply.effort ? { effort: reply.effort } : {}) });
+  else {
+    await ctx.db.insert("ratingDaily", {
+      day,
+      feature: reply.feature,
+      prompt: reply.prompt,
+      model: reply.model,
+      ...(reply.effort ? { effort: reply.effort } : {}),
+      ...next,
+    });
+  }
 }
 
 /** Whether to put rating buttons on a reply about to be posted in a server. */
@@ -146,9 +161,11 @@ async function registerReply(
  * effort staff picked, so changing those starts a new version too.
  */
 async function promptFor(ctx: MutationCtx, feature: RatedFeature) {
-  if (feature !== "ai answer") return { prompt: PROMPT_VERSIONS[feature], model: MODELS[feature] };
+  if (feature !== "ai answer") {
+    return { prompt: PROMPT_VERSIONS[feature], model: MODELS[feature], effort: SUMMARY_PROMPT.effort };
+  }
   const choice = await aiChoice(ctx, "aiAnswer");
-  return { prompt: promptVersion({ ...ANSWER_PROMPT, ...choice }), model: choice.model };
+  return { prompt: promptVersion({ ...ANSWER_PROMPT, ...choice }), model: choice.model, effort: choice.effort };
 }
 
 /** The bot posted an AI reply people can rate. */
@@ -201,6 +218,8 @@ async function changeVote(
   };
   await ctx.db.patch(reply._id, { ...counts, ...(next === "down" ? { lastDownAt: now } : {}) });
   await addToDay(ctx, reply, change);
+  // The last Not-useful vote came off: nobody is saying this answer missed, so what was kept goes.
+  if (existing?.vote === "down" && counts.down === 0) await dropKept(ctx, reply.messageId);
   return counts;
 }
 
@@ -268,7 +287,9 @@ async function pressOn(
   const next = decide(previous);
   const counts =
     next === previous ? { up: reply.up, down: reply.down } : await changeVote(ctx, reply, args.userId, existing, next);
-  return { status: "counted", vote: next, previous, ...counts };
+  // A Not-useful vote on an AI answer nothing was kept for yet: the bot sends the text (keptAnswers.keep).
+  const keep = next === "down" && reply.feature === "ai answer" && !(await hasKept(ctx, args.messageId));
+  return { status: "counted", vote: next, previous, ...counts, ...(keep ? { keep: true as const } : {}) };
 }
 
 /**

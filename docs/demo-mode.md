@@ -25,6 +25,7 @@ another, or use `?demo=default`):
 | `limits` | Every list at its limit |
 | `member` | Signed in, but only a member: nothing to manage |
 | `staff` | An Otto staff admin, with the `/staff` area |
+| `staff-empty` | The same, with no Not-useful answers waiting on the staff Ratings page |
 | `signed-out` | Not signed in |
 
 The servers' ids are long numbers (`apps/web/lib/demo/ids.ts`): Demo Server is
