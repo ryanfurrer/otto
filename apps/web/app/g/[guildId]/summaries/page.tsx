@@ -133,7 +133,8 @@ export default function SummariesPage() {
             ))}
           </ItemGroup>
           <ListLimitFooter count={data.schedules.length} max={limits?.summaries} things="scheduled summaries">
-            These don&apos;t count toward the server&apos;s daily summaries.
+            These don&apos;t count toward the server&apos;s
+            {limits?.summariesPerDay != null && ` ${limits.summariesPerDay}`} daily summaries.
           </ListLimitFooter>
         </>
       )}
