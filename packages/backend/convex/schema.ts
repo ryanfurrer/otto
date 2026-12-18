@@ -821,6 +821,18 @@ export default defineSchema({
     /** Claude's write-up, kept until it's filed so a retry doesn't pay for another. */
     writeUp: v.optional(vFeedbackWriteUp),
     /**
+     * Claude's write-ups when it split a list of unrelated items into several issues
+     * (one per group). Same as `writeUp`: kept until filed. New write-ups are saved
+     * here, even a single one; `writeUp` is only on rows from before.
+     */
+    writeUps: v.optional(v.array(vFeedbackWriteUp)),
+    /**
+     * Issues made so far, in the order of the write-ups, while a feedback with
+     * several is filed: a retry carries on after them instead of making them again.
+     * Cleared once filed.
+     */
+    filedIssues: v.optional(v.array(v.object({ id: v.string(), identifier: v.string(), url: v.string() }))),
+    /**
      * The duplicate check's answer: the open Linear issue that's the same request,
      * or "none". Kept until it's filed so a retry doesn't pay for another check.
      */
@@ -829,6 +841,8 @@ export default defineSchema({
     state: v.union(v.literal("waiting"), v.literal("sent")),
     /** The issue it was filed as, or the existing issue it was added to. */
     linearUrl: v.optional(v.string()),
+    /** All the issues it was split into, when more than one (`linearUrl` is the first). */
+    linearUrls: v.optional(v.array(v.string())),
     /** Added to an existing issue as a comment, instead of filed as a new one. */
     addedToExisting: v.optional(v.boolean()),
     error: v.optional(v.string()),
