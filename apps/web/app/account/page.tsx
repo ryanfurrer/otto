@@ -31,6 +31,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "@/components/ui/toast"
 import { errorMessage } from "@/lib/errors"
+import { cn } from "@/lib/utils"
 import { useScrollToHash } from "@/lib/use-scroll-to-hash"
 
 const TIMEZONES = Intl.supportedValuesOf("timeZone")
@@ -111,22 +112,22 @@ export default function AccountSettingsPage() {
             <FieldDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
               {settings.timezoneSource === "device" && <span>Filled in from this device.</span>}
               {settings.timezone !== browserZone && (
-                <Button
-                  variant="link"
-                  className="h-auto p-0"
+                <button
+                  type="button"
+                  className={cn(TEXT_LINK, "cursor-pointer")}
                   onClick={() => void save({ timezone: browserZone }, `Timezone set to ${browserZone}`)}
                 >
                   Use this device&apos;s ({browserZone})
-                </Button>
+                </button>
               )}
               {settings.timezone && (
-                <Button
-                  variant="link"
-                  className="h-auto p-0"
+                <button
+                  type="button"
+                  className={cn(TEXT_LINK, "cursor-pointer")}
                   onClick={() => void save({ timezone: null }, "Using each server's timezone")}
                 >
                   Use each server&apos;s instead
-                </Button>
+                </button>
               )}
             </FieldDescription>
           </Field>
