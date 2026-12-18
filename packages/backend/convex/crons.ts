@@ -99,4 +99,10 @@ crons.daily(
   internal.aiUsage.prune,
 );
 
+crons.daily(
+  "forget post problems a week after the last failure",
+  { hourUTC: 11, minuteUTC: 20 },
+  internal.postFailures.prune,
+);
+
 export default crons;

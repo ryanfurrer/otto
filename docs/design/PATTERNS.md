@@ -350,6 +350,16 @@ owner on AI models):
 
 The backend checks the role on every change too; the UI only explains it.
 
+**When Otto can't post.** If Discord refuses a post Otto makes on its own (a live alert,
+a scheduled summary, a tracker announcement), it's recorded in
+`postFailures` and shown with `PostProblems` (`components/app/post-problems.tsx`): a
+warning Alert naming the channel and the permissions Otto needs there. Overview shows
+every problem, each with a link to the page that fixes it; a feature's page passes
+`feature` to show only its own. A new feature that posts on its own calls
+`notePostFailure` and `notePostSuccess` (`convex/lib/postFailures.ts`) around the post.
+Only channels a manager picks count: reminders go where members set them, so a refused
+one falls back to a DM instead of showing here.
+
 ## Feature switches
 
 A feature a server turns on or off is a `Card variant="plain"` with a `CardTitle`, a

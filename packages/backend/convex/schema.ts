@@ -1,9 +1,10 @@
 import { defineSchema, defineTable } from "convex/server";
-import { v } from "convex/values";
+import { v, type Validator } from "convex/values";
 import { vAiChoice, vAiFeature } from "./lib/aiCost";
 import { vFeedbackWriteUp } from "./lib/feedbackIssue";
 import { vBucket, vPeriod, vWeekStart } from "./lib/periods";
 import { vRatedFeature, vVote } from "./lib/ratings";
+import type { PostFeature } from "./lib/postProblems";
 
 export const vTrackerAccess = v.union(v.literal("everyone"), v.literal("roles"));
 export const vActorSource = v.union(v.literal("discord"), v.literal("dashboard"));
@@ -19,6 +20,17 @@ export const vLeaderboardVisibility = v.union(v.literal("public"), v.literal("me
 export const vFrequency = v.union(v.literal("daily"), v.literal("weekly"));
 /** Which side of the dashboard someone last used: managing servers, or their own member area. */
 export const vMode = v.union(v.literal("manage"), v.literal("member"));
+/** Something Otto posts on its own. See lib/postProblems.ts. */
+export const vPostFeature = v.union(
+  v.literal("liveAlerts"),
+  v.literal("summaries"),
+  v.literal("announcements"),
+) satisfies Validator<PostFeature>;
+export const vPostProblemReason = v.union(
+  v.literal("missingAccess"),
+  v.literal("missingPermissions"),
+  v.literal("unknownChannel"),
+);
 /** Where a reminder goes off: by DM, or in the channel it was set in. */
 export const vReminderDeliver = v.union(v.literal("dm"), v.literal("channel"));
 /** Who sees Otto's "Okay! I'll remind you" reply to /remind and Remind me about this. */
@@ -955,6 +967,28 @@ export default defineSchema({
     userId: v.string(),
     until: v.number(),
   }).index("by_user", ["userId"]),
+
+  /**
+   * Places Otto tried to post on its own (live alerts, scheduled summaries,
+   * tracker announcements) but Discord said no. One row per server,
+   * feature and channel, counted up while it keeps failing, deleted once a
+   * post there works again, and pruned a week after the last failure.
+   */
+  postFailures: defineTable({
+    guildId: v.string(),
+    feature: vPostFeature,
+    channelId: v.string(),
+    reason: vPostProblemReason,
+    /** Permission names Otto is missing there, like "Send Messages". Missing or empty = couldn't tell. */
+    missing: v.optional(v.array(v.string())),
+    /** When Otto last worked out `missing`, so a broken channel isn't checked on every post. */
+    checkedAt: v.optional(v.number()),
+    firstSeen: v.number(),
+    lastSeen: v.number(),
+    count: v.number(),
+  })
+    .index("by_guild_feature_channel", ["guildId", "feature", "channelId"])
+    .index("by_lastSeen", ["lastSeen"]),
 
   /** When Otto last told someone something it shouldn't repeat often, like "sign in to see your saves". */
   nudges: defineTable({

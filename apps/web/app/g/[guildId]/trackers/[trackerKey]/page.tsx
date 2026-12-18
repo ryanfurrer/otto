@@ -25,6 +25,7 @@ import { BackLink, TEXT_LINK } from "@/components/app/links"
 import { DangerZone } from "@/components/app/danger-zone"
 import { useGuild } from "@/components/app/guild-context"
 import { countedText, reactionsText, trackerLabel } from "@/components/app/leaderboard-view"
+import { PostProblemHint, usePostProblemText } from "@/components/app/post-problems"
 import { RolePicker } from "@/components/app/pickers"
 import { BackfillDialog, JobStatus, type Tracker } from "@/components/app/trackers/backfill"
 import {
@@ -594,6 +595,8 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
   const { draft, setDraft, dirty, reset } = useDraft(saved)
   const { save, pending } = useSave(tracker)
   const invalid = draft.on && (!draft.channelId || !draft.template.trim() || !draft.rescindTemplate.trim())
+  // What Otto is missing in the channel, in the same words as the dashboard's post problems.
+  const problem = usePostProblemText("announcements")(tracker.announce?.channelId)
 
   return (
     <Card variant="plain" id="announcements" className={SECTION_SCROLL_MARGIN}>
@@ -637,7 +640,14 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
                 <Alert variant="warning">
                   <Icon icon={Alert02Icon} />
                   <AlertTitle>The last announcement didn&apos;t post</AlertTitle>
-                  <AlertDescription>{tracker.announceError}</AlertDescription>
+                  {problem ? (
+                    <AlertDescription className="flex flex-col gap-3">
+                      <p>{problem}</p>
+                      <PostProblemHint />
+                    </AlertDescription>
+                  ) : (
+                    <AlertDescription>{tracker.announceError}</AlertDescription>
+                  )}
                 </Alert>
               )}
               {draft.on && (
