@@ -10,6 +10,7 @@ import { LinkSquare02Icon } from "@hugeicons/core-free-icons"
 
 import { CopyLeaderboardLink, type LeaderboardVisibility } from "@/components/app/copy-leaderboard-link"
 import { useGuild } from "@/components/app/guild-context"
+import { MenuPath } from "@/components/app/menu-path"
 import { DangerZone, RestoreDataNotice } from "@/components/app/server-data"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -248,7 +249,7 @@ export default function SettingsPage() {
         <CardContent className="flex flex-col gap-3 text-sm text-muted-foreground">
           <p>
             When someone sends feedback with <code className="text-foreground">/feedback</code> or{" "}
-            <span className="text-foreground">Apps → Send as feedback to Otto</span>, it&apos;s sent to
+            <MenuPath steps={["Apps", "Send as feedback to Otto"]} />, it&apos;s sent to
             Anthropic&apos;s Claude to write a short summary. With a message sent as feedback, the 4 messages people
             wrote before it go too, so Claude can tell what it&apos;s about. Messages by bots are left out.
           </p>
