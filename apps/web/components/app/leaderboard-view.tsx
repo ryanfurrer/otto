@@ -86,6 +86,8 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
   // Trackers that count more than one emoji show which, and each row's breakdown.
   const emojis = board?.tracker.emojis ?? tracker?.emojis ?? []
   const breakdown = emojis.length > 1
+  // Each emoji's uses across everyone in this period, like the tracker page's line.
+  const emojiTotals = breakdown && board?.emojiTotals?.length ? board.emojiTotals : null
   // One person reacting with two of the emoji counts once in the total.
   const overlaps =
     breakdown &&
@@ -137,6 +139,7 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
               </span>
             )}
             <span>{board ? board.label : "Loading…"}</span>
+            {emojiTotals && <EmojiBreakdown emojis={emojis} counts={emojiTotals} />}
           </CardDescription>
           {period !== "all" && board && (
             <CardAction className="flex gap-1">
