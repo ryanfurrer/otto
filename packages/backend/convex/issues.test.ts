@@ -267,6 +267,29 @@ test("a new issue gets its kind's label, priority and a footer, and lands in the
   expect(other.description).toBe("_Filed by User owner from Otto's staff area._");
 });
 
+test("every staff member can file issues until staff roles land", async () => {
+  const t = newBackend();
+  const owner = await signInOwner(t);
+  const member = await signIn(t, { discordId: "staff-1" });
+  await t.run((ctx) =>
+    ctx.db.insert("staff", {
+      userId: member.userId,
+      discordId: "staff-1",
+      email: "staff@example.com",
+      passwordSet: true,
+      addedBy: "owner",
+      addedAt: 0,
+    }),
+  );
+  linearEnv();
+  const calls = fakeLinear();
+
+  expect((await owner.as.query(api.issues.list, {})).canFile).toBe(true);
+  expect((await member.as.query(api.issues.list, {})).canFile).toBe(true);
+  await member.as.action(api.issues.create, { title: "From staff", description: "", kind: "bug", priority: 0 });
+  expect(calls.filter((c) => c.query.includes("issueCreate"))).toHaveLength(1);
+});
+
 test("new issues need a title and a real priority, and only staff can file or see them", async () => {
   const t = newBackend();
   const owner = await signInOwner(t);

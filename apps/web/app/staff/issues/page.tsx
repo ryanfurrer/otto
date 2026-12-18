@@ -83,6 +83,8 @@ export default function StaffIssuesPage() {
   }, [refresh])
 
   const configured = data?.configured ?? true
+  // Viewers see the issues but can't file them (`canFileIssues` in the backend's issues.ts).
+  const canFile = data?.canFile ?? true
   const shown = React.useMemo(
     () => (data?.issues ?? []).filter((issue) => matches(issue, status, priority, search.trim())),
     [data, status, priority, search]
@@ -100,8 +102,9 @@ export default function StaffIssuesPage() {
         <p className="max-w-prose text-sm text-pretty text-muted-foreground">
           Otto&apos;s issues in Linear: everything open, and what was done in the last 14 days. Each one opens in
           Linear.
+          {!canFile && " You're a viewer, so you can see issues but can't file them."}
         </p>
-        <Button disabled={!configured} onClick={() => setCreating(true)}>
+        <Button disabled={!configured || !canFile} onClick={() => setCreating(true)}>
           <Icon icon={Add01Icon} data-icon="inline-start" />
           New issue
         </Button>

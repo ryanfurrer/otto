@@ -3,8 +3,8 @@
  *
  * The page reads a short-lived copy in `linearIssues`. Opening the page calls
  * `refresh`, which asks Linear again at most once a minute, so many renders
- * (or many staff) never mean many Linear calls. Every staff member can see and
- * file issues for now; viewer-only staff can come with staff roles.
+ * (or many staff) never mean many Linear calls. Every staff member sees the
+ * issues; `canFileIssues` says who can file them.
  */
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
@@ -19,6 +19,24 @@ import {
   type CachedIssue,
 } from "./lib/linear";
 import { requireStaff, staffLog, staffQuery } from "./staff";
+
+type StaffRole = Awaited<ReturnType<typeof requireStaff>>["role"];
+
+/**
+ * Who can file issues: Editors and up, once staff roles land. Until then every
+ * staff member can (roles here are only "owner" and "staff").
+ *
+ * TODO(#51): staff roles add Viewer, Editor, Admin and Owner. Whichever of #50
+ * and #51 merges second makes this `return role !== "viewer"`. The "staff"
+ * check below stops type-checking once "staff" isn't a role, so it can't be
+ * missed. `list`, `create` and the page's New issue button all go through here.
+ */
+export function canFileIssues(role: StaffRole) {
+  return role === "owner" || role === "staff";
+}
+
+/** Why someone can't file, for the API. The page says it in its intro. */
+const CANT_FILE = "Viewers can't file issues. Ask an admin to make you an editor.";
 
 /** How long the copy is good for before opening the page asks Linear again. */
 export const REFRESH_EVERY_MS = 60_000;
@@ -53,6 +71,8 @@ export const list = staffQuery({
     const rows = await ctx.db.query("linearIssues").withIndex("by_updatedAt").order("desc").take(MAX_ISSUES);
     return {
       configured,
+      /** Whether this person can file issues. */
+      canFile: canFileIssues(ctx.role),
       refreshedAt: sync?.refreshedAt ?? null,
       error: sync?.error ?? null,
       issues: configured
@@ -66,8 +86,8 @@ export const list = staffQuery({
 export const staffMember = internalQuery({
   args: {},
   handler: async (ctx) => {
-    const { me } = await requireStaff(ctx);
-    return { discordId: me.discordId, name: me.name };
+    const { me, role } = await requireStaff(ctx);
+    return { discordId: me.discordId, name: me.name, canFile: canFileIssues(role) };
   },
 });
 
@@ -149,7 +169,7 @@ export function issueDescription(description: string, filedBy: string) {
 }
 
 /**
- * File a new issue in Otto's Linear team. The kind becomes a label, like
+ * File a new issue in Otto's Linear team, for staff who can (`canFileIssues`). The kind becomes a label, like
  * feedback's ("Bug", "Feature"/"Idea", "Improvement", "Feedback" for Other),
  * when the team has one.
  */
@@ -163,6 +183,7 @@ export const create = action({
   },
   handler: async (ctx, args): Promise<{ identifier: string; title: string; url: string }> => {
     const me = await ctx.runQuery(internal.issues.staffMember, {});
+    if (!me.canFile) fail("FORBIDDEN", CANT_FILE);
     const config = linearConfig();
     if (!config) fail("LINEAR", "Linear isn't set up. Set LINEAR_API_KEY and LINEAR_TEAM_ID on the deployment.");
 
