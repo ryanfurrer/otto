@@ -32,7 +32,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy Policy"
-      intro={`What ${SITE.name} collects when it's in your Discord server or you use this website, why, and how to have it deleted. ${SITE.name} keeps as little as it can.`}
+      intro={`What ${SITE.name} collects when it's in your Discord server or you use this website, why, and how to have it deleted. ${SITE.name} is run by Ryan Furrer, and keeps as little as it can.`}
       updated="December 18, 2026"
       sections={SECTIONS}
     >
@@ -61,8 +61,8 @@ export default function PrivacyPage() {
 
       <LegalSection id="what-we-collect" title="What Otto collects">
         <p>
-          &quot;{SITE.name}&quot;, &quot;we&quot; and &quot;us&quot; mean the {SITE.name} Discord bot and this website.
-          Here&apos;s what we store, by feature.
+          &quot;{SITE.name}&quot;, &quot;we&quot; and &quot;us&quot; mean Ryan Furrer, who runs the {SITE.name} Discord
+          bot and this website. Here&apos;s what we store, by feature.
         </p>
         <LegalList>
           <li>
@@ -136,8 +136,8 @@ export default function PrivacyPage() {
           <li>
             <Lead>Running records.</Lead>
             Who used an AI feature and when (for limits), how often each command is used across all servers (counts
-            only, no people or servers), AI costs per server (never the text), and channels where{" "}
-            {SITE.name} couldn&apos;t post.
+            only, no people or servers), AI costs per server (never the text), and channels where {SITE.name}{" "}
+            couldn&apos;t post.
           </li>
         </LegalList>
       </LegalSection>
@@ -265,8 +265,8 @@ export default function PrivacyPage() {
           <li>Saved messages: until you remove them.</li>
           <li>
             A server&apos;s data: while {SITE.name} is in the server, and for 30 days after it&apos;s removed. If{" "}
-            {SITE.name} is added back within those 30 days, the data is still there and the 30 days start over. A manager
-            can delete it sooner (see below).
+            {SITE.name} is added back within those 30 days, the data is still there and the 30 days start over. A
+            manager can delete it sooner (see below).
           </li>
           <li>Your account and settings: until you ask us to delete them.</li>
         </LegalList>
@@ -315,7 +315,8 @@ export default function PrivacyPage() {
       <LegalSection id="children" title="Children">
         <p>
           {SITE.name} is for people old enough to use Discord where they live, and never under 13. We don&apos;t
-          knowingly collect data from anyone younger. If you think we have, email <ContactEmail /> and we&apos;ll delete it.
+          knowingly collect data from anyone younger. If you think we have, email <ContactEmail /> and we&apos;ll delete
+          it.
         </p>
       </LegalSection>
 
