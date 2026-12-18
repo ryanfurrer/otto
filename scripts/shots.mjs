@@ -246,7 +246,17 @@ async function clickThing(page, selector) {
     await element.click()
   } else {
     await page.waitForSelector(selector, { timeout: 15_000 }).catch(() => fail(`--click: nothing matches ${selector}.`))
-    await page.click(selector)
+    // The first match that's on screen (a page can hold a hidden copy, like a desktop and a phone one).
+    let target = null
+    for (const handle of await page.$$(selector)) {
+      const box = await handle.boundingBox()
+      if (box && box.width > 0 && box.height > 0) {
+        target = handle
+        break
+      }
+    }
+    if (!target) fail(`--click: ${selector} matches, but nothing that's showing.`)
+    await target.click()
   }
   await sleep(500)
 }
