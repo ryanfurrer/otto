@@ -177,6 +177,14 @@ Toasts (`toast.add`):
 | Removed or deleted | "Removed *name*" or "Deleted *name*" |
 | Failed | "Couldn't *verb*", with the error as the description |
 
+**When Otto can't post.** If Discord refuses a post Otto makes on its own (a live alert,
+a scheduled summary, a tracker announcement, a reminder), it's recorded in
+`postFailures` and shown with `PostProblems` (`components/app/post-problems.tsx`): a
+warning Alert naming the channel and the permissions Otto needs there. Overview shows
+every problem, each with a link to the page that fixes it; a feature's page passes
+`feature` to show only its own. A new feature that posts on its own calls
+`notePostFailure` and `notePostSuccess` (`convex/lib/postFailures.ts`) around the post.
+
 ## Feature switches
 
 A feature a server turns on or off is a `Card variant="plain"` with a `CardTitle`, a
