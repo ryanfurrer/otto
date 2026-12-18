@@ -4,7 +4,7 @@
  */
 import type { FunctionArgs } from "convex/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { addGuild, newBackend, signIn } from "./test.setup";
 
 const SECRET = "test-bot-secret";
@@ -118,4 +118,151 @@ test("a wrong bot secret can't save", async () => {
   const t = newBackend();
   await addGuild(t);
   await expect(save(t, { secret: "nope" })).rejects.toThrow();
+});
+
+// ------------------------------------------------------------ search
+
+async function searchFor(as: Awaited<ReturnType<typeof signIn>>["as"], search: string, guildId?: string) {
+  const page = await as.query(api.saved.list, { search, guildId, paginationOpts: { numItems: 10, cursor: null } });
+  return page.page.map((item) => item.messageId).sort();
+}
+
+/** Two servers, and three saves for person 1000 plus one for person 4000. */
+async function searchSetup() {
+  const t = newBackend();
+  await addGuild(t, "g1");
+  await addGuild(t, "g2");
+  await t.run(async (ctx) => {
+    const g2 = await ctx.db
+      .query("guilds")
+      .withIndex("by_guildId", (q) => q.eq("guildId", "g2"))
+      .unique();
+    await ctx.db.patch(g2!._id, { name: "Pixel Pals" });
+  });
+  await save(t, { messageId: "m1", content: "the pancake recipe", author: { id: "2000", name: "Sam" } });
+  await save(t, { messageId: "m2", content: "raid tonight", author: { id: "2001", name: "Jordan" } });
+  await save(t, {
+    messageId: "m3",
+    guildId: "g2",
+    channelName: "art",
+    content: "new sketch",
+    author: { id: "2000", name: "Sam" },
+  });
+  await save(t, { messageId: "m4", userId: "4000", content: "pancake party" });
+  return t;
+}
+
+test("search finds saves by their text, author, server or channel", async () => {
+  const t = await searchSetup();
+  const { as } = await signIn(t, { discordId: "1000" });
+
+  expect(await searchFor(as, "pancake")).toEqual(["m1"]);
+  expect(await searchFor(as, "jordan")).toEqual(["m2"]);
+  expect(await searchFor(as, "Sam")).toEqual(["m1", "m3"]);
+  expect(await searchFor(as, "pixel pals")).toEqual(["m3"]);
+  expect(await searchFor(as, "art")).toEqual(["m3"]);
+  // The last word matches as a prefix, so results come as you type.
+  expect(await searchFor(as, "panc")).toEqual(["m1"]);
+  expect(await searchFor(as, "nothing like this")).toEqual([]);
+});
+
+test("search only finds the signed-in person's own saves", async () => {
+  const t = await searchSetup();
+  const other = await signIn(t, { discordId: "4000" });
+  expect(await searchFor(other.as, "pancake")).toEqual(["m4"]);
+  expect(await searchFor(other.as, "sketch")).toEqual([]);
+});
+
+test("search keeps to the chosen server", async () => {
+  const t = await searchSetup();
+  const { as } = await signIn(t, { discordId: "1000" });
+  expect(await searchFor(as, "sam", "g1")).toEqual(["m1"]);
+  expect(await searchFor(as, "sam", "g2")).toEqual(["m3"]);
+});
+
+test("a blank search lists everything, newest first", async () => {
+  const t = await searchSetup();
+  const { as } = await signIn(t, { discordId: "1000" });
+  const page = await as.query(api.saved.list, { search: "   ", paginationOpts: { numItems: 10, cursor: null } });
+  expect(page.page.map((item) => item.messageId)).toEqual(["m3", "m2", "m1"]);
+});
+
+test("search needs sign-in", async () => {
+  const t = await searchSetup();
+  await expect(
+    t.query(api.saved.list, { search: "pancake", paginationOpts: { numItems: 10, cursor: null } }),
+  ).rejects.toThrow();
+});
+
+test("fillSearchText makes older saves searchable, and picks up renamed servers", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  // A save from before search: no searchText.
+  await t.run((ctx) =>
+    ctx.db.insert("savedMessages", {
+      userId: "1000",
+      guildId: "g1",
+      channelId: "c1",
+      channelName: "general",
+      messageId: "old",
+      authorId: "2000",
+      authorName: "Sam",
+      content: "an old waffle note",
+      attachments: 1,
+      files: [{ name: "menu.pdf", kind: "file" }],
+      mentions: { users: [{ id: "3000", name: "Alex" }], channels: [], roles: [] },
+      embeds: [{ title: "Breakfast ideas" }],
+      postedAt: 0,
+      savedAt: 0,
+    }),
+  );
+  const { as } = await signIn(t, { discordId: "1000" });
+  expect(await searchFor(as, "waffle")).toEqual([]);
+
+  expect(await t.mutation(internal.saved.fillSearchText, {})).toEqual({ updated: 1, done: true });
+  for (const term of ["waffle", "sam", "test server", "general", "menu", "alex", "breakfast"]) {
+    expect(await searchFor(as, term)).toEqual(["old"]);
+  }
+
+  // Nothing changed: nothing to write.
+  expect(await t.mutation(internal.saved.fillSearchText, {})).toEqual({ updated: 0, done: true });
+
+  await t.run(async (ctx) => {
+    const guild = await ctx.db.query("guilds").first();
+    await ctx.db.patch(guild!._id, { name: "Brunch Club" });
+  });
+  expect(await t.mutation(internal.saved.fillSearchText, {})).toEqual({ updated: 1, done: true });
+  expect(await searchFor(as, "brunch")).toEqual(["old"]);
+});
+
+test("fillSearchText works through many saves in batches", async () => {
+  vi.useFakeTimers();
+  try {
+    const t = newBackend();
+    await addGuild(t);
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 450; i++) {
+        await ctx.db.insert("savedMessages", {
+          userId: "1000",
+          guildId: "g1",
+          channelId: "c1",
+          messageId: `m${i}`,
+          authorId: "2000",
+          authorName: "Sam",
+          content: `note ${i}`,
+          attachments: 0,
+          postedAt: i,
+          savedAt: i,
+        });
+      }
+    });
+    expect(await t.mutation(internal.saved.fillSearchText, {})).toEqual({ updated: 200, done: false });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const missing = await t.run(async (ctx) =>
+      (await ctx.db.query("savedMessages").collect()).filter((row) => row.searchText === undefined),
+    );
+    expect(missing).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+  }
 });

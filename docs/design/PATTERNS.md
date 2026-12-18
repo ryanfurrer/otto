@@ -116,6 +116,19 @@ switch goes last, as a child with `className="ms-2"`, labelled with the item's n
 **Off.** A turned-off item keeps its place in the list and shows
 `<Badge variant="outline">Off</Badge>` after its name.
 
+**Search.** A list people dig through (Saved messages) gets a search field in its own
+row under the intro row, full width:
+- `InputGroup` with `SearchIcon` at the start (a `Spinner` while it searches) and a
+  clear button (`Cancel01Icon`, "Clear search") at the end once something is typed.
+  Escape clears it too.
+- The placeholder says what it looks in ("Search by text, author or server").
+- It searches once typing pauses (300ms), and keeps the search in the URL as `?q=`, so
+  it survives a reload and can be shared.
+- Results use the list's own rows. No matches: `<Empty className="border">` with
+  `SearchIcon`, "No *things* match “*search*”", a line on what search looks at, and a
+  Clear search button.
+- On the backend it's a Convex search index, filtered to the signed-in person.
+
 **Paging.** A feed (newest first, read top down, like Saved messages) ends with a
 "Show more" button. A log (the audit logs) pages with Newer and Older under the table.
 
