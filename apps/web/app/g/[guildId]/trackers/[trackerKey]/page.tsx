@@ -24,11 +24,11 @@ import { DangerZone } from "@/components/app/danger-zone"
 import { useGuild } from "@/components/app/guild-context"
 import { countedText, EmojiBreakdown, reactionsText, trackerLabel } from "@/components/app/leaderboard-view"
 import { PostProblemHint, usePostProblemText } from "@/components/app/post-problems"
-import { RolePicker } from "@/components/app/pickers"
 import { BackfillDialog, JobStatus, type Tracker } from "@/components/app/trackers/backfill"
 import {
   AnnounceEditor,
   ChannelFilterField,
+  TrackerAccessField,
   UnreadableChannels,
   type AnnounceDraft,
 } from "@/components/app/trackers/fields"
@@ -47,7 +47,6 @@ import {
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { ChoiceCards } from "@/components/ui/choice-cards"
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
@@ -459,32 +458,11 @@ function AccessCard({ tracker }: { tracker: Tracker }) {
         </CardHeader>
         <CardContent>
           <FieldGroup>
-            <Field>
-              <ChoiceCards
-                aria-label="Who can react"
-                value={draft.access}
-                onValueChange={(access) => setDraft({ ...draft, access })}
-                options={[
-                  { value: "everyone", label: "Everyone", description: "Anyone in the server." },
-                  {
-                    value: "roles",
-                    label: "Managers + roles",
-                    description: "Bot managers, plus the roles you pick.",
-                    reveal: (
-                      <>
-                        <RolePicker
-                          id="tracker-roles"
-                          aria-label="Allowed roles"
-                          value={draft.roleIds}
-                          onChange={(roleIds) => setDraft({ ...draft, roleIds })}
-                        />
-                        <FieldDescription>Leave it empty for bot managers only.</FieldDescription>
-                      </>
-                    ),
-                  },
-                ]}
-              />
-            </Field>
+            <TrackerAccessField
+              access={draft.access}
+              roleIds={draft.roleIds}
+              onChange={(access, roleIds) => setDraft({ ...draft, access, roleIds })}
+            />
             <Field orientation="horizontal">
               <FieldContent>
                 <FieldLabel htmlFor="tracker-self">Count self-reactions</FieldLabel>

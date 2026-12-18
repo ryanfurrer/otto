@@ -26,7 +26,7 @@ export function ListLimitFooter({
   const showCount = max != null
   if (!showCount && !children) return null
   return (
-    <p className="trim-y text-sm text-muted-foreground">
+    <p className="trim-y text-sm text-pretty text-muted-foreground">
       {showCount && `${count} of ${max} ${things}.`}
       {showCount && children && " "}
       {children}
