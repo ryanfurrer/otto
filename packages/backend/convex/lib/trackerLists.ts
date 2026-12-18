@@ -6,6 +6,8 @@
 /** Per tracker: emoji for reaction trackers, phrases for phrase trackers. */
 export const MAX_EMOJIS = 10;
 export const MAX_PHRASES = 10;
+/** Per soundboard tracker, when it counts chosen sounds rather than all of them. */
+export const MAX_SOUNDS = 25;
 /** A tracker's optional description. */
 export const DESCRIPTION_MAX = 200;
 

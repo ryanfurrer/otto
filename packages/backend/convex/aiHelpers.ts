@@ -58,8 +58,9 @@ export const pruneUsage = internalMutation({
 export const trackerDescription = managerAction({
   args: {
     name: v.string(),
-    kind: v.union(v.literal("reaction"), v.literal("phrase"), v.literal("emojiUse")),
+    kind: v.union(v.literal("reaction"), v.literal("phrase"), v.literal("emojiUse"), v.literal("soundboard")),
     emojis: v.array(v.string()),
+    /** Phrase trackers: their phrases. Soundboard trackers: the names of the sounds they count. */
     phrases: v.array(v.string()),
     current: v.optional(v.string()),
   },

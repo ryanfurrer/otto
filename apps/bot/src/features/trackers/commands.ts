@@ -115,6 +115,22 @@ const tracker: SlashCommand = {
     )
     .addSubcommand((s) =>
       s
+        .setName("create-soundboard")
+        .setDescription("Create a tracker that counts who plays soundboard sounds most in voice channels.")
+        .addStringOption((o) => o.setName("name").setDescription("e.g. DJ").setRequired(true).setMaxLength(32))
+        .addStringOption((o) =>
+          o
+            .setName("sounds")
+            .setDescription("Sound names to count, separated by commas (default: every sound)")
+            .setMaxLength(1000),
+        )
+        .addStringOption((o) => o.setName("emoji").setDescription("Shown with its name (default: 🔊)"))
+        .addStringOption((o) =>
+          o.setName("description").setDescription("What it's for, shown with its leaderboard").setMaxLength(DESCRIPTION_MAX),
+        ),
+    )
+    .addSubcommand((s) =>
+      s
         .setName("edit")
         .setDescription("Change a tracker.")
         .addStringOption((o) => o.setName("tracker").setDescription("Which tracker").setRequired(true).setAutocomplete(true))
@@ -140,6 +156,12 @@ const tracker: SlashCommand = {
         .addBooleanOption((o) => o.setName("match-case").setDescription("Phrase trackers: only count exact capitalization"))
         .addBooleanOption((o) =>
           o.setName("count-reactions").setDescription("Emoji use trackers: reactions they add with it count too"),
+        )
+        .addStringOption((o) =>
+          o
+            .setName("sounds")
+            .setDescription('Soundboard trackers: sound names separated by commas, or "all"')
+            .setMaxLength(1000),
         )
         .addBooleanOption((o) => o.setName("restricted").setDescription("Reaction trackers: only managers and chosen roles can use it"))
         .addBooleanOption((o) => o.setName("allow-self").setDescription("Reaction trackers: count reactions to your own messages"))
@@ -275,16 +297,7 @@ const tracker: SlashCommand = {
     };
     const describe = (t: (typeof trackers)[number]) =>
       `${t.emojiDisplay} **${t.name}** (\`/${t.key}\`): ${t.enabled ? "on" : "**off**"}, ` +
-      (t.kind === "phrase"
-        ? `counts ${t.phrases.map((p) => `"${p}"`).join(", ")}${t.matchCase ? " (exact case)" : ""}`
-        : t.kind === "emojiUse"
-          ? `counts who uses ${t.emojis.map((e) => e.emojiDisplay).join(" ")} in messages` +
-            (t.countReactions ? " and reactions" : "")
-          : (t.emojis.length > 1 ? `counts ${t.emojis.map((e) => e.emojiDisplay).join(" ")}, ` : "") +
-          (t.access === "everyone"
-            ? "anyone can react"
-            : `managers${t.roleIds.length ? " + " + t.roleIds.map((r) => `<@&${r}>`).join(" ") : " only"}`) +
-          (t.allowSelf ? ", self-reactions count" : "")) +
+      countsText(t) +
       channelsText(t) +
       (t.announce ? `, announces in <#${t.announce.channelId}>` : "") +
       (t.description ? `\n-# ${t.description}` : "");
@@ -326,11 +339,27 @@ const tracker: SlashCommand = {
         });
         return reply(`Created ${describe(created)}\nWant earlier messages counted too? Try \`/tracker backfill\`.`);
       }
+      case "create-soundboard": {
+        const sounds = interaction.options.getString("sounds");
+        const created = await convex().mutation(api.trackers.create, {
+          ...base,
+          kind: "soundboard",
+          name: interaction.options.getString("name", true),
+          description: interaction.options.getString("description") ?? undefined,
+          emoji: interaction.options.getString("emoji") ?? "🔊",
+          sounds: sounds === null ? [] : await resolveSounds(base, sounds),
+        });
+        return reply(
+          `Created ${describe(created)}\n` +
+            "-# Discord only tells Otto about sounds played in the voice channel it's in, so Otto joins the busiest voice channel this tracker counts in (muted and deafened) while people are there.",
+        );
+      }
       case "edit": {
         const restricted = interaction.options.getBoolean("restricted");
         const t = find();
         const emoji = interaction.options.getString("emoji");
         const phrase = interaction.options.getString("phrase");
+        const sounds = interaction.options.getString("sounds");
         const description = interaction.options.getString("description");
         const updated = await convex().mutation(api.trackers.update, {
           ...base,
@@ -341,6 +370,7 @@ const tracker: SlashCommand = {
           phrases: phrase === null ? undefined : splitPhrases(phrase),
           matchCase: interaction.options.getBoolean("match-case") ?? undefined,
           countReactions: interaction.options.getBoolean("count-reactions") ?? undefined,
+          sounds: sounds === null ? undefined : await resolveSounds(base, sounds),
           access: restricted === null ? undefined : restricted ? "roles" : "everyone",
           allowSelf: interaction.options.getBoolean("allow-self") ?? undefined,
           enabled: interaction.options.getBoolean("enabled") ?? undefined,
@@ -415,7 +445,9 @@ const tracker: SlashCommand = {
       }
       case "announce": {
         const t = find();
-        if (t.kind === "phrase") throw new UserError("Announcements are for emoji reaction and emoji use trackers.");
+        if (t.kind === "phrase" || t.kind === "soundboard") {
+          throw new UserError("Announcements are for emoji reaction and emoji use trackers.");
+        }
         const channel = interaction.options.getChannel("channel");
         const message = interaction.options.getString("message");
         const rescind = interaction.options.getString("rescind-message");
@@ -578,6 +610,40 @@ function followBackfill(
   );
   // In case it finished before onUpdate returned.
   if (done) unsubscribe();
+}
+
+/** What a tracker counts, and for reaction trackers who can react, for /tracker list. */
+function countsText(t: FunctionReturnType<typeof api.trackers.list>[number]) {
+  switch (t.kind) {
+    case "phrase":
+      return `counts ${t.phrases.map((p) => `"${p}"`).join(", ")}${t.matchCase ? " (exact case)" : ""}`;
+    case "soundboard":
+      return `counts who plays ${t.sounds.length ? t.sounds.map((s) => `"${s.name}"`).join(", ") : "soundboard sounds"} in voice`;
+    case "emojiUse":
+      return (
+        `counts who uses ${t.emojis.map((e) => e.emojiDisplay).join(" ")} in messages` +
+        (t.countReactions ? " and reactions" : "")
+      );
+    default:
+      return (
+        (t.emojis.length > 1 ? `counts ${t.emojis.map((e) => e.emojiDisplay).join(" ")}, ` : "") +
+        (t.access === "everyone"
+          ? "anyone can react"
+          : `managers${t.roleIds.length ? " + " + t.roleIds.map((r) => `<@&${r}>`).join(" ") : " only"}`) +
+        (t.allowSelf ? ", self-reactions count" : "")
+      );
+  }
+}
+
+/** Sound names someone typed, as the sounds to save. "all" means every sound. */
+async function resolveSounds(base: { guildId: string; bot: ReturnType<typeof botAuth> }, text: string) {
+  if (text.trim().toLowerCase() === "all") return [];
+  const available = await convex().action(api.soundboard.list, base);
+  return splitPhrases(text).map((typed) => {
+    const found = available.find((s) => s.name.toLowerCase() === typed.toLowerCase());
+    if (!found) throw new UserError(`There's no soundboard sound called "${typed}" here.`);
+    return { id: found.id, name: found.name, ...(found.emoji ? { emoji: found.emoji } : {}) };
+  });
 }
 
 /** Where a tracker counts: ", only in #a #b" for lists, or "in all channels" when `standalone`. */

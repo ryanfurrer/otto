@@ -55,10 +55,11 @@ export function usesText(t: { emojis: { emojiDisplay: string }[] }) {
   return displays.some((d) => d.startsWith("<")) ? "messages with its emoji" : `messages with ${displays.join(" or ")}`
 }
 
-/** What a tracker counts, for a sentence: "every \"ayo wtf\"", "🙌 reactions" or "messages with 💀". */
+/** What a tracker counts, for a sentence: "every \"ayo wtf\"", "🙌 reactions", "messages with 💀" or "soundboard sounds". */
 export function countedText(t: { kind: string; phrases: string[]; emojis: { emojiDisplay: string }[] }) {
   if (t.kind === "phrase") return `every ${phraseList(t.phrases)}`
   if (t.kind === "emojiUse") return usesText(t)
+  if (t.kind === "soundboard") return "soundboard sounds"
   return reactionsText(t)
 }
 

@@ -298,3 +298,69 @@ export function PingRolesPicker({
     </Combobox>
   )
 }
+
+/** A soundboard sound to pick: the server's own, or one of Discord's. */
+export type SoundOption = { id: string; name: string; emoji?: string; server?: boolean }
+
+/** Pick any number of soundboard sounds. Values are sound ids; `sounds` names them. */
+export function SoundPicker({
+  sounds,
+  loading,
+  value,
+  onChange,
+  id,
+  "aria-label": ariaLabel,
+}: {
+  sounds: SoundOption[]
+  loading: boolean
+  value: string[]
+  onChange: (value: string[]) => void
+  id?: string
+  "aria-label"?: string
+}) {
+  const anchor = useComboboxAnchor()
+  const byId = React.useMemo(() => new Map(sounds.map((s) => [s.id, s])), [sounds])
+  const label = (soundId: string) => {
+    const sound = byId.get(soundId)
+    if (!sound) return "Unknown sound"
+    return sound.emoji ? `${sound.emoji} ${sound.name}` : sound.name
+  }
+
+  return (
+    <Combobox
+      multiple
+      autoHighlight
+      items={sounds.map((s) => s.id)}
+      value={value}
+      onValueChange={(next) => onChange(next as string[])}
+      itemToStringLabel={label}
+    >
+      <ComboboxChips ref={anchor}>
+        <ComboboxValue>
+          {(values: string[]) => (
+            <React.Fragment>
+              {values.map((soundId) => (
+                <ComboboxChip key={soundId}>{label(soundId)}</ComboboxChip>
+              ))}
+              <ComboboxChipsInput id={id} aria-label={ariaLabel} placeholder={values.length ? "" : "Add sounds…"} />
+            </React.Fragment>
+          )}
+        </ComboboxValue>
+      </ComboboxChips>
+      <ComboboxContent anchor={anchor}>
+        <ComboboxEmpty>{loading ? "Loading sounds…" : "No sounds found."}</ComboboxEmpty>
+        <ComboboxList>
+          {(soundId: string) => {
+            const sound = byId.get(soundId)
+            return (
+              <ComboboxItem key={soundId} value={soundId}>
+                <span>{label(soundId)}</span>
+                {sound?.server === false && <span className="text-muted-foreground">(Discord)</span>}
+              </ComboboxItem>
+            )
+          }}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
+  )
+}

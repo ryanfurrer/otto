@@ -2,13 +2,14 @@
  * Trackers: counters with leaderboards. Reaction trackers count reactions a
  * message gets, for its author (kudos, bans); phrase trackers count messages
  * containing some text; emoji use trackers count messages using an emoji, for
- * whoever uses it (who sends 💀 the most).
+ * whoever uses it (who sends 💀 the most); soundboard trackers count
+ * soundboard sounds played in voice channels, for whoever plays them.
  */
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { vAnnounce, vChannelMode, vTrackerAccess, vTrackerKind } from "./schema";
+import { vAnnounce, vChannelMode, vSound, vTrackerAccess, vTrackerKind } from "./schema";
 import { checkAnnounceTemplate } from "./lib/announce";
 import { countsInChannel, MAX_FILTER_CHANNELS, type ChannelMode } from "./lib/channels";
 import { audit } from "./lib/audit";
@@ -24,7 +25,7 @@ import {
 } from "./lib/functions";
 import { bucketsFor, type Bucket } from "./lib/periods";
 import { PHRASE_MAX, PHRASE_MIN } from "./lib/phrase";
-import { DESCRIPTION_MAX, MAX_EMOJIS, MAX_PHRASES } from "./lib/trackerLists";
+import { DESCRIPTION_MAX, MAX_EMOJIS, MAX_PHRASES, MAX_SOUNDS } from "./lib/trackerLists";
 
 export const MAX_TRACKERS = 25;
 
@@ -78,6 +79,8 @@ export function publicTracker(t: Doc<"trackers">) {
     matchCase: t.matchCase ?? false,
     /** Emoji use trackers: reactions they add with the emoji count too. */
     countReactions: t.countReactions ?? false,
+    /** Soundboard trackers: the sounds that count. Empty = every sound. */
+    sounds: t.sounds ?? [],
     emoji: t.emoji,
     emojiDisplay: t.emojiDisplay,
     emojiImageUrl: t.emojiImageUrl,
@@ -228,6 +231,9 @@ export const liveForBot = botQuery({
             matchCase: t.matchCase ?? false,
             /** Emoji use trackers: the emoji to look for in messages (match keys). */
             emojis: trackerKind(t) === "emojiUse" ? trackerEmojis(t).map((e) => e.emoji) : [],
+            /** Where it counts, so the bot knows which voice channels soundboard trackers listen in. */
+            channelMode: t.channelMode ?? "all",
+            channelIds: t.channelIds ?? [],
           })),
       })),
     );
@@ -307,6 +313,24 @@ function checkPhrases(existing: Doc<"trackers">[], inputs: string[], selfId?: Id
   return phrases;
 }
 
+/** Check a soundboard tracker's sound list. Empty means every sound. */
+function checkSounds(inputs: (typeof vSound.type)[]) {
+  const sounds: (typeof vSound.type)[] = [];
+  for (const sound of inputs) {
+    // Server sounds have snowflake ids; Discord's own sounds have small numbers.
+    if (!/^\d{1,25}$/.test(sound.id)) fail("INVALID", "That isn't a soundboard sound.");
+    const name = sound.name.trim().slice(0, 32) || "Sound";
+    if (!sounds.some((s) => s.id === sound.id)) {
+      sounds.push({ id: sound.id, name, ...(sound.emoji ? { emoji: sound.emoji.slice(0, 64) } : {}) });
+    }
+  }
+  if (sounds.length > MAX_SOUNDS) fail("LIMIT", `A tracker can count up to ${MAX_SOUNDS} sounds.`);
+  return sounds;
+}
+
+const soundList = (sounds: (typeof vSound.type)[]) =>
+  sounds.length === 0 ? "every sound" : sounds.map((s) => s.name).join(", ");
+
 /** Tidy a description. Empty means none. */
 function checkDescription(input: string) {
   const description = input.trim().replace(/\s+/g, " ");
@@ -334,6 +358,8 @@ export const create = managerMutation({
     matchCase: v.optional(v.boolean()),
     /** Emoji use trackers: reactions they add with the emoji count too. */
     countReactions: v.optional(v.boolean()),
+    /** Soundboard trackers: the sounds that count. Empty or missing = every sound. */
+    sounds: v.optional(v.array(vSound)),
     access: v.optional(vTrackerAccess),
     roleIds: v.optional(v.array(v.string())),
     allowSelf: v.optional(v.boolean()),
@@ -348,7 +374,8 @@ export const create = managerMutation({
     const kind = args.kind ?? "reaction";
     const emojis = countsEmoji(kind)
       ? checkEmojis(existing, args.emojis ?? (args.emoji !== undefined ? [args.emoji] : []), kind)
-      : [checkEmoji(args.emoji ?? "💬")];
+      : [checkEmoji(args.emoji ?? (kind === "soundboard" ? "🔊" : "💬"))];
+    const sounds = kind === "soundboard" ? checkSounds(args.sounds ?? []) : [];
     const phrases =
       kind === "phrase" ? checkPhrases(existing, args.phrases ?? (args.phrase !== undefined ? [args.phrase] : [])) : [];
 
@@ -360,6 +387,7 @@ export const create = managerMutation({
       kind,
       ...(kind === "phrase" ? { ...phraseFields(phrases), matchCase: args.matchCase ?? false } : {}),
       ...(kind === "emojiUse" ? { countReactions: args.countReactions ?? false } : {}),
+      ...(kind === "soundboard" && sounds.length > 0 ? { sounds } : {}),
       ...emojiFields(emojis),
       // Phrase and emoji use trackers count whoever says or uses it.
       access: kind === "reaction" ? (args.access ?? "everyone") : "everyone",
@@ -374,7 +402,11 @@ export const create = managerMutation({
       guildId,
       ctx.actor,
       "tracker.create",
-      kind === "phrase" ? `${emojis[0].emojiDisplay} ${name} (${quoted(phrases)})` : `${displayed(emojis)} ${name}`,
+      kind === "phrase"
+        ? `${emojis[0].emojiDisplay} ${name} (${quoted(phrases)})`
+        : kind === "soundboard"
+          ? `${emojis[0].emojiDisplay} ${name} (soundboard: ${soundList(sounds)})`
+          : `${displayed(emojis)} ${name}`,
     );
     return publicTracker((await ctx.db.get(id))!);
   },
@@ -403,6 +435,8 @@ export const update = managerMutation({
     matchCase: v.optional(v.boolean()),
     /** Emoji use trackers: reactions they add with the emoji count too. */
     countReactions: v.optional(v.boolean()),
+    /** Soundboard trackers: the sounds that count. Empty = every sound. */
+    sounds: v.optional(v.array(vSound)),
     access: v.optional(vTrackerAccess),
     roleIds: v.optional(v.array(v.string())),
     allowSelf: v.optional(v.boolean()),
@@ -477,6 +511,17 @@ export const update = managerMutation({
         patch.countReactions = changes.countReactions;
         notes.push(changes.countReactions ? "reactions count too" : "only messages count");
       }
+    }
+    if (kind === "soundboard") {
+      if (changes.sounds !== undefined) {
+        const sounds = checkSounds(changes.sounds);
+        if (soundList(sounds) !== soundList(tracker.sounds ?? [])) {
+          patch.sounds = sounds.length > 0 ? sounds : undefined;
+          notes.push(`sounds → ${soundList(sounds)}`);
+        }
+      }
+      // Soundboard plays aren't messages, so there's nothing to quote or link to.
+      delete changes.announce;
     }
     if (kind !== "reaction") {
       // Access rules are about who reacts to whom, so they're for reaction trackers only.
@@ -989,6 +1034,59 @@ export const setPhraseMatches = botMutation({
     }
     if (counted.length > 0 && args.author) await upsertProfile(ctx, args.author);
     return { counted, removed };
+  },
+});
+
+// ---------------------------------------------------------- soundboard
+
+/**
+ * Someone played a soundboard sound in a voice channel Otto is in (Discord
+ * only tells bots about sounds in their own voice channel). Counts it toward
+ * every enabled soundboard tracker that counts in that channel and counts
+ * that sound. Every play counts: Discord's own cooldown keeps it from being
+ * spammed.
+ */
+export const recordSound = botMutation({
+  args: {
+    guildId: v.string(),
+    channelId: v.string(),
+    /** The channel, then its category, for channel filters. Missing = just `channelId`. */
+    channelPath: v.optional(v.array(v.string())),
+    /** The sound's id: a snowflake for server sounds, a small number for Discord's own. */
+    soundId: v.string(),
+    player: vProfile,
+  },
+  handler: async (ctx, args) => {
+    const guild = await requireGuild(ctx, args.guildId);
+    if (!guild.active) return { counted: [] };
+    const trackers = (await trackersFor(ctx, args.guildId)).filter(
+      (t) =>
+        trackerKind(t) === "soundboard" &&
+        t.enabled &&
+        countsInChannel(t, args.channelPath ?? [args.channelId]) &&
+        ((t.sounds ?? []).length === 0 || t.sounds!.some((s) => s.id === args.soundId)),
+    );
+    const at = Date.now();
+    const counted: string[] = [];
+    for (const tracker of trackers) {
+      const buckets = bucketsFor(at, guild.timezone, guild.weekStart);
+      await ctx.db.insert("trackerEvents", {
+        guildId: args.guildId,
+        trackerId: tracker._id,
+        // Plays aren't messages; this just has to be unique per play.
+        messageId: `sound:${at}:${args.soundId}`,
+        channelId: args.channelId,
+        reactorId: args.player.userId,
+        targetId: args.player.userId,
+        at,
+        buckets,
+        soundId: args.soundId,
+      });
+      await adjustTotals(ctx, args.guildId, tracker._id, args.player.userId, buckets, 1);
+      counted.push(tracker.name);
+    }
+    if (counted.length > 0) await upsertProfile(ctx, args.player);
+    return { counted };
   },
 });
 

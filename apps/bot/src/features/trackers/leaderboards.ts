@@ -64,9 +64,11 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
     lines.push(
       tracker.kind === "phrase"
         ? `Nobody has said ${tracker.phrases.map((p) => `"${p}"`).join(" or ")} yet.`
-        : tracker.kind === "emojiUse"
-          ? `Nobody yet. Use ${board.tracker.emojiDisplay} in a message to get started!`
-          : `Nobody yet. React to a message with ${board.tracker.emojiDisplay} to get started!`,
+        : tracker.kind === "soundboard"
+          ? "Nobody yet. Play a soundboard sound in voice to get started!"
+          : tracker.kind === "emojiUse"
+            ? `Nobody yet. Use ${board.tracker.emojiDisplay} in a message to get started!`
+            : `Nobody yet. React to a message with ${board.tracker.emojiDisplay} to get started!`,
     );
   }
   // Everyone here is a member, so the link works unless only managers can see it.
