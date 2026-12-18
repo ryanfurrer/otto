@@ -9,7 +9,7 @@ import { api } from "@repo/backend/convex/_generated/api"
 import type { Id } from "@repo/backend/convex/_generated/dataModel"
 import { Alert02Icon, ArrowUp02Icon, CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
 
-import { DraftCard, type AgentDraft, type Saved } from "@/components/app/ask-otto/draft"
+import { DraftCard, useDraftForm, type AgentDraft, type Saved } from "@/components/app/ask-otto/draft"
 import { useGuild } from "@/components/app/guild-context"
 import { TEXT_LINK } from "@/components/app/links"
 import { ListLimitFooter } from "@/components/app/list-limit"
@@ -86,6 +86,9 @@ export default function AskOttoPage() {
   const conversation =
     live === undefined && current?.conversation?._id === conversationId ? current?.conversation : live
 
+  // Edits to the draft live here, not in the card: the wide and narrow layouts mount the
+  // card in different places, so the window crossing `lg` would otherwise reset them.
+  const [draftForm, setDraftForm] = useDraftForm(conversation?.draft ?? undefined)
   const [saved, setSaved] = React.useState<Saved | null>(null)
   const [text, setText] = React.useState("")
   const [sending, setSending] = React.useState(false)
@@ -178,12 +181,13 @@ export default function AskOttoPage() {
   if (conversation === undefined) return <Skeleton className={cn(COLUMN, FILL_WINDOW)} />
 
   const draft = conversation.draft
-  const draftCard = draft && (
+  const draftCard = draft && draftForm && (
     <DraftCard
-      // A new draft from Otto starts the form over.
+      // A new draft from Otto starts the card over (its form starts over in useDraftForm).
       key={JSON.stringify(draft)}
       conversationId={conversation._id}
-      draft={draft}
+      form={draftForm}
+      onFormChange={setDraftForm}
       busy={thinking}
       onSaved={setSaved}
       onChangeSomething={() => composer.current?.focus()}

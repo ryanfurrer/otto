@@ -8,6 +8,7 @@ import type { Id } from "@repo/backend/convex/_generated/dataModel"
 import { MAX_EMOJIS } from "@repo/backend/convex/lib/trackerLists"
 import { PLATFORM_NAMES } from "@repo/backend/convex/lib/streamTemplates"
 
+import { useDraftEdits } from "@/components/app/ask-otto/draft-edits"
 import { EmojiField, EmojiListField } from "@/components/app/emoji"
 import { useGuild } from "@/components/app/guild-context"
 import { trackerLabel } from "@/components/app/leaderboard-view"
@@ -48,7 +49,7 @@ type TrackerForm = {
   roleIds: string[]
 }
 
-type DraftForm = TrackerForm | ({ kind: "alert" } & LiveAlertForm) | ({ kind: "summary" } & ScheduleForm)
+export type DraftForm = TrackerForm | ({ kind: "alert" } & LiveAlertForm) | ({ kind: "summary" } & ScheduleForm)
 
 /** What was saved, for the link that follows. */
 export type Saved = { href: string; linkText: string }
@@ -85,6 +86,14 @@ function formFromDraft(draft: AgentDraft): DraftForm {
   }
 }
 
+/**
+ * The draft's form with the person's edits. Call it in the page, above the
+ * wide and narrow layouts, so edits survive the window crossing `lg`.
+ */
+export function useDraftForm(draft: AgentDraft | undefined) {
+  return useDraftEdits(draft, formFromDraft)
+}
+
 function ready(form: DraftForm) {
   switch (form.kind) {
     case "tracker":
@@ -109,18 +118,20 @@ function streamerFrom(url: string) {
 /**
  * The thing Otto proposes, as that feature's normal form filled in. The person
  * can change any field, then saves it with the feature's usual create
- * function, so every check it makes still applies. Remount it (with a `key`)
- * when Otto sends a new draft.
+ * function, so every check it makes still applies. The form's state lives in
+ * the page (`useDraftForm`), so it survives the layout switching.
  */
 export function DraftCard({
   conversationId,
-  draft,
+  form,
+  onFormChange: setForm,
   busy,
   onSaved,
   onChangeSomething,
 }: {
   conversationId: Id<"agentConversations">
-  draft: AgentDraft
+  form: DraftForm
+  onFormChange: (form: DraftForm) => void
   /** Otto is working on a new version: keep this one in view, but don't save it. */
   busy: boolean
   onSaved: (saved: Saved) => void
@@ -132,7 +143,6 @@ export function DraftCard({
   const addStream = useAction(api.streams.add)
   const saveSchedule = useAction(api.autoSummaries.save)
   const markSaved = useMutation(api.agent.markSaved)
-  const [form, setForm] = React.useState(() => formFromDraft(draft))
   const [pending, setPending] = React.useState(false)
   const kindName = KIND_NAMES[form.kind]
 

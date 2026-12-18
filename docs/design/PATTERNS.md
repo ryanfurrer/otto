@@ -222,6 +222,9 @@ calls the feature's normal create function, then links to what it made.
   label, so each answer visibly fills in the form. Before there's a draft, a dashed
   `Empty` holds its place.
 - Narrower: one column, and the draft is Otto's last message.
+- The two layouts mount the draft card in different places, so its edits live in the page
+  (`useDraftForm`), above the switch. Crossing `lg` (rotating a tablet) keeps them; a new
+  draft from Otto starts them over.
 - The page fills the window under the top bar, so the thread scrolls and the message box
   stays at the bottom.
 - On wide screens the draft column scrolls on its own, so Save is reachable at any height.
