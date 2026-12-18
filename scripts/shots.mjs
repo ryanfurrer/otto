@@ -21,6 +21,8 @@ const PUBLISH_WORKTREE = path.join(SHOTS, ".pr-screenshots")
 const REPO = "ryanfurrer/otto"
 const GIT_IDENTITY = ["-c", "user.name=Ryan Furrer", "-c", "user.email=40150036+ryanfurrer@users.noreply.github.com"]
 
+/** --no-sandbox and --disable-dev-shm-usage are for CI containers, where Chrome runs as root with a small /dev/shm. */
+const BROWSER_ARGS = ["--no-sandbox", "--disable-dev-shm-usage", "--hide-scrollbars"]
 const WIDTHS = { 1280: 800, 390: 844 }
 const THEMES = ["dark", "light"]
 /** The height of each slice of a very tall page (Chrome can't draw one image much taller than this). */
@@ -54,16 +56,20 @@ Taking shots
   --port <n>          Dev server port. Default 3100. Never 3000.
   --url <origin>      Use a demo server that's already running instead of starting one.
   --serve             Just run the demo server (pnpm demo), so you can look around.
+  --production        Build the dashboard (next build) and serve that, instead of next dev. Faster and steadier for
+                      --check (CI uses it). It overwrites apps/web/.next. Add --no-build to serve a build you already made.
 
 Checking
-  --check             Open every page demo mode covers and fail on any error (a missing fixture, a crash). Takes no routes.
+  --check             Open every page demo mode covers (found from apps/web/app) and fail on any error: a missing
+                      fixture, a crash, a page that never finishes loading. Each page gets a second try. Takes no routes.
 
 Publishing
   --publish <pr>      Needs gh and push access. Prints what it will do first with --dry-run.
   --note <text>       Line under the table. Default says the data is made up.
   --dry-run           Print the PR section and change nothing.
 
-Chrome: set CHROME_PATH, or it's found in the usual places (Chrome, then Edge). No browser is downloaded.`
+Chrome: set CHROME_PATH, or it's found in the usual places (Chrome, then Edge; /usr/bin/google-chrome on GitHub's
+Ubuntu runners). No browser is downloaded.`
 
 // ------------------------------------------------------------------ arguments
 
@@ -148,11 +154,23 @@ async function startServer(opts) {
     console.log(`Using the server already running on ${origin}.`)
     return { origin, stop: () => {} }
   }
-  console.log(`Starting the dashboard in demo mode on ${origin}...`)
   const next = createRequire(path.join(WEB, "package.json")).resolve("next/dist/bin/next")
-  const child = spawn(process.execPath, [next, "dev", "-p", String(opts.port)], {
+  const env = { ...process.env, NEXT_PUBLIC_DEMO_MODE: "1", NEXT_TELEMETRY_DISABLED: "1" }
+  if (opts.production) {
+    // A production build is refused in demo mode unless it says it's a local check (apps/web/lib/demo/guard.ts).
+    env.NEXT_PUBLIC_DEMO_ALLOW_PRODUCTION = "1"
+    if (!opts.noBuild) {
+      console.log("Building the dashboard in demo mode (next build)...")
+      const build = spawnSync(process.execPath, [next, "build"], { cwd: WEB, env, stdio: "inherit" })
+      if (build.status !== 0) fail("next build failed.")
+    } else if (!fs.existsSync(path.join(WEB, ".next", "BUILD_ID"))) {
+      fail("--no-build needs a build to serve. Run pnpm shots --production once without it.")
+    }
+  }
+  console.log(`Starting the dashboard in demo mode on ${origin}${opts.production ? " (production build)" : ""}...`)
+  const child = spawn(process.execPath, [next, opts.production ? "start" : "dev", "-p", String(opts.port)], {
     cwd: WEB,
-    env: { ...process.env, NEXT_PUBLIC_DEMO_MODE: "1", NEXT_TELEMETRY_DISABLED: "1" },
+    env,
     stdio: ["ignore", "pipe", "pipe"],
   })
   let log = ""
@@ -318,7 +336,7 @@ async function capture(opts) {
   const sharp = createRequire(path.join(ROOT, "package.json"))("sharp")
   const puppeteer = createRequire(path.join(ROOT, "package.json"))("puppeteer-core")
   const server = await startServer(opts)
-  const browser = await puppeteer.launch({ executablePath: findChrome(), headless: true, args: ["--no-sandbox", "--hide-scrollbars"] })
+  const browser = await puppeteer.launch({ executablePath: findChrome(), headless: true, args: BROWSER_ARGS })
   const problems = []
   const manifestPath = path.join(outDir, "manifest.json")
   const manifest = fs.existsSync(manifestPath) ? JSON.parse(fs.readFileSync(manifestPath, "utf8")) : []
@@ -375,32 +393,60 @@ async function capture(opts) {
   console.log(`\nLook at every image before you publish them: ${path.relative(ROOT, outDir)}`)
 }
 
-/** Open every page demo mode covers, and fail on any error. For when a backend query or a page changes. */
+/** What on a page means demo mode broke it: a [demo] message (a missing fixture, a TODO stub), or a crash screen. */
+const BROKEN_PAGE = /\[demo\][^\n]*|Application error: a client-side exception[^\n]*/
+
+/** Open one page and say what's wrong with it, if anything. */
+async function problemsOnPage(browser, server, { route, scenario = "default" }) {
+  const page = await browser.newPage()
+  const problems = []
+  page.on("console", (msg) => {
+    if (msg.type() === "error" && msg.text().includes("[demo]")) problems.push(msg.text())
+  })
+  page.on("pageerror", (error) => problems.push(error.message))
+  try {
+    await page.setViewport({ width: 1280, height: 800 })
+    const url = new URL(expandRoute(route), server.origin)
+    if (scenario !== "default") url.searchParams.set("demo", scenario)
+    await page.goto(url.href, { waitUntil: "load", timeout: 90_000 })
+    const inDemo = await page.waitForFunction(() => window.__ottoDemo !== undefined, { timeout: 30_000 }).then(() => true, () => false)
+    if (!inDemo) fail(`${server.origin} isn't running in demo mode (NEXT_PUBLIC_DEMO_MODE=1). Refusing to open it.`)
+    if (!(await settle(page))) problems.push("still loading after 30 seconds (a query with no answer?)")
+    const shown = await page.evaluate(() => document.body.innerText).catch(() => "")
+    const message = BROKEN_PAGE.exec(shown)
+    if (message) problems.push(`the page shows: ${message[0].trim()}`)
+  } catch (error) {
+    problems.push(error instanceof Error ? error.message : String(error))
+  } finally {
+    await page.close().catch(() => {})
+  }
+  return [...new Set(problems)]
+}
+
+/**
+ * Open every page demo mode covers, and fail on any error. For when a backend query or a page changes,
+ * and for CI. A page that fails gets a second try, so a slow first compile or a hiccup isn't a failure,
+ * but a missing fixture (which fails every time) is.
+ */
 async function check(opts) {
   const puppeteer = createRequire(path.join(ROOT, "package.json"))("puppeteer-core")
   const server = await startServer(opts)
-  const browser = await puppeteer.launch({ executablePath: findChrome(), headless: true, args: ["--no-sandbox", "--hide-scrollbars"] })
+  const executablePath = findChrome()
+  console.log(`Browser: ${executablePath}`)
+  const browser = await puppeteer.launch({ executablePath, headless: true, args: BROWSER_ARGS })
   let failed = 0
   try {
-    for (const { route, scenario = "default" } of DEMO_ROUTES) {
-      const page = await browser.newPage()
-      const problems = []
-      page.on("console", (msg) => {
-        if (msg.type() === "error" && msg.text().includes("[demo]")) problems.push(msg.text())
-      })
-      page.on("pageerror", (error) => problems.push(error.message))
-      await page.setViewport({ width: 1280, height: 800 })
-      const url = new URL(expandRoute(route), server.origin)
-      if (scenario !== "default") url.searchParams.set("demo", scenario)
-      await page.goto(url.href, { waitUntil: "load", timeout: 120_000 })
-      const inDemo = await page.waitForFunction(() => window.__ottoDemo !== undefined, { timeout: 30_000 }).then(() => true, () => false)
-      if (!inDemo) fail(`${server.origin} isn't running in demo mode (NEXT_PUBLIC_DEMO_MODE=1). Refusing to open it.`)
-      if (!(await settle(page))) problems.push("still loading after 30 seconds (a query with no answer?)")
-      const message = [...new Set(problems)]
-      console.log(`${message.length ? "FAIL" : "ok  "} ${route}${scenario === "default" ? "" : ` (${scenario})`}`)
+    for (const entry of DEMO_ROUTES) {
+      const label = `${entry.route}${entry.scenario ? ` (${entry.scenario})` : ""}`
+      let message = await problemsOnPage(browser, server, entry)
+      let retried = false
+      if (message.length) {
+        retried = true
+        message = await problemsOnPage(browser, server, entry)
+      }
+      console.log(`${message.length ? "FAIL" : "ok  "} ${label}${retried && !message.length ? " (passed on the second try)" : ""}`)
       for (const m of message) console.log(`       ${m}`)
       if (message.length) failed++
-      await page.close()
     }
   } finally {
     await browser.close()

@@ -24,3 +24,33 @@ jobs:
       # fails when a query's shape changes and its fixture doesn't.
       - run: pnpm --filter web exec next typegen
       - run: pnpm --filter web typecheck
+
+  # Opens every dashboard page in demo mode and fails on a missing fixture or a crash
+  # (docs/demo-mode.md). Its own job, so it runs next to `tests` and doesn't slow it down.
+  demo:
+    name: Demo mode
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # GitHub's Ubuntu runners have Chrome here. pnpm shots would find it anyway; this says so.
+      CHROME_PATH: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Fast, and says what to run: a backend function a page calls has no fixture yet.
+      - run: pnpm demo:scaffold --check
+      # Next's build cache, so the production build below only compiles what changed.
+      - uses: actions/cache@v4
+        with:
+          path: apps/web/.next/cache
+          key: demo-next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('apps/web/**/*.ts', 'apps/web/**/*.tsx', 'packages/backend/convex/**/*.ts') }}
+          restore-keys: |
+            demo-next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-
+      # Builds the dashboard in demo mode, serves it on port 3100 and opens every page in headless Chrome.
+      # Each page gets a second try, so a hiccup isn't a failure but a missing fixture is.
+      - run: pnpm shots --check --production
