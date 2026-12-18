@@ -85,6 +85,14 @@ export type ReplyMember = { userId: string; name: string };
 
 type MemberMatchable = Matchable & { members?: ReplyMember[] };
 
+/**
+ * A member's name as saved on a reply: single spaces, trimmed, capped. The bot
+ * runs it too, to tell whether a saved name is out of date without asking.
+ */
+export function cleanMemberName(name: string) {
+  return name.replace(/\s+/g, " ").trim().slice(0, 100);
+}
+
 /** Whether a reply is for chosen members only. */
 export function isMemberReply(reply: { members?: ReplyMember[] }) {
   return !!reply.members && reply.members.length > 0;

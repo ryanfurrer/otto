@@ -23,6 +23,7 @@ import { DiscordApiError, discordRequest, userAvatarUrl } from "./lib/discord";
 import { botAction, botMutation, botQuery, fail, getGuild, managerAction, managerMutation, managerQuery } from "./lib/functions";
 import { isOwner, limit } from "./lib/limits";
 import {
+  cleanMemberName,
   cleanTriggers,
   isMemberReply,
   matchReply,
@@ -95,7 +96,7 @@ function cleanMembers(members: { userId: string; name: string }[]) {
     if (!/^\d{15,25}$/.test(userId)) fail("INVALID", "That member doesn't look right. Pick them again.");
     if (seen.has(userId)) continue;
     seen.add(userId);
-    out.push({ userId, name: m.name.replace(/\s+/g, " ").trim().slice(0, 100) || "Unknown member" });
+    out.push({ userId, name: cleanMemberName(m.name) || "Unknown member" });
   }
   if (out.length > MEMBER_REPLY.members) fail("INVALID", `A reply can listen to ${MEMBER_REPLY.members} members at most.`);
   return out;
@@ -404,7 +405,7 @@ export const memberRepliesForBot = botQuery({
     const rows = (
       await ctx.db
         .query("savedReplies")
-        .withIndex("by_for_members", (q) => q.eq("forMembers", true))
+        .withIndex("by_for_members_guild", (q) => q.eq("forMembers", true))
         .collect()
     ).filter((r) => r.enabled && isMemberReply(r));
     const byGuild = new Map<string, { id: Id<"savedReplies">; members: { userId: string; name: string }[]; triggers: string[]; enabled: true }[]>();
@@ -426,11 +427,12 @@ export const memberRepliesForBot = botQuery({
  * of theirs is ready.
  * Checks it's theirs, its phrases, its cooldown, then rolls its chance, best
  * match first. Returns the reply to post, or null to handle the message as
- * usual (help, feedback, a saved reply, an AI answer).
+ * usual (help, feedback, a saved reply, an AI answer). When one fires, the
+ * member's saved name is brought up to date with `name`, their display name.
  */
 export const fireMemberReply = botMutation({
-  args: { guildId: v.string(), userId: v.string(), text: v.string() },
-  handler: async (ctx, { guildId, userId, text }): Promise<{ text: string; name: string } | null> => {
+  args: { guildId: v.string(), userId: v.string(), text: v.string(), name: v.optional(v.string()) },
+  handler: async (ctx, { guildId, userId, text, name }): Promise<{ text: string; name: string } | null> => {
     const guild = await getGuild(ctx, guildId);
     if (!guild?.active) return null;
     const candidates = memberReplyCandidates(text.slice(0, 1000), userId, await repliesOf(ctx, guildId));
@@ -448,10 +450,43 @@ export const fireMemberReply = botMutation({
       if (fire) await ctx.db.patch(fire._id, { at: now });
       else await ctx.db.insert("replyFires", { replyId: reply._id, at: now });
       await countUse(ctx, "member reply");
+      if (name) await renameMemberOnReplies(ctx, guildId, userId, name);
       return { text: reply.reply, name: reply.name };
     }
     return null;
   },
+});
+
+/**
+ * Save `userId`'s current name on every one of the server's member replies
+ * that lists them, on or off. Only replies whose saved name differs are
+ * written. Returns how many changed.
+ */
+async function renameMemberOnReplies(ctx: MutationCtx, guildId: string, userId: string, name: string) {
+  const clean = cleanMemberName(name);
+  if (!clean) return 0;
+  const rows = await ctx.db
+    .query("savedReplies")
+    .withIndex("by_for_members_guild", (q) => q.eq("forMembers", true).eq("guildId", guildId))
+    .collect();
+  let changed = 0;
+  for (const row of rows) {
+    const members = row.members ?? [];
+    if (!members.some((m) => m.userId === userId && m.name !== clean)) continue;
+    await ctx.db.patch(row._id, { members: members.map((m) => (m.userId === userId ? { ...m, name: clean } : m)) });
+    changed++;
+  }
+  return changed;
+}
+
+/**
+ * A member's display name changed in Discord. The bot only calls this when
+ * its live list shows a saved name that's out of date, so most name changes
+ * cost nothing.
+ */
+export const renameMember = botMutation({
+  args: { guildId: v.string(), userId: v.string(), name: v.string() },
+  handler: async (ctx, { guildId, userId, name }) => renameMemberOnReplies(ctx, guildId, userId, name),
 });
 
 type ApiGuildMember = {

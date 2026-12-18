@@ -13,7 +13,7 @@ import { on, type Feature, type MentionCommand } from "../../core/types";
 import { suggestionOf } from "../feedback/intent";
 import { offerFeedback } from "../feedback/offer";
 import { answerMention } from "./answer";
-import { memberReply, watchMemberReplies } from "./member-replies";
+import { memberReply, refreshMemberName, refreshUserName, watchMemberReplies } from "./member-replies";
 
 type HelpInfo = NonNullable<FunctionReturnType<typeof api.help.forGuild>>;
 
@@ -169,7 +169,13 @@ export const help: Feature = {
   ],
   mentions: [helpMention],
   mentionMemberReply: memberReply,
-  events: [on(Events.ClientReady, () => watchMemberReplies(), true)],
+  events: [
+    on(Events.ClientReady, () => watchMemberReplies(), true),
+    // Keep names saved on member replies current (needs the Server Members intent).
+    on(Events.GuildMemberUpdate, (_, member) => refreshMemberName(member)),
+    on(Events.GuildMemberAvailable, (member) => refreshMemberName(member)),
+    on(Events.UserUpdate, (_, user) => refreshUserName(user.client, user)),
+  ],
   async mentionFallback(message, text, how) {
     if (!text) return replyToMention(message);
     if (await answerMention(message, text)) return;

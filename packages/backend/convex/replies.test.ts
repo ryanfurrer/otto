@@ -202,3 +202,57 @@ test("matching helpers", () => {
   expect(cooldownLabel(60)).toBe("1 hour");
   expect(cooldownLabel(1440)).toBe("1 day");
 });
+
+const savedNames = (t: Backend, replyId: Id<"savedReplies">) =>
+  t.run(async (ctx) => (await ctx.db.get(replyId))?.members?.map((m) => m.name));
+
+test("renaming a member updates their saved name on the server's member replies, and nothing else", async () => {
+  const { t, guildId } = await setup();
+  const both = await save(t, guildId, {
+    members: [
+      { userId: MEMBER, name: "Old name" },
+      { userId: OTHER, name: "Other" },
+    ],
+  });
+  const off = await save(t, guildId, { name: "Off", enabled: false, members: [{ userId: MEMBER, name: "Old name" }] });
+  const notThem = await save(t, guildId, { name: "Not them", members: [{ userId: OTHER, name: "Other" }] });
+  const elsewhere = await addGuild(t, "999000999000999000");
+  const otherServer = await save(t, elsewhere, { members: [{ userId: MEMBER, name: "Old name" }] });
+
+  const rename = (name: string) =>
+    t.mutation(api.replies.renameMember, { secret: SECRET, guildId, userId: MEMBER, name });
+  expect(await rename("  New   name ")).toBe(2);
+  expect(await savedNames(t, both)).toEqual(["New name", "Other"]);
+  expect(await savedNames(t, off)).toEqual(["New name"]);
+  expect(await savedNames(t, notThem)).toEqual(["Other"]);
+  expect(await savedNames(t, otherServer)).toEqual(["Old name"]);
+
+  // The same name again, or a blank one, writes nothing.
+  expect(await rename("New name")).toBe(0);
+  expect(await rename("   ")).toBe(0);
+});
+
+test("a member reply firing brings the member's saved name up to date", async () => {
+  const { t, guildId } = await setup();
+  const replyId = await save(t, guildId, { cooldownMinutes: 0, members: [{ userId: MEMBER, name: "Old name" }] });
+  await t.mutation(api.replies.fireMemberReply, { secret: SECRET, guildId, userId: MEMBER, text: "hey", name: "New name" });
+  expect(await savedNames(t, replyId)).toEqual(["New name"]);
+
+  // A missed roll doesn't fire, so it doesn't rename either.
+  vi.mocked(Math.random).mockReturnValue(0.99);
+  await t.mutation(api.replies.save, {
+    guildId,
+    bot: manager,
+    replyId,
+    name: "The essay",
+    triggers: [],
+    reply: "An essay, just for you.",
+    members: [{ userId: MEMBER, name: "New name" }],
+    chance: 3,
+    cooldownMinutes: 0,
+  });
+  expect(
+    await t.mutation(api.replies.fireMemberReply, { secret: SECRET, guildId, userId: MEMBER, text: "hey", name: "Newer" }),
+  ).toBeNull();
+  expect(await savedNames(t, replyId)).toEqual(["New name"]);
+});

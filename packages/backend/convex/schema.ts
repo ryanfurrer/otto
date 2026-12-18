@@ -283,11 +283,15 @@ export default defineSchema({
     updatedAt: v.number(),
     /**
      * A member reply: only these people set it off, by @mentioning Otto. With
-     * no `triggers` it answers anything they say to Otto. Names are kept from
-     * when it was saved, for the dashboard.
+     * no `triggers` it answers anything they say to Otto. Names are for the
+     * dashboard: saved with the reply, and refreshed by the bot when it fires
+     * or when a member's name changes (`renameMember`).
      */
     members: v.optional(v.array(v.object({ userId: v.string(), name: v.string() }))),
-    /** True when `members` is set, so the bot can load every member reply at once. */
+    /**
+     * True when `members` is set, so the bot can load every member reply at
+     * once, or one server's when a member's name changes.
+     */
     forMembers: v.optional(v.boolean()),
     /** Member replies: reply 1 in this many times. Missing = every time. */
     chance: v.optional(v.number()),
@@ -295,7 +299,7 @@ export default defineSchema({
     cooldownMinutes: v.optional(v.number()),
   })
     .index("by_guild", ["guildId"])
-    .index("by_for_members", ["forMembers"]),
+    .index("by_for_members_guild", ["forMembers", "guildId"]),
 
   /**
    * When each member reply last fired, for its cooldown. Kept apart from
