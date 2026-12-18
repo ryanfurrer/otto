@@ -96,19 +96,30 @@ export function RatingsTrend() {
 
 function Legend({ areas, hasChanges }: { areas: Area[]; hasChanges: boolean }) {
   return (
-    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+    <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground sm:gap-x-4">
       {areas.map((area) => (
-        <li key={area.key} className="flex items-center gap-1.5">
+        <li key={area.key} className="flex items-center gap-1.5 whitespace-nowrap">
           <span className="h-0.5 w-3 rounded-full" style={{ background: seriesColor(area.key) }} aria-hidden />
           {area.label}
         </li>
       ))}
       {hasChanges && (
-        <li className="flex items-center gap-1.5">
-          <svg width="2" height="12" aria-hidden className="text-muted-foreground">
-            <line x1="1" x2="1" y1="0" y2="12" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 2" />
+        <li className="flex items-center gap-1.5 whitespace-nowrap">
+          {/* The chart's marker, cut to the legend's line height: the same stroke and dashes, one gap. */}
+          <svg width="12" height="16" aria-hidden className="shrink-0">
+            <line
+              x1="6"
+              x2="6"
+              y1="0"
+              y2="16"
+              stroke="var(--muted-foreground)"
+              strokeWidth="1.5"
+              strokeDasharray="6 4"
+            />
           </svg>
-          Prompt or model change
+          {/* "Change" on phones, so the legend stays on one line there. The tooltip and table say which. */}
+          <span className="sm:hidden">Change</span>
+          <span className="hidden sm:inline">Prompt or model change</span>
         </li>
       )}
     </ul>
