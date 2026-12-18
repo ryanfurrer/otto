@@ -106,6 +106,12 @@ crons.daily(
 );
 
 crons.daily(
+  "delete notifications 30 days after they last came up",
+  { hourUTC: 11, minuteUTC: 25 },
+  internal.notifications.prune,
+);
+
+crons.daily(
   "erase the data of servers Otto left 30 days ago",
   { hourUTC: 12, minuteUTC: 0 },
   internal.guildData.purgeLeft,

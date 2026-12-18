@@ -11,8 +11,10 @@ import {
 } from "./mockups"
 
 /*
- * A design-only page for FB-73: the notification center's parts, drawn with made-up notifications. Not linked
- * from the brand tabs; the proposal (docs/design/notifications.md) links here.
+ * The notification center's parts (FB-73), drawn with made-up notifications so every state can be seen at once,
+ * including kinds that haven't shipped (reminders, staff). The real ones are in components/app/notifications.tsx and
+ * app/account/notifications; this page is the design they follow (docs/design/notifications.md). Linked from
+ * the design system page.
  */
 export default function NotificationsPreviewPage() {
   return (
@@ -40,13 +42,13 @@ export default function NotificationsPreviewPage() {
         </div>
       </BrandSection>
 
-      <BrandSection id="list" title="The list page" description="/account/notifications, a feed with Show more.">
+      <BrandSection id="list" title="The list page" description="/account/notifications, a feed with Show more. Grouped by day, with Mark as read on each row.">
         <div className="max-w-3xl">
           <NotificationListPage />
         </div>
       </BrandSection>
 
-      <BrandSection id="settings" title="DM settings" description="A Notifications card on Account settings.">
+      <BrandSection id="settings" title="DM settings" description="A Discord DMs card at the bottom of the notifications page. Off until you turn a switch on.">
         <div className="max-w-2xl">
           <DmSettingsCard closed />
         </div>

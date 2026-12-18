@@ -10,7 +10,9 @@ import { internalMutation, type ActionCtx } from "./_generated/server";
 import { claudeConfigured, summarizeTranscript } from "./lib/claude";
 import { DiscordApiError, discordRequest } from "./lib/discord";
 import { botAction, fail, getGuild } from "./lib/functions";
+import { allowOttoText } from "./lib/postProblems";
 import { isOwner, limit } from "./lib/limits";
+import { noteLimitReached } from "./lib/noticeCenter";
 import { countUse } from "./lib/usage";
 
 export const SUMMARY_LIMITS = {
@@ -93,6 +95,7 @@ export const reserve = internalMutation({
       );
     }
     const usageId = await ctx.db.insert("summaryUsage", { guildId, userId, at: now });
+    await noteLimitReached(ctx, guildId, "summariesPerDay", perDay, today.length + 1);
     return { usageId, guildName: guild.name };
   },
 });
@@ -124,7 +127,10 @@ function byId(a: ApiMessage, b: ApiMessage) {
 
 function accessError(error: unknown): never {
   if (error instanceof DiscordApiError && error.status === 403) {
-    fail("NO_ACCESS", "I can't read this channel's history. Give me View Channel and Read Message History here.");
+    fail(
+      "NO_ACCESS",
+      `Otto can't read this channel's history. ${allowOttoText(["View Channel", "Read Message History"], "this channel")}`,
+    );
   }
   if (error instanceof DiscordApiError && error.status === 404) {
     fail("NOT_FOUND", "I couldn't find that channel or message. It may have been deleted.");

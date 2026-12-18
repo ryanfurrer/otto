@@ -17,6 +17,7 @@ import { claudeConfigured } from "./lib/claude";
 import { fetchGuildResources, type GuildResources } from "./lib/discord";
 import { botMutation, botQuery, fail, getGuild, managerMutation, managerQuery } from "./lib/functions";
 import { isOwner, limit } from "./lib/limits";
+import { noteLimitReached } from "./lib/noticeCenter";
 import { countUse } from "./lib/usage";
 import { vAgentDraft } from "./schema";
 
@@ -104,8 +105,10 @@ export const start = managerMutation({
     if (!claudeConfigured()) fail("NOT_CONFIGURED", "Ask Otto isn't set up on this bot.");
     const clean = cleanText(text);
     const now = Date.now();
+    let started: { max: number; used: number } | null = null;
     if (!isOwner(ctx.actor.discordId)) {
       const { max, used, nextAt } = await usage(ctx, guildId, now);
+      started = { max, used: used + 1 };
       if (used >= max) {
         // Discord shows <t:…:R> as "in 3 hours"; the dashboard can't, so it gets the words.
         const next = !nextAt
@@ -134,6 +137,7 @@ export const start = managerMutation({
       createdAt: now,
       updatedAt: now,
     });
+    if (started) await noteLimitReached(ctx, guildId, "agentConversationsPerDay", started.max, started.used);
     await ctx.scheduler.runAfter(0, internal.agent.step, { conversationId });
     return conversationId;
   },

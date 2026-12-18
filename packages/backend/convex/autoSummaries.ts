@@ -15,8 +15,10 @@ import { audit } from "./lib/audit";
 import { claudeConfigured } from "./lib/claude";
 import { DiscordApiError, discordRequest, postMessage } from "./lib/discord";
 import { failingChannels, notePostFailure, notePostSuccess } from "./lib/postFailures";
+import { allowOttoText, FEATURE_NEEDS, listWords } from "./lib/postProblems";
 import { fail, getGuild, managerAction, managerMutation, managerQuery } from "./lib/functions";
 import { isOwner, limit, LIMITS } from "./lib/limits";
+import { noteLimitReached } from "./lib/noticeCenter";
 import { ratingButtonRow } from "./lib/ratings";
 import { countUse } from "./lib/usage";
 import { describeSchedule, firstWindow, nextRun, type Schedule } from "./lib/schedule";
@@ -123,9 +125,9 @@ export const save = managerAction({
     for (const channelId of [fields.channelId, ...posts]) {
       if (!/^\d{17,20}$/.test(channelId)) fail("INVALID", "Pick a channel.");
     }
-    await checkChannel(guildId, fields.channelId, "summarize");
+    await checkChannel(guildId, fields.channelId, "summarize", READ_NEEDS);
     for (const channelId of posts) {
-      if (channelId !== fields.channelId) await checkChannel(guildId, channelId, "post in");
+      if (channelId !== fields.channelId) await checkChannel(guildId, channelId, "post in", FEATURE_NEEDS.summaries);
     }
 
     return await ctx.runMutation(internal.autoSummaries.upsert, {
@@ -139,11 +141,15 @@ export const save = managerAction({
   },
 });
 
-async function checkChannel(guildId: string, channelId: string, use: string) {
+/** What Otto needs in a channel to read its messages for a summary. */
+const READ_NEEDS = ["View Channel", "Read Message History"];
+
+async function checkChannel(guildId: string, channelId: string, use: string, needs: readonly string[]) {
   const channel = await discordRequest<{ guild_id?: string; type: number }>(`/channels/${channelId}`).catch(
     (error: unknown) => {
       if (error instanceof DiscordApiError && (error.status === 403 || error.status === 404)) {
-        fail("NO_ACCESS", `Otto can't see one of the channels to ${use}. Check it has View Channel there.`);
+        const mention = `<#${channelId}>`;
+        fail("NO_ACCESS", `Otto can't see ${mention} to ${use} it. ${allowOttoText(needs, mention)}`);
       }
       throw error;
     },
@@ -210,6 +216,7 @@ export const upsert = internalMutation({
       if (count >= max) {
         fail("LIMIT", `A server can have up to ${max} scheduled summaries.`);
       }
+      await noteLimitReached(ctx, guildId, "schedulesPerServer", max, count + 1);
     }
     const id = await ctx.db.insert("summarySchedules", {
       guildId,
@@ -392,7 +399,10 @@ export const run = internalAction({
             : {
                 status: "failed",
                 at: Date.now(),
-                error: `Couldn't post in ${failed.join(", ")}. Otto needs Send Messages and Embed Links there.`,
+                error: `Otto can't post in ${listWords(failed)}. ${allowOttoText(
+                  FEATURE_NEEDS.summaries,
+                  failed.length === 1 ? failed[0] : "each channel",
+                )}`,
               },
       });
     } catch (error) {
@@ -423,7 +433,7 @@ function errorText(error: unknown) {
     if (data?.message) return data.message;
   }
   if (error instanceof DiscordApiError) {
-    if (error.status === 403) return "Otto can't read that channel. It needs View Channel and Read Message History.";
+    if (error.status === 403) return `Otto can't read the channel it summarizes. ${allowOttoText(READ_NEEDS)}`;
     if (error.status === 404) return "The channel is gone.";
     return `Discord returned an error (${error.status}).`;
   }

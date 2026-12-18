@@ -357,12 +357,30 @@ The backend checks the role on every change too; the UI only explains it.
 **When Otto can't post.** If Discord refuses a post Otto makes on its own (a live alert,
 a scheduled summary, a tracker announcement), it's recorded in
 `postFailures` and shown with `PostProblems` (`components/app/post-problems.tsx`): a
-warning Alert naming the channel and the permissions Otto needs there. Overview shows
+warning Alert naming the channel and how to allow what Otto is missing there. Overview shows
 every problem, each with a link to the page that fixes it; a feature's page passes
 `feature` to show only its own. A new feature that posts on its own calls
 `notePostFailure` and `notePostSuccess` (`convex/lib/postFailures.ts`) around the post.
 Only channels a manager picks count: reminders go where members set them, so a refused
 one falls back to a DM instead of showing here.
+
+**When Otto needs a permission.** The Discord permissions Otto asks for live in one list,
+`packages/backend/convex/lib/permissions.ts`. When a feature needs a new one, add an
+entry there with the feature it's for and when a server needs it (`relevant`), and
+nothing else. The invite link, the README link, the bot's own links, the "Update
+permissions" button on Otto's "can't do that here" replies and the dashboard's "Otto
+needs more permissions" banner (`PermissionNotice`, at the top of every server page) all
+read that list. The banner only lists what Otto's role is missing and the server needs,
+and goes away once the bot reports the new permissions. A new `relevant` rule is one
+case in `ruleApplies` (`convex/guilds.ts`), from data the backend already has. Where Otto
+says it's missing a permission, use `missingPermissionReply` (`apps/bot/src/core/permissions.ts`)
+so the reply says who can approve it and carries the button. That's only for permissions
+on Otto's role; a channel's own settings (like Send Messages in one channel) can't be
+fixed by re-authorizing, so those get no button. They say what to do instead, in the
+one sentence from `allowOttoText` (`convex/lib/postProblems.ts`): "Open #live's
+settings, go to Permissions, and allow Otto's role to Send Messages and Embed Links."
+Use it, or `cantPostInText` and `channelNeedsText`, in bot replies and the dashboard
+alike, and name the exact permissions that are missing.
 
 ## Feature switches
 
@@ -444,6 +462,41 @@ the page, on phones too. Only Ask Otto has one (`AskOttoLink`); don't add a seco
 - Never "·" as a separator. Use muted text, parentheses or a badge.
 - A tracker's name always starts with its emoji (`trackerLabel`).
 - Say what something does for the person, in plain words.
+
+## Notifications
+
+When something should tell a server's managers (Otto can't do something a person would
+want to know about and act on, and it didn't happen while they were looking), it's a
+notification. Don't make a new alert on the page, and don't DM from the feature.
+
+- **The list is one file.** `convex/lib/notifications.ts` has `NOTICE_KINDS`. A new event
+  type is one entry: a label and how often it can come (shown on the DM switch), whether
+  the notices channel and DMs can carry it, and `build`, which turns the event's data
+  into `{ title, body, path }`. Add the kind to `vNoticeKind` in `schema.ts` too.
+- **Raise it from the write.** In the mutation where the thing happens, call
+  `raiseNotice(ctx, { guildId, kind, key, data })` (`convex/lib/noticeCenter.ts`). `key`
+  is one problem ("postFailure:liveAlerts:<channel>"), so a problem that keeps happening
+  is one row. The same key inside a day does nothing; after a day it alerts again and
+  shows "(2 times)". If the problem fixes itself, call `resolveNotice` and its rows get
+  a Fixed badge and drop out of the count. Pass `signature` when a change to the notice
+  should alert at once (a new missing permission).
+- **Limits** call `noteLimitReached` right after the use that reaches the cap, never on a
+  refusal: a refusal throws, which would undo the notice.
+- **It reaches** the server's managers who've used the dashboard recently (at most 25),
+  one row each, kept in step with their unread count. It never reaches anyone else, and
+  people drop out when Discord says they've lost Manage Server.
+- **Delivery is opt-in and throttled.** The notices channel (a manager's choice, off until
+  picked) gets one short message per problem, at most five an hour. A DM only goes to
+  someone who turned that kind on, at most one an hour, and Otto checks with Discord that
+  they still manage the server first. A failed post in the notices channel makes no
+  notification, so it can't loop.
+- **Wording.** The title is a sentence saying what happened ("Otto can't post live
+  alerts"). The body says what to do. No names in the title (a channel has no name in
+  the backend); Discord's version can mention the channel (`discord`).
+- **Where it shows.** Under the bell (`NotificationBell`, in `AppShell`, every area) and
+  on `/account/notifications`. The pages a notice is about keep their own alert, and add
+  `NoticesChannelLine`: one muted line saying where Otto also posts it, linking to the
+  Notices channel card in Settings, which links back to Notifications.
 
 ## Checking a design
 

@@ -6,6 +6,7 @@ import {
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from "discord.js";
+import { cantPostInText, missingPostPermissions } from "@repo/backend/convex/lib/postProblems";
 import { PLATFORM_NAMES } from "@repo/backend/convex/lib/streamTemplates";
 import { api, botAuth, convex } from "../../core/convex";
 import { UserError } from "../../core/errors";
@@ -84,11 +85,9 @@ const streams: SlashCommand = {
       case "add": {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
         const me = interaction.guild.members.me;
-        const canPost = (c: GuildBasedChannel) =>
-          !me ||
-          !!c
-            .permissionsFor(me)
-            ?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks]);
+        // What Otto is missing in a channel (View Channel, Send Messages, Embed Links), by name.
+        const missingIn = (c: GuildBasedChannel) =>
+          me ? missingPostPermissions(c.permissionsFor(me)?.bitfield ?? BigInt(0)) : [];
 
         let channel = interaction.options.getChannel("channel");
         // No channel given: the server's default, unless Otto can't post there.
@@ -100,8 +99,11 @@ const streams: SlashCommand = {
           if (fallback) {
             const postsHere =
               fallback.type === ChannelType.GuildText || fallback.type === ChannelType.GuildAnnouncement;
-            if (postsHere && canPost(fallback)) {
+            const missing = missingIn(fallback);
+            if (postsHere && missing.length === 0) {
               channel = fallback;
+            } else if (missing.length > 0) {
+              note = ` ${cantPostInText(`<#${fallback.id}>`, missing)} That's the default live alert channel, so I used this one.`;
             } else {
               note = ` I can't post in <#${fallback.id}>, the default live alert channel, so I used this one.`;
             }
@@ -109,9 +111,8 @@ const streams: SlashCommand = {
         }
         channel ??= interaction.channel;
         if (!channel) throw new UserError("Pick a channel to post in.");
-        if (!canPost(channel)) {
-          throw new UserError(`I can't post in <#${channel.id}>. Give me Send Messages and Embed Links there first.`);
-        }
+        const missing = missingIn(channel);
+        if (missing.length > 0) throw new UserError(cantPostInText(`<#${channel.id}>`, missing));
         const roles = [interaction.options.getRole("ping"), interaction.options.getRole("also-ping")]
           .filter((r) => r !== null)
           .map((r) => r.id);

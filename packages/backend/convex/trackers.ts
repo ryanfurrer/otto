@@ -12,6 +12,7 @@ import { vAnnounce, vChannelMode, vTrackerAccess, vTrackerKind } from "./schema"
 import { checkAnnounceTemplate } from "./lib/announce";
 import { countsInChannel, MAX_FILTER_CHANNELS, type ChannelMode } from "./lib/channels";
 import { audit } from "./lib/audit";
+import { noteLimitReached } from "./lib/noticeCenter";
 import { adjustRows, applyEmojiDeltas, boardEmojiTotals, eachEmoji, type EmojiDeltas } from "./lib/boards";
 import { adjustReactorTotals, topReactorsCatchingUp, liveReactorRun, startTopReactors, stopTopReactors } from "./lib/topReactors";
 import { normalizeEmoji, parseEmoji, type ParsedEmoji } from "./lib/emoji";
@@ -448,6 +449,7 @@ export const create = managerMutation({
     if (name.length < 1 || name.length > 32) fail("INVALID", "Names must be 1-32 characters.");
     const existing = await trackersFor(ctx, guildId);
     if (existing.length >= MAX_TRACKERS) fail("LIMIT", `A server can have up to ${MAX_TRACKERS} trackers.`);
+    await noteLimitReached(ctx, guildId, "trackers", MAX_TRACKERS, existing.length + 1);
     const kind = args.kind ?? "reaction";
     const emojis = countsEmoji(kind)
       ? checkEmojis(existing, args.emojis ?? (args.emoji !== undefined ? [args.emoji] : []), kind)

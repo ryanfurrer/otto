@@ -23,6 +23,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { DEFAULT_TIMEZONE, markLeft, seedGuild } from "./guilds";
 import { audit } from "./lib/audit";
+import { eraseGuildNotices } from "./lib/noticeCenter";
 import { DiscordApiError, discordRequest } from "./lib/discord";
 import { releaseSource } from "./lib/streams";
 import { deleteReply } from "./replies";
@@ -215,6 +216,7 @@ async function archiveGuild(ctx: MutationCtx, guild: Doc<"guilds">, actorId: str
       ratingReactions: guild.ratingReactions,
       feedbackWriteUps: guild.feedbackWriteUps,
       liveAlertChannelId: guild.liveAlertChannelId,
+      noticesChannelId: guild.noticesChannelId,
     },
   });
   await moveData(ctx, guild.guildId, archiveKey);
@@ -233,6 +235,7 @@ async function archiveGuild(ctx: MutationCtx, guild: Doc<"guilds">, actorId: str
     ratingReactions: undefined,
     feedbackWriteUps: undefined,
     liveAlertChannelId: undefined,
+    noticesChannelId: undefined,
   });
   await seedGuild(ctx, guild.guildId);
   return { purgeAt };
@@ -322,6 +325,7 @@ export const restoreData = managerMutation({
       ratingReactions,
       feedbackWriteUps,
       liveAlertChannelId,
+      noticesChannelId,
     } = deletion.settings;
     await ctx.db.patch(ctx.guild._id, {
       timezone,
@@ -334,6 +338,7 @@ export const restoreData = managerMutation({
       ratingReactions,
       feedbackWriteUps,
       liveAlertChannelId,
+      noticesChannelId,
       leaderboardVisibility: leaderboardVisibility(deletion.settings),
       publicLeaderboard: undefined,
     });
@@ -411,6 +416,8 @@ export const GUILD_TABLES: Record<string, "erased" | { kept: string }> = {
   reminders: "erased",
   emojiTotals: "erased",
   postFailures: "erased",
+  noticeState: "erased",
+  notifications: "erased",
   ratedReplies: "erased",
   savedMessages: { kept: "Messages a member saved with 🔖 are theirs, copied when they saved." },
   feedback: { kept: "Sent to Otto's developer, text cleared once filed, deleted after 90 days (feedback.prune)." },
@@ -549,6 +556,7 @@ async function eraseKey(ctx: MutationCtx, key: string): Promise<boolean> {
   )) {
     await ctx.db.delete(row._id);
   }
+  if (await eraseGuildNotices(ctx, key)) more = true;
   return more;
 }
 

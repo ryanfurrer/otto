@@ -3,12 +3,14 @@ import { v } from "convex/values";
 import { topRows } from "./lib/boards";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { query, type MutationCtx } from "./_generated/server";
+import { query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { audit } from "./lib/audit";
 import { botMutation, fail, getGuild, managerMutation, managerQuery } from "./lib/functions";
 import { bucketForDate, bucketLabel, isValidTimezone, localDate, vWeekStart } from "./lib/periods";
 import { sourceUrl } from "./lib/streams";
 import { isOwner, limit, type LimitKey } from "./lib/limits";
+import { raiseNotice, resolveNotice } from "./lib/noticeCenter";
+import { missingPermissions, type OttoPermission, type PermissionRule } from "./lib/permissions";
 import { leaderboardVisibility, type LeaderboardVisibility } from "./lib/visibility";
 import { startRemovingReactions } from "./ratings";
 import { MAX_TRACKERS, publicTracker } from "./trackers";
@@ -160,6 +162,7 @@ export const getSettings = managerQuery({
       ratingReactions: guild.ratingReactions ?? true,
       feedbackWriteUps: guild.feedbackWriteUps ?? true,
       liveAlertChannelId: guild.liveAlertChannelId ?? null,
+      noticesChannelId: guild.noticesChannelId ?? null,
       viewer: { discordId: actor.discordId, isAdmin: actor.isAdmin },
     };
   },
@@ -187,6 +190,8 @@ export const updateSettings = managerMutation({
     feedbackWriteUps: v.optional(v.boolean()),
     /** Where new live alerts post by default; null clears it. */
     liveAlertChannelId: v.optional(v.union(v.string(), v.null())),
+    /** Where Otto posts about things it can't do here; null turns it off. */
+    noticesChannelId: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, { guildId, ...changes }) => {
     const { guild, actor } = ctx;
@@ -255,6 +260,12 @@ export const updateSettings = managerMutation({
       if (channelId !== undefined && !/^\d{17,20}$/.test(channelId)) fail("INVALID", "That isn't a channel.");
       patch.liveAlertChannelId = channelId;
       notes.push(`live alert channel → ${channelId ? `<#${channelId}>` : "none"}`);
+    }
+    if (changes.noticesChannelId !== undefined && (changes.noticesChannelId ?? undefined) !== guild.noticesChannelId) {
+      const channelId = changes.noticesChannelId ?? undefined;
+      if (channelId !== undefined && !/^\d{17,20}$/.test(channelId)) fail("INVALID", "That isn't a channel.");
+      patch.noticesChannelId = channelId;
+      notes.push(`notices channel → ${channelId ? `<#${channelId}>` : "off"}`);
     }
     if (notes.length === 0) return { changed: false };
 
@@ -431,3 +442,87 @@ export const joined = query({
     return guild?.active ?? false;
   },
 });
+
+/**
+ * The bot reports Otto's role-level permissions (not channel overrides) when it
+ * starts, joins a server, and when its role changes. Only changes are sent.
+ */
+export const reportBotPermissions = botMutation({
+  args: { guildId: v.string(), permissions: v.string() },
+  handler: async (ctx, { guildId, permissions }) => {
+    if (!/^\d{1,20}$/.test(permissions)) fail("INVALID", "Permissions should be Discord's number as a string.");
+    const guild = await getGuild(ctx, guildId);
+    if (!guild || guild.botPermissions === permissions) return;
+    await ctx.db.patch(guild._id, { botPermissions: permissions });
+    // Managers hear about missing permissions, and about them coming back.
+    const missing = await relevantMissing(ctx, { ...guild, botPermissions: permissions }, undefined);
+    if (missing.length === 0) {
+      await resolveNotice(ctx, guildId, PERMISSIONS_KEY);
+      return;
+    }
+    const labels = missing.map((p) => p.label);
+    await raiseNotice(ctx, {
+      guildId,
+      kind: "missingPermissions",
+      key: PERMISSIONS_KEY,
+      data: { labels },
+      signature: labels.join(","),
+    });
+  },
+});
+
+/** The one notification for a server's missing permissions. */
+const PERMISSIONS_KEY = "permissions";
+
+/** Whether a server needs the permissions that belong to `rule` (see lib/permissions.ts). */
+async function ruleApplies(
+  ctx: QueryCtx,
+  guild: Doc<"guilds">,
+  rule: PermissionRule,
+  context: "askOtto" | undefined,
+) {
+  switch (rule) {
+    case "always":
+      return true;
+    case "alerts":
+      return !!(await ctx.db
+        .query("streamSubscriptions")
+        .withIndex("by_guild", (q) => q.eq("guildId", guild.guildId))
+        .first());
+    case "askOtto":
+      if (context === "askOtto" || guild.aiAnswers === true) return true;
+      return !!(await ctx.db
+        .query("agentConversations")
+        .withIndex("by_guild_created", (q) => q.eq("guildId", guild.guildId))
+        .first());
+  }
+}
+
+/**
+ * What Otto's role is missing that this server needs, for the dashboard's
+ * "Otto needs more permissions" banner. Empty until the bot has reported, and
+ * for permissions the server doesn't use yet. The Ask Otto page passes
+ * `context: "askOtto"` to show its permissions regardless.
+ */
+export const permissionNotices = managerQuery({
+  args: { context: v.optional(v.literal("askOtto")) },
+  handler: async (ctx, { context }) => {
+    const missing = await relevantMissing(ctx, ctx.guild, context);
+    return missing.map((p) => ({ key: p.key, label: p.label, feature: p.feature }));
+  },
+});
+
+/** What Otto's role is missing that this server needs (see `permissionNotices`). */
+async function relevantMissing(
+  ctx: QueryCtx,
+  guild: Doc<"guilds">,
+  context: "askOtto" | undefined,
+): Promise<OttoPermission[]> {
+  const applies = new Map<PermissionRule, boolean>();
+  const needed: OttoPermission[] = [];
+  for (const p of missingPermissions(guild.botPermissions)) {
+    if (!applies.has(p.relevant)) applies.set(p.relevant, await ruleApplies(ctx, guild, p.relevant, context));
+    if (applies.get(p.relevant)) needed.push(p);
+  }
+  return needed;
+}

@@ -1,8 +1,48 @@
 # Notification center (FB-73)
 
+> **Status.** Part of phase 1 is built (PR "Notification center: bell, DMs and a notices
+> channel"). Built: the tables, the bell and popover in every area's top bar, the list at
+> `/account/notifications` with the Discord DM switches under it, the 30 day and 200 row
+> retention, and three events: missing Otto permissions, refused posts (absorbing
+> `postFailures`) and limits reached. New: each server can pick one notices channel in
+> Settings where Otto posts those problems. DMs are per kind, per person and off by
+> default. Not built yet: reminders, the AI budget DM, servers added or removed, list
+> almost full, new feedback and phase 3. See "What shipped" below for where it differs
+> from this proposal.
+
 A bell in the dashboard's top bar, in every mode (Admin, Member and Otto staff), with an
 unread count, a popover, a list page and settings for which notifications also come by
 Discord DM. Design proposal: nothing in the app changes yet.
+
+## What shipped
+
+Where the built version differs from the proposal below:
+
+- **The events** are the ones Otto couldn't do something: `missingPermissions` (from
+  `guilds.botPermissions`), `postFailure` (from `postFailures`) and `limitReached`. Each
+  kind lives in `convex/lib/notifications.ts`; adding one is one entry.
+- **Limits are noted when they're reached**, by the use that takes a server to its cap
+  (daily AI answers, summaries and Ask Otto conversations; trackers, live alert channels,
+  scheduled summaries and saved replies), not when one is refused. A refusal throws, which
+  rolls the write back. A server lowered below its use, or at 0, isn't noted.
+- **Server-level state.** A `noticeState` row per server and problem remembers when Otto
+  last alerted, so dedupe doesn't depend on there being a manager. The per-person rows are
+  keyed by user, server and key.
+- **Recipients** come from `permissionCache` through a new `by_guild_manage` index, only
+  those checked in the last 14 days, 25 at most. When someone's check finds they're no
+  longer a manager, that server's rows leave their bell. When a manager's check comes after
+  a longer gap (or they're new), `catchUpNotices` puts the server's outstanding
+  high-severity problems in their bell, without alerting anyone else.
+- **Severity** is set in `NOTICE_KINDS` by us, and never shown or chosen by managers.
+  `high` is a problem that stays broken until someone fixes it (missing permissions, a post
+  that can't go out): it isn't pruned or dropped past the cap while it's outstanding. `normal`
+  comes and goes by itself (a limit) and follows the usual 30 days. Add a level only when a
+  kind needs different handling.
+- **The notices channel** (`guilds.noticesChannelId`) and **DMs** are scheduled actions in
+  `convex/notices.ts`, the way reminders deliver. At most five channel posts an hour per
+  server and one DM an hour per person.
+- **No separate DM settings card on Account settings.** The Discord DMs card is at the
+  bottom of `/account/notifications`, and shows to people who manage a server.
 
 ## Today
 
@@ -70,7 +110,7 @@ Opens under the bell (a `Popover`, `w-96`, full width less a margin on phones).
 beside "Account settings". Notifications aren't about one server or one mode, which is what
 that area is for. (If #48 doesn't go in first, `/me/notifications` works the same.)
 
-- The intro says what it is and that Otto keeps them for 30 days, then one muted line
+- The intro says what it is and that problems stay until they're fixed and the rest for 30 days, then one muted line
   linking to the DM settings ("Some also come by DM. Choose which in Account settings."),
   following **Link related pages both ways**.
 - Beside it: a `SegmentedControl` (All, Unread (3)) and an outline **Mark all read**.
@@ -151,10 +191,12 @@ notifications: defineTable({
   readAt: v.optional(v.number()),
   /** The problem went away on its own (a post worked again). */
   fixedAt: v.optional(v.number()),
+  /** True while a high-severity problem is outstanding. */
+  holds: v.optional(v.boolean()),
 })
   .index("by_user_last", ["userId", "lastAt"])        // the popover and the list, newest first
   .index("by_user_key", ["userId", "key"])            // find the row to add to
-  .index("by_last", ["lastAt"]),                      // the daily prune
+  .index("by_holds_last", ["holds", "lastAt"]),       // the daily prune, skipping outstanding high-severity ones
 
 /** The bell's number: one small row per person, kept in step by the same mutations. */
 notificationCounts: defineTable({
@@ -196,8 +238,10 @@ The user cares about Convex cost, and the bell is on every page.
 - **DMs are capped per kind** (see the settings card's descriptions) and only go to people
   who turned them on. Feedback is one row a day, counted up, so it's one DM a day at most.
 - **Retention.** Rows are deleted 30 days after `lastAt` by a daily cron, 500 at a time,
-  adjusting counts for any unread ones. Also a cap of 200 rows per person, oldest first, so
-  nobody's list grows without end.
+  adjusting counts for any unread ones, except an outstanding high-severity problem
+  (`holds`), which stays until it's fixed and then follows the same 30 days. Also a cap of
+  200 rows per person, oldest first (an outstanding high-severity one goes last), so nobody's
+  list grows without end.
 - **Rough size.** A busy server with 3 dashboard managers and a broken channel: 3 rows, 3
   count updates, and at most 3 hourly bumps a day each. Staff events are a few a day. The
   biggest writer would be reminders (one row per reminder that goes off), which already do

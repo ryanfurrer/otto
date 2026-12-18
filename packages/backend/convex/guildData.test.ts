@@ -160,6 +160,20 @@ async function seedEverything(t: Backend, guildId: string) {
       lastSeen: 0,
       count: 1,
     });
+    await ctx.db.insert("noticeState", { guildId, key: "limit:trackers", kind: "limitReached", count: 1, firstAt: 0, alertedAt: 0 });
+    await ctx.db.insert("notifications", {
+      userId: "u1",
+      kind: "limitReached",
+      guildId,
+      key: "limit:trackers",
+      title: "A limit was reached",
+      href: `/g/${guildId}`,
+      count: 1,
+      firstAt: 0,
+      lastAt: 0,
+    });
+    const counts = await ctx.db.query("notificationCounts").withIndex("by_user", (q) => q.eq("userId", "u1")).unique();
+    if (!counts) await ctx.db.insert("notificationCounts", { userId: "u1", unread: 2, total: 2 });
     await ctx.db.insert("reminders", {
       guildId,
       channelId: "c1",
@@ -255,6 +269,10 @@ test("erasing a server takes every table marked erased and leaves the rest", asy
   expect(await t.run((ctx) => ctx.db.query("replyVotes").collect())).toHaveLength(1);
   expect(await guildRow(t, "g1")).toBeNull();
   expect(await guildRow(t, "g2")).not.toBeNull();
+  // The bell's count follows: the one notification left is g2's.
+  const counts = await t.run((ctx) => ctx.db.query("notificationCounts").collect());
+  expect(counts).toHaveLength(1);
+  expect(counts[0]).toMatchObject({ unread: 1, total: 1 });
 });
 
 test("people and staff are not erased with a server", async () => {

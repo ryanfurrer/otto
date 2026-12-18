@@ -9,7 +9,7 @@ import { describePostProblem, listWords, type PostFeature } from "@repo/backend/
 import { useGuild } from "@/components/app/guild-context"
 import { trackerLabel } from "@/components/app/leaderboard-view"
 import { TEXT_LINK } from "@/components/app/links"
-import { MenuPath } from "@/components/app/menu-path"
+import { NoticesChannelLine } from "@/components/app/notices-channel"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Icon } from "@/components/ui/icon"
 import { timeAgo } from "@/lib/time"
@@ -56,19 +56,15 @@ export function PostProblems({ feature, className }: { feature?: PostFeature; cl
           ))}
         </ul>
         <PostProblemHint />
+        <NoticesChannelLine />
       </AlertDescription>
     </Alert>
   )
 }
 
-/** Where to fix a refused post, under the problem. */
+/** What else can be done about a refused post, under the problem (which already says how to fix the channel). */
 export function PostProblemHint() {
-  return (
-    <p>
-      Fix it in Discord under <MenuPath steps={["Edit Channel", "Permissions"]} />, or pick another channel.
-      This goes away once a post there works.
-    </p>
-  )
+  return <p>You can also pick another channel. This goes away once a post there works.</p>
 }
 
 /**

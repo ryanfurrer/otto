@@ -3,7 +3,7 @@
 import * as React from "react"
 import { usePathname } from "next/navigation"
 import { useConvexAuth } from "convex/react"
-import { UserSettings01Icon } from "@hugeicons/core-free-icons"
+import { Notification03Icon, UserSettings01Icon } from "@hugeicons/core-free-icons"
 
 import { AppShell, type NavGroup } from "@/components/app/app-shell"
 import { useMode } from "@/components/app/mode"
@@ -14,7 +14,15 @@ import { Spinner } from "@/components/ui/spinner"
 const TITLE = "Account settings"
 const PLACE = "your account settings"
 
-const GROUPS: NavGroup[] = [{ label: null, items: [{ href: "/account", label: "Settings", icon: UserSettings01Icon }] }]
+const GROUPS: NavGroup[] = [
+  {
+    label: null,
+    items: [
+      { href: "/account", label: "Settings", icon: UserSettings01Icon },
+      { href: "/account/notifications", label: "Notifications", icon: Notification03Icon },
+    ],
+  },
+]
 
 /**
  * Account settings: what follows you into every mode and every server. It sits off to the side of the
@@ -25,6 +33,7 @@ const GROUPS: NavGroup[] = [{ label: null, items: [{ href: "/account", label: "S
 export default function AccountLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const { isLoading, isAuthenticated } = useConvexAuth()
+  const title = pathname.startsWith("/account/notifications") ? "Notifications" : TITLE
 
   if (isLoading || !isAuthenticated) {
     return (
@@ -42,9 +51,9 @@ export default function AccountLayout({ children }: { children: React.ReactNode 
       footer={<BackToLastPlace place={PLACE} />}
       groups={GROUPS}
       active={pathname}
-      title={TITLE}
+      title={title}
     >
-      <title>{TITLE}</title>
+      <title>{title}</title>
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">{children}</div>
     </AppShell>
   )

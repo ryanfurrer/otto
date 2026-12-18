@@ -591,7 +591,10 @@ function Alerts() {
         <Alert variant="warning">
           <Icon icon={Alert02Icon} />
           <AlertTitle>Otto can&apos;t post in #general</AlertTitle>
-          <AlertDescription>Give it Send Messages there, or pick another channel.</AlertDescription>
+          <AlertDescription>
+            Open #general&apos;s settings, go to Permissions, and allow Otto&apos;s role to Send Messages. Or pick
+            another channel.
+          </AlertDescription>
         </Alert>
         <Alert variant="destructive">
           <Icon icon={Alert02Icon} />
@@ -642,6 +645,10 @@ function Lists() {
         row&apos;s first line at every size. See every list and its states in{" "}
         <Link href="/brand/design-system/list-rows" className={TEXT_LINK}>
           List rows
+        </Link>
+        . The bell, its popover and the notifications list are in{" "}
+        <Link href="/brand/design-system/notifications" className={TEXT_LINK}>
+          Notifications
         </Link>
         .
       </p>

@@ -22,6 +22,7 @@ import { answerQuestion, claudeConfigured } from "./lib/claude";
 import { DiscordApiError, discordRequest, userAvatarUrl } from "./lib/discord";
 import { botAction, botMutation, botQuery, fail, getGuild, managerAction, managerMutation, managerQuery } from "./lib/functions";
 import { isOwner, limit } from "./lib/limits";
+import { noteLimitReached } from "./lib/noticeCenter";
 import { matchText } from "./lib/pattern";
 import {
   cleanMemberName,
@@ -195,6 +196,7 @@ export const save = managerMutation({
     const max = await limit(ctx, "savedRepliesPerServer", guildId);
     const count = (await repliesOf(ctx, guildId)).length;
     if (count >= max) fail("LIMIT", `This server can have ${max} saved replies. Delete one to add another.`);
+    await noteLimitReached(ctx, guildId, "savedRepliesPerServer", max, count + 1);
     const id = await ctx.db.insert("savedReplies", {
       guildId,
       name,
@@ -314,7 +316,9 @@ export const reserve = internalMutation({
           : `This server has used its ${perDay} AI answers for today. More free up <t:${reopens}:R>.`,
       );
     }
-    return await ctx.db.insert("aiAnswerUsage", { guildId, userId, at: now });
+    const usageId = await ctx.db.insert("aiAnswerUsage", { guildId, userId, at: now });
+    await noteLimitReached(ctx, guildId, "aiAnswersPerDay", perDay, today.length + 1);
+    return usageId;
   },
 });
 
