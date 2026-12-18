@@ -107,6 +107,7 @@ export function helpEmbed(guild: Guild, info: HelpInfo, { managers }: { managers
         `${command(guild, "tracker create")} or ${command(guild, "tracker create-phrase")} adds a tracker.`,
         `${command(guild, "streams add")} sets up live alerts.`,
         `${command(guild, "auto-summary add")} schedules summaries, and ${command(guild, "settings view")} shows the server's settings.`,
+        `Or say \`@Otto set up …\` (or use ${command(guild, "setup")}) and set it up with Otto in a thread.`,
         `Or do all of it on the [dashboard ↗](${env.dashboardUrl}/g/${guild.id}).`,
       ].join("\n"),
     });

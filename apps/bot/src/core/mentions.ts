@@ -30,10 +30,12 @@ async function repliedToOtto(message: Message<true>, botId: string) {
 export function registerMentions(client: Client, features: Feature[]) {
   const commands = features.flatMap((f) => f.mentions ?? []);
   const fallback = features.find((f) => f.mentionFallback)?.mentionFallback;
-  if (commands.length === 0 && !fallback) return;
+  const claims = features.flatMap((f) => (f.claimMessage ? [f.claimMessage] : []));
+  if (commands.length === 0 && !fallback && claims.length === 0) return;
 
   client.on(Events.MessageCreate, async (message: Message) => {
     if (!message.inGuild() || message.author.bot || !client.user) return;
+    if (await claimed(message, claims)) return;
     const botId = client.user.id;
     // Otto's own role (the one Discord made when Otto joined) counts as a mention of Otto,
     // since it shows up next to Otto in the @ list.
@@ -60,4 +62,16 @@ export function registerMentions(client: Client, features: Feature[]) {
       console.error(`Mention handler failed for "${text.slice(0, 80)}"`, error);
     }
   });
+}
+
+/** Did a feature take this message (see Feature.claimMessage)? A failing claim doesn't stop the others. */
+async function claimed(message: Message<true>, claims: NonNullable<Feature["claimMessage"]>[]) {
+  for (const claim of claims) {
+    try {
+      if (await claim(message)) return true;
+    } catch (error) {
+      console.error("Claiming a message failed", error);
+    }
+  }
+  return false;
 }

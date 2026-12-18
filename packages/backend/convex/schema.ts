@@ -265,12 +265,21 @@ export default defineSchema({
     error: v.optional(v.string()),
     /** Otto's last reply said it can't do what was asked, so offer to send it as feedback. */
     unsupported: v.optional(v.boolean()),
+    /**
+     * Discord threads only: set when the person says something, cleared once the
+     * bot has taken Otto's reply to post (claimReply). Still set when the bot
+     * starts up means the bot restarted before posting it.
+     */
+    waitingSince: v.optional(v.number()),
+    /** Discord threads only: people Otto has told that only the starter can answer (see tellOnce). */
+    toldUserIds: v.optional(v.array(v.string())),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
     .index("by_guild_created", ["guildId", "createdAt"])
     .index("by_user", ["userId", "updatedAt"])
-    .index("by_thread", ["threadId"]),
+    .index("by_thread", ["threadId"])
+    .index("by_waiting", ["waitingSince"]),
 
   savedReplies: defineTable({
     guildId: v.string(),
