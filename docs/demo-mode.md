@@ -64,8 +64,10 @@ pnpm shots --help
 - Full pages are the default (`--full`). A very tall page is shot in slices and stitched. `--viewport-only`
   shoots just the window (use it for an open menu: `--click`), and `--selector` crops to one element.
 - Look at every image before you publish it.
-- `pnpm shots --check` opens every page demo mode covers (the list is `apps/web/lib/demo/routes.ts`)
-  and fails on any error. Run it after changing a page or a backend query.
+- `pnpm shots --check` opens every page demo mode covers and fails on any error: a missing fixture, a
+  crash, a page that never finishes loading. The pages are found from `apps/web/app` (see "Which pages
+  are covered"). Each page gets a second try. Run it after changing a page or a backend query. CI runs it
+  too (see "Checks in CI").
 
 ## Put them in a PR
 
@@ -83,7 +85,31 @@ by default.
 ## Add a fixture
 
 Every backend function a page calls has a fixture in `apps/web/lib/demo/fixtures.ts` (the staff
-area's are in `fixtures-staff.ts`). When you add a query, mutation or action that a page uses:
+area's are in `fixtures-staff.ts`, and the scaffold's in `fixtures-scaffolded.ts`). When you add a
+query, mutation or action that a page uses, run:
+
+```sh
+pnpm demo:scaffold            # writes a stub for each function a page calls that has no fixture
+pnpm demo:scaffold --check    # writes nothing, exits 1 if any is missing (CI runs this)
+```
+
+It reads the backend and the pages, so it needs no deployment. For each missing function it writes a
+typed stub into `fixtures-scaffolded.ts` and prints what it did:
+
+- A function with a `returns` validator gets made-up data that fits it ("Demo Server", "Mira Vale",
+  ids from `ids.ts`, `@demo.invalid` emails, nothing real). This one is type checked.
+- Otherwise, if the function reads a table (`ctx.db.query("things")`), the data is guessed from that
+  table's schema. The guess isn't type checked (`as never`), so compare it with what the page shows.
+  The output lists it under "Needs a person".
+- Otherwise it's a TODO stub: it typechecks, and throws `[demo] TODO: write the fixture ...` so the page
+  fails loudly (and `pnpm shots --check` fails) until someone writes it.
+
+It never changes or removes a fixture that exists, and running it twice changes nothing. A mutation
+stub only returns data (it doesn't change the world), so make it do what the real one does when the
+page shows the result. Move a finished stub into `fixtures.ts` if you like; the scaffold sees it there.
+Fake data only: keep it that way when you edit.
+
+Written by hand, a fixture looks like this:
 
 ```ts
 query(api.things.list, ({ guildId }, world) => guild(world, guildId).things)
@@ -96,18 +122,57 @@ query(api.things.list, ({ guildId }, world) => guild(world, guildId).things)
   again after every mutation.
 - A query with no fixture throws `[demo] No fixture for the query things:list`, which shows on the
   page and in the console. A mutation with none succeeds and does nothing; an action with none fails.
-- `fixtures.test.ts` fails until every `api.x.y` a page uses has a fixture (or is listed there as
-  needing none, with a reason). A new page goes in `routes.ts`.
+- `fixtures.test.ts` fails until every `api.x.y` a page uses has a fixture (or is listed in
+  `coverage.ts` as needing none, with a reason).
 - If the new data is something a design needs in a certain state (empty, full, an error), put it
-  in the world so a scenario can show it.
+  in the world so a scenario can show it (next section).
+
+## Which pages are covered
+
+`pnpm shots --check` and the tests open every `page.tsx` under `apps/web/app`, so a new page is
+covered the moment it exists. `apps/web/lib/demo/routes.ts` turns each file into a route
+(`app/g/[guildId]/page.tsx` becomes `/g/{guild}`), with three small lists to keep:
+
+- `DEMO_PARAMS`: what a dynamic segment is filled with (`[guildId]` is `{guild}`, `[trackerKey]` is
+  `kudos`). A new `[something]` folder needs a line, or `pnpm demo:scaffold` and the tests say so.
+- `DEMO_ROUTE_SKIPS`: pages that can't be opened, each with a reason (a redirect, an OAuth callback).
+- `DEMO_ROUTE_SCENARIOS`: routes that need a scenario to sign in the right person (`/staff` is `staff`).
 
 ## Add a scenario
 
 1. Add its name and a one-line description to `DEMO_SCENARIOS` in `apps/web/lib/demo/ids.ts`.
 2. In `createWorld` (`apps/web/lib/demo/world.ts`), change the world for it, the way `empty`,
    `problems` and `limits` do.
-3. Add a line for it to the table above, and a check to the scenarios test if it should differ
+3. Make the fixture read it. A fixture that ignores its `world` argument shows the same data in every
+   scenario, so a scenario can't change it. `pnpm demo:scaffold` lists the queries like that (at the
+   end of its output), and its stubs are all of them until you do this.
+4. Add a line for it to the table above, and a check to the scenarios test if it should differ
    from the default in a way that's worth guarding.
+
+When a scaffolded query looks like a state worth showing (its name or table says notice, limit,
+banner, problem, failure, permission, alert, quota or budget), the stub carries a `SCENARIO?` comment
+with these steps and the output reminds you. Try it with `?demo=<name>` or
+`pnpm shots ... --scenario <name>`.
+
+## Checks in CI
+
+The `Demo mode` job in `.github/workflows/test.yml` runs next to `tests`, so it doesn't slow it down:
+
+1. `pnpm demo:scaffold --check` fails when a page calls a backend function with no fixture (it takes
+   seconds, and says what to run).
+2. `pnpm shots --check --production` builds the dashboard in demo mode (`next build`, with
+   `NEXT_PUBLIC_DEMO_ALLOW_PRODUCTION=1`, the flag the guard asks for; the build is only used for this check), serves it
+   on port 3100 and opens every covered page in headless Chrome. It fails when a page throws, shows
+   `[demo] No fixture ...` (or a TODO stub), shows the crash screen, or never finishes loading. A failing
+   page gets a second try, so only failures that repeat count.
+
+GitHub's Ubuntu runners have Google Chrome at `/usr/bin/google-chrome`, so nothing is downloaded. The
+job sets `CHROME_PATH` to say so; set the same variable locally to use another browser. Next's build
+cache (`apps/web/.next/cache`) is cached between runs. The job stops after 15 minutes.
+
+`--production` is also useful locally when `next dev` is slow to compile every page. It overwrites
+`apps/web/.next`, and `--no-build` serves the build already there.
+
 
 ## How it works
 

@@ -3,6 +3,7 @@ import { getFunctionName, type FunctionReference } from "convex/server"
 
 import "./fixtures"
 import "./fixtures-staff"
+import "./fixtures-scaffolded"
 import { DEMO_SCENARIO_NAMES, type DemoScenario } from "./ids"
 import { actions, DemoError, mutations, queries } from "./registry"
 import { createWorld, type DemoWorld } from "./world"
