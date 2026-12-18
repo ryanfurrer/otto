@@ -1,0 +1,200 @@
+/**
+ * Member replies: saved replies only chosen members set off by @mentioning
+ * Otto. They fire for their members only, respect their phrases, cooldown and
+ * chance, and never answer anyone else's question or feed the AI.
+ */
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { chanceLabel, cooldownLabel, matchReply, memberReplyCandidates } from "./lib/replies";
+import { addGuild, newBackend } from "./test.setup";
+
+const SECRET = "test-bot-secret";
+beforeEach(() => vi.stubEnv("BOT_SECRET", SECRET));
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+type Backend = ReturnType<typeof newBackend>;
+
+const MEMBER = "111111111111111111";
+const OTHER = "222222222222222222";
+const manager = { secret: SECRET, userId: "999999999999999999", isAdmin: true, roleIds: [] };
+
+async function setup() {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  return { t, guildId };
+}
+
+function save(
+  t: Backend,
+  guildId: string,
+  fields: Partial<{
+    replyId: Id<"savedReplies">;
+    name: string;
+    triggers: string[];
+    reply: string;
+    enabled: boolean;
+    members: { userId: string; name: string }[];
+    chance: number;
+    cooldownMinutes: number;
+  }> = {},
+) {
+  return t.mutation(api.replies.save, {
+    guildId,
+    bot: manager,
+    name: "The essay",
+    triggers: [],
+    reply: "An essay, just for you.",
+    members: [{ userId: MEMBER, name: "Member" }],
+    ...fields,
+  });
+}
+
+const fire = (t: Backend, guildId: string, userId: string, text = "hey") =>
+  t.mutation(api.replies.fireMemberReply, { secret: SECRET, guildId, userId, text });
+
+test("a member reply fires only for its members", async () => {
+  const { t, guildId } = await setup();
+  await save(t, guildId);
+  expect(await fire(t, guildId, MEMBER)).toEqual({ text: "An essay, just for you.", name: "The essay" });
+  expect(await fire(t, guildId, OTHER)).toBeNull();
+});
+
+test("new member replies wait 10 minutes by default, and fire again after", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-17T12:00:00Z"));
+  const { t, guildId } = await setup();
+  const replyId = await save(t, guildId);
+  const saved = await t.run((ctx) => ctx.db.get(replyId));
+  expect(saved).toMatchObject({ chance: 1, cooldownMinutes: 10, forMembers: true });
+
+  expect(await fire(t, guildId, MEMBER)).not.toBeNull();
+  vi.setSystemTime(new Date("2026-12-17T12:09:00Z"));
+  expect(await fire(t, guildId, MEMBER)).toBeNull();
+  vi.setSystemTime(new Date("2026-12-17T12:10:01Z"));
+  expect(await fire(t, guildId, MEMBER)).not.toBeNull();
+});
+
+test("no wait means every mention fires", async () => {
+  const { t, guildId } = await setup();
+  await save(t, guildId, { cooldownMinutes: 0 });
+  expect(await fire(t, guildId, MEMBER)).not.toBeNull();
+  expect(await fire(t, guildId, MEMBER)).not.toBeNull();
+});
+
+test("chance: a missed roll lets the message through and starts no cooldown", async () => {
+  const { t, guildId } = await setup();
+  await save(t, guildId, { chance: 3 });
+  const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
+  expect(await fire(t, guildId, MEMBER)).toBeNull();
+  random.mockReturnValue(0.2);
+  expect(await fire(t, guildId, MEMBER)).not.toBeNull();
+});
+
+test("with phrases, the member has to say one", async () => {
+  const { t, guildId } = await setup();
+  await save(t, guildId, { triggers: ["essay please"], cooldownMinutes: 0 });
+  expect(await fire(t, guildId, MEMBER, "what's up")).toBeNull();
+  expect(await fire(t, guildId, MEMBER, "Essay, please!")).not.toBeNull();
+});
+
+test("a phrase match beats a reply with no phrases, and a cooling one falls through to the next", async () => {
+  const { t, guildId } = await setup();
+  await save(t, guildId, { name: "Anything", reply: "general", cooldownMinutes: 0 });
+  await save(t, guildId, { name: "Specific", reply: "specific", triggers: ["poem"], cooldownMinutes: 60 });
+  expect((await fire(t, guildId, MEMBER, "a poem please"))?.name).toBe("Specific");
+  // Specific is resting now, so the catch-all answers.
+  expect((await fire(t, guildId, MEMBER, "a poem please"))?.name).toBe("Anything");
+});
+
+test("turned-off replies and inactive servers don't fire", async () => {
+  const { t, guildId } = await setup();
+  const replyId = await save(t, guildId, { enabled: false });
+  expect(await fire(t, guildId, MEMBER)).toBeNull();
+  await t.mutation(api.replies.setEnabled, { guildId, bot: manager, replyId, enabled: true });
+  await t.run(async (ctx) => {
+    const g = await ctx.db
+      .query("guilds")
+      .withIndex("by_guildId", (q) => q.eq("guildId", guildId))
+      .unique();
+    await ctx.db.patch(g!._id, { active: false });
+  });
+  expect(await fire(t, guildId, MEMBER)).toBeNull();
+});
+
+test("saving: phrases are optional only with members, and limits are checked", async () => {
+  const { t, guildId } = await setup();
+  await expect(save(t, guildId, { members: [] })).rejects.toThrow(/at least one phrase/);
+  await expect(save(t, guildId, { members: [{ userId: "nope", name: "x" }] })).rejects.toThrow(/doesn't look right/);
+  await expect(save(t, guildId, { chance: 0 })).rejects.toThrow(/chance/);
+  await expect(save(t, guildId, { cooldownMinutes: 1.5 })).rejects.toThrow(/wait/);
+  const many = Array.from({ length: 11 }, (_, i) => ({ userId: `1000000000000000${10 + i}`, name: `M${i}` }));
+  await expect(save(t, guildId, { members: many })).rejects.toThrow(/10 members/);
+  // Duplicates collapse.
+  const id = await save(t, guildId, { members: [{ userId: MEMBER, name: "A" }, { userId: MEMBER, name: "B" }] });
+  expect((await t.run((ctx) => ctx.db.get(id)))?.members).toEqual([{ userId: MEMBER, name: "A" }]);
+});
+
+test("switching a reply back to everyone clears its member settings", async () => {
+  const { t, guildId } = await setup();
+  const replyId = await save(t, guildId, { triggers: ["essay"], chance: 5 });
+  await save(t, guildId, { replyId, triggers: ["essay"], members: [] });
+  const row = await t.run((ctx) => ctx.db.get(replyId));
+  expect(row?.members).toBeUndefined();
+  expect(row?.forMembers).toBeUndefined();
+  expect(row?.chance).toBeUndefined();
+  expect(row?.cooldownMinutes).toBeUndefined();
+  expect(await fire(t, guildId, MEMBER, "essay")).toBeNull();
+});
+
+test("the bot's live list has turned-on member replies of active servers", async () => {
+  const { t, guildId } = await setup();
+  await save(t, guildId, { name: "On" });
+  await save(t, guildId, { name: "Off", enabled: false });
+  await save(t, guildId, { name: "Everyone", triggers: ["hello"], members: [] });
+  const live = await t.query(api.replies.memberRepliesForBot, { secret: SECRET });
+  expect(live).toHaveLength(1);
+  expect(live[0].guildId).toBe(guildId);
+  expect(live[0].replies).toHaveLength(1);
+  expect(live[0].replies[0].members.map((m) => m.userId)).toEqual([MEMBER]);
+});
+
+test("member replies stay out of normal answering and the AI's facts", async () => {
+  const { t, guildId } = await setup();
+  await save(t, guildId, { triggers: ["essay"] });
+  await save(t, guildId, { name: "Rules", triggers: ["rules"], reply: "Be kind.", members: [] });
+  const server = await t.query(internal.replies.forAnswer, { guildId });
+  expect(server?.replies.map((r) => r.name)).toEqual(["Rules"]);
+});
+
+test("deleting a reply deletes when it last fired", async () => {
+  const { t, guildId } = await setup();
+  const replyId = await save(t, guildId);
+  await fire(t, guildId, MEMBER);
+  expect(await t.run((ctx) => ctx.db.query("replyFires").collect())).toHaveLength(1);
+  await t.mutation(api.replies.remove, { guildId, bot: manager, replyId });
+  expect(await t.run((ctx) => ctx.db.query("replyFires").collect())).toHaveLength(0);
+});
+
+test("matching helpers", () => {
+  const replies = [
+    { name: "member", triggers: ["essay"], enabled: true, members: [{ userId: MEMBER, name: "M" }] },
+    { name: "everyone", triggers: ["rules"], enabled: true },
+  ];
+  // Phrase matching for everyone skips member replies.
+  expect(matchReply("essay", replies)).toBeNull();
+  expect(matchReply("the rules?", replies)?.reply.name).toBe("everyone");
+  expect(memberReplyCandidates("an essay", MEMBER, replies).map((r) => r.name)).toEqual(["member"]);
+  expect(memberReplyCandidates("an essay", OTHER, replies)).toEqual([]);
+  expect(chanceLabel(undefined)).toBe("Every time");
+  expect(chanceLabel(2)).toBe("Half the time");
+  expect(chanceLabel(5)).toBe("1 in 5 times");
+  expect(cooldownLabel(0)).toBe("No wait");
+  expect(cooldownLabel(10)).toBe("10 minutes");
+  expect(cooldownLabel(60)).toBe("1 hour");
+  expect(cooldownLabel(1440)).toBe("1 day");
+});

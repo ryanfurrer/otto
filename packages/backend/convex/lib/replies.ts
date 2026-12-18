@@ -24,17 +24,18 @@ export function normalizeForMatch(text: string) {
     .trim();
 }
 
-type Matchable = { triggers: string[]; enabled: boolean };
+type Matchable = { triggers: string[]; enabled: boolean; members?: { userId: string }[] };
 
 /**
  * The enabled reply with a trigger phrase in `text`, as whole words. When
- * several match, the longest phrase wins: it's the most specific.
+ * several match, the longest phrase wins: it's the most specific. Member
+ * replies are skipped: only their members set them off (`memberReplyCandidates`).
  */
 export function matchReply<T extends Matchable>(text: string, replies: T[]): { reply: T; trigger: string } | null {
   const haystack = ` ${normalizeForMatch(text)} `;
   let best: { reply: T; trigger: string; length: number } | null = null;
   for (const reply of replies) {
-    if (!reply.enabled) continue;
+    if (!reply.enabled || (reply.members && reply.members.length > 0)) continue;
     for (const trigger of reply.triggers) {
       const needle = normalizeForMatch(trigger);
       if (!needle || !haystack.includes(` ${needle} `)) continue;
@@ -56,4 +57,74 @@ export function cleanTriggers(triggers: string[]) {
     out.push(trigger);
   }
   return out.slice(0, REPLY_LIMITS.triggers);
+}
+
+// ------------------------------------------------------------ member replies
+
+/**
+ * A member reply is a saved reply with `members`: only those people set it
+ * off, by @mentioning Otto. With no phrases it answers anything they say to
+ * Otto; with phrases, only messages that include one. `chance` and
+ * `cooldownMinutes` keep a joke reply from firing every time.
+ */
+export const MEMBER_REPLY = {
+  /** Most members one reply listens to. */
+  members: 10,
+  /** "Reply 1 in N times". 1 = every time. */
+  chances: [1, 2, 3, 5, 10],
+  /** Minutes before it can fire again, server-wide. 0 = no wait. */
+  cooldowns: [0, 1, 10, 60, 1440],
+  /** For a new member reply: every time, then a 10 minute rest. */
+  defaultChance: 1,
+  defaultCooldownMinutes: 10,
+  maxChance: 100,
+  maxCooldownMinutes: 7 * 24 * 60,
+} as const;
+
+export type ReplyMember = { userId: string; name: string };
+
+type MemberMatchable = Matchable & { members?: ReplyMember[] };
+
+/** Whether a reply is for chosen members only. */
+export function isMemberReply(reply: { members?: ReplyMember[] }) {
+  return !!reply.members && reply.members.length > 0;
+}
+
+/**
+ * The member replies `userId` could set off with `text`, best first: ones
+ * whose phrase matched (longest phrase first), then ones with no phrases.
+ * Chance and cooldown are checked by whoever sends it.
+ */
+export function memberReplyCandidates<T extends MemberMatchable>(text: string, userId: string, replies: T[]): T[] {
+  const mine = replies.filter((r) => r.enabled && r.members?.some((m) => m.userId === userId));
+  const haystack = ` ${normalizeForMatch(text)} `;
+  const phrased: { reply: T; length: number }[] = [];
+  const anything: T[] = [];
+  for (const reply of mine) {
+    if (reply.triggers.length === 0) {
+      anything.push(reply);
+      continue;
+    }
+    let best = 0;
+    for (const trigger of reply.triggers) {
+      const needle = normalizeForMatch(trigger);
+      if (needle && haystack.includes(` ${needle} `)) best = Math.max(best, needle.length);
+    }
+    if (best > 0) phrased.push({ reply, length: best });
+  }
+  phrased.sort((a, b) => b.length - a.length);
+  return [...phrased.map((p) => p.reply), ...anything];
+}
+
+/** "1 in 3 times", "every time". */
+export function chanceLabel(chance: number | undefined) {
+  return !chance || chance <= 1 ? "Every time" : chance === 2 ? "Half the time" : `1 in ${chance} times`;
+}
+
+/** "No wait", "10 minutes", "1 hour", "1 day". */
+export function cooldownLabel(minutes: number | undefined) {
+  if (!minutes) return "No wait";
+  if (minutes % 1440 === 0) return minutes === 1440 ? "1 day" : `${minutes / 1440} days`;
+  if (minutes % 60 === 0) return minutes === 60 ? "1 hour" : `${minutes / 60} hours`;
+  return minutes === 1 ? "1 minute" : `${minutes} minutes`;
 }
