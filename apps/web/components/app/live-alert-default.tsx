@@ -7,7 +7,7 @@ import { Alert02Icon } from "@hugeicons/core-free-icons"
 
 import { useGuild } from "@/components/app/guild-context"
 import { ChannelSelect } from "@/components/app/pickers"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -31,7 +31,7 @@ import { errorMessage } from "@/lib/errors"
  * - `none` when no default is set.
  * - `ok` when Otto can post there.
  * - `missing` when the channel was deleted. It counts as no default everywhere;
- *   the stored id stays until a manager picks another channel.
+ *   the stored id stays until a manager picks another channel or clears it.
  * - `noAccess` when Otto lacks View Channel, Send Messages or Embed Links there.
  * Only `ok` pre-fills new alerts; otherwise they start with no channel, like before.
  */
@@ -117,8 +117,16 @@ export function LiveAlertDefaultSetting({
           <AlertDescription>
             {value.status === "noAccess"
               ? "Give Otto Send Messages and Embed Links there, or pick another channel. Until then, new alerts start with no channel."
-              : "Pick another one."}
+              : "Pick another one, or clear it."}
           </AlertDescription>
+          {value.status === "missing" && (
+            // The picker shows no channel and hides its clear button, so clearing lives here.
+            <AlertAction>
+              <Button size="sm" variant="outline" onClick={() => void save(null)}>
+                Clear
+              </Button>
+            </AlertAction>
+          )}
         </Alert>
       )}
       {elsewhere > 0 && value.status === "ok" && (
