@@ -1,0 +1,410 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Balances setup</title>
+<style>
+  /* Static mockup for FB-64. Admin (manage) tokens copied from apps/web/app/globals.css.
+     Each screen is drawn four times: dark and light, at 1280px and 390px. */
+  .frame.dark {
+    --background: oklch(0.145 0.008 326); --foreground: oklch(0.985 0 0);
+    --card: oklch(0.212 0.019 322.12); --popover: oklch(0.212 0.019 322.12);
+    --primary: oklch(0.922 0.005 325.62); --primary-foreground: oklch(0.212 0.019 322.12);
+    --secondary: oklch(0.263 0.024 320.12); --muted: oklch(0.263 0.024 320.12);
+    --muted-foreground: oklch(0.711 0.019 323.02); --accent: oklch(0.263 0.024 320.12);
+    --destructive: oklch(0.71 0.17 18); --success: oklch(0.8 0.11 162); --info: oklch(0.8 0.1 305);
+    --border: oklch(1 0 0 / 10%); --input: oklch(1 0 0 / 15%); --ring: oklch(0.542 0.034 322.5);
+    --sidebar: oklch(0.212 0.019 322.12); --sidebar-accent: oklch(0.263 0.024 320.12);
+    --overlay: oklch(0 0 0 / 60%);
+  }
+  .frame.light {
+    --background: oklch(1 0 0); --foreground: oklch(0.145 0.008 326);
+    --card: oklch(1 0 0); --popover: oklch(1 0 0);
+    --primary: oklch(0.212 0.019 322.12); --primary-foreground: oklch(0.985 0 0);
+    --secondary: oklch(0.96 0.003 325.6); --muted: oklch(0.96 0.003 325.6);
+    --muted-foreground: oklch(0.542 0.034 322.5); --accent: oklch(0.96 0.003 325.6);
+    --destructive: oklch(0.53 0.2 20); --success: oklch(0.5 0.11 158); --info: oklch(0.52 0.13 302);
+    --border: oklch(0.922 0.005 325.62); --input: oklch(0.922 0.005 325.62); --ring: oklch(0.711 0.019 323.02);
+    --sidebar: oklch(0.985 0 0); --sidebar-accent: oklch(0.96 0.003 325.6);
+    --overlay: oklch(0 0 0 / 35%);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0b0b0c; color: #eee; font: 14px/1.45 Geist, "Segoe UI", ui-sans-serif, system-ui, sans-serif; padding: 32px; }
+  .doc-h { font-size: 22px; font-weight: 600; margin: 0 0 6px; }
+  .doc-p { color: #a9a9b0; max-width: 820px; margin-bottom: 24px; }
+  .screen-h { font-size: 17px; font-weight: 600; margin: 48px 0 4px; }
+  .screen-p { color: #a9a9b0; max-width: 820px; margin-bottom: 16px; }
+  .frames-wide { display: flex; flex-direction: column; gap: 24px; }
+  .frames-narrow { display: flex; gap: 24px; margin-top: 24px; flex-wrap: wrap; align-items: flex-start; }
+  .label { font-size: 12px; color: #8b8b93; margin-bottom: 6px; }
+
+  .frame { container-type: inline-size; position: relative; background: var(--background); color: var(--foreground); border: 1px solid #333; overflow: hidden; }
+  .frame.w1280 { width: 1280px; min-height: 760px; }
+  .frame.w390 { width: 390px; min-height: 844px; }
+
+  /* Shell */
+  .shell { display: grid; grid-template-columns: 240px 1fr; min-height: inherit; }
+  .sidebar { background: var(--sidebar); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 12px 8px; gap: 16px; }
+  .server { display: flex; align-items: center; gap: 8px; padding: 6px 8px; font-weight: 500; }
+  .gicon { width: 24px; height: 24px; border-radius: 999px; background: linear-gradient(135deg, oklch(0.6 0.12 290), oklch(0.6 0.12 200)); flex: none; }
+  .nav-group { display: flex; flex-direction: column; gap: 2px; }
+  .nav-label { font-size: 12px; color: var(--muted-foreground); padding: 0 8px 4px; }
+  .nav-item { padding: 6px 8px; font-size: 14px; display: flex; gap: 8px; align-items: center; }
+  .nav-item.on { background: var(--sidebar-accent); font-weight: 500; }
+  .nav-item i { width: 16px; height: 16px; border: 1.75px solid currentColor; opacity: .7; border-radius: 3px; flex: none; }
+  .logo { margin-top: auto; padding: 8px; font-weight: 700; letter-spacing: -0.02em; font-size: 16px; }
+  .main { display: flex; flex-direction: column; min-width: 0; }
+  .topbar { height: 56px; border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 24px; gap: 12px; font-weight: 500; font-size: 16px; }
+  .menu-btn { display: none; width: 32px; height: 32px; border: 1px solid var(--border); align-items: center; justify-content: center; }
+  .content { padding: 24px; display: flex; flex-direction: column; gap: 40px; }
+  .w-3xl { max-width: 768px; }
+  .w-4xl { max-width: 896px; }
+
+  @container (max-width: 500px) {
+    .shell { grid-template-columns: 1fr; }
+    .sidebar { display: none; }
+    .topbar { padding: 0 16px; }
+    .menu-btn { display: inline-flex; }
+    .content { padding: 16px; }
+  }
+
+  /* Pieces */
+  .section { display: flex; flex-direction: column; gap: 24px; }
+  .h2 { font-size: 18px; font-weight: 600; }
+  .intro-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
+  .intro { max-width: 65ch; font-size: 14px; color: var(--muted-foreground); text-wrap: pretty; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; font-size: 14px; font-weight: 500; background: var(--primary); color: var(--primary-foreground); border: 1px solid transparent; white-space: nowrap; }
+  .btn.outline { background: transparent; color: var(--foreground); border-color: var(--border); }
+  .btn.ghost { background: transparent; color: var(--foreground); }
+  .btn.icon { width: 32px; padding: 0; justify-content: center; }
+  .btn svg { width: 16px; height: 16px; }
+  .items { display: flex; flex-direction: column; gap: 16px; }
+  .item { border: 1px solid var(--border); padding: 14px 16px; display: flex; gap: 14px; align-items: flex-start; }
+  .item .media { font-size: 20px; line-height: 24px; width: 24px; text-align: center; flex: none; }
+  .item .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .item .title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 500; }
+  .item .desc { color: var(--muted-foreground); text-wrap: pretty; }
+  .actions { display: flex; align-items: center; gap: 4px; flex: none; }
+  .badge { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; font-size: 12px; font-weight: 500; background: var(--secondary); }
+  .badge.mono { font-family: "Geist Mono", ui-monospace, Consolas, monospace; }
+  .badge.outline { background: transparent; border: 1px solid var(--border); }
+  .switch { width: 32px; height: 18px; border-radius: 999px; background: var(--primary); position: relative; flex: none; margin-left: 8px; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 16px; width: 14px; height: 14px; border-radius: 999px; background: var(--primary-foreground); }
+  .switch.off { background: var(--input); }
+  .switch.off::after { left: 2px; background: var(--background); }
+  .footer-note { font-size: 14px; color: var(--muted-foreground); }
+  .link { text-decoration: underline; text-underline-offset: 4px; color: var(--foreground); }
+  .em { white-space: nowrap; }
+  .plus { color: var(--success); font-weight: 600; }
+  .minus { color: var(--destructive); font-weight: 600; }
+  .tabnum { font-variant-numeric: tabular-nums; }
+
+  @container (max-width: 500px) {
+    .item { flex-wrap: wrap; }
+    .item .actions { width: 100%; justify-content: flex-start; padding-left: 38px; }
+  }
+
+  /* Dialog */
+  .overlay { position: absolute; inset: 0; background: var(--overlay); display: flex; align-items: flex-start; justify-content: center; padding: 56px 16px 16px; }
+  .dialog { background: var(--popover); border: 1px solid var(--border); width: 100%; max-width: 896px; display: flex; flex-direction: column; }
+  .dialog-h { padding: 24px 24px 0; display: flex; flex-direction: column; gap: 6px; }
+  .dialog-title { font-size: 16px; font-weight: 600; }
+  .dialog-body { padding: 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .dialog-foot { padding: 16px 24px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; }
+  .fields { display: flex; flex-direction: column; gap: 20px; }
+  .field { display: flex; flex-direction: column; gap: 8px; }
+  .field-row { display: grid; grid-template-columns: 1fr 88px; gap: 16px; }
+  .flabel { font-size: 14px; font-weight: 500; }
+  .fdesc { font-size: 14px; color: var(--muted-foreground); text-wrap: pretty; }
+  .input { height: 32px; border: 1px solid var(--input); padding: 0 10px; display: flex; align-items: center; justify-content: space-between; background: transparent; }
+  .input .chev { color: var(--muted-foreground); }
+  .horiz { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
+  .pair { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: end; }
+  .pair .op { height: 32px; display: flex; align-items: center; color: var(--muted-foreground); font-size: 13px; }
+
+  .preview { border: 1px solid var(--border); background: var(--background); display: flex; flex-direction: column; }
+  .preview-h { padding: 12px 14px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .preview-h .t { font-weight: 500; }
+  .preview-h .s { font-size: 12px; color: var(--muted-foreground); }
+  .prow { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: center; padding: 7px 14px; }
+  .prow .n { color: var(--muted-foreground); font-size: 12px; }
+  .prow .who { display: flex; flex-direction: column; min-width: 0; }
+  .prow .who span:last-child { font-size: 12px; color: var(--muted-foreground); }
+  .pend { font-size: 12px; color: var(--muted-foreground); padding: 10px 14px 2px; font-weight: 500; }
+  .pzero { font-size: 12px; color: var(--muted-foreground); padding: 8px 14px; border-top: 1px dashed var(--border); border-bottom: 1px dashed var(--border); margin: 4px 0; }
+  .pfoot { font-size: 12px; color: var(--muted-foreground); padding: 10px 14px 12px; text-wrap: pretty; }
+
+  @container (max-width: 500px) {
+    .overlay { padding: 16px 8px 0; }
+    .dialog-body { grid-template-columns: 1fr; padding: 16px; }
+    .dialog-h { padding: 16px 16px 0; }
+    .dialog-foot { padding: 12px 16px; position: sticky; bottom: 0; background: var(--popover); }
+    .pair { grid-template-columns: 1fr; gap: 8px; }
+    .pair .op { height: auto; }
+  }
+
+  /* Tracker page */
+  .state-line { font-size: 14px; color: var(--muted-foreground); text-wrap: pretty; }
+  .card { display: flex; flex-direction: column; gap: 24px; }
+  .card-h { display: flex; flex-direction: column; gap: 6px; }
+  .card-title { font-size: 16px; font-weight: 500; }
+  .navlist { display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: var(--muted-foreground); width: 176px; flex: none; position: sticky; top: 0; }
+  .navlist span { padding: 4px 10px; border-left: 2px solid transparent; }
+  .navlist span.on { color: var(--foreground); border-left-color: var(--foreground); }
+  .with-nav { display: flex; gap: 40px; align-items: flex-start; }
+  .with-nav > .cards { flex: 1; display: flex; flex-direction: column; gap: 40px; min-width: 0; }
+  .backlink { font-size: 14px; color: var(--muted-foreground); }
+  .phone-tabs { display: none; gap: 4px; overflow: hidden; border-bottom: 1px solid var(--border); padding: 0 16px; font-size: 14px; white-space: nowrap; }
+  .phone-tabs span { padding: 10px 8px; color: var(--muted-foreground); }
+  .phone-tabs span.on { color: var(--foreground); box-shadow: inset 0 -2px 0 var(--foreground); }
+  @container (max-width: 500px) {
+    .navlist { display: none; }
+    .phone-tabs { display: flex; }
+  }
+  /* Dialog screens: the frame is one screen tall and the dialog scrolls inside, like DialogContent. */
+  .frame.has-dialog.w390 { height: 844px; min-height: 0; }
+  .frame.has-dialog .dialog { max-height: 100%; }
+  .frame.has-dialog .dialog-body { overflow: auto; min-height: 0; }
+  .btn.destructive { color: var(--destructive); }
+</style>
+</head>
+<body>
+<h1 class="doc-h">Opposing trackers: setting up a balance</h1>
+<p class="doc-p">Option A from docs/design/opposing-trackers.md. A balance links two trackers: one adds, one takes away. Mockups only; names, counts and the server are made up.</p>
+
+<!-- Screen 1: Trackers page with a Balances section -->
+<template id="trackers">
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="server"><span class="gicon"></span>Night Owls</div>
+      <div class="nav-group"><div class="nav-item"><i></i>Overview</div></div>
+      <div class="nav-group">
+        <div class="nav-label">Community</div>
+        <div class="nav-item"><i></i>Leaderboards</div>
+        <div class="nav-item on"><i></i>Trackers</div>
+        <div class="nav-item"><i></i>Live alerts</div>
+        <div class="nav-item"><i></i>Summaries</div>
+        <div class="nav-item"><i></i>Saved replies</div>
+      </div>
+      <div class="nav-group">
+        <div class="nav-label">Server</div>
+        <div class="nav-item"><i></i>Settings</div>
+        <div class="nav-item"><i></i>Access</div>
+        <div class="nav-item"><i></i>Audit log</div>
+      </div>
+      <div class="logo">Otto</div>
+    </aside>
+    <div class="main">
+      <div class="topbar"><span class="menu-btn">☰</span>Trackers</div>
+      <div class="content w-3xl">
+        <div class="section">
+          <div class="intro-row">
+            <p class="intro">Count emoji reactions or phrases, and rank who gets the most.</p>
+            <span class="btn"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3v10M3 8h10"/></svg>New tracker</span>
+          </div>
+          <div class="items">
+            <div class="item">
+              <div class="media">🙌</div>
+              <div class="body">
+                <div class="title">Kudos <span class="badge mono">/kudos</span></div>
+                <div class="desc">Anyone can react. Adds to ⚖️ Karma</div>
+              </div>
+              <div class="actions"><span class="btn ghost icon"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M10.5 2.5l3 3-8 8H2.5v-3z"/><path d="M9 4l3 3"/></svg></span><span class="btn ghost icon destructive"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.8 7v4M9.2 7v4"/></svg></span><span class="switch"></span></div>
+            </div>
+            <div class="item">
+              <div class="media">🔨</div>
+              <div class="body">
+                <div class="title">Bans <span class="badge mono">/bans</span></div>
+                <div class="desc">Bot managers only. Announces in #penalty-box. Takes away from ⚖️ Karma</div>
+              </div>
+              <div class="actions"><span class="btn ghost icon"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M10.5 2.5l3 3-8 8H2.5v-3z"/><path d="M9 4l3 3"/></svg></span><span class="btn ghost icon destructive"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.8 7v4M9.2 7v4"/></svg></span><span class="switch"></span></div>
+            </div>
+            <div class="item">
+              <div class="media">💬</div>
+              <div class="body">
+                <div class="title">Ayo WTF <span class="badge mono">/ayo-wtf</span></div>
+                <div class="desc">Counts messages that say "ayo wtf"</div>
+              </div>
+              <div class="actions"><span class="btn ghost icon"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M10.5 2.5l3 3-8 8H2.5v-3z"/><path d="M9 4l3 3"/></svg></span><span class="btn ghost icon destructive"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.8 7v4M9.2 7v4"/></svg></span><span class="switch"></span></div>
+            </div>
+          </div>
+          <p class="footer-note">3 of 25 trackers.</p>
+        </div>
+
+        <div class="section">
+          <h2 class="h2">Balances</h2>
+          <div class="intro-row">
+            <p class="intro">Set two trackers against each other. Each person's score is one minus the other, so they land on one end or the other.</p>
+            <span class="btn outline"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3v10M3 8h10"/></svg>New balance</span>
+          </div>
+          <div class="items">
+            <div class="item">
+              <div class="media">⚖️</div>
+              <div class="body">
+                <div class="title">Karma <span class="badge mono">/karma</span></div>
+                <div class="desc"><span class="em">🙌 Kudos</span> minus <span class="em">🔨 Bans</span>. Shows both ends</div>
+              </div>
+              <div class="actions"><span class="btn ghost icon"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M10.5 2.5l3 3-8 8H2.5v-3z"/><path d="M9 4l3 3"/></svg></span><span class="btn ghost icon destructive"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.8 7v4M9.2 7v4"/></svg></span><span class="switch"></span></div>
+            </div>
+          </div>
+          <p class="footer-note">1 of 5 balances.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<!-- Screen 2: New balance dialog -->
+<template id="dialog">
+  <div class="overlay">
+    <div class="dialog">
+      <div class="dialog-h">
+        <div class="dialog-title">New balance</div>
+        <p class="fdesc">Pick a tracker that adds and one that takes away. Both keep their own leaderboards; this adds a third one with the difference.</p>
+      </div>
+      <div class="dialog-body">
+        <div class="fields">
+          <div class="field-row">
+            <div class="field"><span class="flabel">Name</span><span class="input">Karma</span></div>
+            <div class="field"><span class="flabel">Emoji</span><span class="input">⚖️ <span class="chev">⌄</span></span></div>
+          </div>
+          <div class="pair">
+            <div class="field"><span class="flabel">Adds</span><span class="input">🙌 Kudos <span class="chev">⌄</span></span></div>
+            <span class="op">minus</span>
+            <div class="field"><span class="flabel">Takes away</span><span class="input">🔨 Bans <span class="chev">⌄</span></span></div>
+          </div>
+          <p class="fdesc">One 🔨 cancels one 🙌. Its command is /karma.</p>
+          <div class="horiz">
+            <div class="field">
+              <span class="flabel">Show the 🔨 Bans end</span>
+              <span class="fdesc">List who's furthest below zero. When it's off, the board lists only the 🙌 Kudos end, and people still see their own score.</span>
+            </div>
+            <span class="switch"></span>
+          </div>
+          <div class="field">
+            <span class="flabel">Description <span style="color:var(--muted-foreground);font-weight:400">(optional)</span></span>
+            <span class="input" style="color:var(--muted-foreground)">Kudos lift you up, bans pull you down.</span>
+          </div>
+        </div>
+
+        <div class="preview">
+          <div class="preview-h"><span class="t">Preview</span><span class="s">All time, from today's counts</span></div>
+          <div class="pend">🙌 Kudos end</div>
+          <div class="prow"><span class="n">🥇</span><span class="who"><span>Sam</span><span>🙌 41 🔨 6</span></span><span class="plus tabnum">+35</span></div>
+          <div class="prow"><span class="n">🥈</span><span class="who"><span>Maya</span><span>🙌 30</span></span><span class="plus tabnum">+30</span></div>
+          <div class="prow"><span class="n">🥉</span><span class="who"><span>Priya</span><span>🙌 22 🔨 2</span></span><span class="plus tabnum">+20</span></div>
+          <div class="pzero">6 members at 0</div>
+          <div class="pend">🔨 Bans end</div>
+          <div class="prow"><span class="n">1</span><span class="who"><span>Jo</span><span>🙌 3 🔨 12</span></span><span class="minus tabnum">−9</span></div>
+          <div class="prow"><span class="n">2</span><span class="who"><span>Kit</span><span>🔨 4</span></span><span class="minus tabnum">−4</span></div>
+          <p class="pfoot">31 members have counts in 🙌 Kudos or 🔨 Bans. Nothing is counted again; the balance reads what's there.</p>
+        </div>
+      </div>
+      <div class="dialog-foot">
+        <span class="btn outline">Cancel</span>
+        <span class="btn">Add balance</span>
+      </div>
+    </div>
+  </div>
+</template>
+
+<!-- Screen 3: a linked tracker's page -->
+<template id="tracker">
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="server"><span class="gicon"></span>Night Owls</div>
+      <div class="nav-group"><div class="nav-item"><i></i>Overview</div></div>
+      <div class="nav-group">
+        <div class="nav-label">Community</div>
+        <div class="nav-item"><i></i>Leaderboards</div>
+        <div class="nav-item on"><i></i>Trackers</div>
+        <div class="nav-item"><i></i>Live alerts</div>
+        <div class="nav-item"><i></i>Summaries</div>
+        <div class="nav-item"><i></i>Saved replies</div>
+      </div>
+      <div class="nav-group">
+        <div class="nav-label">Server</div>
+        <div class="nav-item"><i></i>Settings</div>
+        <div class="nav-item"><i></i>Access</div>
+        <div class="nav-item"><i></i>Audit log</div>
+      </div>
+      <div class="logo">Otto</div>
+    </aside>
+    <div class="main">
+      <div class="topbar"><span class="menu-btn">☰</span>🔨 Bans</div>
+      <div class="phone-tabs"><span class="on">Basics</span><span>Who can react</span><span>Channels</span><span>Announcements</span></div>
+      <div class="content w-4xl" style="gap:24px">
+        <span class="backlink">‹ Trackers</span>
+        <p class="state-line">Part of ⚖️ Karma, which takes 🔨 Bans away from 🙌 Kudos. <span class="link">Edit the balance</span>.</p>
+        <div class="with-nav">
+          <div class="navlist"><span class="on">Basics</span><span>Who can react</span><span>Channels</span><span>Announcements</span><span>Past messages</span><span>Danger zone</span></div>
+          <div class="cards">
+            <div class="card">
+              <div class="card-h">
+                <div class="card-title">Basics</div>
+                <p class="fdesc">Its name is also its slash command: renaming 🔨 Bans changes /bans too.</p>
+              </div>
+              <div class="field"><span class="flabel">Name</span><span class="input">Bans</span></div>
+              <div class="field"><span class="flabel">Emoji</span><span class="input">🔨 <span class="chev">⌄</span></span></div>
+            </div>
+            <div class="card">
+              <div class="card-h">
+                <div class="card-title">Announcements</div>
+                <p class="fdesc">Post in a channel every time a reaction counts, and when someone takes theirs back.</p>
+              </div>
+              <div class="field">
+                <span class="flabel">Message</span>
+                <span class="input" style="height:auto;padding:8px 10px;display:block">{emoji} {target} has received their {count} {name} from {reactor}! {balance}</span>
+                <span class="fdesc">{balance} shows their ⚖️ Karma after this one, like "⚖️ Karma: −4".</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<div id="out"></div>
+
+<script>
+  const screens = [
+    { id: "trackers", title: "1. Trackers page", note: "Balances sit under the trackers as their own list, with a New balance button. Each tracker's row says which balance it's in." },
+    { id: "dialog", base: "trackers", title: "2. New balance dialog", note: "A small thing, so it's a Dialog. The preview uses today's all-time counts, so managers see who lands where before saving. On phones the preview goes under the form and Add balance stays in view." },
+    { id: "tracker", title: "3. A linked tracker's page", note: "One muted line links to the balance (link related pages both ways). The announcement message can use {balance}." },
+  ];
+  const out = document.getElementById("out");
+  // ?frame=dialog-dark-390 draws just that frame, for screenshots.
+  const only = new URLSearchParams(location.search).get("frame");
+  if (only) {
+    const [id, theme, width] = only.split("-");
+    const s = screens.find((x) => x.id === id);
+    document.querySelectorAll(".doc-h, .doc-p").forEach((n) => n.remove());
+    document.body.style.padding = "0";
+    const f = document.createElement("div"); f.className = `frame ${theme} w${width}${s.base ? " has-dialog" : ""}`; f.style.border = "0"; document.body.style.background = theme === "dark" ? "oklch(0.145 0.008 326)" : "#fff";
+    if (s.base) f.append(document.getElementById(s.base).content.cloneNode(true));
+    f.append(document.getElementById(s.id).content.cloneNode(true));
+    out.append(f); document.body.dataset.h = f.offsetHeight;
+  }
+  for (const s of only ? [] : screens) {
+    const h = document.createElement("h2"); h.className = "screen-h"; h.textContent = s.title; out.append(h);
+    const p = document.createElement("p"); p.className = "screen-p"; p.textContent = s.note; out.append(p);
+    const make = (theme, width) => {
+      const wrap = document.createElement("div");
+      const l = document.createElement("div"); l.className = "label"; l.textContent = `${theme}, ${width}px`;
+      const f = document.createElement("div"); f.className = `frame ${theme} w${width}${s.base ? " has-dialog" : ""}`;
+      if (s.base) f.append(document.getElementById(s.base).content.cloneNode(true));
+      f.append(document.getElementById(s.id).content.cloneNode(true));
+      wrap.append(l, f); return wrap;
+    };
+    const wide = document.createElement("div"); wide.className = "frames-wide";
+    wide.append(make("dark", 1280), make("light", 1280));
+    const narrow = document.createElement("div"); narrow.className = "frames-narrow";
+    narrow.append(make("dark", 390), make("light", 390));
+    out.append(wide, narrow);
+  }
+</script>
+</body>
+</html>
