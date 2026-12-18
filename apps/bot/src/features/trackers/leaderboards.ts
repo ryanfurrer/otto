@@ -4,6 +4,7 @@ import {
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from "discord.js";
+import { matchText } from "@repo/backend/convex/lib/pattern";
 import { api, convex, secret } from "../../core/convex";
 import { env } from "../../core/env";
 import type { GuildCommandSource, SlashCommand } from "../../core/types";
@@ -63,7 +64,9 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
   if (lines.length === 0) {
     lines.push(
       tracker.kind === "phrase"
-        ? `Nobody has said ${tracker.phrases.map((p) => `"${p}"`).join(" or ")} yet.`
+        ? tracker.pattern
+          ? `No messages ${matchText(tracker, true)} yet.`
+          : `Nobody has said ${tracker.phrases.map((p) => `"${p}"`).join(" or ")} yet.`
         : `Nobody yet. React to a message with ${board.tracker.emojiDisplay} to get started!`,
     );
   }
