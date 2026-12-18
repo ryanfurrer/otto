@@ -69,7 +69,7 @@ async function whoAmI(ctx: QueryCtx) {
 }
 
 /** Staff-area functions: signed in, staff or owner, and set up. */
-async function requireStaff(ctx: QueryCtx, ownerOnly = false) {
+export async function requireStaff(ctx: QueryCtx, ownerOnly = false) {
   const me = await whoAmI(ctx);
   if (!me?.role) fail("FORBIDDEN", "This is for Otto staff.");
   if (!me.ready) fail("SETUP", "Set up your staff sign-in first.");
@@ -77,7 +77,7 @@ async function requireStaff(ctx: QueryCtx, ownerOnly = false) {
   return { me: me.user, role: me.role };
 }
 
-const staffQuery = customQuery(query, {
+export const staffQuery = customQuery(query, {
   args: {},
   input: async (ctx) => ({ ctx: await requireStaff(ctx), args: {} }),
 });
@@ -90,7 +90,7 @@ const ownerMutation = customMutation(mutation, {
   input: async (ctx) => ({ ctx: await requireStaff(ctx, true), args: {} }),
 });
 
-async function staffLog(
+export async function staffLog(
   ctx: MutationCtx,
   actorId: string,
   action: string,

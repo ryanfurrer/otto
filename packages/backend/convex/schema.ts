@@ -656,6 +656,41 @@ export default defineSchema({
   }).index("by_team_name", ["teamId", "name"]),
 
   /**
+   * A short-lived copy of the Linear team's issues for the staff Issues page:
+   * open ones plus those done in the last 14 days. Replaced whole by
+   * `issues.refresh`, at most once a minute, so the page doesn't call Linear
+   * on every render.
+   */
+  linearIssues: defineTable({
+    issueId: v.string(),
+    identifier: v.string(),
+    title: v.string(),
+    url: v.string(),
+    stateName: v.string(),
+    /** Linear's state type: triage, backlog, unstarted, started, completed or canceled. */
+    stateType: v.string(),
+    stateColor: v.optional(v.string()),
+    /** 0 none, 1 urgent, 2 high, 3 medium, 4 low (Linear's numbers). */
+    priority: v.number(),
+    priorityLabel: v.string(),
+    labels: v.array(v.object({ name: v.string(), color: v.string() })),
+    updatedAt: v.number(),
+    completedAt: v.optional(v.number()),
+  })
+    .index("by_issueId", ["issueId"])
+    .index("by_updatedAt", ["updatedAt"]),
+
+  /** One row: when the Issues page last refreshed from Linear, and how it went. */
+  linearSync: defineTable({
+    /** When a refresh started; another waits a minute after it. */
+    startedAt: v.number(),
+    /** When the last refresh finished and saved the issues. */
+    refreshedAt: v.optional(v.number()),
+    /** Why the last refresh failed, cleared by the next one that works. */
+    error: v.optional(v.string()),
+  }),
+
+  /**
    * A reminder waiting to be sent (/remind, "@Otto remind me"). Deleted once
    * it's sent or cancelled.
    */

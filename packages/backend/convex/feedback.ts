@@ -19,6 +19,7 @@ import { claudeConfigured, writeUpFeedback } from "./lib/claude";
 import { CONTEXT_LIMITS, issueBody, issueTitle, vFeedbackWriteUp } from "./lib/feedbackIssue";
 import { botMutation, fail, getDashboardDiscordId, getGuild } from "./lib/functions";
 import { optionalEnv } from "./lib/env";
+import { kindLabels, linear, teamLabels, type LinearLabel } from "./lib/linear";
 import { DASHBOARD_WRITE_UPS_PER_DAY, isOwner, limit } from "./lib/limits";
 import { countUse } from "./lib/usage";
 
@@ -228,45 +229,6 @@ export const markFailed = internalMutation({
     await ctx.db.patch(id, { error: error.slice(0, 500) });
   },
 });
-
-type GraphQLResponse<T> = { data?: T; errors?: { message: string }[] };
-
-async function linear<T>(apiKey: string, query: string, variables: Record<string, unknown>): Promise<T> {
-  const response = await fetch("https://api.linear.app/graphql", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: apiKey },
-    body: JSON.stringify({ query, variables }),
-  });
-  const body = (await response.json().catch(() => ({}))) as GraphQLResponse<T>;
-  if (!response.ok || body.errors?.length || !body.data) {
-    throw new Error(`Linear ${response.status}: ${body.errors?.map((e) => e.message).join("; ") ?? "no data"}`);
-  }
-  return body.data;
-}
-
-type LinearLabel = { id: string; name: string };
-
-/** The team's labels (the first 250), or none if Linear won't say. */
-async function teamLabels(apiKey: string, teamId: string): Promise<LinearLabel[]> {
-  const data = await linear<{ team: { labels: { nodes: LinearLabel[] } } }>(
-    apiKey,
-    `query($teamId: String!) { team(id: $teamId) { labels(first: 250) { nodes { id name } } } }`,
-    { teamId },
-  );
-  return data.team.labels.nodes;
-}
-
-/**
- * Label ids for the issue: the team's label named like the kind ("Bug", "Feature"/"Idea"),
- * plus LINEAR_EXTRA_LABEL (like "Test" on dev), if the team has them.
- */
-function kindLabels(labels: LinearLabel[], kind: Kind) {
-  const names = kind === "bug" ? ["bug"] : kind === "idea" ? ["feature", "idea", "feature request"] : ["feedback"];
-  const extra = optionalEnv("LINEAR_EXTRA_LABEL")?.toLowerCase();
-  const kindLabel = labels.find((l) => names.includes(l.name.toLowerCase()));
-  const extraLabel = extra ? labels.find((l) => l.name.toLowerCase() === extra) : undefined;
-  return [kindLabel?.id, extraLabel?.id].filter((id): id is string => !!id);
-}
 
 export const cachedLabel = internalQuery({
   args: { teamId: v.string(), name: v.string() },
