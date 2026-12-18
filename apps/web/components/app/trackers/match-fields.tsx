@@ -246,9 +246,11 @@ function TestMessages({
   return (
     <Field>
       <FieldLabel htmlFor={`${idPrefix}-try`}>Test messages</FieldLabel>
-      <InputGroup>
+      {/* Below sm the result and Save wrap under the message, so the message gets the full width. */}
+      <InputGroup className="h-auto flex-wrap sm:h-8 sm:flex-nowrap">
         <InputGroupInput
           id={`${idPrefix}-try`}
+          className="min-w-full sm:min-w-0"
           value={text}
           maxLength={TEST_MESSAGE_MAX}
           onChange={(e) => setText(e.target.value)}
@@ -258,7 +260,7 @@ function TestMessages({
           aria-describedby={`${idPrefix}-try-result`}
         />
         {(result !== null || text.trim()) && (
-          <InputGroupAddon align="inline-end">
+          <InputGroupAddon align="inline-end" className="ms-auto pt-0 sm:ms-0 sm:pt-1.5">
             {result !== null && <CountsBadge counts={result} />}
             <DropdownMenu>
               <DropdownMenuTrigger render={<InputGroupButton variant="secondary" disabled={full || !text.trim()} />}>
