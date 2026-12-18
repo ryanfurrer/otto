@@ -36,14 +36,31 @@ over the cards, `gap-6` below the heading and `gap-10` between the cards. Settin
 "AI" section is the example. Cards that don't fit a group stay above the sections, and
 the Danger zone stays last.
 
-**Linking to a card.** Give the card an `id` and `scroll-mt-6`, and link to
+**Section nav.** A settings-style page with five or more cards, where people come to
+change one thing, gets a link to each card: `SectionNavLayout`
+(`components/app/section-nav.tsx`). On wide screens it's a sticky list beside the cards;
+on phones it's a row of tabs in `PageBar` that scrolls sideways. The section in view is
+highlighted, and a tapped one briefly gets an outline. Settings and the tracker page use
+it. To add it:
+- Wrap the cards in `<SectionNavLayout sections={...} className="max-w-4xl">`. It sets
+  the `gap-10` between the cards, so they go straight inside.
+- Give each card (or `PageSection`) an `id` and `SECTION_SCROLL_MARGIN`, so a jump
+  clears the tab bar on phones. `PageSection` has the margin already.
+- One entry per card, labeled like its title, shortened if it's long ("Server Hub" for
+  "Who can see the Server Hub"). A `PageSection` is one entry, named like its heading;
+  its cards don't get their own. The Danger zone is the last entry.
+- Notices like `RestoreDataNotice` go first inside the layout, with no entry.
+
+Lists, forms in a dialog and pages with three cards or fewer don't get one.
+
+**Linking to a card.** Give the card an `id` and `SECTION_SCROLL_MARGIN`, and link to
 `page#id`. A page that shows a skeleton while it loads calls
 `useScrollToHash(loaded)` (`lib/use-scroll-to-hash.ts`), so the link still lands on the
 card. Saved replies links to `settings#ai-answers` this way.
 
 **A bar under the top bar.** A page's section tabs go in `PageBar`
 (`components/app/app-shell.tsx`): a full-width slot under the top bar that sticks as the
-page scrolls. The tracker page's tabs on phones use it.
+page scrolls. `SectionNavLayout`'s tabs on phones use it.
 
 **Spacing.**
 

@@ -13,6 +13,7 @@ import { Alert02Icon, LinkSquare02Icon } from "@hugeicons/core-free-icons"
 import { CopyLeaderboardLink, type LeaderboardVisibility } from "@/components/app/copy-leaderboard-link"
 import { useGuild } from "@/components/app/guild-context"
 import { PageSection } from "@/components/app/page-section"
+import { SECTION_SCROLL_MARGIN, SectionNavLayout, type Section } from "@/components/app/section-nav"
 import { DangerZone, RestoreDataNotice } from "@/components/app/server-data"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -48,6 +49,15 @@ const VISIBILITY_OPTIONS: { value: LeaderboardVisibility; label: string; descrip
     label: "Managers only",
     description: "Bot managers on this dashboard. No link in /kudos and friends.",
   },
+]
+
+/** Settings' cards, in order. The AI cards share one entry, like the heading over them. */
+const SECTIONS: Section[] = [
+  { id: "leaderboard-periods", label: "Leaderboard periods" },
+  { id: "server-hub", label: "Server Hub" },
+  { id: "personal-actions", label: "Personal actions" },
+  { id: "ai", label: "AI" },
+  { id: "danger", label: "Danger zone" },
 ]
 
 const VISIBILITY_SAVED: Record<LeaderboardVisibility, string> = {
@@ -91,12 +101,12 @@ export default function SettingsPage() {
     }
   }
 
-  if (!settings || !limits) return <Skeleton className="h-80 max-w-2xl" />
+  if (!settings || !limits) return <Skeleton className="h-80 max-w-4xl" />
 
   return (
-    <div className="flex max-w-2xl flex-col gap-10">
+    <SectionNavLayout sections={SECTIONS} className="max-w-4xl">
       <RestoreDataNotice />
-      <Card variant="plain">
+      <Card variant="plain" id="leaderboard-periods" className={SECTION_SCROLL_MARGIN}>
         <CardHeader>
           <CardTitle>Leaderboard periods</CardTitle>
           <CardDescription>
@@ -150,7 +160,7 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      <Card variant="plain">
+      <Card variant="plain" id="server-hub" className={SECTION_SCROLL_MARGIN}>
         <CardHeader>
           <CardTitle>Who can see the Server Hub</CardTitle>
           <CardDescription>
@@ -189,7 +199,7 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      <Card variant="plain">
+      <Card variant="plain" id="personal-actions" className={SECTION_SCROLL_MARGIN}>
         <CardHeader>
           <CardTitle>Personal actions</CardTitle>
           <CardDescription>Let members react 🔖 to a message to save it to their own saved board.</CardDescription>
@@ -214,7 +224,7 @@ export default function SettingsPage() {
       </Card>
 
       <PageSection id="ai" title="AI">
-        <Card variant="plain" id="ai-answers" className="scroll-mt-6">
+        <Card variant="plain" id="ai-answers" className={SECTION_SCROLL_MARGIN}>
           <CardHeader>
             <CardTitle>AI answers</CardTitle>
             <CardDescription className="text-pretty">
@@ -370,7 +380,7 @@ export default function SettingsPage() {
         </Card>
       </PageSection>
 
-      <DangerZone guildName={settings.name} />
-    </div>
+      <DangerZone id="danger" className={SECTION_SCROLL_MARGIN} guildName={settings.name} />
+    </SectionNavLayout>
   )
 }
