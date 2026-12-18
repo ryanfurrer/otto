@@ -114,15 +114,15 @@ export default function Landing() {
 
       <main className="flex flex-1 flex-col">
         {/* Hero, with a soft glow in the mascot's mauve behind it. */}
-        <div className="bg-[radial-gradient(ellipse_at_top_left,#c7a5cb4d,transparent_55%)] dark:bg-[radial-gradient(ellipse_at_top_left,#c7a5cb26,transparent_55%)]">
+        <div className="bg-[radial-gradient(ellipse_at_top_left,#c7a5cb4d,transparent_55%)] dark:bg-[radial-gradient(ellipse_at_top_left,#c7a5cb3d,transparent_55%)]">
           <section className="mx-auto grid w-full max-w-6xl items-center gap-12 px-4 py-16 md:grid-cols-2 md:px-8 md:py-24">
             <div className="flex flex-col gap-6">
               <div className="flex items-center gap-4">
                 <Image src={BRAND.logo} alt={`${SITE.name}, the mascot`} width={80} height={80} priority />
-                {/* Raised like a picked tab in light mode, so it stands out from the glow. */}
+                {/* Raised like a picked tab in light mode, and bordered in dark, so it stands out from the glow. */}
                 <Badge
                   variant="secondary"
-                  className="border-border bg-background shadow-xs dark:border-transparent dark:bg-secondary dark:shadow-none"
+                  className="border-border bg-background shadow-xs dark:bg-secondary dark:shadow-none"
                 >
                   Discord bot
                 </Badge>
