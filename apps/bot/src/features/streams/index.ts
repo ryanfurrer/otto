@@ -104,7 +104,7 @@ const streams: SlashCommand = {
             } else {
               note = fallback
                 ? ` I can't post in <#${liveAlertChannelId}>, the default live alert channel, so I used this one.`
-                : " The default live alert channel is gone, so I used this one. Pick a new default in Settings.";
+                : " The default live alert channel is gone, so I used this one. Pick a new default on the dashboard's Live alerts page.";
             }
           }
         }
