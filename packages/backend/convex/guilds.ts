@@ -7,7 +7,6 @@ import { audit } from "./lib/audit";
 import { botMutation, fail, getGuild, managerMutation, managerQuery } from "./lib/functions";
 import { bucketForDate, bucketLabel, isValidTimezone, localDate, vWeekStart } from "./lib/periods";
 import { sourceUrl } from "./lib/streams";
-import { claudeConfigured } from "./lib/claude";
 import { isOwner, limit, type LimitKey } from "./lib/limits";
 import { leaderboardVisibility, type LeaderboardVisibility } from "./lib/visibility";
 import { startRemovingReactions } from "./ratings";
@@ -137,8 +136,6 @@ export const getSettings = managerQuery({
       personalActions: guild.personalActions ?? true,
       aiAnswers: guild.aiAnswers ?? false,
       aiAnswersUseReplies: guild.aiAnswersUseReplies ?? false,
-      /** Whether this bot has an AI provider key at all. */
-      aiAvailable: claudeConfigured(),
       aiPerDay: await limit(ctx, "aiAnswersPerDay", guild.guildId),
       ratingReactions: guild.ratingReactions ?? true,
       feedbackWriteUps: guild.feedbackWriteUps ?? true,

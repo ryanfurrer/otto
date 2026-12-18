@@ -29,6 +29,7 @@ import {
   type AiChoiceFeature,
 } from "./lib/aiCost";
 import { audit } from "./lib/audit";
+import { claudeConfigured } from "./lib/claude";
 import { optionalEnv } from "./lib/env";
 import { botMutation, fail, getGuild } from "./lib/functions";
 import { isLimitKey, isOwner, LIMIT_KEYS, LIMITS, limit } from "./lib/limits";
@@ -641,6 +642,8 @@ export const aiSettingsView = staffQuery({
     const { total } = await monthSpend(ctx, month);
     return {
       canEdit: ctx.role === "owner",
+      /** Whether the deployment has an AI provider key. Every AI feature is off without one. */
+      available: claudeConfigured(),
       models: AI_MODELS,
       efforts: AI_EFFORTS,
       features: AI_CHOICE_FEATURES.map((feature) => ({

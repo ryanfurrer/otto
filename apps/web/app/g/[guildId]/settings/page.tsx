@@ -8,14 +8,13 @@ import { VOTER_DAYS } from "@repo/backend/convex/lib/ratings"
 import { Icon } from "@/components/ui/icon"
 import { TEXT_LINK } from "@/components/app/links"
 import { MenuPath } from "@/components/app/menu-path"
-import { Alert02Icon, LinkSquare02Icon } from "@hugeicons/core-free-icons"
+import { LinkSquare02Icon } from "@hugeicons/core-free-icons"
 
 import { CopyLeaderboardLink, type LeaderboardVisibility } from "@/components/app/copy-leaderboard-link"
 import { useGuild } from "@/components/app/guild-context"
 import { PageSection } from "@/components/app/page-section"
 import { SECTION_SCROLL_MARGIN, SectionNavLayout, type Section } from "@/components/app/section-nav"
 import { DangerZone, RestoreDataNotice } from "@/components/app/server-data"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -235,7 +234,6 @@ export default function SettingsPage() {
               <Switch
                 aria-label="AI answers"
                 checked={settings.aiAnswers}
-                disabled={!settings.aiAvailable && !settings.aiAnswers}
                 onCheckedChange={(on) => void save({ aiAnswers: on }, on ? "AI answers are on" : "AI answers are off")}
               />
             </CardAction>
@@ -255,13 +253,6 @@ export default function SettingsPage() {
                 page.
               </p>
             </div>
-            {!settings.aiAvailable && (
-              <Alert variant="warning">
-                <Icon icon={Alert02Icon} />
-                <AlertTitle>AI isn&apos;t set up on this bot</AlertTitle>
-                <AlertDescription>Saved replies still work. Otto shows what it can do when nothing matches.</AlertDescription>
-              </Alert>
-            )}
             <Field orientation="horizontal" data-disabled={!settings.aiAnswers}>
               <FieldContent>
                 <FieldLabel htmlFor="ai-answers-replies">Use your saved replies</FieldLabel>

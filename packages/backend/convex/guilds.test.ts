@@ -96,20 +96,18 @@ test("signed-out visitors are refused", async () => {
   await expect(t.query(api.guilds.getSettings, { guildId })).rejects.toThrow(/Sign in first/);
 });
 
-test("settings say whether AI answers are on, whether AI is set up, and the daily cap", async () => {
+test("settings say whether AI answers are on, and the daily cap", async () => {
   const t = newBackend();
   const guildId = await addGuild(t);
   const manage = { guildId, bot: bot({ isAdmin: true }) };
 
-  // Off until a manager turns it on, and no AI key on this bot.
+  // Off until a manager turns it on.
   await expect(t.query(api.guilds.getSettings, manage)).resolves.toMatchObject({
     aiAnswers: false,
     aiAnswersUseReplies: false,
-    aiAvailable: false,
     aiPerDay: 100,
   });
 
-  vi.stubEnv("ANTHROPIC_API_KEY", "sk-test");
   await t.mutation(api.guilds.updateSettings, { ...manage, aiAnswers: true, aiAnswersUseReplies: true });
   await t.run((ctx) =>
     ctx.db.insert("limitOverrides", { key: "aiAnswersPerDay", guildId, value: 20, updatedBy: "staff", updatedAt: 0 }),
@@ -117,7 +115,6 @@ test("settings say whether AI answers are on, whether AI is set up, and the dail
   await expect(t.query(api.guilds.getSettings, manage)).resolves.toMatchObject({
     aiAnswers: true,
     aiAnswersUseReplies: true,
-    aiAvailable: true,
     aiPerDay: 20,
   });
 });
