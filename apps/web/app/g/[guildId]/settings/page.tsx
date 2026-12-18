@@ -252,7 +252,7 @@ export default function SettingsPage() {
             never who. Otto forgets who voted after {VOTER_DAYS} days and keeps only the counts.
           </p>
           <p>Each member has one vote per reply: their latest.</p>
-          <p>Turning this off stops reactions on new replies. Replies that already have them keep them.</p>
+          <p>Turning this off removes Otto&apos;s 👍 and 👎 from recent replies.</p>
         </CardContent>
       </Card>
 
