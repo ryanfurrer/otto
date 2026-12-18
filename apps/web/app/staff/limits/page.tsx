@@ -299,8 +299,8 @@ const usd = (value: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2 }).format(value)
 
 /**
- * The model and effort for each AI feature staff can tune, and the monthly AI budget. Laid out like the
- * limits under it: text on the left, controls on the right.
+ * The model and effort for each AI feature, and the monthly AI budget. Laid out like the limits under it:
+ * text on the left, controls on the right. Every staff member sees them; only the owner can change them.
  */
 function AiCard() {
   const ai = useQuery(api.staff.aiSettingsView)
@@ -310,12 +310,19 @@ function AiCard() {
       <CardHeader>
         <CardTitle>AI models and budget</CardTitle>
         <CardDescription>Better models and more effort cost more for each call.</CardDescription>
+        {!ai.canEdit && <CardDescription className="text-xs">Only the owner can change these.</CardDescription>}
       </CardHeader>
       <CardContent className="flex flex-col gap-12">
         {ai.features.map((feature) => (
-          <AiChoiceRow key={feature.feature} feature={feature} models={ai.models} efforts={ai.efforts} />
+          <AiChoiceRow
+            key={feature.feature}
+            feature={feature}
+            models={ai.models}
+            efforts={ai.efforts}
+            canEdit={ai.canEdit}
+          />
         ))}
-        <BudgetRow budget={ai.monthlyBudget} spent={ai.spent} />
+        <BudgetRow budget={ai.monthlyBudget} spent={ai.spent} canEdit={ai.canEdit} />
       </CardContent>
     </Card>
   )
@@ -325,10 +332,12 @@ function AiChoiceRow({
   feature,
   models,
   efforts,
+  canEdit,
 }: {
   feature: AiFeature
   models: readonly AiModel[]
   efforts: readonly AiEffort[]
+  canEdit: boolean
 }) {
   const setChoice = useMutation(api.staff.setAiChoice)
   const save = async (model: AiModel, effort: AiEffort) => {
@@ -348,7 +357,7 @@ function AiChoiceRow({
       <div className="flex flex-col gap-3">
         <span className="trim-y text-sm font-medium">{feature.label}</span>
         <span className="trim-y text-sm text-muted-foreground">The model and how much effort it puts in.</span>
-        {changed && (
+        {changed && canEdit && (
           <span className="trim-y text-xs text-muted-foreground">
             Otto&apos;s default is {MODEL_LABELS[feature.defaults.model]} at {feature.defaults.effort} effort.{" "}
             <button
@@ -362,7 +371,12 @@ function AiChoiceRow({
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-        <Select items={items} value={feature.model} onValueChange={(m) => void save(m as AiModel, feature.effort)}>
+        <Select
+          items={items}
+          value={feature.model}
+          disabled={!canEdit}
+          onValueChange={(m) => void save(m as AiModel, feature.effort)}
+        >
           <SelectTrigger aria-label={`${feature.label} model`} className="w-full sm:w-32">
             <SelectValue />
           </SelectTrigger>
@@ -379,6 +393,7 @@ function AiChoiceRow({
         <SegmentedControl
           aria-label={`${feature.label} effort`}
           className="max-sm:w-full"
+          disabled={!canEdit}
           value={feature.effort}
           onValueChange={(effort) => void save(feature.model, effort)}
           options={efforts.map((e) => ({ value: e, label: EFFORT_LABELS[e] }))}
@@ -389,7 +404,7 @@ function AiChoiceRow({
 }
 
 /** The monthly budget in US dollars. Empty means no alert. Saved on Enter or when you leave it. */
-function BudgetRow({ budget, spent }: { budget: number | null; spent: number }) {
+function BudgetRow({ budget, spent, canEdit }: { budget: number | null; spent: number; canEdit: boolean }) {
   const setBudget = useMutation(api.staff.setAiBudget)
   const shown = budget === null ? "" : String(budget)
   const [draft, setDraft] = React.useState(shown)
@@ -430,7 +445,7 @@ function BudgetRow({ budget, spent }: { budget: number | null; spent: number }) 
           Months follow Chicago time.
         </span>
       </div>
-      <InputGroup className="w-full shrink-0 sm:w-40">
+      <InputGroup className="w-full shrink-0 sm:w-40" data-disabled={canEdit ? undefined : "true"}>
         <InputGroupAddon align="inline-start">
           <InputGroupText>$</InputGroupText>
         </InputGroupAddon>
@@ -439,6 +454,7 @@ function BudgetRow({ budget, spent }: { budget: number | null; spent: number }) 
           inputMode="decimal"
           aria-label="Monthly AI budget in US dollars"
           placeholder="No alert"
+          disabled={!canEdit}
           className="[appearance:textfield] tabular-nums [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           min={0}
           step={0.01}

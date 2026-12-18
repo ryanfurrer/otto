@@ -206,6 +206,37 @@ test("people who aren't staff can't change AI models or the budget", async () =>
   await expect(someone.as.query(api.staff.aiSpend, {})).rejects.toThrow(/staff/);
 });
 
+test("only the owner can change AI models or the budget; other staff can see them", async () => {
+  const t = newBackend();
+  const owner = await signInOwner(t);
+  const staffer = await signIn(t, { discordId: "2000" });
+  await t.run((ctx) =>
+    ctx.db.insert("staff", {
+      userId: staffer.userId,
+      discordId: "2000",
+      email: "staffer@example.com",
+      passwordSet: true,
+      addedBy: "owner",
+      addedAt: 0,
+    }),
+  );
+
+  const seen = await staffer.as.query(api.staff.aiSettingsView, {});
+  expect(seen.canEdit).toBe(false);
+  expect(seen.features[1]).toMatchObject({ feature: "aiAnswer", model: "claude-haiku-5-5", effort: "low" });
+  expect((await owner.as.query(api.staff.aiSettingsView, {})).canEdit).toBe(true);
+
+  await expect(
+    staffer.as.mutation(api.staff.setAiChoice, { feature: "aiAnswer", model: "claude-opus-5-5", effort: "high" }),
+  ).rejects.toThrow(/Only Otto's owner/);
+  await expect(staffer.as.mutation(api.staff.setAiBudget, { monthlyBudget: 10 })).rejects.toThrow(/Only Otto's owner/);
+
+  const after = await staffer.as.query(api.staff.aiSettingsView, {});
+  expect(after.features[1]).toMatchObject({ model: "claude-haiku-5-5", effort: "low" });
+  expect(after.monthlyBudget).toBeNull();
+  expect(await t.run((ctx) => ctx.db.query("staffAudit").collect())).toEqual([]);
+});
+
 test("AI answers use the model staff picked, and their usage is recorded", async () => {
   const t = newBackend();
   await addGuild(t);

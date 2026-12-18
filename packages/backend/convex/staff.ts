@@ -629,7 +629,10 @@ function monthBefore(month: string) {
   return m === 1 ? `${year - 1}-12` : `${year}-${String(m - 1).padStart(2, "0")}`;
 }
 
-/** The model and effort for each feature staff can pick for, the monthly budget, and this month's spend. */
+/**
+ * The model and effort for each feature staff can pick for, the monthly budget, and this month's spend.
+ * Every staff member sees them; only the owner can change them (`canEdit`).
+ */
 export const aiSettingsView = staffQuery({
   args: {},
   handler: async (ctx) => {
@@ -637,6 +640,7 @@ export const aiSettingsView = staffQuery({
     const month = spendMonth();
     const { total } = await monthSpend(ctx, month);
     return {
+      canEdit: ctx.role === "owner",
       models: AI_MODELS,
       efforts: AI_EFFORTS,
       features: AI_CHOICE_FEATURES.map((feature) => ({
@@ -658,8 +662,8 @@ async function settingsRow(ctx: MutationCtx) {
   return (await ctx.db.get(await ctx.db.insert("aiSettings", {})))!;
 }
 
-/** Pick the model and effort for feedback write-ups or AI answers. */
-export const setAiChoice = staffMutation({
+/** Pick the model and effort for feedback write-ups or AI answers. Owner only, since it changes spend. */
+export const setAiChoice = ownerMutation({
   args: {
     feature: v.union(v.literal("feedbackWriteUp"), v.literal("aiAnswer")),
     model: vAiModel,
@@ -681,9 +685,9 @@ export const setAiChoice = staffMutation({
 
 /**
  * Set the monthly AI budget in US dollars, or clear it (`null`) for no alert. A new
- * budget can alert again this month, if spend is already past 70% of it.
+ * budget can alert again this month, if spend is already past 70% of it. Owner only.
  */
-export const setAiBudget = staffMutation({
+export const setAiBudget = ownerMutation({
   args: { monthlyBudget: v.union(v.number(), v.null()) },
   handler: async (ctx, { monthlyBudget }) => {
     if (monthlyBudget !== null && (!Number.isFinite(monthlyBudget) || monthlyBudget <= 0 || monthlyBudget > MAX_BUDGET)) {
