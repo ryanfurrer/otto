@@ -10,7 +10,9 @@
  * counts, never voters.
  *
  * Servers can turn rating reactions off in their settings (on by default).
- * Every eligible reply gets them while it's on: there's no sampling.
+ * Every eligible reply gets them while it's on: there's no sampling. While
+ * it's off, votes on older replies that have the reactions don't count, and
+ * taking a reaction off changes nothing.
  */
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
@@ -139,6 +141,7 @@ export const vote = botMutation({
       .withIndex("by_message", (q) => q.eq("messageId", args.messageId))
       .unique();
     if (!reply || reply.votersClearedAt !== undefined || archived(reply)) return { counted: false };
+    if (!ratingReactionsOn(await getGuild(ctx, reply.guildId))) return { counted: false };
     const existing = await ctx.db
       .query("replyVotes")
       .withIndex("by_message_user", (q) => q.eq("messageId", args.messageId).eq("userId", args.userId))
@@ -179,6 +182,8 @@ export const unvote = botMutation({
       .unique();
     // A deleted server's replies keep their votes until they're erased with them.
     if (reply && archived(reply)) return;
+    // With rating reactions off, the counts stay as they were.
+    if (reply && !ratingReactionsOn(await getGuild(ctx, reply.guildId))) return;
     await ctx.db.delete(existing._id);
     if (!reply) return;
     const change = delta(args.vote, -1);

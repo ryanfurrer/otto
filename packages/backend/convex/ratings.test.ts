@@ -246,6 +246,27 @@ test("rating reactions are on by default, and a server can turn them off", async
   expect(await reply(t, "m4")).not.toBeNull();
 });
 
+test("with rating reactions off, votes on older replies stop counting", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await register(t, "m1");
+  await vote(t, "u1", "up");
+  await vote(t, "u2", "down");
+  await t.mutation(api.guilds.updateSettings, { guildId: "g1", bot: asAdmin, ratingReactions: false });
+
+  // New votes, changed votes and removed votes all leave the counts alone.
+  expect(await vote(t, "u3", "up")).toEqual({ counted: false });
+  expect(await vote(t, "u2", "up")).toEqual({ counted: false });
+  await unvote(t, "u1", "up");
+  expect(await reply(t)).toMatchObject({ up: 1, down: 1 });
+  expect(await days(t)).toMatchObject([{ up: 1, down: 1 }]);
+
+  // Back on: they count again.
+  await t.mutation(api.guilds.updateSettings, { guildId: "g1", bot: asAdmin, ratingReactions: true });
+  expect(await vote(t, "u3", "up")).toEqual({ counted: true });
+  expect(await reply(t)).toMatchObject({ up: 2, down: 1 });
+});
+
 // ------------------------------------------------------------ prompt versions
 
 test("a prompt's version is a short hash of everything that shapes the reply", () => {
