@@ -47,6 +47,19 @@ export function reactionsText(t: { emojis: { emojiDisplay: string }[] }) {
   return displays.some((d) => d.startsWith("<")) ? "reactions" : `${displays.join(" ")} reactions`
 }
 
+/** "messages with 💀 or 😭", or "messages with its emoji" when it uses server emoji. */
+export function usesText(t: { emojis: { emojiDisplay: string }[] }) {
+  const displays = t.emojis.map((e) => e.emojiDisplay)
+  return displays.some((d) => d.startsWith("<")) ? "messages with its emoji" : `messages with ${displays.join(" or ")}`
+}
+
+/** What a tracker counts, for a sentence: "every \"ayo wtf\"", "🙌 reactions" or "messages with 💀". */
+export function countedText(t: { kind: string; phrases: string[]; emojis: { emojiDisplay: string }[] }) {
+  if (t.kind === "phrase") return `every ${phraseList(t.phrases)}`
+  if (t.kind === "emojiUse") return usesText(t)
+  return reactionsText(t)
+}
+
 /**
  * Tracker picker + period tabs + ranked table. Used by the dashboard and the public page.
  * The tracker and period live in the URL (`?tracker=kudos&period=week`), so links

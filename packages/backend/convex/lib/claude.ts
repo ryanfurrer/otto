@@ -164,16 +164,18 @@ const DescriptionSchema = z.object({ description: z.string() });
 
 const DESCRIPTION_SYSTEM = `You write the one-line description shown under a leaderboard in a Discord server.
 
-A tracker counts one of two things:
+A tracker counts one of three things:
 - Reactions: when someone reacts to a message with one of the tracker's emoji, the message's author gets a point.
 - A phrase: when someone sends a message containing the phrase, they get a point.
+- Emoji use: when someone sends a message using one of the tracker's emoji, they get a point. The board shows who uses it most.
 
-Write one short sentence, ideally under 80 characters, saying what the tracker is for: when someone would react, or when people say the phrase. Match the spirit of the name: playful names get a playful line, serious ones a straight one. Members already know how points work, so don't explain the mechanics (points, reactions, authors, the board).
+Write one short sentence, ideally under 80 characters, saying what the tracker is for: when someone would react, when people say the phrase, or when people use the emoji. Match the spirit of the name: playful names get a playful line, serious ones a straight one. Members already know how points work, so don't explain the mechanics (points, reactions, authors, the board).
 
 Good examples:
 - Kudos, reactions with 🙌: "Thank someone for helping out."
 - Ayo WTF, the phrase "ayo wtf": "Every time someone can't believe what they just read."
 - Bans, reactions with 🔨: "For messages that deserve a (pretend) ban."
+- Skull, emoji use of 💀: "Who's dying of laughter the most."
 
 Don't repeat the name, and don't use emoji, hashtags, quotes or @mentions. If the name is an inside joke you can't decode, make a light, reasonable guess from the emoji or phrase.
 
@@ -218,7 +220,7 @@ function toBase64(buffer: ArrayBuffer) {
 /** A suggested description for a tracker. Throws user-facing errors via `fail`. */
 export async function writeTrackerDescription(tracker: {
   name: string;
-  kind: "reaction" | "phrase";
+  kind: "reaction" | "phrase" | "emojiUse";
   emojis: string[];
   phrases: string[];
   /** What it says now, so a second try comes out different. */
@@ -228,7 +230,9 @@ export async function writeTrackerDescription(tracker: {
   const counts =
     tracker.kind === "phrase"
       ? `messages that say ${tracker.phrases.map((p) => JSON.stringify(p)).join(" or ")} (shown with ${tracker.emojis[0] ?? "no emoji"})`
-      : `reactions with ${tracker.emojis.join(" or ")}`;
+      : tracker.kind === "emojiUse"
+        ? `messages that use ${tracker.emojis.join(" or ")} (emoji use)`
+        : `reactions with ${tracker.emojis.join(" or ")}`;
   const lines = [`Tracker name: ${tracker.name}`, `Counts: ${counts}`];
   if (tracker.current) lines.push(`Its description now (write a different one): ${tracker.current}`);
   const content: Anthropic.ContentBlockParam[] = [{ type: "text", text: `<tracker>\n${lines.join("\n")}\n</tracker>` }];
