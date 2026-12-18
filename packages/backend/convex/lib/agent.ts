@@ -9,7 +9,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
-import { apiError, SUMMARY_MODEL } from "./claude";
+import { apiError, recordUsage, SUMMARY_MODEL, type AiCaller } from "./claude";
 import { fail } from "./functions";
 import { requireEnv } from "./env";
 
@@ -90,7 +90,7 @@ export type AgentContext = {
 };
 
 /** One turn of Ask Otto. Throws user-facing errors via `fail`. */
-export async function agentStep(context: AgentContext): Promise<AgentStep> {
+export async function agentStep(context: AgentContext, caller: AiCaller): Promise<AgentStep> {
   const client = new Anthropic({ apiKey: requireEnv("ANTHROPIC_API_KEY"), maxRetries: 2, timeout: 60_000 });
   const server = [
     `<server name="${context.server.replace(/"/g, "'")}" timezone="${context.timezone}">`,
@@ -128,6 +128,7 @@ export async function agentStep(context: AgentContext): Promise<AgentStep> {
   } catch (error) {
     apiError(error, "Ask Otto");
   }
+  await recordUsage(caller, SUMMARY_MODEL, response.usage);
   if (response.stop_reason === "refusal") {
     console.warn("Ask Otto refused", response.stop_details?.category ?? "uncategorized");
     return { action: "cannot", message: "I can't help with that one.", choices: [], tracker: null, alert: null, summary: null };

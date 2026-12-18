@@ -14,6 +14,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { featureLabel } from "@/lib/feature-labels"
 import { fullTime, shortTime } from "@/lib/time"
 
 type Ratings = FunctionReturnType<typeof api.staff.ratings>
@@ -21,14 +22,6 @@ type Group = Ratings["groups"][number]
 type Tally = Group["month"]
 
 const number = new Intl.NumberFormat()
-
-const FEATURE_LABELS: Record<string, string> = {
-  summary: "Summary",
-  "scheduled summary": "Scheduled summary",
-  "ai answer": "AI answer",
-}
-
-const label = (feature: string) => FEATURE_LABELS[feature] ?? feature.charAt(0).toUpperCase() + feature.slice(1)
 
 /** Each area gets its own table, so summaries and AI answers are read apart. */
 const AREAS = [
@@ -163,7 +156,7 @@ function PromptTable({ groups }: { groups: Group[] }) {
           <TableRow key={`${g.feature}/${g.prompt}/${g.model}`}>
             <TableCell className="whitespace-normal">
               <div className="flex flex-col gap-0.5">
-                <span className="font-medium">{label(g.feature)}</span>
+                <span className="font-medium">{featureLabel(g.feature)}</span>
                 <span className="font-mono text-xs text-muted-foreground">
                   {g.prompt} <span className="whitespace-nowrap">({g.model})</span>
                 </span>
@@ -256,7 +249,7 @@ function NotUsefulTable({ replies }: { replies: Ratings["notUseful"] }) {
             <TableRow key={reply.id}>
               <TableCell className="whitespace-normal">
                 <div className="flex flex-col gap-0.5">
-                  <span className="font-medium">{label(reply.feature)}</span>
+                  <span className="font-medium">{featureLabel(reply.feature)}</span>
                   <span className="text-muted-foreground">{reply.guildName}</span>
                   <div className="mt-1 sm:hidden">{votes}</div>
                 </div>

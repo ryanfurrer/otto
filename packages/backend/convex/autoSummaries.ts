@@ -343,12 +343,18 @@ export const run = internalAction({
         return;
       }
 
-      const summary = await summarizeMessages(messages, fetched.capped, {
-        guildId: schedule.guildId,
-        channelId: schedule.channelId,
-        server: guildName,
-        channel: channel.name ?? "channel",
-      });
+      const summary = await summarizeMessages(
+        messages,
+        fetched.capped,
+        {
+          guildId: schedule.guildId,
+          channelId: schedule.channelId,
+          server: guildName,
+          channel: channel.name ?? "channel",
+        },
+        ctx,
+        "scheduledSummary",
+      );
       const message = {
         embeds: [
           summaryEmbed(summary, schedule.channelId, {

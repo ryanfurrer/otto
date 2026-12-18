@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { vAiChoice, vAiFeature } from "./lib/aiCost";
 import { vFeedbackWriteUp } from "./lib/feedbackIssue";
 import { vBucket, vPeriod, vWeekStart } from "./lib/periods";
 import { vRatedFeature, vVote } from "./lib/ratings";
@@ -160,6 +161,8 @@ export default defineSchema({
     aiAnswersUseReplies: v.optional(v.boolean()),
     /** Otto adds 👍 and 👎 to its AI replies so people can rate them. Missing = on. */
     ratingReactions: v.optional(v.boolean()),
+    /** Claude writes up this server's feedback for Otto's developer. Missing = on. */
+    feedbackWriteUps: v.optional(v.boolean()),
     joinedAt: v.number(),
   }).index("by_guildId", ["guildId"]),
 
@@ -188,6 +191,7 @@ export default defineSchema({
       aiAnswers: v.optional(v.boolean()),
       aiAnswersUseReplies: v.optional(v.boolean()),
       ratingReactions: v.optional(v.boolean()),
+      feedbackWriteUps: v.optional(v.boolean()),
     }),
   }).index("by_guild", ["guildId", "requestedAt"]),
 
@@ -593,7 +597,7 @@ export default defineSchema({
     quote: v.optional(v.object({ authorName: v.string(), content: v.string(), url: v.string() })),
     /** A few messages before the quoted one, so Claude can tell what it's about. Cleared once filed. */
     context: v.optional(v.array(v.object({ authorName: v.string(), content: v.string() }))),
-    /** When Claude was asked to write it up, for the daily cap (feedbackAiPerDay). */
+    /** When Claude was asked to write it up, for the daily caps (feedbackAiPerDay, or per person from the dashboard). */
     writeUpAt: v.optional(v.number()),
     /** Claude's write-up, kept until it's filed so a retry doesn't pay for another. */
     writeUp: v.optional(vFeedbackWriteUp),
@@ -607,6 +611,14 @@ export default defineSchema({
     .index("by_message", ["messageId"])
     .index("by_state", ["state"])
     .index("by_write_up", ["writeUpAt"]),
+
+  /** Linear labels Otto made or found for feedback areas, so each is looked up or made once per team. */
+  linearLabels: defineTable({
+    teamId: v.string(),
+    /** Lowercase, like "trackers and leaderboards". */
+    name: v.string(),
+    labelId: v.string(),
+  }).index("by_team_name", ["teamId", "name"]),
 
   /**
    * A reminder waiting to be sent (/remind, "@Otto remind me"). Deleted once
@@ -833,4 +845,47 @@ export default defineSchema({
     up: v.number(),
     down: v.number(),
   }).index("by_day_feature_prompt", ["day", "feature", "prompt", "model"]),
+
+  // ----------------------------------------------------------- AI spend
+
+  /**
+   * One row per Claude API call: tokens, model and cost, for the monthly
+   * budget. Never the text. Pruned after 90 days; `aiSpendMonthly` keeps the totals.
+   */
+  aiCalls: defineTable({
+    at: v.number(),
+    feature: vAiFeature,
+    model: v.string(),
+    guildId: v.optional(v.string()),
+    inputTokens: v.number(),
+    outputTokens: v.number(),
+    cacheReadTokens: v.number(),
+    cacheWriteTokens: v.number(),
+    /** US dollars. */
+    cost: v.number(),
+  }).index("by_at", ["at"]),
+
+  /** Totals per calendar month (America/Chicago), feature and model, for the staff Usage page. */
+  aiSpendMonthly: defineTable({
+    /** YYYY-MM. */
+    month: v.string(),
+    feature: vAiFeature,
+    model: v.string(),
+    calls: v.number(),
+    inputTokens: v.number(),
+    outputTokens: v.number(),
+    cacheReadTokens: v.number(),
+    cacheWriteTokens: v.number(),
+    cost: v.number(),
+  }).index("by_month_feature_model", ["month", "feature", "model"]),
+
+  /** Staff's AI choices: one row at most. Missing fields use the defaults in lib/aiCost.ts. */
+  aiSettings: defineTable({
+    feedbackWriteUp: v.optional(vAiChoice),
+    aiAnswer: v.optional(vAiChoice),
+    /** US dollars a month. Missing = no budget alert. */
+    monthlyBudget: v.optional(v.number()),
+    /** The month (YYYY-MM) the owner was last told spend passed 70% of the budget. */
+    budgetAlertMonth: v.optional(v.string()),
+  }),
 });

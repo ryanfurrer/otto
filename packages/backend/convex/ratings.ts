@@ -20,6 +20,7 @@ import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { aiChoice } from "./aiUsage";
 import { ANSWER_PROMPT, SUMMARY_PROMPT } from "./lib/claude";
 import { DiscordApiError, discordRequest } from "./lib/discord";
 import { botMutation, getGuild } from "./lib/functions";
@@ -110,8 +111,7 @@ async function registerReply(
   if (existing) return { rate: true };
   const reply = {
     ...args,
-    prompt: PROMPT_VERSIONS[args.feature],
-    model: MODELS[args.feature],
+    ...(await promptFor(ctx, args.feature)),
     postedAt: Date.now(),
     up: 0,
     down: 0,
@@ -119,6 +119,16 @@ async function registerReply(
   await ctx.db.insert("ratedReplies", reply);
   await addToDay(ctx, reply, { replies: 1 });
   return { rate: true };
+}
+
+/**
+ * The prompt version and model for a new reply. AI answers use the model and
+ * effort staff picked, so changing those starts a new version too.
+ */
+async function promptFor(ctx: MutationCtx, feature: RatedFeature) {
+  if (feature !== "ai answer") return { prompt: PROMPT_VERSIONS[feature], model: MODELS[feature] };
+  const choice = await aiChoice(ctx, "aiAnswer");
+  return { prompt: promptVersion({ ...ANSWER_PROMPT, ...choice }), model: choice.model };
 }
 
 /** The bot posted an AI reply people can rate. */

@@ -87,4 +87,10 @@ crons.daily(
   internal.notify.pruneClosedDms,
 );
 
+crons.daily(
+  "prune old ai call records",
+  { hourUTC: 11, minuteUTC: 30 },
+  internal.aiUsage.prune,
+);
+
 export default crons;

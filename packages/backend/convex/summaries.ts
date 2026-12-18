@@ -6,7 +6,7 @@
  */
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalMutation } from "./_generated/server";
+import { internalMutation, type ActionCtx } from "./_generated/server";
 import { claudeConfigured, summarizeTranscript } from "./lib/claude";
 import { DiscordApiError, discordRequest } from "./lib/discord";
 import { botAction, fail, getGuild } from "./lib/functions";
@@ -230,6 +230,8 @@ export async function summarizeMessages(
   messages: ApiMessage[],
   capped: boolean,
   where: { guildId: string; channelId: string; server: string; channel: string },
+  ctx: Pick<ActionCtx, "runQuery" | "runMutation">,
+  feature: "summary" | "scheduledSummary" = "summary",
 ): Promise<SummaryResult> {
   const number = new Map(messages.map((m, i) => [m.id, i + 1]));
   const transcript = messages
@@ -241,7 +243,11 @@ export async function summarizeMessages(
     })
     .join("\n");
 
-  const summary = await summarizeTranscript(transcript, { server: where.server, channel: where.channel });
+  const summary = await summarizeTranscript(
+    transcript,
+    { server: where.server, channel: where.channel },
+    { ctx, feature, guildId: where.guildId },
+  );
   const link = (m: ApiMessage) => `https://discord.com/channels/${where.guildId}/${where.channelId}/${m.id}`;
   return {
     overview: summary.overview.trim(),
@@ -302,7 +308,7 @@ export const summarize = botAction({
         channelId,
         server: guildName,
         channel: channel.name ?? "channel",
-      });
+      }, ctx);
     } catch (error) {
       if (usageId) await ctx.runMutation(internal.summaries.release, { usageId });
       throw error;

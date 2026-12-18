@@ -213,6 +213,21 @@ test("AI answers are rated under their own feature, with their own prompt versio
   expect(rows.map((r) => r.feature).sort()).toEqual(["ai answer", "summary"]);
 });
 
+test("an AI answer records the model and effort staff picked, as a new prompt version", async () => {
+  const t = newBackend();
+  await register(t, "m1", "ai answer");
+  await t.run((ctx) => ctx.db.insert("aiSettings", { aiAnswer: { model: "claude-sonnet-5-5", effort: "medium" } }));
+  await register(t, "m2", "ai answer");
+  const before = await reply(t, "m1");
+  const after = await reply(t, "m2");
+  expect(before).toMatchObject({ model: ANSWER_PROMPT.model, prompt: PROMPT_VERSIONS["ai answer"] });
+  expect(after).toMatchObject({
+    model: "claude-sonnet-5-5",
+    prompt: promptVersion({ ...ANSWER_PROMPT, model: "claude-sonnet-5-5", effort: "medium" }),
+  });
+  expect(after!.prompt).not.toBe(before!.prompt);
+});
+
 // ------------------------------------------------------------ the per-server switch
 
 test("rating reactions are on by default, and a server can turn them off", async () => {
