@@ -14,7 +14,6 @@ import { Spinner } from "@/components/ui/spinner"
 const TITLES: Record<string, string> = {
   "/me": "Home",
   "/me/saved": "Saved",
-  "/me/settings": "Settings",
 }
 
 /** The member area: your own pages, across every server. Member mode (neutral grays). */
@@ -34,7 +33,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
   return (
     <AppShell
       mode="member"
-      place={title === "Home" ? "your home" : title === "Saved" ? "your saved board" : "your settings"}
+      place={title === "Saved" ? "your saved board" : "your home"}
       switcher={<ServerSwitcher mode="member" />}
       groups={memberGroups({ signedIn: true })}
       active={pathname}

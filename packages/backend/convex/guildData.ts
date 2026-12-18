@@ -22,6 +22,7 @@ import { DEFAULT_TIMEZONE, seedGuild } from "./guilds";
 import { audit } from "./lib/audit";
 import { DiscordApiError, discordRequest } from "./lib/discord";
 import { releaseSource } from "./lib/streams";
+import { deleteReply } from "./replies";
 import { leaderboardVisibility } from "./lib/visibility";
 import { type Actor, fail, managerAction, managerMutation, managerQuery } from "./lib/functions";
 
@@ -299,7 +300,7 @@ export const restoreData = managerMutation({
       await deleteSubscription(ctx, sub);
     }
     for (const row of await schedulesOf(ctx, guildId)) await ctx.db.delete(row._id);
-    for (const row of await repliesOf(ctx, guildId)) await ctx.db.delete(row._id);
+    for (const row of await repliesOf(ctx, guildId)) await deleteReply(ctx, row);
 
     await moveData(ctx, deletion.archiveKey, guildId);
     // Totals were counted with these settings, so they come back together.
@@ -392,7 +393,7 @@ export const purge = internalMutation({
       .take(BATCH);
     for (const row of subs) await deleteSubscription(ctx, row);
     for (const row of await schedulesOf(ctx, key)) await ctx.db.delete(row._id);
-    for (const row of await repliesOf(ctx, key)) await ctx.db.delete(row._id);
+    for (const row of await repliesOf(ctx, key)) await deleteReply(ctx, row);
     for (const row of await conversationsOf(ctx, key)) await ctx.db.delete(row._id);
     const audits = await ctx.db
       .query("auditLog")
@@ -437,7 +438,7 @@ export const purge = internalMutation({
         await deleteSubscription(ctx, sub);
       }
       for (const row of await schedulesOf(ctx, guild.guildId)) await ctx.db.delete(row._id);
-      for (const row of await repliesOf(ctx, guild.guildId)) await ctx.db.delete(row._id);
+      for (const row of await repliesOf(ctx, guild.guildId)) await deleteReply(ctx, row);
       for (const row of await conversationsOf(ctx, guild.guildId)) await ctx.db.delete(row._id);
       await deleteRatings(ctx, guild.guildId);
       for (const row of await ctx.db

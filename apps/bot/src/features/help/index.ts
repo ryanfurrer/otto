@@ -1,5 +1,6 @@
 import {
   EmbedBuilder,
+  Events,
   InteractionContextType,
   MessageFlags,
   SlashCommandBuilder,
@@ -8,10 +9,11 @@ import {
 import type { FunctionReturnType } from "convex/server";
 import { api, convex, isAdmin, secret } from "../../core/convex";
 import { env } from "../../core/env";
-import type { Feature, MentionCommand } from "../../core/types";
+import { on, type Feature, type MentionCommand } from "../../core/types";
 import { suggestionOf } from "../feedback/intent";
 import { offerFeedback } from "../feedback/offer";
 import { answerMention } from "./answer";
+import { memberReply, refreshMemberName, refreshUserName, watchMemberReplies } from "./member-replies";
 
 type HelpInfo = NonNullable<FunctionReturnType<typeof api.help.forGuild>>;
 
@@ -31,7 +33,9 @@ function trackerLine(guild: Guild, t: HelpInfo["trackers"][number]) {
   const how =
     t.kind === "phrase"
       ? `counts messages that say ${t.phrases.map((p) => `"${p}"`).join(" or ")}`
-      : `react to a message with ${t.emojis.join(" or ")}`;
+      : t.kind === "emojiUse"
+        ? `counts who uses ${t.emojis.join(" or ")} in messages`
+        : `react to a message with ${t.emojis.join(" or ")}`;
   const who = t.restricted ? " (only some roles can use it)" : "";
   return `${t.emojiDisplay} **${t.name}**: ${how}${who}. Leaderboard: ${command(guild, t.key)}`;
 }
@@ -40,7 +44,7 @@ function trackerLine(guild: Guild, t: HelpInfo["trackers"][number]) {
 export function helpEmbed(guild: Guild, info: HelpInfo, { managers }: { managers: boolean }) {
   const lines: string[] = [];
   if (info.trackers.length > 0) {
-    lines.push("**Trackers** count reactions or phrases and keep leaderboards.");
+    lines.push("**Trackers** count reactions, phrases or emoji use and keep leaderboards.");
     lines.push(...info.trackers.map((t) => trackerLine(guild, t)));
     lines.push(`${command(guild, "stats")} shows anyone's counts.`);
   } else {
@@ -104,9 +108,10 @@ export function helpEmbed(guild: Guild, info: HelpInfo, { managers }: { managers
     embed.addFields({
       name: "For bot managers",
       value: [
-        `${command(guild, "tracker create")} or ${command(guild, "tracker create-phrase")} adds a tracker.`,
+        `${command(guild, "tracker create")}, ${command(guild, "tracker create-phrase")} or ${command(guild, "tracker create-emoji-use")} adds a tracker.`,
         `${command(guild, "streams add")} sets up live alerts.`,
         `${command(guild, "auto-summary add")} schedules summaries, and ${command(guild, "settings view")} shows the server's settings.`,
+        `Or say \`@Otto set up …\` (or use ${command(guild, "setup")}) and set it up with Otto in a thread.`,
         `Or do all of it on the [dashboard ↗](${env.dashboardUrl}/g/${guild.id}).`,
       ].join("\n"),
     });
@@ -140,7 +145,8 @@ const helpMention: MentionCommand = {
  * when there is one. When there isn't: an offer to send it as feedback if it
  * might be a suggestion ("can you add …"), else help. Replies to Otto without
  * the @ get an answer or the offer, never help, so chatting under Otto's
- * messages stays quiet.
+ * messages stays quiet. Before the fallback, a member reply may answer any
+ * @Otto message no command matched, even one with the mention mid-message.
  */
 export const help: Feature = {
   name: "help",
@@ -165,6 +171,14 @@ export const help: Feature = {
     },
   ],
   mentions: [helpMention],
+  mentionMemberReply: memberReply,
+  events: [
+    on(Events.ClientReady, () => watchMemberReplies(), true),
+    // Keep names saved on member replies current (needs the Server Members intent).
+    on(Events.GuildMemberUpdate, (_, member) => refreshMemberName(member)),
+    on(Events.GuildMemberAvailable, (member) => refreshMemberName(member)),
+    on(Events.UserUpdate, (_, user) => refreshUserName(user.client, user)),
+  ],
   async mentionFallback(message, text, how) {
     if (!text) return replyToMention(message);
     if (await answerMention(message, text)) return;

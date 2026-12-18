@@ -1,8 +1,11 @@
 /**
- * Phrase trackers: count messages that contain a phrase, like "ayo wtf".
- * Matching happens here, so message text never leaves the bot; Convex only
- * hears about messages that match (or used to, after an edit or delete).
+ * Trackers that read message text: phrase trackers count messages that
+ * contain a phrase ("ayo wtf"), and emoji use trackers count messages that use
+ * an emoji (💀). Matching happens here, so message text never leaves the bot;
+ * Convex only hears about messages that match (or used to, after an edit or
+ * delete).
  */
+import { trackerEmojisIn } from "@repo/backend/convex/lib/emojiText";
 import { matchesPhrase } from "@repo/backend/convex/lib/phrase";
 import {
   Events,
@@ -13,7 +16,7 @@ import {
 } from "discord.js";
 import { api, convex, secret } from "../../core/convex";
 import { on } from "../../core/types";
-import { phraseTrackers } from "./live";
+import { phraseTrackers, readsMessages, usedEmojiKeys } from "./live";
 import { channelPath } from "./shared";
 
 type AnyMessage = OmitPartialGroupDMChannel<Message | PartialMessage>;
@@ -27,11 +30,19 @@ function countable(message: Message) {
   );
 }
 
+/** What the text matches: phrase trackers, and the emoji use trackers' emoji it uses. */
 function matching(guildId: string, content: string) {
-  return phraseTrackers(guildId).filter((t) => t.phrases.some((phrase) => matchesPhrase(content, phrase, t.matchCase)));
+  const phrases = phraseTrackers(guildId).filter((t) =>
+    t.phrases.some((phrase) => matchesPhrase(content, phrase, t.matchCase)),
+  );
+  return { trackerIds: phrases.map((t) => t.id), emojis: trackerEmojisIn(content, usedEmojiKeys(guildId)) };
 }
 
-async function sync(message: Message<true>, trackerIds: ReturnType<typeof matching>) {
+type Match = ReturnType<typeof matching>;
+
+const any = (match: Match) => match.trackerIds.length > 0 || match.emojis.length > 0;
+
+async function sync(message: Message<true>, match: Match) {
   const member = message.member;
   const result = await convex().mutation(api.trackers.setPhraseMatches, {
     secret: secret(),
@@ -40,7 +51,8 @@ async function sync(message: Message<true>, trackerIds: ReturnType<typeof matchi
     channelId: message.channelId,
     channelPath: channelPath(message.channel),
     at: message.createdTimestamp,
-    trackerIds: trackerIds.map((t) => t.id),
+    trackerIds: match.trackerIds,
+    emojis: match.emojis,
     author: {
       userId: message.author.id,
       username: message.author.username,
@@ -60,41 +72,42 @@ async function forget(guildId: string, message: AnyMessage) {
     channelId: message.channelId,
     at: message.createdTimestamp,
     trackerIds: [],
+    emojis: [],
   });
 }
 
 const created = on(Events.MessageCreate, async (message) => {
   if (!message.inGuild() || !countable(message)) return;
-  const matched = matching(message.guildId, message.content);
+  const match = matching(message.guildId, message.content);
   // Most messages match nothing and cost nothing.
-  if (matched.length > 0) await sync(message, matched);
+  if (any(match)) await sync(message, match);
 });
 
 const updated = on(Events.MessageUpdate, async (before, rawAfter) => {
-  if (!rawAfter.guildId || phraseTrackers(rawAfter.guildId).length === 0) return;
+  if (!rawAfter.guildId || !readsMessages(rawAfter.guildId)) return;
   // Embeds loading also fire updates; only text changes matter.
   if (!before.partial && before.content === rawAfter.content) return;
   const after = rawAfter.partial ? await rawAfter.fetch() : rawAfter;
   if (!after.inGuild() || !countable(after)) return;
-  const matched = matching(after.guildId, after.content);
-  const matchedBefore = before.partial ? true : matching(after.guildId, before.content ?? "").length > 0;
-  if (matched.length > 0 || matchedBefore) await sync(after, matched);
+  const match = matching(after.guildId, after.content);
+  const matchedBefore = before.partial ? true : any(matching(after.guildId, before.content ?? ""));
+  if (any(match) || matchedBefore) await sync(after, match);
 });
 
 /** Only deletes that might have been counted: matched when cached, or unknown. */
 function mightCount(guildId: string, message: AnyMessage) {
   if (message.partial) return true;
-  return !message.author.bot && matching(guildId, message.content).length > 0;
+  return !message.author.bot && any(matching(guildId, message.content));
 }
 
 const deleted = on(Events.MessageDelete, async (message) => {
-  if (!message.guildId || phraseTrackers(message.guildId).length === 0) return;
+  if (!message.guildId || !readsMessages(message.guildId)) return;
   if (mightCount(message.guildId, message)) await forget(message.guildId, message);
 });
 
 const bulkDeleted = on(Events.MessageBulkDelete, async (messages, channel) => {
   const guildId = channel.guildId;
-  if (phraseTrackers(guildId).length === 0) return;
+  if (!readsMessages(guildId)) return;
   for (const message of messages.values()) {
     if (mightCount(guildId, message)) await forget(guildId, message);
   }
