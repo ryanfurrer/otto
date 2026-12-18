@@ -2,6 +2,7 @@ import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { topRows } from "./lib/boards";
 import { internal } from "./_generated/api";
+import type { Doc } from "./_generated/dataModel";
 import { query, type MutationCtx } from "./_generated/server";
 import { audit } from "./lib/audit";
 import { botMutation, fail, getGuild, managerMutation, managerQuery } from "./lib/functions";
@@ -74,6 +75,8 @@ async function upsertGuild(
       name: info.name,
       iconUrl: info.iconUrl,
       active: true,
+      // Back within 30 days: the clock to erase its data resets.
+      leftAt: undefined,
     });
     return false;
   }
@@ -88,6 +91,16 @@ async function upsertGuild(
   });
   await seedGuild(ctx, info.guildId);
   return true;
+}
+
+/**
+ * Otto is out of this server: stop serving it and start the clock that erases
+ * its data (`guildData.purgeLeft`). Already out keeps its first time, so
+ * hearing about it twice (removed from the dashboard, then Discord's event)
+ * doesn't push the date back.
+ */
+export async function markLeft(ctx: MutationCtx, guild: Doc<"guilds">) {
+  await ctx.db.patch(guild._id, { active: false, leftAt: guild.active ? Date.now() : (guild.leftAt ?? Date.now()) });
 }
 
 /** Bot joined a server, or a server changed its name/icon. */
@@ -106,7 +119,7 @@ export const syncAllFromBot = botMutation({
     for (const guild of guilds) await upsertGuild(ctx, guild);
     for (const row of await ctx.db.query("guilds").collect()) {
       if (row.active && !present.has(row.guildId)) {
-        await ctx.db.patch(row._id, { active: false });
+        await markLeft(ctx, row);
       }
     }
   },
@@ -121,7 +134,7 @@ export const leaveFromBot = botMutation({
       .withIndex("by_guildId", (q) => q.eq("guildId", guildId))
       .unique();
     if (!existing) return;
-    await ctx.db.patch(existing._id, { active: false });
+    await markLeft(ctx, existing);
     // Nobody can open a server Otto isn't in, so it comes off everyone's favorites.
     await ctx.scheduler.runAfter(0, internal.member.dropLeftFavorites, { guildId });
   },

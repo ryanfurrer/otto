@@ -221,7 +221,17 @@ export default defineSchema({
     /** Where new live alerts post unless a manager picks another channel. Missing = none. */
     liveAlertChannelId: v.optional(v.string()),
     joinedAt: v.number(),
-  }).index("by_guildId", ["guildId"]),
+    /**
+     * When Otto left (or was removed from) the server. Set when `active` goes
+     * false and cleared when it comes back. The server's data is erased
+     * PURGE_AFTER_LEAVING_DAYS after this (`guildData.purgeLeft`). Missing on
+     * a server that left before this existed: the daily job stamps it the
+     * first time it sees it, so those get their 30 days from then.
+     */
+    leftAt: v.optional(v.number()),
+  })
+    .index("by_guildId", ["guildId"])
+    .index("by_active_left", ["active", "leftAt"]),
 
   /**
    * "Delete server data": a soft delete. The server's trackers, alerts, past
@@ -870,7 +880,9 @@ export default defineSchema({
     scheduledId: v.optional(v.id("_scheduled_functions")),
     /** Already tried again once after Discord failed. */
     retried: v.optional(v.boolean()),
-  }).index("by_user", ["userId", "dueAt"]),
+  })
+    .index("by_user", ["userId", "dueAt"])
+    .index("by_guild", ["guildId"]),
 
   /**
    * A private reminder that went off in a channel. The channel message only

@@ -105,4 +105,11 @@ crons.daily(
   internal.postFailures.prune,
 );
 
+crons.daily(
+  "erase the data of servers Otto left 30 days ago",
+  { hourUTC: 12, minuteUTC: 0 },
+  internal.guildData.purgeLeft,
+  {},
+);
+
 export default crons;
