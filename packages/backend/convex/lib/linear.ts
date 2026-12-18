@@ -4,6 +4,9 @@
  * Issues page. Never log or return the key.
  */
 import { optionalEnv } from "./env";
+import { KIND_LABEL_NAMES, type FeedbackKind, type LinearLabel } from "./feedbackIssue";
+
+export type { LinearLabel };
 
 const ENDPOINT = "https://api.linear.app/graphql";
 
@@ -30,7 +33,6 @@ export async function linear<T>(apiKey: string, query: string, variables: Record
   return body.data;
 }
 
-export type LinearLabel = { id: string; name: string };
 
 /** The team's labels (the first 250). */
 export async function teamLabels(apiKey: string, teamId: string): Promise<LinearLabel[]> {
@@ -42,16 +44,8 @@ export async function teamLabels(apiKey: string, teamId: string): Promise<Linear
   return data.team.labels.nodes;
 }
 
-/** What an issue is. Feedback uses idea, bug and other; staff can also file an improvement. */
-export type IssueKind = "idea" | "improvement" | "bug" | "other";
-
-/** Label names (lowercase) each kind looks for in the team, first match wins. */
-const KIND_LABEL_NAMES: Record<IssueKind, string[]> = {
-  bug: ["bug"],
-  idea: ["feature", "idea", "feature request"],
-  improvement: ["improvement", "enhancement"],
-  other: ["feedback"],
-};
+/** What an issue is: the same kinds as feedback. */
+export type IssueKind = FeedbackKind;
 
 /**
  * Label ids for an issue: the team's label named like the kind ("Bug", "Feature"/"Idea"),

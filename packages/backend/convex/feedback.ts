@@ -16,10 +16,10 @@ import {
   type MutationCtx,
 } from "./_generated/server";
 import { claudeConfigured, writeUpFeedback } from "./lib/claude";
-import { CONTEXT_LIMITS, issueBody, issueTitle, vFeedbackWriteUp } from "./lib/feedbackIssue";
+import { CONTEXT_LIMITS, issueBody, issueTitle, kindLabels, type LinearLabel, vFeedbackWriteUp } from "./lib/feedbackIssue";
 import { botMutation, fail, getDashboardDiscordId, getGuild } from "./lib/functions";
 import { optionalEnv } from "./lib/env";
-import { kindLabels, linear, teamLabels, type LinearLabel } from "./lib/linear";
+import { linear, teamLabels } from "./lib/linear";
 import { DASHBOARD_WRITE_UPS_PER_DAY, isOwner, limit } from "./lib/limits";
 import { countUse } from "./lib/usage";
 
@@ -31,7 +31,8 @@ export const FEEDBACK_LIMITS = {
 
 const DAY = 24 * 60 * 60 * 1000;
 
-const vKind = v.union(v.literal("idea"), v.literal("bug"), v.literal("other"));
+/** idea: something new. improvement: something that exists, made better. */
+const vKind = v.union(v.literal("idea"), v.literal("improvement"), v.literal("bug"), v.literal("other"));
 type Kind = Infer<typeof vKind>;
 const vQuote = v.object({ authorName: v.string(), content: v.string(), url: v.string() });
 /** `bot`: written by a bot. Those are left out, so Claude only reads what people said. */
@@ -345,7 +346,7 @@ export const send = internalAction({
     const writeUp = feedback.writeUp ?? (await writeUp_(ctx, id, feedback, guildName));
     try {
       const labels = await teamLabels(apiKey, teamId).catch(() => []);
-      const labelIds = kindLabels(labels, feedback.kind);
+      const labelIds = kindLabels(labels, feedback.kind, optionalEnv("LINEAR_EXTRA_LABEL"));
       const areaId = writeUp ? await areaLabel(ctx, apiKey, teamId, writeUp.area, labels) : undefined;
       const input = {
         teamId,
