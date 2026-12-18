@@ -24,14 +24,14 @@ type Item = Queue["items"][number]
 
 /** What each way of closing an answer means. All three delete its text. */
 const OUTCOMES: { outcome: ReviewOutcome; label: string; help: string; done: string }[] = [
-  { outcome: "fixPrompt", label: "Fix prompt", help: "The prompt needs work.", done: "Marked as needing a prompt fix" },
+  { outcome: "fixPrompt", label: "Fix prompt", help: "the prompt needs work", done: "Marked as needing a prompt fix" },
   {
     outcome: "savedReply",
     label: "Add saved reply",
-    help: "A saved reply should answer this.",
+    help: "a saved reply should answer this",
     done: "Marked as needing a saved reply",
   },
-  { outcome: "ignore", label: "Ignore", help: "Nothing to do.", done: "Ignored" },
+  { outcome: "ignore", label: "Ignore", help: "nothing to do", done: "Ignored" },
 ]
 
 /**
@@ -74,7 +74,7 @@ export function NotUsefulQueue() {
           <p className="text-xs text-muted-foreground">More are waiting. They show up as you review these.</p>
         )}
         <p className="text-xs text-muted-foreground text-pretty">
-          {OUTCOMES.map((o) => `${o.label}: ${o.help}`).join(" ")} Each deletes the text, and only a count is kept.
+          {OUTCOMES.map((o) => `${o.label}: ${o.help}`).join(", ")}. Each deletes the text, and only a count is kept.
           {reviewed + outcomes.expired > 0 &&
             ` Last 30 days: ${outcomes.fixPrompt} to fix, ${outcomes.savedReply} for saved replies, ${outcomes.ignore} ignored, ${outcomes.expired} deleted unreviewed.`}
         </p>
