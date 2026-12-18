@@ -118,7 +118,9 @@ message or reply text, phrases, Discord usernames, emails. PostHog also adds
 the browser, OS, screen size and (unless IP data is discarded) a rough
 location.
 
-The home page footer says analytics is on, only when it is.
+The home page footer says analytics is on, only when it is, and links to
+`/privacy`. That page says what's counted and what isn't, in plain words. Keep
+it in step with this file. The footer's Privacy link is always there.
 
 ## The bot
 

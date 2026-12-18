@@ -19,6 +19,7 @@ import {
 import { AddOttoButton } from "@/components/app/add-otto"
 import { homeFor } from "@/components/app/mode"
 import { SignInMenu } from "@/components/app/sign-in-menu"
+import { SiteFooter } from "@/components/app/site-footer"
 import { SiteHeader } from "@/components/app/site-header"
 import { UserMenu } from "@/components/app/user-menu"
 import { Badge } from "@/components/ui/badge"
@@ -26,7 +27,6 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
-import { ANALYTICS_ENABLED } from "@/lib/analytics"
 import { BRAND, SITE } from "@/lib/site"
 
 const FEATURES = [
@@ -274,21 +274,7 @@ export default function Landing() {
         </section>
       </main>
 
-      <footer className="flex flex-wrap justify-between gap-2 border-t px-4 py-6 text-sm text-muted-foreground md:px-8">
-        <span className="flex gap-4">
-          <span>{SITE.name}</span>
-          <Link href="/brand" className="underline-offset-4 hover:text-foreground hover:underline">
-            Brand
-          </Link>
-        </span>
-        <span>Not affiliated with Discord, Twitch or YouTube.</span>
-        {ANALYTICS_ENABLED && (
-          <p className="basis-full text-pretty">
-            We count page visits and a few actions (like creating a tracker) to make {SITE.name} better. No names,
-            messages or server details, and we skip browsers that ask not to be tracked.
-          </p>
-        )}
-      </footer>
+      <SiteFooter />
     </div>
   )
 }
