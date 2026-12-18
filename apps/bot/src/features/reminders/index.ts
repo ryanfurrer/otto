@@ -54,12 +54,30 @@ function confirmationReply(r: Created) {
     : { content: confirmation(r), flags: MessageFlags.Ephemeral as const };
 }
 
+/**
+ * "Hide the note" only covers the reminder going off. When the reply above is for everyone and
+ * shows their note, tell them, just them.
+ */
+function noteStillShows(r: Created) {
+  return r.confirm === "everyone" && r.hideNote && r.what
+    ? {
+        content: `The channel can see your note in that reply. "Hide the note" only applies when the reminder goes off.`,
+        flags: MessageFlags.Ephemeral as const,
+      }
+    : undefined;
+}
+
 function describePrefs(prefs: Prefs, changed: boolean) {
   return [
     changed ? "**Saved your reminder settings**" : "**Your reminder settings**",
     `Where they go off: ${prefs.deliver === "dm" ? "by DM" : "in the channel you set them in"}`,
     `Who sees Otto's reply when you set one: ${prefs.confirm === "me" ? "only you" : "everyone in the channel"}`,
-    `Private in channels: ${prefs.private ? "on, so Otto only pings you there" : "off"}`,
+    `Hide the note when it goes off: ${prefs.private ? "on, so in a channel Otto only pings you" : "off"}`,
+    ...(prefs.private && prefs.confirm === "everyone"
+      ? [
+          `-# Hiding only applies when the reminder goes off. When Otto's reply is for everyone, the channel still sees your note.`,
+        ]
+      : []),
     `-# Change them with \`/remind settings\`, or on the [dashboard](<${env.dashboardUrl}/me/settings>). "@Otto remind me" always replies in the channel.`,
   ].join("\n");
 }
@@ -92,7 +110,7 @@ const remind: SlashCommand = {
         .addStringOption((o) =>
           o
             .setName("reply")
-            .setDescription("Who sees Otto's reply with your note (default: your setting, or only you)")
+            .setDescription("Who sees Otto's reply, which shows your note (default: your setting, or only you)")
             .addChoices(...CONFIRM_CHOICES),
         ),
     )
@@ -107,13 +125,13 @@ const remind: SlashCommand = {
         .addStringOption((o) =>
           o
             .setName("reply")
-            .setDescription("Who sees Otto's reply when you set one with /remind or the Apps menu")
+            .setDescription("Who sees Otto's reply, which shows your note, when you set a reminder")
             .addChoices(...CONFIRM_CHOICES),
         )
         .addBooleanOption((o) =>
           o
             .setName("private")
-            .setDescription("In a channel, only ping you, with a button that shows the note to you alone"),
+            .setDescription("Hide your note when a reminder goes off in a channel. A reply for everyone still shows it."),
         ),
     )
     .addSubcommand((s) =>
@@ -157,7 +175,11 @@ const remind: SlashCommand = {
         deliver: (interaction.options.getString("where") ?? undefined) as Deliver | undefined,
         confirm: (interaction.options.getString("reply") ?? undefined) as Confirm | undefined,
       });
-      return interaction.reply(confirmationReply(created));
+      await interaction.reply(confirmationReply(created));
+      const tip = noteStillShows(created);
+      // Only a tip: if it fails, the reminder is still set.
+      if (tip) await interaction.followUp(tip).catch(() => undefined);
+      return;
     }
 
     if (sub === "settings") {
@@ -252,7 +274,7 @@ const remindAboutThis: MessageMenuCommand = {
             ),
           new LabelBuilder()
             .setLabel("Who sees Otto's reply")
-            .setDescription("Otto's reply says when it'll remind you, with your note.")
+            .setDescription("Otto's reply says when it'll remind you and shows your note, even with Hide the note on.")
             .setStringSelectMenuComponent(
               new StringSelectMenuBuilder()
                 .setCustomId("reply")
@@ -280,6 +302,8 @@ const remindAboutThis: MessageMenuCommand = {
         confirm: (submitted.fields.getStringSelectValues("reply")[0] ?? usual.confirm) as Confirm,
       });
       await submitted.reply(confirmationReply(created));
+      const tip = noteStillShows(created);
+      if (tip) await submitted.followUp(tip).catch(() => undefined);
     } catch (error) {
       await submitted.reply({ content: errorMessage(error), flags: MessageFlags.Ephemeral });
     }
