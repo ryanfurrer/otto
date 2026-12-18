@@ -149,7 +149,6 @@ test("kinds map to the team's labels, like feedback's", () => {
   expect(kindLabels(labels, "idea")).toEqual(["l-feature"]);
   expect(kindLabels(labels, "improvement")).toEqual(["l-improvement"]);
   expect(kindLabels(labels, "other")).toEqual(["l-feedback"]);
-  expect(kindLabels(labels, "other", { noOtherLabel: true })).toEqual([]);
   // No such label in the team: none.
   expect(kindLabels([], "improvement")).toEqual([]);
   vi.stubEnv("LINEAR_EXTRA_LABEL", "test");
@@ -261,10 +260,10 @@ test("a new issue gets its kind's label, priority and a footer, and lands in the
   const listed = await owner.as.query(api.issues.list, {});
   expect(listed.issues).toMatchObject([{ identifier: "FB-99", stateType: "backlog", priority: 1 }]);
 
-  // "Other" isn't member feedback, so it doesn't get the Feedback label.
+  // "Other" gets the Feedback label, like member feedback filed as Other.
   await owner.as.action(api.issues.create, { title: "Misc", description: "", kind: "other", priority: 0 });
   const other = calls.filter((c) => c.query.includes("issueCreate"))[1].variables.input;
-  expect(other).not.toHaveProperty("labelIds");
+  expect(other.labelIds).toEqual(["l-feedback"]);
   expect(other.description).toBe("_Filed by User owner from Otto's staff area._");
 });
 

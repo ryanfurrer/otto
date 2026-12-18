@@ -48,12 +48,11 @@ export async function teamLabels(apiKey: string, teamId: string): Promise<Linear
 export type IssueKind = FeedbackKind;
 
 /**
- * Label ids for an issue: the team's label named like the kind ("Bug", "Feature"/"Idea"),
- * plus LINEAR_EXTRA_LABEL (like "Test" on dev), if the team has them. `noOtherLabel`
- * leaves "other" without one, for issues that aren't member feedback.
+ * Label ids for an issue: the team's label named like the kind ("Bug", "Feature"/"Idea",
+ * "Feedback" for "other"), plus LINEAR_EXTRA_LABEL (like "Test" on dev), if the team has them.
  */
-export function kindLabels(labels: LinearLabel[], kind: IssueKind, options: { noOtherLabel?: boolean } = {}) {
-  const names = kind === "other" && options.noOtherLabel ? [] : KIND_LABEL_NAMES[kind];
+export function kindLabels(labels: LinearLabel[], kind: IssueKind) {
+  const names = KIND_LABEL_NAMES[kind];
   const extra = optionalEnv("LINEAR_EXTRA_LABEL")?.toLowerCase();
   const kindLabel = names.map((name) => labels.find((l) => l.name.toLowerCase() === name)).find((l) => l);
   const extraLabel = extra ? labels.find((l) => l.name.toLowerCase() === extra) : undefined;

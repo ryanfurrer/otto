@@ -150,7 +150,8 @@ export function issueDescription(description: string, filedBy: string) {
 
 /**
  * File a new issue in Otto's Linear team. The kind becomes a label, like
- * feedback's ("Bug", "Feature"/"Idea", "Improvement"), when the team has one.
+ * feedback's ("Bug", "Feature"/"Idea", "Improvement", "Feedback" for Other),
+ * when the team has one.
  */
 export const create = action({
   args: {
@@ -174,8 +175,7 @@ export const create = action({
     if (!Number.isInteger(args.priority) || args.priority < 0 || args.priority > 4) fail("INVALID", "Pick a priority.");
 
     const labels = await teamLabels(config.apiKey, config.teamId).catch(() => []);
-    // "Other" gets no kind label: "Feedback" is for what members send.
-    const labelIds = kindLabels(labels, args.kind, { noOtherLabel: true });
+    const labelIds = kindLabels(labels, args.kind);
     let issue: CachedIssue;
     try {
       issue = await createLinearIssue(config.apiKey, {
