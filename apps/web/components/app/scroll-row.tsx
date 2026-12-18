@@ -3,6 +3,9 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 
+const FADE = "3rem"
+const FADE_PX = 48
+
 /**
  * A row that scrolls sideways when its content doesn't fit, with no scrollbar.
  * The edges fade where there's more to scroll to. Whenever `activeKey`
@@ -42,20 +45,23 @@ export function ScrollRow({
     const el = scroller.current
     const active = el?.querySelector<HTMLElement>("[data-active], [aria-current]")
     if (!el || !active) return
-    // Scroll only this row; scrollIntoView would also scroll the page.
+    // Scroll only this row; scrollIntoView would also scroll the page. Clear the fade, so the picked item
+    // isn't faded out at the edge.
+    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"
     const left = active.offsetLeft - el.offsetLeft
-    if (left < el.scrollLeft) el.scrollTo({ left: left - 24, behavior: "smooth" })
+    if (left < el.scrollLeft) el.scrollTo({ left: left - FADE_PX, behavior })
     else if (left + active.offsetWidth > el.scrollLeft + el.clientWidth)
-      el.scrollTo({ left: left + active.offsetWidth - el.clientWidth + 24, behavior: "smooth" })
+      el.scrollTo({ left: left + active.offsetWidth - el.clientWidth + FADE_PX, behavior })
   }, [activeKey])
 
+  // A wide fade on each edge with more to scroll to, so a cut-off item reads as "there's more".
   const fade =
     more.start && more.end
-      ? "linear-gradient(90deg, transparent, #000 2rem, #000 calc(100% - 2rem), transparent)"
+      ? `linear-gradient(90deg, transparent, #000 ${FADE}, #000 calc(100% - ${FADE}), transparent)`
       : more.start
-        ? "linear-gradient(90deg, transparent, #000 2rem)"
+        ? `linear-gradient(90deg, transparent, #000 ${FADE})`
         : more.end
-          ? "linear-gradient(90deg, #000 calc(100% - 2rem), transparent)"
+          ? `linear-gradient(90deg, #000 calc(100% - ${FADE}), transparent)`
           : undefined
 
   return (
