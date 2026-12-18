@@ -159,7 +159,9 @@ export default defineSchema({
     aiAnswers: v.optional(v.boolean()),
     /** AI answers may read the server's saved replies. Off until a manager agrees. */
     aiAnswersUseReplies: v.optional(v.boolean()),
-    /** Claude writes up this server's feedback for Otto's developer. Off until a manager turns it on. */
+    /** Otto adds 👍 and 👎 to its AI replies so people can rate them. Missing = on. */
+    ratingReactions: v.optional(v.boolean()),
+    /** Claude writes up this server's feedback for Otto's developer. Missing = on. */
     feedbackWriteUps: v.optional(v.boolean()),
     joinedAt: v.number(),
   }).index("by_guildId", ["guildId"]),
@@ -188,6 +190,7 @@ export default defineSchema({
       personalActions: v.optional(v.boolean()),
       aiAnswers: v.optional(v.boolean()),
       aiAnswersUseReplies: v.optional(v.boolean()),
+      ratingReactions: v.optional(v.boolean()),
       feedbackWriteUps: v.optional(v.boolean()),
     }),
   }).index("by_guild", ["guildId", "requestedAt"]),
@@ -810,11 +813,21 @@ export default defineSchema({
     down: v.number(),
     /** When someone last voted it not useful, for the staff list of recent ones. */
     lastDownAt: v.optional(v.number()),
+    /**
+     * When its voters were cleared, VOTER_DAYS after it was posted. From then
+     * on only the counts are kept, and new votes don't count.
+     */
+    votersClearedAt: v.optional(v.number()),
   })
     .index("by_message", ["messageId"])
-    .index("by_last_down", ["lastDownAt"]),
+    .index("by_last_down", ["lastDownAt"])
+    .index("by_guild", ["guildId", "postedAt"])
+    .index("by_voters_cleared", ["votersClearedAt", "postedAt"]),
 
-  /** One person's vote on one rated reply. Kept so a vote can change or come off. */
+  /**
+   * One person's vote on one rated reply. Kept so a vote can change or come
+   * off, and deleted VOTER_DAYS after the reply was posted.
+   */
   replyVotes: defineTable({
     messageId: v.string(),
     userId: v.string(),

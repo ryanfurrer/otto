@@ -9,8 +9,10 @@
  *
  * Tracker counts (events and totals) hang off tracker ids, not the guild id,
  * so they follow their trackers without being touched. Reaction counts
- * (emojiTotals) move with the history. Messages members saved with 🔖 are
- * theirs, not the server's, so they stay.
+ * (emojiTotals) move with the history, and so do ratings on Otto's replies
+ * (ratedReplies, with their voters). The anonymous daily rating counts
+ * (ratingDaily) have no server on them, so they stay. Messages members saved
+ * with 🔖 are theirs, not the server's, so they stay.
  */
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
@@ -79,6 +81,26 @@ async function schedulesOf(ctx: MutationCtx, guildId: string) {
 }
 
 /**
+ * Delete up to BATCH of a key's rated replies, each with its votes. Returns
+ * the replies, so the caller knows whether there are more.
+ */
+async function deleteRatings(ctx: MutationCtx, key: string) {
+  const rated = await ctx.db
+    .query("ratedReplies")
+    .withIndex("by_guild", (q) => q.eq("guildId", key))
+    .take(BATCH);
+  for (const reply of rated) {
+    const votes = await ctx.db
+      .query("replyVotes")
+      .withIndex("by_message_user", (q) => q.eq("messageId", reply.messageId))
+      .collect();
+    for (const row of votes) await ctx.db.delete(row._id);
+    await ctx.db.delete(reply._id);
+  }
+  return rated;
+}
+
+/**
  * Move trackers and alerts from one key to another right away (a server has
  * a handful), and the long tables (audit log, counting jobs) in batches.
  */
@@ -133,7 +155,13 @@ export const moveHistory = internalMutation({
         await ctx.db.patch(row._id, { guildId: to });
       }
     }
-    if (audits.length === BATCH || jobs.length === BATCH || reactions.length === BATCH) {
+    // Votes hang off the message id, so they follow their reply.
+    const rated = await ctx.db
+      .query("ratedReplies")
+      .withIndex("by_guild", (q) => q.eq("guildId", from).lt("postedAt", before))
+      .take(BATCH);
+    for (const row of rated) await ctx.db.patch(row._id, { guildId: to });
+    if ([audits, jobs, reactions, rated].some((rows) => rows.length === BATCH)) {
       await ctx.scheduler.runAfter(0, internal.guildData.moveHistory, { from, to, before });
     }
   },
@@ -176,6 +204,7 @@ async function archiveGuild(ctx: MutationCtx, guild: Doc<"guilds">, actorId: str
       personalActions: guild.personalActions,
       aiAnswers: guild.aiAnswers,
       aiAnswersUseReplies: guild.aiAnswersUseReplies,
+      ratingReactions: guild.ratingReactions,
       feedbackWriteUps: guild.feedbackWriteUps,
     },
   });
@@ -192,6 +221,7 @@ async function archiveGuild(ctx: MutationCtx, guild: Doc<"guilds">, actorId: str
     personalActions: undefined,
     aiAnswers: undefined,
     aiAnswersUseReplies: undefined,
+    ratingReactions: undefined,
     feedbackWriteUps: undefined,
   });
   await seedGuild(ctx, guild.guildId);
@@ -279,6 +309,7 @@ export const restoreData = managerMutation({
       personalActions,
       aiAnswers,
       aiAnswersUseReplies,
+      ratingReactions,
       feedbackWriteUps,
     } = deletion.settings;
     await ctx.db.patch(ctx.guild._id, {
@@ -289,6 +320,7 @@ export const restoreData = managerMutation({
       personalActions,
       aiAnswers,
       aiAnswersUseReplies,
+      ratingReactions,
       feedbackWriteUps,
       leaderboardVisibility: leaderboardVisibility(deletion.settings),
       publicLeaderboard: undefined,
@@ -377,8 +409,9 @@ export const purge = internalMutation({
       .withIndex("by_board", (q) => q.eq("guildId", key))
       .take(BATCH);
     for (const row of reactions) await ctx.db.delete(row._id);
+    const rated = await deleteRatings(ctx, key);
 
-    if ([trackers, subs, audits, jobs, reactions].some((rows) => rows.length === BATCH)) {
+    if ([trackers, subs, audits, jobs, reactions, rated].some((rows) => rows.length === BATCH)) {
       await ctx.scheduler.runAfter(0, internal.guildData.purge, { deletionId });
       return;
     }
@@ -402,6 +435,7 @@ export const purge = internalMutation({
       for (const row of await schedulesOf(ctx, guild.guildId)) await ctx.db.delete(row._id);
       for (const row of await repliesOf(ctx, guild.guildId)) await ctx.db.delete(row._id);
       for (const row of await conversationsOf(ctx, guild.guildId)) await ctx.db.delete(row._id);
+      await deleteRatings(ctx, guild.guildId);
       for (const row of await ctx.db
         .query("permissionCache")
         .withIndex("by_guild_user", (q) => q.eq("guildId", guild.guildId))
