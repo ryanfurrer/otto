@@ -227,7 +227,9 @@ calls the feature's normal create function, then links to what it made.
 
 **Floating link.** One quiet button for a page people may want from anywhere: an outline
 `size="sm"` button with an icon and a label, fixed at the bottom right (`end-4 bottom-4`,
-`md:end-6 md:bottom-6`). It only links to the page; no panel or popover. It hides on the
+`md:end-6 md:bottom-6`). On phones (under `sm`) it's just the icon, in a `size-9` square
+that's easy to tap, with an `aria-label`, and a tooltip with the label when there's a
+mouse. It only links to the page; no panel or popover. It hides on the
 page it opens, and it adds a spacer after the page's content so it never covers the end of
 the page, on phones too. Only Ask Otto has one (`AskOttoLink`); don't add a second.
 
