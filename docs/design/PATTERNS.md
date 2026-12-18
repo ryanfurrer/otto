@@ -176,6 +176,32 @@ Toasts (`toast.add`):
 | Created | "*Thing* added" |
 | Removed or deleted | "Removed *name*" or "Deleted *name*" |
 | Failed | "Couldn't *verb*", with the error as the description |
+| Copied | "Copied *thing*" ("Copied the Server Hub link", "Copied Lavender"), with the value as the description when it's short |
+
+## Copying
+
+Anything people will paste somewhere else (a link, a code, a hex, a token, a font name,
+artwork) gets a copy control. They all use `components/app/copy-button.tsx`, so they
+look and answer the same way: the copy icon (`Copy01Icon`) turns into a check
+(`Tick02Icon`) for two seconds, and a "Copied" toast says what was copied.
+
+| What | Use |
+| --- | --- |
+| Beside a Download or other outline button | `CopyButton`: outline, says "Copy", then "Copied" |
+| Beside a label, for the text under it | `CopyButton iconOnly`: ghost icon button with a tooltip |
+| A short value shown on its own (a token, a class list, a font name) | `CopyValue`: the value itself, with a small icon after it. Pass the text styles it replaces in `className` |
+| A color | `Swatch` (`app/brand/swatch.tsx`): the color is the button and copies its hex |
+| Anything else | `useCopy()`, for your own button (the Server Hub link uses it) |
+
+- Copy exactly what's shown. A see-through color shows "#FFFFFF at 10%" and copies
+  `#FFFFFF1A`, so it pastes into CSS.
+- The accessible name starts with "Copy" and says what: "Copy the logo image", "Copy --border".
+- Images copy as PNG (`content={{ image: src }}`), the one image type every clipboard
+  takes. Where a browser can't copy images, the button turns off with a tooltip that
+  says to download it instead. Copying a non-PNG file (the favicon's ICO) copies a PNG
+  of it.
+- Say how to copy in the section's description when the whole area is the control
+  ("Click or tap a color to copy its hex").
 
 ## Feature switches
 
