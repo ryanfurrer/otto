@@ -30,7 +30,8 @@ import { errorMessage } from "@/lib/errors"
  * - `loading` until the settings and Discord's channels arrive.
  * - `none` when no default is set.
  * - `ok` when Otto can post there.
- * - `missing` when the channel was deleted.
+ * - `missing` when the channel was deleted. It counts as no default everywhere;
+ *   the stored id stays until a manager picks another channel.
  * - `noAccess` when Otto lacks View Channel, Send Messages or Embed Links there.
  * Only `ok` pre-fills new alerts; otherwise they start with no channel, like before.
  */
@@ -51,7 +52,7 @@ export function useLiveAlertDefault(): LiveAlertDefault {
 
 /** The warning's title for a default Otto can't use, or null when it can. */
 function liveAlertDefaultProblem(value: LiveAlertDefault, channelName: (id: string) => string) {
-  if (value.status === "missing") return "The default channel for live alerts was deleted"
+  if (value.status === "missing") return "The default channel was deleted"
   if (value.status === "noAccess") return `Otto can't post in ${channelName(value.channelId)}`
   return null
 }
@@ -99,7 +100,8 @@ export function LiveAlertDefaultSetting({
           <ChannelSelect
             id="live-alert-channel"
             clearable
-            value={settings.liveAlertChannelId}
+            // A deleted default shows as none, not "#unknown channel".
+            value={value.status === "missing" ? null : settings.liveAlertChannelId}
             onChange={(channelId) => void save(channelId)}
           />
         </div>
@@ -115,7 +117,7 @@ export function LiveAlertDefaultSetting({
           <AlertDescription>
             {value.status === "noAccess"
               ? "Give Otto Send Messages and Embed Links there, or pick another channel. Until then, new alerts start with no channel."
-              : "Pick another channel. Until then, new alerts start with no channel."}
+              : "Pick another one."}
           </AlertDescription>
         </Alert>
       )}
