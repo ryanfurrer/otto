@@ -10,7 +10,8 @@ const commands = features.flatMap((f) => f.mentions ?? []);
 
 function routeOf(text: string, how: "mention" | "reply" = "mention") {
   const route = routeMention({ how, text, startsWithMention: true }, commands);
-  return route && route !== "fallback" ? route.command.name : route;
+  if (!route) return null;
+  return route.command ? route.command.name : route.fallback ? "fallback" : null;
 }
 
 describe("starts Ask Otto", () => {

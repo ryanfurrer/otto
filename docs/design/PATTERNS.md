@@ -182,6 +182,16 @@ A status badge always says the status in words, so color is never the only signa
 Forms use `Field`, `FieldLabel`, `FieldDescription` and `FieldGroup`. A switch beside its
 label uses `Field orientation="horizontal"`.
 
+**Pickers.** Roles, channels and members use `RolePicker`, `ChannelPicker` and
+`MemberPicker` (`components/app/pickers.tsx`): chips in a box, with a list to add more.
+`MemberPicker` searches Discord as you type, since a server can have too many members to
+list.
+
+**Chance and cooldown.** Something that shouldn't fire every time (a member reply) gets
+two selects side by side: "How often" ("Every time", "Half the time", "1 in 3 times") and
+"Then wait" ("No wait", "10 minutes", "1 hour"). The labels come from `chanceLabel` and
+`cooldownLabel` in `lib/replies.ts`, so the dashboard and the list rows say the same thing.
+
 **Tall dialogs.** `DialogContent` fits the screen and scrolls inside. Put the buttons in
 `DialogFooter`, last: it sticks to the bottom, so Save is always in view, even on a phone.
 Don't add your own `max-h` or `overflow` to a dialog.
