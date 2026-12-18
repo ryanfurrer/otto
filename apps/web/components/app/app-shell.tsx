@@ -47,8 +47,8 @@ export type NavGroup = { label: string | null; items: NavItem[] }
 const PageBarSlot = React.createContext<HTMLElement | null>(null)
 
 /**
- * A full-width bar under the top bar, like a page's section tabs. It sticks to
- * the top of the window as the page scrolls. Give it its own side padding
+ * A full-width bar under the top bar, like a page's section tabs. It sticks
+ * with the top bar as the page scrolls. Give it its own side padding
  * (`px-4 md:px-6`, the same as the page's) and a bottom border.
  */
 export function PageBar({ children }: { children: React.ReactNode }) {
@@ -121,16 +121,20 @@ export function AppShell({
             home={home}
           />
           <SidebarInset>
-            <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
-              <SidebarTrigger />
-              <h1 className="truncate text-sm font-medium">{title}</h1>
-              <div className="ms-auto flex items-center gap-2">
-                {actions}
-                <HeaderSearch />
-                {isAuthenticated ? <UserMenu /> : !isLoading && <SignInMenu here />}
-              </div>
-            </header>
-            <div ref={setBarSlot} className="sticky top-0 z-10" />
+            {/* The top bar and any page bar stick together, so the sidebar button, the title and the
+                account menu stay in reach. Above the page's own raised bits (a focused toggle is z-10). */}
+            <div className="sticky top-0 z-20 bg-background">
+              <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
+                <SidebarTrigger />
+                <h1 className="truncate text-sm font-medium">{title}</h1>
+                <div className="ms-auto flex items-center gap-2">
+                  {actions}
+                  <HeaderSearch />
+                  {isAuthenticated ? <UserMenu /> : !isLoading && <SignInMenu here />}
+                </div>
+              </header>
+              <div ref={setBarSlot} />
+            </div>
             <main className="flex flex-1 flex-col gap-6 p-4 md:p-6">
               <PageBarSlot.Provider value={barSlot}>{children}</PageBarSlot.Provider>
             </main>

@@ -127,7 +127,7 @@ function SectionNav({ sections }: { sections: Section[] }) {
         </nav>
       </PageBar>
       <nav aria-label="Sections" className="hidden lg:block">
-        <ul className="sticky top-6 flex flex-col">
+        <ul className="sticky top-20 flex flex-col">
           {sections.map((s) => (
             <li key={s.id}>
               <a
