@@ -5,6 +5,7 @@ import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useConvexAuth } from "convex/react"
+import { cn } from "@/lib/utils"
 import { Icon } from "@/components/ui/icon"
 import { ArrowUpRight01Icon } from "@hugeicons/core-free-icons"
 
@@ -110,8 +111,7 @@ export function AppShell({
               <h1 className="truncate text-sm font-medium">{title}</h1>
               <div className="ms-auto flex items-center gap-2">
                 {actions}
-                {/* On phones the sidebar is closed, so Search sits here too. */}
-                <SearchButton variant="bar" className="md:hidden" />
+                <HeaderSearch />
                 {isAuthenticated ? <UserMenu /> : !isLoading && <SignInMenu here />}
               </div>
             </header>
@@ -186,4 +186,10 @@ function AppSidebar({
       </SidebarFooter>
     </Sidebar>
   )
+}
+
+/** Search sits in the sidebar. When the sidebar is out of view (phones, or collapsed on desktop), an icon shows here instead. */
+function HeaderSearch() {
+  const { state } = useSidebar()
+  return <SearchButton variant="icon" className={cn(state === "expanded" && "md:hidden")} />
 }

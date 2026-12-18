@@ -275,9 +275,16 @@ function useIsMac() {
 /**
  * Opens the palette from inside a CommandPalette. "sidebar" sits under the
  * server switcher; "bar" is for top bars on pages without a sidebar, and
- * shrinks to an icon on phones.
+ * shrinks to an icon on phones; "icon" is the app shell's top-bar button for
+ * when the sidebar is out of view.
  */
-export function SearchButton({ variant, className }: { variant: "sidebar" | "bar"; className?: string }) {
+export function SearchButton({
+  variant,
+  className,
+}: {
+  variant: "sidebar" | "bar" | "icon"
+  className?: string
+}) {
   const open = React.useContext(OpenPalette)
   const mac = useIsMac()
   if (!open) return null
@@ -295,6 +302,19 @@ export function SearchButton({ variant, className }: { variant: "sidebar" | "bar
         <span>Search</span>
         {keys}
       </SidebarMenuButton>
+    )
+  }
+
+  if (variant === "icon") {
+    return (
+      <Tooltip>
+        <TooltipTrigger
+          render={<Button variant="ghost" size="icon" aria-label="Search" className={className} onClick={open} />}
+        >
+          <Icon icon={SearchIcon} />
+        </TooltipTrigger>
+        <TooltipContent>Search</TooltipContent>
+      </Tooltip>
     )
   }
 
