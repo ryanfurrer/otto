@@ -46,6 +46,7 @@ or when `NODE_ENV=production`. For a local `next build` check, also set
 pnpm shots /g/{guild}/trackers /me                 # dark and light, at 1280 and 390 wide
 pnpm shots /g/{guild}/trackers --scenario empty    # another state
 pnpm shots home --label bell-open --viewport-only --click '[aria-label^="Notifications"]' --scenario problems
+pnpm shots g/{guild}/replies --label try --type '#try-question=when is the stream'   # type into a field
 pnpm shots --help
 ```
 

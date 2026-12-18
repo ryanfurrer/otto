@@ -7,7 +7,15 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
-import { buildTrackerPattern, claudeConfigured, suggestTriggers, writeTrackerDescription, type BuiltPattern } from "./lib/claude";
+import {
+  buildTrackerPattern,
+  claudeConfigured,
+  suggestTriggers,
+  suggestVariations,
+  VARIATION_SUGGESTIONS,
+  writeTrackerDescription,
+  type BuiltPattern,
+} from "./lib/claude";
 import { PATTERN_MAX, PATTERN_REQUEST_MAX } from "./lib/pattern";
 import { cleanTriggers, normalizeForMatch, REPLY_LIMITS, sliceUnits } from "./lib/replies";
 import { fail, managerAction } from "./lib/functions";
@@ -103,6 +111,41 @@ export const replyTriggers = managerAction({
       { ctx, feature: "aiSuggestion", guildId: args.guildId },
     );
     return { phrases: cleanTriggers(suggested).filter((p) => !have.has(normalizeForMatch(p))) };
+  },
+});
+
+/**
+ * More variations for a saved reply, in the tone of the ones it has (3 at a
+ * time, never more than fit under the cap). Nothing is saved: the dashboard
+ * adds them to the form, where the manager can edit or delete them. Counts as
+ * one AI suggestion, with the same cooldown and daily limit as the others.
+ */
+export const replyVariations = managerAction({
+  args: {
+    name: v.string(),
+    /** Every variation in the form now, the first reply first. Empty ones are ignored. */
+    variants: v.array(v.string()),
+  },
+  handler: async (ctx, args): Promise<{ replies: string[] }> => {
+    if (!claudeConfigured()) fail("NOT_CONFIGURED", "AI helpers aren't set up on this bot.");
+    const name = sliceUnits(args.name.trim(), REPLY_LIMITS.name);
+    const have = args.variants.map((t) => t.trim()).filter(Boolean);
+    if (have.length === 0) fail("INVALID", "Write the first reply, so the AI knows how Otto sounds here.");
+    const room = REPLY_LIMITS.variants - have.length;
+    if (room <= 0) fail("LIMIT", `A reply can have ${REPLY_LIMITS.variants} variations at most.`);
+    await ctx.runMutation(internal.aiHelpers.reserve, { guildId: args.guildId, userId: ctx.actor.discordId });
+    // The first reply in full, the others cut short: they are only there for the tone.
+    const sent = have.slice(0, 6).map((t, i) => sliceUnits(t, i === 0 ? REPLY_LIMITS.reply : 600));
+    const suggested = await suggestVariations({ name, variants: sent }, { ctx, feature: "aiSuggestion", guildId: args.guildId });
+    const seen = new Set(have);
+    const replies: string[] = [];
+    for (const text of suggested) {
+      const clean = sliceUnits(text, REPLY_LIMITS.reply);
+      if (seen.has(clean)) continue;
+      seen.add(clean);
+      replies.push(clean);
+    }
+    return { replies: replies.slice(0, Math.min(room, VARIATION_SUGGESTIONS)) };
   },
 });
 

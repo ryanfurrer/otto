@@ -376,6 +376,7 @@ function repliesFor(now: number, aiAvailable = true): Replies {
     name,
     triggers,
     reply: text,
+    alternatives: [],
     enabled: true,
     updatedAt: now - n * DAY,
     members: [],
@@ -385,6 +386,19 @@ function repliesFor(now: number, aiAvailable = true): Replies {
   })
   return {
     replies: [
+      reply(
+        2,
+        "Stream schedule",
+        ["when is the stream", "stream schedule"],
+        "Streams are Tuesday and Thursday at 7pm Central. Pixel Pilot posts every change in #live.",
+        {
+          cooldownMinutes: 60,
+          alternatives: [
+            "We go live Tuesday and Thursday at 7pm Central 🎮 Changes get posted in #live.",
+            "Tuesdays and Thursdays, 7pm Central. If the time moves, Pixel Pilot says so in #live.",
+          ],
+        }
+      ),
       reply(
         1,
         "Server rules",
@@ -412,14 +426,8 @@ function repliesFor(now: number, aiAvailable = true): Replies {
         ],
         "Be kind, keep it on topic, and no spoilers outside #spoilers. The full list is in #welcome."
       ),
-      reply(
-        2,
-        "Stream schedule",
-        ["when is the stream", "stream schedule"],
-        "Streams are Tuesday and Thursday at 7pm Central. Pixel Pilot posts every change in #live.",
-        { cooldownMinutes: 60 }
-      ),
       reply(3, "Good morning", ["good morning", "gm"], "Good morning! ☕", {
+        alternatives: ["Morning, Juno! 🌅", "gm gm. Coffee first, then chaos."],
         chance: 0.5,
         cooldownMinutes: 10,
         members: [{ name: "Juno Okafor", userId: PEOPLE[1].id }],

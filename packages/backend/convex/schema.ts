@@ -341,6 +341,12 @@ export default defineSchema({
     /** Phrases to listen for, matched as whole words ignoring case and punctuation. */
     triggers: v.array(v.string()),
     reply: v.string(),
+    /**
+     * More ways to say it (up to 9, so 10 with `reply`, which stays the first).
+     * Otto picks one at random each time, never the same one twice in a row.
+     * Missing = just `reply`.
+     */
+    alternatives: v.optional(v.array(v.string())),
     enabled: v.boolean(),
     updatedAt: v.number(),
     /**
@@ -364,12 +370,19 @@ export default defineSchema({
     .index("by_for_members_guild", ["forMembers", "guildId"]),
 
   /**
-   * When each member reply last fired, for its cooldown. Kept apart from
+   * When each member reply last fired, for its cooldown, and which variation
+   * a reply with several last sent (any saved reply, not only member ones). Kept apart from
    * `savedReplies` so a reply firing doesn't resend the bot's live list.
    */
   replyFires: defineTable({
     replyId: v.id("savedReplies"),
     at: v.number(),
+    /**
+     * Which variation went out last, so the next one is different. Only
+     * written for replies with variations. Here and not on `savedReplies` for
+     * the same reason as `at`: a reply firing shouldn't resend the bot's live list.
+     */
+    lastVariant: v.optional(v.number()),
   }).index("by_reply", ["replyId"]),
 
   /** One row per AI answer, for the per-person and per-server limits. Pruned after 2 days. */

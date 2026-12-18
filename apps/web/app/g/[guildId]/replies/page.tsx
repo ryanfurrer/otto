@@ -11,16 +11,20 @@ import {
   matchReply,
   MEMBER_REPLY,
   normalizeForMatch,
+  pickVariant,
   REPLY_LIMITS,
+  replyVariants,
 } from "@repo/backend/convex/lib/replies"
 import { insertAtCursor } from "@/lib/insert-at-cursor"
 import { Icon } from "@/components/ui/icon"
 import {
   Add01Icon,
   AiMagicIcon,
+  Cancel01Icon,
   Delete02Icon,
   Message01Icon,
   PencilEdit01Icon,
+  ShuffleIcon,
   Tick02Icon,
   UserIcon,
 } from "@hugeicons/core-free-icons"
@@ -166,7 +170,11 @@ function AiAnswersStatus({ data }: { data: Data }) {
 
 function TryQuestion({ data }: { data: Data }) {
   const [question, setQuestion] = React.useState("")
+  // Which variation of the matched reply is on show. It starts on the first, and Shuffle picks another.
+  const [shown, setShown] = React.useState<{ id: string; index: number } | null>(null)
   const match = question.trim() ? matchReply(question, data.replies) : null
+  const variants = match ? replyVariants(match.reply) : []
+  const index = match && shown?.id === match.reply._id && shown.index < variants.length ? shown.index : 0
   const offMatch =
     question.trim() && !match
       ? matchReply(
@@ -218,6 +226,29 @@ function TryQuestion({ data }: { data: Data }) {
         </p>
       ) : (
         <FieldDescription>Type what a member might ask to see which reply Otto picks.</FieldDescription>
+      )}
+      {match && (
+        <div className="flex flex-col gap-1.5 border-s-2 ps-3">
+          <p className="line-clamp-3 text-sm text-pretty whitespace-pre-line">
+            <EmojiText text={plainText(variants[index])} />
+          </p>
+          {variants.length > 1 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={() => setShown({ id: match.reply._id, index: pickVariant(variants.length, index) })}
+              >
+                <Icon icon={ShuffleIcon} data-icon="inline-start" />
+                Shuffle
+              </Button>
+              <span className="text-xs text-muted-foreground tabular-nums">
+                Reply {index + 1} of {variants.length}. Otto picks one at random each time.
+              </span>
+            </div>
+          )}
+        </div>
       )}
     </Field>
   )
@@ -292,6 +323,11 @@ function ReplyRow({ reply }: { reply: Reply }) {
         <ItemDescription className="line-clamp-none truncate text-nowrap">
           <EmojiText text={plainText(reply.reply)} />
         </ItemDescription>
+        {reply.alternatives.length > 0 && (
+          <ItemDescription>
+            +{reply.alternatives.length} more {reply.alternatives.length === 1 ? "reply" : "replies"}
+          </ItemDescription>
+        )}
         {forMembers && <ItemDescription>{memberRule(reply)}</ItemDescription>}
       </ItemContent>
       <RowActions
@@ -357,12 +393,134 @@ function SuggestPhrases({
   )
 }
 
+/** Three more variations in the tone of the ones written, for the manager to edit or delete. */
+function SuggestVariations({
+  draft,
+  onSuggested,
+}: {
+  draft: { name: string; reply: string; alternatives: string[] }
+  onSuggested: (replies: string[]) => void
+}) {
+  const { guildId } = useGuild()
+  const suggest = useAction(api.aiHelpers.replyVariations)
+  const [pending, setPending] = React.useState(false)
+  const count = 1 + draft.alternatives.filter((t) => t.trim()).length
+  const ready = draft.reply.trim() && count < REPLY_LIMITS.variants
+
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      disabled={pending || !ready}
+      onClick={async () => {
+        setPending(true)
+        try {
+          const { replies } = await suggest({
+            guildId,
+            name: draft.name,
+            variants: [draft.reply, ...draft.alternatives],
+          })
+          if (replies.length === 0) toast.add({ title: "No new replies to suggest", type: "info" })
+          onSuggested(replies)
+        } catch (error) {
+          toast.add({ title: "Couldn't suggest any", description: errorMessage(error), type: "error" })
+        } finally {
+          setPending(false)
+        }
+      }}
+    >
+      {pending ? <Spinner data-icon="inline-start" /> : <Icon icon={AiMagicIcon} data-icon="inline-start" />}
+      Suggest with AI
+    </Button>
+  )
+}
+
+/**
+ * One reply text: a label row with the emoji picker (and Remove, for the extra
+ * variations), the box, and the 2,000 character check. Emoji go in where the
+ * cursor was, and the cursor ends up after them.
+ */
+function ReplyTextField({
+  id,
+  label,
+  value,
+  onChange,
+  onRemove,
+  hint,
+}: {
+  id: string
+  label: string
+  value: string
+  onChange: (value: string) => void
+  onRemove?: () => void
+  hint?: string
+}) {
+  const box = React.useRef<HTMLTextAreaElement>(null)
+  const caret = React.useRef<number | null>(null)
+  const insertEmoji = (emoji: string) => {
+    const at = insertAtCursor(
+      value,
+      box.current?.selectionStart ?? value.length,
+      box.current?.selectionEnd ?? value.length,
+      emoji
+    )
+    caret.current = at.caret
+    onChange(at.text)
+  }
+  React.useLayoutEffect(() => {
+    if (caret.current === null) return
+    box.current?.setSelectionRange(caret.current, caret.current)
+    caret.current = null
+  }, [value])
+  const tooLong = value.length > REPLY_LIMITS.reply
+
+  return (
+    <Field>
+      <div className="flex items-center justify-between gap-2">
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        <div className="flex items-center gap-1">
+          <EmojiField compact animated value="" placeholder="Add emoji" finalFocus={box} onChange={insertEmoji} />
+          {onRemove && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={`Remove ${label.toLowerCase()}`}
+              onClick={onRemove}
+            >
+              <Icon icon={Cancel01Icon} />
+            </Button>
+          )}
+        </div>
+      </div>
+      <Textarea
+        id={id}
+        ref={box}
+        value={value}
+        className="min-h-24"
+        placeholder={onRemove ? "Another way to say it." : "Post 3 pieces in #art-showcase, then ask in #mod-help."}
+        onChange={(e) => onChange(e.target.value)}
+        aria-invalid={tooLong}
+      />
+      {(tooLong || hint) && (
+        <FieldDescription className={cn(tooLong && "text-destructive")}>
+          {tooLong
+            ? `Discord messages can be ${REPLY_LIMITS.reply.toLocaleString()} characters at most. This one is ${value.length.toLocaleString()}.`
+            : hint}
+        </FieldDescription>
+      )}
+    </Field>
+  )
+}
+
 type Who = "anyone" | "members"
 
 const BLANK_DRAFT = {
   name: "",
   triggers: [] as string[],
   reply: "",
+  alternatives: [] as string[],
   enabled: true,
   who: "anyone" as Who,
   members: [] as PickedMember[],
@@ -439,6 +597,7 @@ function ReplyDialog({
               name: reply.name,
               triggers: reply.triggers,
               reply: reply.reply,
+              alternatives: reply.alternatives,
               enabled: reply.enabled,
               who: reply.members.length > 0 ? "members" : "anyone",
               members: reply.members,
@@ -450,28 +609,14 @@ function ReplyDialog({
     }
   }
 
-  // Emoji go in where the cursor was, and the cursor ends up after them.
-  const replyBox = React.useRef<HTMLTextAreaElement>(null)
-  const caret = React.useRef<number | null>(null)
-  const insertEmoji = (emoji: string) => {
-    const box = replyBox.current
-    const at = insertAtCursor(
-      draft.reply,
-      box?.selectionStart ?? draft.reply.length,
-      box?.selectionEnd ?? draft.reply.length,
-      emoji
-    )
-    caret.current = at.caret
-    setDraft({ ...draft, reply: at.text })
-  }
-  React.useLayoutEffect(() => {
-    if (caret.current === null) return
-    replyBox.current?.setSelectionRange(caret.current, caret.current)
-    caret.current = null
-  }, [draft.reply])
+  // The preview shows one variation, and Shuffle picks another.
+  const [previewIndex, setPreviewIndex] = React.useState(0)
 
   const channelNames = React.useMemo(() => resources?.allChannels.map((c) => c.name) ?? [], [resources])
-  const tooLong = draft.reply.length > REPLY_LIMITS.reply
+  const tooLong =
+    draft.reply.length > REPLY_LIMITS.reply || draft.alternatives.some((t) => t.length > REPLY_LIMITS.reply)
+  const variants = [draft.reply, ...draft.alternatives.filter((t) => t.trim())]
+  const shownIndex = Math.min(previewIndex, variants.length - 1)
   const forMembers = draft.who === "members"
   const ready =
     draft.name.trim() &&
@@ -484,13 +629,14 @@ function ReplyDialog({
     if (!ready) return
     setPending(true)
     try {
-      const { name, triggers, enabled, members, chance, cooldownMinutes } = draft
+      const { name, triggers, enabled, members, chance, cooldownMinutes, alternatives } = draft
       await save({
         guildId,
         replyId: reply?._id,
         name,
         triggers,
         reply: draft.reply,
+        alternatives,
         enabled,
         // Back to everyone: the server drops the member settings.
         ...(forMembers ? { members, chance, cooldownMinutes } : { members: [] }),
@@ -614,31 +760,55 @@ function ReplyDialog({
                     : "Otto replies when an @Otto message includes one of these. Capitals and punctuation don't matter. To add many at once, paste a list with commas or one phrase per line."}
                 </FieldDescription>
               </Field>
-              <Field>
-                <div className="flex items-center justify-between gap-2">
-                  <FieldLabel htmlFor={`reply-text-${id}`}>Reply</FieldLabel>
-                  <EmojiField
-                    compact
-                    animated
-                    value=""
-                    placeholder="Add emoji"
-                    finalFocus={replyBox}
-                    onChange={insertEmoji}
-                  />
-                </div>
-                <Textarea
-                  id={`reply-text-${id}`}
-                  ref={replyBox}
-                  value={draft.reply}
-                  className="min-h-24"
-                  placeholder="Post 3 pieces in #art-showcase, then ask in #mod-help."
-                  onChange={(e) => setDraft({ ...draft, reply: e.target.value })}
-                  aria-invalid={tooLong}
+              <ReplyTextField
+                id={`reply-text-${id}`}
+                label={variants.length > 1 || draft.alternatives.length > 0 ? "Reply 1" : "Reply"}
+                value={draft.reply}
+                onChange={(text) => setDraft((d) => ({ ...d, reply: text }))}
+                hint="Discord formatting works, like **bold** and links."
+              />
+              {draft.alternatives.map((text, i) => (
+                <ReplyTextField
+                  key={i}
+                  id={`reply-text-${id}-${i + 2}`}
+                  label={`Reply ${i + 2}`}
+                  value={text}
+                  onChange={(next) =>
+                    setDraft((d) => ({ ...d, alternatives: d.alternatives.map((t, j) => (j === i ? next : t)) }))
+                  }
+                  onRemove={() => setDraft((d) => ({ ...d, alternatives: d.alternatives.filter((_, j) => j !== i) }))}
                 />
-                <FieldDescription className={cn(tooLong && "text-destructive")}>
-                  {tooLong
-                    ? `Discord messages can be ${REPLY_LIMITS.reply.toLocaleString()} characters at most. This one is ${draft.reply.length.toLocaleString()}.`
-                    : "Discord formatting works, like **bold** and links."}
+              ))}
+              <Field>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={1 + draft.alternatives.length >= REPLY_LIMITS.variants}
+                    onClick={() => setDraft((d) => ({ ...d, alternatives: [...d.alternatives, ""] }))}
+                  >
+                    <Icon icon={Add01Icon} data-icon="inline-start" />
+                    Add another reply
+                  </Button>
+                  <SuggestVariations
+                    draft={draft}
+                    onSuggested={(replies) =>
+                      setDraft((d) => ({
+                        ...d,
+                        alternatives: [...d.alternatives.filter((t) => t.trim()), ...replies].slice(
+                          0,
+                          REPLY_LIMITS.variants - 1
+                        ),
+                      }))
+                    }
+                  />
+                  <span className="ms-auto text-xs text-muted-foreground tabular-nums">
+                    {1 + draft.alternatives.length} of {REPLY_LIMITS.variants}
+                  </span>
+                </div>
+                <FieldDescription>
+                  With more than one reply, Otto picks one at random each time, never the same one twice in a row.
                 </FieldDescription>
               </Field>
               <Field orientation="horizontal">
@@ -654,11 +824,24 @@ function ReplyDialog({
               </Field>
             </FieldGroup>
             <Field className="self-start">
-              <FieldTitle>Preview</FieldTitle>
+              <div className="flex items-center justify-between gap-2">
+                <FieldTitle>Preview</FieldTitle>
+                {variants.length > 1 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => setPreviewIndex(pickVariant(variants.length, shownIndex))}
+                  >
+                    <Icon icon={ShuffleIcon} data-icon="inline-start" />
+                    Shuffle
+                  </Button>
+                )}
+              </div>
               <DiscordReplyPreview
                 asker={(forMembers && draft.members[0]?.name) || "Sam"}
                 question={draft.triggers[0] ?? (forMembers ? "hey" : "a question")}
-                reply={draft.reply}
+                reply={variants[shownIndex]}
                 channelNames={channelNames}
               />
             </Field>
