@@ -14,6 +14,7 @@ import { ROW_ACTIONS_BELOW_ON_PHONES } from "@/components/app/row-actions"
 import { EmojiField, EmojiGlyph } from "@/components/app/emoji"
 import { phraseList, trackerLabel } from "@/components/app/leaderboard-view"
 import { useGuild } from "@/components/app/guild-context"
+import { usePostProblemText } from "@/components/app/post-problems"
 import { atLimit, ListLimitFooter } from "@/components/app/list-limit"
 import { JobStatus, type Tracker } from "@/components/app/trackers/backfill"
 import { UnreadableChannels } from "@/components/app/trackers/fields"
@@ -47,6 +48,7 @@ export default function TrackersPage() {
   const jobs = useQuery(api.backfill.latest, { guildId })
   const settings = useQuery(api.guilds.getSettings, { guildId })
   const limits = useQuery(api.guilds.listLimits, { guildId })
+  const postProblem = usePostProblemText("announcements")
   const update = useMutation(api.trackers.update)
   const full = !!trackers && atLimit(trackers.length, limits?.trackers)
   const [newOpen, setNewOpen] = useNewFromUrl()
@@ -155,7 +157,7 @@ export default function TrackersPage() {
                     {tracker.announceError && (
                       <p className="flex items-start gap-1.5 text-sm text-warning">
                         <Icon icon={Alert02Icon} className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                        {tracker.announceError}
+                        {postProblem(tracker.announce?.channelId) ?? tracker.announceError}
                       </p>
                     )}
                     <JobStatus job={jobs?.find((j) => j.trackerId === tracker._id)} />
