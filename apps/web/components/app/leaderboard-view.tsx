@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ScrollRow } from "@/components/app/scroll-row"
+import { shownEmojiTotals } from "@/lib/emoji-totals"
 import { PERIODS, shiftBucket, type Period } from "@/lib/periods"
 
 type TrackerEmoji = { emoji: string; emojiDisplay: string; emojiImageUrl?: string }
@@ -87,7 +88,8 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
   const emojis = board?.tracker.emojis ?? tracker?.emojis ?? []
   const breakdown = emojis.length > 1
   // Each emoji's uses across everyone in this period, like the tracker page's line.
-  const emojiTotals = breakdown && board?.emojiTotals?.length ? board.emojiTotals : null
+  // None for a board without totals, like a period from before a second emoji.
+  const emojiTotals = shownEmojiTotals(emojis.length, board?.emojiTotals)
   // One person reacting with two of the emoji counts once in the total.
   const overlaps =
     breakdown &&

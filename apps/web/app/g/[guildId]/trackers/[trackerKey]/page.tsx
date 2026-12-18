@@ -57,6 +57,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
+import { shownEmojiTotals } from "@/lib/emoji-totals"
 import { errorMessage } from "@/lib/errors"
 import { useDraft } from "@/lib/use-draft"
 import { SaveFooter } from "@/components/app/save-footer"
@@ -196,7 +197,7 @@ function TrackerHeader({ tracker, running }: { tracker: Tracker; running: boolea
   const settings = useQuery(api.guilds.getSettings, { guildId })
   const countFormat = new Intl.NumberFormat()
   // Trackers with more than one emoji also show each one's uses across everyone.
-  const emojiTotals = tracker.emojis.length > 1 && summary?.total ? summary.emojis : null
+  const emojiTotals = summary?.total ? shownEmojiTotals(tracker.emojis.length, summary.emojis) : null
   // One person reacting with two of the emoji counts once in the total.
   const overlaps = emojiTotals && emojiTotals.reduce((sum, e) => sum + e.count, 0) > (summary?.total ?? 0)
 
