@@ -6,7 +6,7 @@ import type { NavGroup } from "@/components/app/app-shell"
  * The member-mode sidebar: your own pages, then the server you're looking at.
  * Its admin pages are one click away in the Admin tab. Signed out, only the
  * server's group shows. Settings that follow you everywhere are in Account
- * settings, from the account menu.
+ * settings, linked at the bottom of every sidebar and from the account menu.
  */
 export function memberGroups({
   signedIn,

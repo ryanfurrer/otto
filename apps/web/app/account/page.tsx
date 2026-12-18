@@ -47,7 +47,7 @@ const SECTIONS: Section[] = [
 
 /**
  * Settings that follow you into every server and every mode (Admin, Member and the staff area). Opened
- * from the account menu. Server settings stay on each server's Settings page.
+ * from the account menu or the bottom of the sidebar. Server settings stay on each server's Settings page.
  */
 export default function AccountSettingsPage() {
   const settings = useQuery(api.member.settings)

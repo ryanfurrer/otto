@@ -18,8 +18,9 @@ const GROUPS: NavGroup[] = [{ label: null, items: [{ href: "/account", label: "S
 
 /**
  * Account settings: what follows you into every mode and every server. It sits off to the side of the
- * modes, like the Otto staff area: the account menu opens it from anywhere, the sidebar's bottom link goes
- * back to where you were, and opening it doesn't change the mode you land in next time.
+ * modes, like the Otto staff area: the account menu and the bottom of every other sidebar open it from
+ * anywhere, this sidebar's bottom link goes back to where you were, and opening it doesn't change the mode
+ * you land in next time.
  */
 export default function AccountLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()

@@ -79,7 +79,8 @@ personal setting link to its card there (`/account#timezone`).
 open from the account menu in any mode, use the member grays, have no Admin / Member tabs,
 and don't change the mode people land in next time. Their sidebar has `AreaBrand` on top
 and `BackToLastPlace` at the bottom (`components/app/side-area.tsx`), and their
-`AppShell` mode is `"staff"` or `"account"`.
+`AppShell` mode is `"staff"` or `"account"`. Account settings is also linked at the bottom
+of every other sidebar, above Otto's logo or the "Back to" link (`AppShell` adds it).
 
 **Spacing.**
 
