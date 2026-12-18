@@ -10,11 +10,36 @@
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { mutation, query, type MutationCtx } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
+import {
+  action,
+  internalMutation,
+  internalQuery,
+  mutation,
+  query,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server";
+import { DiscordApiError, discordRequest } from "./lib/discord";
 import { botMutation, fail, getDashboardDiscordId, getGuild } from "./lib/functions";
+import {
+  chunks,
+  embedMediaUrls,
+  isRefreshable,
+  mediaExpiry,
+  mediaKey,
+  needsRefresh,
+  REFRESH_BATCH,
+  refreshableForm,
+  RETRY_REFUSED_AFTER_MS,
+  RETRY_TEMPORARY_AFTER_MS,
+  trimEmbeds,
+  type SavedEmbed,
+  type SavedMedia,
+} from "./lib/media";
 import { countUse } from "./lib/usage";
 import { optionalEnv } from "./lib/env";
-import { vSavedFile, vSavedMentions } from "./schema";
+import { vSavedEmbed, vSavedFile, vSavedMentions } from "./schema";
 
 /** The emoji that saves a message. */
 export const SAVE_EMOJI = "🔖";
@@ -27,6 +52,10 @@ const LIST_MAX = 50;
 /** Longest file, user, channel or role name kept. */
 const NAME_MAX = 100;
 const NUDGE_EVERY_MS = 24 * 60 * 60 * 1000;
+/** Longest file link kept. */
+const URL_MAX = 2000;
+/** Most saved messages one refreshMedia call looks at (a page of the board is 20). */
+const REFRESH_IDS_MAX = 50;
 
 /** Keep the per-person count in step with inserts and deletes. */
 async function adjustCount(ctx: MutationCtx, userId: string, delta: number) {
@@ -57,6 +86,7 @@ export const saveFromBot = botMutation({
     attachments: v.number(),
     files: v.optional(v.array(vSavedFile)),
     mentions: v.optional(vSavedMentions),
+    embeds: v.optional(v.array(vSavedEmbed)),
     postedAt: v.number(),
   },
   handler: async (ctx, args): Promise<{ status: "saved" | "already" | "off" | "full" }> => {
@@ -86,7 +116,12 @@ export const saveFromBot = botMutation({
       authorAvatarUrl: args.author.avatarUrl,
       content: args.content.slice(0, CONTENT_MAX),
       attachments: args.attachments,
-      files: args.files?.slice(0, LIST_MAX).map((file) => ({ ...file, name: file.name.slice(0, NAME_MAX) })),
+      files: args.files?.slice(0, LIST_MAX).map((file) => ({
+        ...file,
+        name: file.name.slice(0, NAME_MAX),
+        url: file.url && file.url.length <= URL_MAX ? file.url : undefined,
+      })),
+      embeds: args.embeds && trimEmbeds(args.embeds),
       mentions: args.mentions && {
         users: trimNames(args.mentions.users),
         channels: trimNames(args.mentions.channels),
@@ -159,10 +194,12 @@ export const list = query({
         .filter((g) => g !== null)
         .map((g) => [g!.guildId, g!]),
     );
+    const links = await cachedLinks(ctx, page.page);
     return {
       ...page,
       page: page.page.map((row) => {
         const guild = guilds.get(row.guildId);
+        const media = showMedia(row, links);
         return {
           _id: row._id,
           guildId: row.guildId,
@@ -176,7 +213,13 @@ export const list = query({
           authorAvatarUrl: row.authorAvatarUrl,
           content: row.content,
           attachments: row.attachments,
-          files: row.files ?? [],
+          files: media.files,
+          embeds: media.embeds,
+          /**
+           * When its first Discord file link expires, if it has any. The
+           * dashboard calls refreshMedia when that's soon.
+           */
+          mediaExpiresAt: media.expiresAt,
           mentions: row.mentions ?? { users: [], channels: [], roles: [] },
           postedAt: row.postedAt,
           savedAt: row.savedAt,
@@ -195,5 +238,292 @@ export const remove = mutation({
     if (!row || row.userId !== discordId) return;
     await ctx.db.delete(id);
     await adjustCount(ctx, discordId, -1);
+  },
+});
+
+// ------------------------------------------------------------ fresh links
+//
+// Discord's file links expire about a day after Discord hands them out. The
+// board keeps the link it was given, and `mediaLinks` keeps the freshest link
+// for each file. `list` shows whichever expires later, with when that is, and
+// stays a plain query. When the dashboard sees a link that expires within an
+// hour, it calls `refreshMedia` with those messages' ids. That asks Discord
+// for fresh links, 50 at a time, and stores them, which updates `list`. So a
+// file costs at most about one Discord call a day, and only when someone looks.
+
+/**
+ * A link to show. `failed` says refreshing it last failed, so once it expires
+ * the dashboard shows the file's name, with "Try again", instead of waiting.
+ */
+type Link = { url: string; expiresAt?: number; failed?: true };
+
+/** Every Discord file link on a saved message. */
+function refreshableUrls(row: Doc<"savedMessages">) {
+  const urls = [
+    ...(row.files ?? []).flatMap((file) => (file.url ? [file.url] : [])),
+    ...(row.embeds ?? []).flatMap(embedMediaUrls),
+  ];
+  return urls.filter(isRefreshable);
+}
+
+/** The cached fresh links for every Discord file on these messages, by `mediaKey`. */
+async function cachedLinks(ctx: QueryCtx, rows: Doc<"savedMessages">[]) {
+  const keys = [...new Set(rows.flatMap(refreshableUrls).map(mediaKey))];
+  const found = await Promise.all(
+    keys.map((key) =>
+      ctx.db
+        .query("mediaLinks")
+        .withIndex("by_key", (q) => q.eq("key", key))
+        .unique(),
+    ),
+  );
+  return new Map(found.flatMap((row) => (row ? [[row.key, row] as const] : [])));
+}
+
+type CachedLinks = Awaited<ReturnType<typeof cachedLinks>>;
+
+/** The link to show for a file: the saved one, or the cached one if that lasts longer. */
+function bestLink(url: string, links: CachedLinks): Link {
+  if (!isRefreshable(url)) return { url };
+  const saved = { url, expiresAt: mediaExpiry(url)! };
+  const cached = links.get(mediaKey(url));
+  const best = cached && cached.expiresAt > saved.expiresAt ? { url: cached.url, expiresAt: cached.expiresAt } : saved;
+  return cached?.failedAt !== undefined ? { ...best, failed: true } : best;
+}
+
+/** A saved message's files and embeds, with the freshest links we have. */
+function showMedia(row: Doc<"savedMessages">, links: CachedLinks) {
+  const expiries: number[] = [];
+  const fresh = (url: string) => {
+    const link = bestLink(url, links);
+    if (link.expiresAt !== undefined) expiries.push(link.expiresAt);
+    return link;
+  };
+  const freshMedia = (m: SavedMedia | undefined) => m && { ...m, ...fresh(m.url) };
+
+  const files = (row.files ?? []).map((file) => (file.url ? { ...file, ...fresh(file.url) } : file));
+  const embeds = (row.embeds ?? []).map((embed: SavedEmbed) => ({
+    ...embed,
+    image: freshMedia(embed.image),
+    thumbnail: freshMedia(embed.thumbnail),
+    video: freshMedia(embed.video),
+  }));
+  return { files, embeds, expiresAt: expiries.length > 0 ? Math.min(...expiries) : undefined };
+}
+
+/**
+ * The `mediaLinks` row that isn't a file: when Discord's last 429 on the
+ * refresh endpoint ends. It can't clash with a file's key, which is a path.
+ */
+const RATE_LIMIT_KEY = "rate-limit:attachments/refresh-urls";
+
+/** A Discord file link to refresh, with when it expires and when Otto may next ask about it. */
+type ToRefresh = { url: string; expiresAt: number; retryAt?: number };
+
+/** When Otto may ask about a cached link again. Rows from before `retryAt` only have `failedAt`. */
+function retryAtOf(row: Doc<"mediaLinks"> | undefined) {
+  if (!row || row.failedAt === undefined) return undefined;
+  return row.retryAt ?? row.failedAt + RETRY_REFUSED_AFTER_MS;
+}
+
+/**
+ * The Discord file links on these saved messages (the signed-in member's
+ * own), with what's cached for each, and when Discord's last 429 ends.
+ */
+export const mediaToRefresh = internalQuery({
+  args: { ids: v.array(v.id("savedMessages")) },
+  handler: async (ctx, { ids }): Promise<{ links: ToRefresh[]; rateLimitedUntil?: number }> => {
+    const discordId = await getDashboardDiscordId(ctx);
+    if (!discordId) fail("UNAUTHENTICATED", "Sign in first.");
+    const rows = (await Promise.all(ids.map((id) => ctx.db.get(id)))).filter(
+      (row): row is Doc<"savedMessages"> => row !== null && row.userId === discordId,
+    );
+    const links = await cachedLinks(ctx, rows);
+    const byKey = new Map<string, ToRefresh>();
+    for (const url of rows.flatMap(refreshableUrls)) {
+      const key = mediaKey(url);
+      const best = bestLink(url, links);
+      const known = byKey.get(key);
+      if (!known || best.expiresAt! > known.expiresAt) {
+        byKey.set(key, { url: best.url, expiresAt: best.expiresAt!, retryAt: retryAtOf(links.get(key)) });
+      }
+    }
+    const limit = await ctx.db
+      .query("mediaLinks")
+      .withIndex("by_key", (q) => q.eq("key", RATE_LIMIT_KEY))
+      .unique();
+    return { links: [...byKey.values()], rateLimitedUntil: limit?.retryAt };
+  },
+});
+
+/**
+ * Keep the fresh links Discord gave, note the ones that failed with when to
+ * ask again, and keep when Discord's 429 ends.
+ */
+export const storeMediaLinks = internalMutation({
+  args: {
+    refreshed: v.array(v.object({ url: v.string(), expiresAt: v.number() })),
+    failed: v.array(v.object({ url: v.string(), expiresAt: v.number(), retryAt: v.number() })),
+    rateLimitedUntil: v.optional(v.number()),
+  },
+  handler: async (ctx, { refreshed, failed, rateLimitedUntil }) => {
+    const now = Date.now();
+    const find = (key: string) =>
+      ctx.db
+        .query("mediaLinks")
+        .withIndex("by_key", (q) => q.eq("key", key))
+        .unique();
+    for (const link of refreshed) {
+      const key = mediaKey(link.url);
+      const row = await find(key);
+      if (!row) await ctx.db.insert("mediaLinks", { key, url: link.url, expiresAt: link.expiresAt });
+      else if (link.expiresAt >= row.expiresAt) {
+        await ctx.db.patch(row._id, {
+          url: link.url,
+          expiresAt: link.expiresAt,
+          failedAt: undefined,
+          retryAt: undefined,
+        });
+      }
+    }
+    for (const link of failed) {
+      const key = mediaKey(link.url);
+      const row = await find(key);
+      if (row) await ctx.db.patch(row._id, { failedAt: now, retryAt: link.retryAt });
+      else {
+        await ctx.db.insert("mediaLinks", {
+          key,
+          url: link.url,
+          expiresAt: link.expiresAt,
+          failedAt: now,
+          retryAt: link.retryAt,
+        });
+      }
+    }
+    if (rateLimitedUntil !== undefined) {
+      const row = await find(RATE_LIMIT_KEY);
+      const fields = { url: "", expiresAt: rateLimitedUntil, retryAt: rateLimitedUntil };
+      if (!row) await ctx.db.insert("mediaLinks", { key: RATE_LIMIT_KEY, ...fields });
+      else if (rateLimitedUntil > (row.retryAt ?? 0)) await ctx.db.patch(row._id, fields);
+    }
+  },
+});
+
+type RefreshResponse = { refreshed_urls?: { original: string; refreshed: string }[] };
+
+/** Discord's `retry_after` on a 429, in ms. A second if it doesn't say. */
+function retryAfterMs(body: string) {
+  try {
+    const seconds = (JSON.parse(body) as { retry_after?: unknown }).retry_after;
+    if (typeof seconds === "number" && Number.isFinite(seconds) && seconds > 0) return Math.ceil(seconds * 1000);
+  } catch {
+    // Not JSON.
+  }
+  return 1000;
+}
+
+/**
+ * When to ask again after a refresh call failed. A 4xx means Discord answered
+ * and refused, so wait an hour. A 429, a 5xx or a network error should pass,
+ * so the next look tries again after about a minute (a 429 waits at least
+ * Discord's `retry_after`, and holds every other refresh until then too).
+ */
+function failureWait(error: unknown, now: number): { retryAt: number; rateLimitedUntil?: number } {
+  if (error instanceof DiscordApiError) {
+    if (error.status === 429) {
+      const until = now + retryAfterMs(error.body);
+      return { retryAt: Math.max(until, now + RETRY_TEMPORARY_AFTER_MS), rateLimitedUntil: until };
+    }
+    if (error.status >= 400 && error.status < 500) return { retryAt: now + RETRY_REFUSED_AFTER_MS };
+  }
+  return { retryAt: now + RETRY_TEMPORARY_AFTER_MS };
+}
+
+/**
+ * Fresh links for the Discord files on these saved messages, for the ones
+ * that expire within an hour. The dashboard calls it when it shows them.
+ *
+ * A link Discord refused (deleted, say) isn't asked about again for an hour,
+ * and one that failed for a reason that should pass (network, 5xx, 429) for
+ * about a minute. `retry` lists links whose wait to skip: the board's "Try
+ * again". Those still go 50 to a call, and still wait out a 429.
+ */
+export const refreshMedia = action({
+  args: { ids: v.array(v.id("savedMessages")), retry: v.optional(v.array(v.string())) },
+  handler: async (
+    ctx,
+    { ids, retry = [] },
+  ): Promise<{ refreshed: number; failed: number; rateLimitedUntil?: number }> => {
+    if (ids.length > REFRESH_IDS_MAX) fail("TOO_MANY", `At most ${REFRESH_IDS_MAX} at a time.`);
+    if (retry.length > REFRESH_BATCH) fail("TOO_MANY", `At most ${REFRESH_BATCH} at a time.`);
+    const { links, rateLimitedUntil } = await ctx.runQuery(internal.saved.mediaToRefresh, { ids });
+    const now = Date.now();
+    const skipWait = new Set(retry.map(mediaKey));
+    const stale = links.filter(
+      (link) =>
+        needsRefresh(link.url, now, link.expiresAt) &&
+        (link.retryAt === undefined || link.retryAt <= now || skipWait.has(mediaKey(link.url))),
+    );
+    if (stale.length === 0) return { refreshed: 0, failed: 0 };
+
+    const refreshed: { url: string; expiresAt: number }[] = [];
+    const failed: { url: string; expiresAt: number; retryAt: number }[] = [];
+    // Discord said to slow down: don't ask until it's over, and the board shows names meanwhile.
+    let limitedUntil = rateLimitedUntil !== undefined && rateLimitedUntil > now ? rateLimitedUntil : undefined;
+    let newLimit: number | undefined;
+    for (const batch of chunks(stale, REFRESH_BATCH)) {
+      if (limitedUntil !== undefined) {
+        const retryAt = Math.max(limitedUntil, now + RETRY_TEMPORARY_AFTER_MS);
+        failed.push(...batch.map(({ url, expiresAt }) => ({ url, expiresAt, retryAt })));
+        continue;
+      }
+      try {
+        const response = await discordRequest<RefreshResponse>("/attachments/refresh-urls", {
+          method: "POST",
+          body: { attachment_urls: batch.map((link) => refreshableForm(link.url)) },
+          // Don't hold the board waiting out a 429: note it, and try on a later look.
+          rateLimitRetries: 0,
+        });
+        const fresh = new Map(
+          (response.refreshed_urls ?? []).map((entry) => [mediaKey(entry.original), entry.refreshed]),
+        );
+        for (const link of batch) {
+          const url = fresh.get(mediaKey(link.url));
+          const expiresAt = url ? mediaExpiry(url) : undefined;
+          if (url && expiresAt !== undefined && expiresAt > link.expiresAt) refreshed.push({ url, expiresAt });
+          else failed.push({ url: link.url, expiresAt: link.expiresAt, retryAt: now + RETRY_REFUSED_AFTER_MS });
+        }
+      } catch (error) {
+        console.error("Couldn't refresh saved media links", error);
+        const wait = failureWait(error, now);
+        failed.push(...batch.map(({ url, expiresAt }) => ({ url, expiresAt, retryAt: wait.retryAt })));
+        if (wait.rateLimitedUntil !== undefined) limitedUntil = newLimit = wait.rateLimitedUntil;
+      }
+    }
+    await ctx.runMutation(internal.saved.storeMediaLinks, { refreshed, failed, rateLimitedUntil: newLimit });
+    return { refreshed: refreshed.length, failed: failed.length, rateLimitedUntil: limitedUntil };
+  },
+});
+
+/** Fresh links are cleared this long after they expire. */
+const MEDIA_LINKS_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+const PRUNE_BATCH = 1000;
+
+/**
+ * Clear cached links that expired more than a week ago (crons.ts, daily).
+ * Nobody has looked at those files in that time, and a later look just asks
+ * Discord again. Removing a save doesn't remove its links, so this keeps
+ * `mediaLinks` from growing.
+ */
+export const pruneMediaLinks = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const old = await ctx.db
+      .query("mediaLinks")
+      .withIndex("by_expires", (q) => q.lt("expiresAt", Date.now() - MEDIA_LINKS_KEEP_MS))
+      .take(PRUNE_BATCH);
+    for (const row of old) await ctx.db.delete(row._id);
+    // More than one batch: carry on in a fresh transaction.
+    if (old.length === PRUNE_BATCH) await ctx.scheduler.runAfter(0, internal.saved.pruneMediaLinks, {});
   },
 });

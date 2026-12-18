@@ -19,8 +19,14 @@ export class DiscordApiError extends Error {
 
 export async function discordRequest<T>(
   path: string,
-  init: { method?: string; body?: unknown } = {},
+  init: {
+    method?: string;
+    body?: unknown;
+    /** How many times to wait out a 429 and try again before throwing it. */
+    rateLimitRetries?: number;
+  } = {},
 ): Promise<T> {
+  const retries = init.rateLimitRetries ?? 3;
   for (let attempt = 0; ; attempt++) {
     const response = await fetch(`${API}${path}`, {
       method: init.method ?? "GET",
@@ -32,7 +38,7 @@ export async function discordRequest<T>(
       },
       body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
     });
-    if (response.status === 429 && attempt < 3) {
+    if (response.status === 429 && attempt < retries) {
       const data = (await response.json().catch(() => ({}))) as {
         retry_after?: number;
       };

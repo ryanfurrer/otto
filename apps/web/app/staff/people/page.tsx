@@ -5,9 +5,10 @@ import { useMutation, useQuery } from "convex/react"
 import type { FunctionReturnType } from "convex/server"
 import { api } from "@repo/backend/convex/_generated/api"
 import { Icon } from "@/components/ui/icon"
-import { Copy01Icon, Add01Icon } from "@hugeicons/core-free-icons"
+import { Add01Icon, Copy01Icon, Delete02Icon, Key01Icon } from "@hugeicons/core-free-icons"
 
 import { UserAvatar } from "@/components/app/guild-avatar"
+import { RowActions } from "@/components/app/row-actions"
 import { StaffSetUpCard } from "@/components/app/staff-setup"
 import {
   AlertDialog,
@@ -18,7 +19,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/dialog"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
@@ -45,84 +46,87 @@ export default function StaffPeoplePage() {
   const data = useQuery(api.staff.people)
   const status = useQuery(api.staff.status)
   const [code, setCode] = React.useState<{ code: string; name: string } | null>(null)
+  // When the page opened, to tell expired setup codes apart. Codes last a day, so this doesn't need to tick.
+  const [now] = React.useState(() => Date.now())
 
   if (!data) return <Skeleton className="h-64" />
 
   return (
-    <>
-      <Card>
-        <CardHeader>
-          <CardTitle>Staff</CardTitle>
-          <CardDescription>
-            Staff can change limits and see usage. Only the owner adds and removes staff, and only the owner skips
-            limits.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col divide-y">
+    <div className="flex flex-col gap-10">
+      <div className="flex flex-col gap-6">
+        <p className="max-w-prose text-sm text-muted-foreground">
+          Staff can change limits and see usage. Only the owner adds and removes staff, and only the owner skips limits.
+        </p>
+        <ItemGroup>
           {data.people.map((person) => (
-            <PersonRow key={person.staffId} person={person} canEdit={data.canEdit} onCode={setCode} />
+            <PersonRow key={person.staffId} person={person} canEdit={data.canEdit} now={now} onCode={setCode} />
           ))}
-        </CardContent>
-      </Card>
+        </ItemGroup>
+      </div>
       {data.canEdit && <AddStaff onCode={setCode} />}
       {status && <StaffSetUpCard key={status.email} change needsCode={false} email={status.email} />}
       <CodeDialog code={code} onClose={() => setCode(null)} />
-    </>
+    </div>
   )
 }
 
 function PersonRow({
   person,
   canEdit,
+  now,
   onCode,
 }: {
   person: Person
   canEdit: boolean
+  now: number
   onCode: (code: { code: string; name: string }) => void
 }) {
   const newCode = useMutation(api.staff.newSetupCode)
   const remove = useMutation(api.staff.remove)
-  const expired = person.codeExpiresAt !== null && person.codeExpiresAt < Date.now()
+  const [removing, setRemoving] = React.useState(false)
+  const expired = person.codeExpiresAt !== null && person.codeExpiresAt < now
+
+  const makeCode = async () => {
+    try {
+      const { code } = await newCode({ staffId: person.staffId })
+      onCode({ code, name: person.name })
+    } catch (error) {
+      toast.add({ title: "Couldn't make a code", description: errorMessage(error), type: "error" })
+    }
+  }
 
   return (
-    <div className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
-      <UserAvatar name={person.name} avatarUrl={person.avatarUrl} className="size-8" />
-      <div className="flex min-w-0 flex-1 basis-52 flex-col">
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
+    <Item variant="outline">
+      <ItemMedia>
+        <UserAvatar name={person.name} avatarUrl={person.avatarUrl} className="size-10" />
+      </ItemMedia>
+      <ItemContent className="min-w-0">
+        <ItemTitle>
           <span className="truncate">{person.invited ? `@${person.name}` : person.name}</span>
-          {person.isOwner && <Badge>Owner</Badge>}
+          {person.isOwner && <Badge variant="secondary">Owner</Badge>}
           {!person.ready && (
             <Badge variant={expired ? "warning" : person.invited ? "info" : "outline"}>
               {expired ? "Code expired" : person.invited ? "Invited" : "Not set up yet"}
             </Badge>
           )}
-        </span>
-        <span className="truncate text-sm text-muted-foreground">
+        </ItemTitle>
+        <ItemDescription className="truncate">
           {person.email}
           {person.username && ` (@${person.username})`}
-        </span>
-      </div>
+        </ItemDescription>
+      </ItemContent>
       {canEdit && !person.isOwner && (
-        <div className="ms-11 flex gap-2 sm:ms-0">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={async () => {
-              try {
-                const { code } = await newCode({ staffId: person.staffId })
-                onCode({ code, name: person.name })
-              } catch (error) {
-                toast.add({ title: "Couldn't make a code", description: errorMessage(error), type: "error" })
-              }
-            }}
-          >
-            New setup code
-          </Button>
-          <AlertDialog>
-            <AlertDialogTrigger render={<Button variant="ghost" size="sm" />}>Remove</AlertDialogTrigger>
+        <>
+          <RowActions
+            actions={[
+              { label: "New setup code", icon: Key01Icon, onSelect: () => void makeCode() },
+              { label: "Remove", icon: Delete02Icon, onSelect: () => setRemoving(true), destructive: true },
+            ]}
+          />
+          <AlertDialog open={removing} onOpenChange={setRemoving}>
             <AlertDialogContent>
               <AlertDialogHeader>
-                <AlertDialogTitle>Remove {person.name} from staff?</AlertDialogTitle>
+                <AlertDialogTitle>Remove {person.name}?</AlertDialogTitle>
                 <AlertDialogDescription>
                   They lose the staff area right away, and their staff email and password stop working.
                 </AlertDialogDescription>
@@ -134,7 +138,7 @@ function PersonRow({
                   onClick={async () => {
                     try {
                       await remove({ staffId: person.staffId })
-                      toast.add({ title: `${person.name} removed from staff`, type: "success" })
+                      toast.add({ title: `Removed ${person.name}`, type: "success" })
                     } catch (error) {
                       toast.add({ title: "Couldn't remove", description: errorMessage(error), type: "error" })
                     }
@@ -145,9 +149,9 @@ function PersonRow({
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
-        </div>
+        </>
       )}
-    </div>
+    </Item>
   )
 }
 
@@ -158,7 +162,7 @@ function AddStaff({ onCode }: { onCode: (code: { code: string; name: string }) =
   const [pending, setPending] = React.useState(false)
 
   return (
-    <Card>
+    <Card variant="plain">
       <CardHeader>
         <CardTitle>Add staff</CardTitle>
         <CardDescription>

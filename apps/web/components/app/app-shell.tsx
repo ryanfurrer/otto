@@ -1,15 +1,17 @@
 "use client"
 
 import * as React from "react"
+import { createPortal } from "react-dom"
 import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useConvexAuth } from "convex/react"
+import { cn } from "@/lib/utils"
 import { Icon } from "@/components/ui/icon"
 import { ArrowUpRight01Icon } from "@hugeicons/core-free-icons"
 
 import { BrandMenu } from "@/components/app/brand-menu"
-import { CommandPalette } from "@/components/app/command-palette"
+import { CommandPalette, SearchButton } from "@/components/app/command-palette"
 import { useMode, type Mode } from "@/components/app/mode"
 import { ModeTabs } from "@/components/app/mode-tabs"
 import { SignInMenu } from "@/components/app/sign-in-menu"
@@ -42,10 +44,22 @@ export type NavItem = {
 }
 export type NavGroup = { label: string | null; items: NavItem[] }
 
+const PageBarSlot = React.createContext<HTMLElement | null>(null)
+
 /**
- * The frame every dashboard page shares: the sidebar (Admin / Member tabs and
- * the server switcher on top, the page's links, Otto's logo at the bottom
- * linking home) and the top bar (page title, search, account). `mode` sets the colors
+ * A full-width bar under the top bar, like a page's section tabs. It sticks to
+ * the top of the window as the page scrolls. Give it its own side padding
+ * (`px-4 md:px-6`, the same as the page's) and a bottom border.
+ */
+export function PageBar({ children }: { children: React.ReactNode }) {
+  const slot = React.useContext(PageBarSlot)
+  return slot ? createPortal(children, slot) : null
+}
+
+/**
+ * The frame every dashboard page shares: the sidebar (Admin / Member tabs, the
+ * server switcher and Search on top, the page's links, Otto's logo at the
+ * bottom linking home) and the top bar (page title, account). `mode` sets the colors
  * and which tab is on; `guildId` is the server the page is about, so switching
  * mode can stay on it.
  */
@@ -80,6 +94,7 @@ export function AppShell({
   useMode(mode)
   useRememberPlace(place)
   const { isAuthenticated, isLoading } = useConvexAuth()
+  const [barSlot, setBarSlot] = React.useState<HTMLDivElement | null>(null)
   // The logo goes to the home of the mode you're in, not the landing page. Signed out (a public Server
   // Hub), there's no home of your own, so it goes to the landing page.
   const home =
@@ -95,28 +110,33 @@ export function AppShell({
 
   return (
     <div data-mode={mode === "manage" ? undefined : "member"} className="contents">
-      <SidebarProvider>
-        <AppSidebar
-          tabs={mode === "staff" ? undefined : <ModeTabs mode={mode} guildId={guildId} />}
-          switcher={switcher}
-          groups={groups}
-          active={active}
-          footer={footer}
-          home={home}
-        />
-        <SidebarInset>
-          <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
-            <SidebarTrigger />
-            <h1 className="truncate text-sm font-medium">{title}</h1>
-            <div className="ms-auto flex items-center gap-2">
-              {actions}
-              <CommandPalette mode={mode} guildId={guildId} groups={groups} />
-              {isAuthenticated ? <UserMenu /> : !isLoading && <SignInMenu here />}
-            </div>
-          </header>
-          <main className="flex flex-1 flex-col gap-6 p-4 md:p-6">{children}</main>
-        </SidebarInset>
-      </SidebarProvider>
+      <CommandPalette mode={mode} guildId={guildId} groups={groups}>
+        <SidebarProvider>
+          <AppSidebar
+            tabs={mode === "staff" ? undefined : <ModeTabs mode={mode} guildId={guildId} />}
+            switcher={switcher}
+            groups={groups}
+            active={active}
+            footer={footer}
+            home={home}
+          />
+          <SidebarInset>
+            <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
+              <SidebarTrigger />
+              <h1 className="truncate text-sm font-medium">{title}</h1>
+              <div className="ms-auto flex items-center gap-2">
+                {actions}
+                <HeaderSearch />
+                {isAuthenticated ? <UserMenu /> : !isLoading && <SignInMenu here />}
+              </div>
+            </header>
+            <div ref={setBarSlot} className="sticky top-0 z-10" />
+            <main className="flex flex-1 flex-col gap-6 p-4 md:p-6">
+              <PageBarSlot.Provider value={barSlot}>{children}</PageBarSlot.Provider>
+            </main>
+          </SidebarInset>
+        </SidebarProvider>
+      </CommandPalette>
     </div>
   )
 }
@@ -147,6 +167,9 @@ function AppSidebar({
         {tabs}
         <SidebarMenu>
           <SidebarMenuItem>{switcher}</SidebarMenuItem>
+          <SidebarMenuItem>
+            <SearchButton variant="sidebar" />
+          </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
@@ -183,4 +206,10 @@ function AppSidebar({
       </SidebarFooter>
     </Sidebar>
   )
+}
+
+/** Search sits in the sidebar. When the sidebar is out of view (phones, or collapsed on desktop), an icon shows here instead. */
+function HeaderSearch() {
+  const { state } = useSidebar()
+  return <SearchButton variant="icon" className={cn(state === "expanded" && "md:hidden")} />
 }

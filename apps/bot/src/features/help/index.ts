@@ -74,7 +74,8 @@ export function helpEmbed(guild: Guild, info: HelpInfo, { managers }: { managers
     name: "Reminders",
     value:
       `${command(guild, "remind me")} sets one, or say \`@Otto remind me in 2 hours to stretch\`. ` +
-      "To be reminded about a message, right-click it and pick **Apps → Remind me about this**.",
+      "To be reminded about a message, right-click it and pick **Apps → Remind me about this**. " +
+      `${command(guild, "remind settings")} sets where they go off and who sees Otto's reply.`,
   });
 
   if (info.personalActions) {

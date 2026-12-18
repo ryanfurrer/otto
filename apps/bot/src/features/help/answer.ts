@@ -1,5 +1,6 @@
 import type { Message } from "discord.js";
 import { api, convex, errorMessage, secret } from "../../core/convex";
+import { makeRateable } from "../../core/ratings";
 
 /** How much of the channel goes along with a question. Matches ANSWER_CONTEXT in the backend. */
 const RECENT = { messages: 10, minutes: 30 };
@@ -66,7 +67,12 @@ export async function answerMention(message: Message<true>, question: string): P
       ...(replyingTo ? { replyingTo } : {}),
     });
     if (result.kind === "none") return false;
-    await reply(result.kind === "ai" ? linkChannels(message, result.text) : result.text);
+    if (result.kind === "ai") {
+      // AI answers can be rated like summaries; saved replies are the server's own words.
+      makeRateable(await reply(linkChannels(message, result.text)), "ai answer");
+    } else {
+      await reply(result.text);
+    }
     return true;
   } catch (error) {
     await reply(errorMessage(error)).catch(() => {});

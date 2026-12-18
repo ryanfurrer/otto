@@ -16,6 +16,7 @@ import {
 } from "@hugeicons/core-free-icons"
 
 import { AddOttoButton } from "@/components/app/add-otto"
+import { CommandPalette, SearchButton } from "@/components/app/command-palette"
 import { BackLink } from "@/components/app/links"
 import { StarGlyph, useFavorite } from "@/components/app/favorite"
 import { useCopyHubLink } from "@/components/app/copy-leaderboard-link"
@@ -53,7 +54,14 @@ export default function ServersPage() {
   return (
     <div className="flex min-h-svh flex-col">
       <title>Your servers</title>
-      <SiteHeader>{isAuthenticated && <UserMenu />}</SiteHeader>
+      <SiteHeader>
+        {isAuthenticated && (
+          <CommandPalette mode="manage" groups={[]}>
+            <SearchButton variant="icon" />
+            <UserMenu />
+          </CommandPalette>
+        )}
+      </SiteHeader>
       <main className="flex flex-1 flex-col items-center px-4 py-10 sm:px-6">
         {isLoading ? (
           <Spinner />
@@ -181,7 +189,7 @@ function ServerTile({ guild, favorite }: { guild: ManagedGuild; favorite: boolea
       className="relative flex w-full min-w-0 flex-col items-center gap-3.5 rounded-2xl border bg-card px-2 pt-5 pb-4 text-center transition-colors outline-none hover:bg-muted/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:border-ring sm:px-3"
     >
       {star.favorite && (
-        <span className="absolute end-2.5 top-2.5 text-muted-foreground">
+        <span className="absolute end-2.5 top-2.5">
           <StarGlyph on className="size-3.5" />
           <span className="sr-only">Favorite</span>
         </span>
@@ -358,7 +366,7 @@ function AddOttoPanel() {
           ) : shown.length === 0 ? (
             <p className="trim-y text-sm text-muted-foreground">No servers match &quot;{search}&quot;.</p>
           ) : (
-            <ul className="-me-2 flex min-h-0 flex-col gap-3 overflow-y-auto pe-2">
+            <ul className="flex min-h-0 flex-col gap-3 overflow-y-auto pe-2">
               {shown.map((guild) => (
                 <li key={guild.id} className="flex min-w-0 items-center gap-3">
                   <GuildAvatar name={guild.name} iconUrl={guild.iconUrl} className="size-7" />
