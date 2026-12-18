@@ -7,10 +7,31 @@
 export const REPLY_LIMITS = {
   name: 60,
   trigger: 100,
-  triggers: 10,
-  /** Discord's message limit, less room for nothing else. */
+  /** Phrases per reply. Matching is a plain substring check per phrase, so this only limits how long the editor gets. */
+  triggers: 25,
+  /**
+   * Discord's message limit. It counts UTF-16 code units, the same as
+   * `String.length`: an emoji like 🙂 is 2, and a flag or 🧑‍💻 more. The
+   * dashboard and the server both check `.length`, so they agree with Discord.
+   */
   reply: 2000,
 } as const;
+
+/** The first `max` UTF-16 code units of `text`, without cutting an emoji or other pair in half. */
+export function sliceUnits(text: string, max: number) {
+  if (text.length <= max) return text;
+  const last = text.charCodeAt(max - 1);
+  // A high surrogate at the end would be half a character: drop it.
+  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? max - 1 : max);
+}
+
+/** Phrases from pasted text: split on commas and new lines, tidied, empty ones dropped. */
+export function splitPhrases(text: string) {
+  return text
+    .split(/[,\r\n]+/)
+    .map((piece) => piece.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+}
 
 /** Lowercase, accents and punctuation gone, single spaces. "How do I get ARTIST?!" → "how do i get artist". */
 export function normalizeForMatch(text: string) {
@@ -50,7 +71,7 @@ export function cleanTriggers(triggers: string[]) {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const raw of triggers) {
-    const trigger = raw.replace(/\s+/g, " ").trim().slice(0, REPLY_LIMITS.trigger);
+    const trigger = sliceUnits(raw.replace(/\s+/g, " ").trim(), REPLY_LIMITS.trigger);
     const key = normalizeForMatch(trigger);
     if (!key || seen.has(key)) continue;
     seen.add(key);

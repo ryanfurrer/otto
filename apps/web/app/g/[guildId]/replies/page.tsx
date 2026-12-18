@@ -13,6 +13,7 @@ import {
   normalizeForMatch,
   REPLY_LIMITS,
 } from "@repo/backend/convex/lib/replies"
+import { insertAtCursor } from "@/lib/insert-at-cursor"
 import { Icon } from "@/components/ui/icon"
 import {
   Add01Icon,
@@ -41,6 +42,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
+import { EmojiField, EmojiText } from "@/components/app/emoji"
 import { PhraseInput } from "@/components/app/phrase-input"
 import { Button } from "@/components/ui/button"
 import {
@@ -90,10 +92,16 @@ export default function SavedRepliesPage() {
     <div className="flex max-w-3xl flex-col gap-10">
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <p className="max-w-prose text-sm text-muted-foreground">
-            When someone @mentions Otto, it checks your saved replies first. Each one listens for a few phrases and
-            always gives the same answer, with no AI. A reply can also be just for chosen members.
-          </p>
+          <div className="flex max-w-prose flex-col gap-2 text-sm text-pretty text-muted-foreground">
+            <p>
+              When someone @mentions Otto, it checks your saved replies first. Each one listens for a few phrases and
+              always gives the same answer, with no AI. A reply can also be just for chosen members.
+            </p>
+            <p>
+              A saved reply only fires when the message starts with @Otto, or replies to one of Otto&apos;s own
+              messages. A mention in the middle of a message only sets off replies for chosen members.
+            </p>
+          </div>
           {data && data.replies.length > 0 && newButton}
         </div>
 
@@ -216,6 +224,9 @@ function TryQuestion({ data }: { data: Data }) {
 
 // ------------------------------------------------------------ list
 
+/** Phrases a list row shows. The rest are behind Edit, so a reply with many doesn't fill the page. */
+const LISTED_PHRASES = 12
+
 /** A reply without Discord's markdown marks, for the one-line preview in the list. */
 function plainText(text: string) {
   return text
@@ -262,15 +273,22 @@ function ReplyRow({ reply }: { reply: Reply }) {
               {member.name}
             </Badge>
           ))}
-          {reply.triggers.map((trigger) => (
+          {reply.triggers.slice(0, LISTED_PHRASES).map((trigger) => (
             <Badge key={trigger} variant="secondary" className="font-normal">
               {trigger}
             </Badge>
           ))}
+          {reply.triggers.length > LISTED_PHRASES && (
+            <Badge variant="outline" className="font-normal">
+              +{reply.triggers.length - LISTED_PHRASES} more
+            </Badge>
+          )}
         </div>
         {/* One line, cut with an ellipsis. A line clamp hides the rest on a second line, where an emoji pokes
             up into the clip margin, and it pulls the next line closer. */}
-        <ItemDescription className="line-clamp-none truncate text-nowrap">{plainText(reply.reply)}</ItemDescription>
+        <ItemDescription className="line-clamp-none truncate text-nowrap">
+          <EmojiText text={plainText(reply.reply)} />
+        </ItemDescription>
         {forMembers && <ItemDescription>{memberRule(reply)}</ItemDescription>}
       </ItemContent>
       <RowActions
@@ -429,6 +447,26 @@ function ReplyDialog({
     }
   }
 
+  // Emoji go in where the cursor was, and the cursor ends up after them.
+  const replyBox = React.useRef<HTMLTextAreaElement>(null)
+  const caret = React.useRef<number | null>(null)
+  const insertEmoji = (emoji: string) => {
+    const box = replyBox.current
+    const at = insertAtCursor(
+      draft.reply,
+      box?.selectionStart ?? draft.reply.length,
+      box?.selectionEnd ?? draft.reply.length,
+      emoji
+    )
+    caret.current = at.caret
+    setDraft({ ...draft, reply: at.text })
+  }
+  React.useLayoutEffect(() => {
+    if (caret.current === null) return
+    replyBox.current?.setSelectionRange(caret.current, caret.current)
+    caret.current = null
+  }, [draft.reply])
+
   const channelNames = React.useMemo(() => resources?.allChannels.map((c) => c.name) ?? [], [resources])
   const tooLong = draft.reply.length > REPLY_LIMITS.reply
   const forMembers = draft.who === "members"
@@ -543,12 +581,20 @@ function ReplyDialog({
               <Field>
                 <div className="flex items-center justify-between gap-2">
                   <FieldLabel htmlFor={`reply-phrases-${id}`}>Listen for</FieldLabel>
-                  <SuggestPhrases
-                    draft={draft}
-                    onSuggested={(phrases) =>
-                      setDraft((d) => ({ ...d, triggers: [...d.triggers, ...phrases].slice(0, REPLY_LIMITS.triggers) }))
-                    }
-                  />
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {draft.triggers.length} of {REPLY_LIMITS.triggers}
+                    </span>
+                    <SuggestPhrases
+                      draft={draft}
+                      onSuggested={(phrases) =>
+                        setDraft((d) => ({
+                          ...d,
+                          triggers: [...d.triggers, ...phrases].slice(0, REPLY_LIMITS.triggers),
+                        }))
+                      }
+                    />
+                  </div>
                 </div>
                 <PhraseInput
                   id={`reply-phrases-${id}`}
@@ -562,13 +608,24 @@ function ReplyDialog({
                 <FieldDescription>
                   {forMembers
                     ? "Optional. Leave it empty to reply to anything they say to Otto."
-                    : "Otto replies when an @Otto message includes one of these. Capitals and punctuation don't matter."}
+                    : "Otto replies when an @Otto message includes one of these. Capitals and punctuation don't matter. To add many at once, paste a list with commas or one phrase per line."}
                 </FieldDescription>
               </Field>
               <Field>
-                <FieldLabel htmlFor={`reply-text-${id}`}>Reply</FieldLabel>
+                <div className="flex items-center justify-between gap-2">
+                  <FieldLabel htmlFor={`reply-text-${id}`}>Reply</FieldLabel>
+                  <EmojiField
+                    compact
+                    animated
+                    value=""
+                    placeholder="Add emoji"
+                    finalFocus={replyBox}
+                    onChange={insertEmoji}
+                  />
+                </div>
                 <Textarea
                   id={`reply-text-${id}`}
+                  ref={replyBox}
                   value={draft.reply}
                   className="min-h-24"
                   placeholder="Post 3 pieces in #art-showcase, then ask in #mod-help."

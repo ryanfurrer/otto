@@ -220,8 +220,15 @@ Work items (Linear issues) use `outline` until they're started, `info` in progre
 
 Forms use `Field`, `FieldLabel`, `FieldDescription` and `FieldGroup`. A list of short
 text items (trigger phrases, a tracker's phrases) is a `PhraseInput`
-(`components/app/phrase-input.tsx`): chips, with Enter or a comma adding one. A switch beside its
-label uses `Field orientation="horizontal"`.
+(`components/app/phrase-input.tsx`): chips, with Enter or a comma adding one, and a pasted list
+(commas or one per line) adding them all. A form with a phrase limit shows "3 of 25" beside the
+label (`REPLY_LIMITS.triggers`). A switch beside its label uses `Field orientation="horizontal"`.
+
+**Emoji in text.** A text field that takes emoji (a saved reply) has a small "Add emoji" button
+in its label row: `EmojiField compact animated`, the same picker trackers use, with
+`insertAtCursor` (`lib/insert-at-cursor.ts`) putting the emoji where the cursor was and
+`finalFocus` sending focus back to the field. Show saved text with `EmojiText`
+(`components/app/emoji.tsx`) so emoji are images, like the preview, not the OS font.
 
 **Pickers.** Roles, channels and members use `RolePicker`, `ChannelPicker` and
 `MemberPicker` (`components/app/pickers.tsx`): chips in a box, with a list to add more.
