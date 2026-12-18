@@ -498,9 +498,10 @@ export default defineSchema({
     .index("by_tracker", ["trackerId"]),
 
   /**
-   * Reaction trackers: each emoji's uses across everyone on one board (a
-   * tracker's period bucket), so leaderboards read one row instead of adding
-   * up every person's. Kept in step with the per-person breakdowns in
+   * Reaction trackers with more than one emoji: each emoji's uses across
+   * everyone on one board (a tracker's period bucket), so leaderboards read
+   * one row instead of adding up every person's. Single-emoji trackers keep
+   * none: their one emoji's total is the board's. Kept in step with the per-person breakdowns in
    * trackerTotals by `adjustTotals`: always their sum.
    */
   trackerEmojiTotals: defineTable({

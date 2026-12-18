@@ -24,7 +24,7 @@ import {
   vPeriod,
   type Period,
 } from "./lib/periods";
-import { trackerEmojis, trackerKind } from "./trackers";
+import { keepsBoardTotals, trackerEmojis, trackerKind } from "./trackers";
 
 /**
  * What the signed-in web viewer knows about their place in a server, from the
@@ -291,11 +291,11 @@ export const get = query({
 
     const entries = await rankedEntries(ctx, tracker._id, args.period, bucket, limit);
     const board = boardTracker(tracker);
-    // One read: the totals are kept as reactions are counted.
-    const emojiTotals =
-      board.kind === "reaction" && board.emojis.length > 1
-        ? await boardEmojiTotals(ctx, tracker._id, args.period, bucket)
-        : null;
+    // One read: the totals are kept as reactions are counted. Single-emoji
+    // trackers keep none; their one emoji's total is the board's.
+    const emojiTotals = keepsBoardTotals(tracker)
+      ? await boardEmojiTotals(ctx, tracker._id, args.period, bucket)
+      : null;
 
     return {
       tracker: board,

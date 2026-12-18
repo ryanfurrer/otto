@@ -463,13 +463,151 @@ test("a tracker page and a leaderboard read the same totals", async () => {
   expect(summary.emojis).toEqual((await board(t, guildId, "all")).emojiTotals);
 });
 
-test("single-emoji trackers don't show board totals", async () => {
+/** All of the tracker's kept emoji totals rows. */
+const boardRows = (t: Backend, trackerId: Id<"trackers">) =>
+  t.run((ctx) =>
+    ctx.db
+      .query("trackerEmojiTotals")
+      .withIndex("by_board", (q) => q.eq("trackerId", trackerId))
+      .collect(),
+  );
+
+type Manager = Awaited<ReturnType<typeof asManager>>;
+const setEmojis = (as: Manager, guildId: string, trackerId: Id<"trackers">, emojis: string[]) =>
+  as.mutation(api.trackers.update, { guildId, trackerId, emojis });
+
+test("single-emoji trackers keep no board totals and don't show them", async () => {
   const t = newBackend();
   const guildId = await addGuild(t);
   const kudos = await addKudos(t, guildId);
-  await t.run((ctx) => ctx.db.patch(kudos, { extraEmojis: [] }));
+  await t.run((ctx) => ctx.db.patch(kudos, { extraEmojis: undefined }));
   await reactTo(t, guildId, "🙌", "fan1", "author1", "m1");
+  await reactTo(t, guildId, "🙌", "fan2", "author2", "m2");
+  await unreact(t, guildId, "🙌", "fan2", "m2");
+  expect(await boardRows(t, kudos)).toEqual([]);
+  // People's rows still get their breakdown, ready for a second emoji.
+  const rows = await t.run((ctx) => ctx.db.query("trackerTotals").collect());
+  expect(rows.every((r) => r.emojis !== undefined)).toBe(true);
+
   expect((await board(t, guildId, "all")).emojiTotals).toBeNull();
+  const as = await asManager(t, guildId);
+  const summary = await as.query(api.trackers.summary, { guildId, trackerId: kudos });
+  expect(summary).toEqual({ total: 1, people: 1, emojis: null });
+});
+
+test("backfills, recounts and fills keep no totals for single-emoji trackers", async () => {
+  vi.useFakeTimers();
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const kudos = await addKudos(t, guildId);
+  await t.run((ctx) => ctx.db.patch(kudos, { extraEmojis: undefined }));
+  await reactTo(t, guildId, "🙌", "fan1", "author1", "m1");
+  const backfillId = await t.run((ctx) =>
+    ctx.db.insert("backfills", {
+      guildId,
+      trackerId: kudos,
+      status: "running",
+      channelIndex: 0,
+      scanned: 0,
+      counted: 0,
+      skipped: [],
+      startedAt: Date.now(),
+      updatedAt: Date.now(),
+    }),
+  );
+  await t.mutation(internal.backfill.record, {
+    backfillId,
+    events: [
+      { messageId: "m2", channelId: "c1", reactorId: "fan2", targetId: "author2", at: Date.now(), emojis: ["🙌"] },
+    ],
+    profiles: [],
+    timezone: "America/Chicago",
+    weekStart: "monday",
+  });
+  await t.mutation(internal.trackers.rebuildTracker, { trackerId: kudos, phase: "clear" });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  await t.mutation(internal.trackers.fillEmojiBreakdowns, {});
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(await t.mutation(internal.trackers.fillEmojiTotals, {})).toEqual({ started: 0 });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  // A big board's first write doesn't add it up in the background either.
+  await addRows(t, guildId, kudos, "all", "all", 60, [{ emoji: "🙌", count: 1 }]);
+  await reactTo(t, guildId, "🙌", "fan3", "author3", "m3");
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(await boardRows(t, kudos)).toEqual([]);
+});
+
+test("adding a second emoji adds up every board, past ones too", async () => {
+  vi.useFakeTimers();
+  // Monday, November 30, at noon in Chicago.
+  vi.setSystemTime(new Date("2026-11-30T18:00:00Z"));
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const kudos = await addKudos(t, guildId);
+  await t.run((ctx) => ctx.db.patch(kudos, { extraEmojis: undefined }));
+  await reactTo(t, guildId, "🙌", "fan1", "author1", "m1");
+  // The next week.
+  vi.setSystemTime(new Date("2026-12-08T18:00:00Z"));
+  await reactTo(t, guildId, "🙌", "fan2", "author2", "m2");
+  expect(await boardRows(t, kudos)).toEqual([]);
+
+  const as = await asManager(t, guildId);
+  await setEmojis(as, guildId, kudos, ["🙌", "👏"]);
+  // Counting before the job runs adds up the boards it touches from their rows.
+  await reactTo(t, guildId, "👏", "fan3", "author2", "m3");
+  expect(sorted((await boardRow(t, kudos, "all", "all"))?.emojis)).toEqual([
+    { emoji: "👏", count: 1 },
+    { emoji: "🙌", count: 2 },
+  ]);
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+  expect(sorted((await board(t, guildId, "all")).emojiTotals ?? undefined)).toEqual([
+    { emoji: "👏", count: 1 },
+    { emoji: "🙌", count: 2 },
+  ]);
+  // Last week's board, which nothing has counted into since.
+  expect((await board(t, guildId, "week", { date: "2026-11-30" })).emojiTotals).toEqual([{ emoji: "🙌", count: 1 }]);
+  await expectTotalsMatchRows(t, kudos);
+});
+
+test("going back to one emoji drops the totals", async () => {
+  vi.useFakeTimers();
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const kudos = await addKudos(t, guildId);
+  const as = await asManager(t, guildId);
+  await reactTo(t, guildId, "🙌", "fan1", "author1", "m1");
+  await reactTo(t, guildId, "👏", "fan2", "author2", "m2");
+  expect((await boardRows(t, kudos)).length).toBeGreaterThan(0);
+
+  await setEmojis(as, guildId, kudos, ["🙌"]);
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(await boardRows(t, kudos)).toEqual([]);
+  await reactTo(t, guildId, "🙌", "fan3", "author1", "m3");
+  expect(await boardRows(t, kudos)).toEqual([]);
+  expect((await board(t, guildId, "all")).emojiTotals).toBeNull();
+});
+
+test("switching back and forth before the job runs still ends up right", async () => {
+  vi.useFakeTimers();
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const kudos = await addKudos(t, guildId);
+  const as = await asManager(t, guildId);
+  await reactTo(t, guildId, "🙌", "fan1", "author1", "m1");
+  await reactTo(t, guildId, "👏", "fan2", "author2", "m2");
+  await setEmojis(as, guildId, kudos, ["🙌"]);
+  // Counted while the tracker had one emoji: its stale totals rows don't change.
+  await reactTo(t, guildId, "🙌", "fan3", "author1", "m3");
+  await reactTo(t, guildId, "🙌", "fan4", "author3", "m4");
+  await setEmojis(as, guildId, kudos, ["🙌", "👏"]);
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+  expect(sorted((await board(t, guildId, "all")).emojiTotals ?? undefined)).toEqual([
+    { emoji: "👏", count: 1 },
+    { emoji: "🙌", count: 3 },
+  ]);
+  await expectTotalsMatchRows(t, kudos);
 });
 
 test("phrase trackers keep no board totals", async () => {
