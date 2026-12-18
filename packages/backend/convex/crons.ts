@@ -88,6 +88,12 @@ crons.daily(
 );
 
 crons.daily(
+  "clear saved media links expired over a week",
+  { hourUTC: 11, minuteUTC: 45 },
+  internal.saved.pruneMediaLinks,
+);
+
+crons.daily(
   "prune old ai call records",
   { hourUTC: 11, minuteUTC: 30 },
   internal.aiUsage.prune,

@@ -39,6 +39,7 @@ import type * as lib_favorites from "../lib/favorites.js";
 import type * as lib_feedbackIssue from "../lib/feedbackIssue.js";
 import type * as lib_functions from "../lib/functions.js";
 import type * as lib_limits from "../lib/limits.js";
+import type * as lib_media from "../lib/media.js";
 import type * as lib_periods from "../lib/periods.js";
 import type * as lib_phrase from "../lib/phrase.js";
 import type * as lib_ratings from "../lib/ratings.js";
@@ -105,6 +106,7 @@ declare const fullApi: ApiFromModules<{
   "lib/feedbackIssue": typeof lib_feedbackIssue;
   "lib/functions": typeof lib_functions;
   "lib/limits": typeof lib_limits;
+  "lib/media": typeof lib_media;
   "lib/periods": typeof lib_periods;
   "lib/phrase": typeof lib_phrase;
   "lib/ratings": typeof lib_ratings;
