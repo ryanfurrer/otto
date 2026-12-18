@@ -1,12 +1,10 @@
 /**
  * Trackers that read message text: phrase trackers count messages that
- * contain a phrase ("ayo wtf"), and emoji use trackers count messages that use
- * an emoji (💀). Matching happens here, so message text never leaves the bot;
- * Convex only hears about messages that match (or used to, after an edit or
- * delete).
+ * contain a phrase ("ayo wtf"), match the tracker's pattern, or both, and emoji
+ * use trackers count messages that use an emoji (💀). Matching happens here,
+ * so message text never leaves the bot; Convex only hears about messages that
+ * match (or used to, after an edit or delete).
  */
-import { trackerEmojisIn } from "@repo/backend/convex/lib/emojiText";
-import { matchesPhrase } from "@repo/backend/convex/lib/phrase";
 import {
   Events,
   MessageType,
@@ -17,6 +15,7 @@ import {
 import { api, convex, secret } from "../../core/convex";
 import { on } from "../../core/types";
 import { phraseTrackers, readsMessages, usedEmojiKeys } from "./live";
+import { matchMessage } from "./match";
 import { channelPath } from "./shared";
 
 type AnyMessage = OmitPartialGroupDMChannel<Message | PartialMessage>;
@@ -32,10 +31,7 @@ function countable(message: Message) {
 
 /** What the text matches: phrase trackers, and the emoji use trackers' emoji it uses. */
 function matching(guildId: string, content: string) {
-  const phrases = phraseTrackers(guildId).filter((t) =>
-    t.phrases.some((phrase) => matchesPhrase(content, phrase, t.matchCase)),
-  );
-  return { trackerIds: phrases.map((t) => t.id), emojis: trackerEmojisIn(content, usedEmojiKeys(guildId)) };
+  return matchMessage(content, phraseTrackers(guildId), usedEmojiKeys(guildId));
 }
 
 type Match = ReturnType<typeof matching>;

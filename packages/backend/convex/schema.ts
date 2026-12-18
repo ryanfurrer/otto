@@ -423,6 +423,19 @@ export default defineSchema({
     phrase: v.optional(v.string()),
     /** Phrase trackers: more phrases that count the same as `phrase`. */
     extraPhrases: v.optional(v.array(v.string())),
+    /**
+     * Phrase trackers: a regular expression to look for, beside the phrases or
+     * instead of them (then `phrase` and `extraPhrases` are unset). A message
+     * counts once if it says a phrase or matches. Checked for speed before
+     * it's saved; see lib/pattern.ts.
+     */
+    pattern: v.optional(v.string()),
+    /**
+     * Phrase trackers: messages to try the phrases and pattern on, with
+     * whether each should count. From "Build with AI" or typed in. Up to 20
+     * (lib/trackerLists.ts). Only the dashboard's tester uses them.
+     */
+    testMessages: v.optional(v.array(v.object({ text: v.string(), shouldCount: v.boolean() }))),
     /** Phrase trackers: match upper/lower case exactly. Default: ignore case. */
     matchCase: v.optional(v.boolean()),
     /**

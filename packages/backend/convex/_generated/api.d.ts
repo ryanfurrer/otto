@@ -43,6 +43,7 @@ import type * as lib_functions from "../lib/functions.js";
 import type * as lib_limits from "../lib/limits.js";
 import type * as lib_linear from "../lib/linear.js";
 import type * as lib_media from "../lib/media.js";
+import type * as lib_pattern from "../lib/pattern.js";
 import type * as lib_periods from "../lib/periods.js";
 import type * as lib_phrase from "../lib/phrase.js";
 import type * as lib_postFailures from "../lib/postFailures.js";
@@ -118,6 +119,7 @@ declare const fullApi: ApiFromModules<{
   "lib/limits": typeof lib_limits;
   "lib/linear": typeof lib_linear;
   "lib/media": typeof lib_media;
+  "lib/pattern": typeof lib_pattern;
   "lib/periods": typeof lib_periods;
   "lib/phrase": typeof lib_phrase;
   "lib/postFailures": typeof lib_postFailures;

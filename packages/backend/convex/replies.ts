@@ -22,6 +22,7 @@ import { answerQuestion, claudeConfigured } from "./lib/claude";
 import { DiscordApiError, discordRequest, userAvatarUrl } from "./lib/discord";
 import { botAction, botMutation, botQuery, fail, getGuild, managerAction, managerMutation, managerQuery } from "./lib/functions";
 import { isOwner, limit } from "./lib/limits";
+import { matchText } from "./lib/pattern";
 import {
   cleanMemberName,
   cleanTriggers,
@@ -249,7 +250,7 @@ export const forAnswer = internalQuery({
     const setup = trackers.map((t) => {
       const how =
         trackerKind(t) === "phrase"
-          ? `counts messages that say ${trackerPhrases(t).map((p) => `"${p}"`).join(" or ")}`
+          ? `counts messages that ${matchText({ phrases: trackerPhrases(t), pattern: t.pattern })}`
           : trackerKind(t) === "emojiUse"
             ? `counts who uses ${trackerEmojis(t).map((e) => e.emojiDisplay).join(" or ")} in messages most`
             : `counts ${trackerEmojis(t).map((e) => e.emojiDisplay).join(" or ")} reactions`;

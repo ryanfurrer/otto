@@ -12,7 +12,9 @@ import { Add01Icon, Alert02Icon, ArrowRight01Icon, TallyFiveIcon } from "@hugeic
 import { CopyLeaderboardLink } from "@/components/app/copy-leaderboard-link"
 import { ROW_ACTIONS_BELOW_ON_PHONES } from "@/components/app/row-actions"
 import { EmojiField, EmojiGlyph } from "@/components/app/emoji"
-import { phraseList, trackerLabel, usesText } from "@/components/app/leaderboard-view"
+import { trackerLabel, usesText } from "@/components/app/leaderboard-view"
+import { matchText } from "@repo/backend/convex/lib/pattern"
+import { EMPTY_MATCH, matchChanges, MatchFields, matchProblem } from "@/components/app/trackers/match-fields"
 import { useGuild } from "@/components/app/guild-context"
 import { usePostProblemText } from "@/components/app/post-problems"
 import { atLimit, ListLimitFooter } from "@/components/app/list-limit"
@@ -31,7 +33,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -141,7 +143,7 @@ export default function TrackersPage() {
                     {tracker.description && <p className="text-sm">{tracker.description}</p>}
                     <ItemDescription>
                       {tracker.kind === "phrase"
-                        ? `Counts messages that say ${phraseList(tracker.phrases)}`
+                        ? `Counts messages that ${matchText(tracker)}`
                         : tracker.kind === "emojiUse"
                           ? `Counts ${usesText(tracker)}${tracker.countReactions ? ", and reactions" : ""}`
                           : tracker.access === "everyone"
@@ -210,7 +212,12 @@ function NewTrackerDialog({
   const create = useMutation(api.trackers.create)
   const [open, setOpen] = useControlledOpen(control)
   const [pending, setPending] = React.useState(false)
-  const empty = { kind: "reaction" as Tracker["kind"], name: "", emoji: "", phrase: "" }
+  const empty = {
+    kind: "reaction" as Tracker["kind"],
+    name: "",
+    emoji: "",
+    match: EMPTY_MATCH,
+  }
   const [form, setForm] = React.useState(empty)
 
   // Start blank each time the dialog opens, however it was opened.
@@ -230,7 +237,7 @@ function NewTrackerDialog({
         kind: form.kind,
         name: form.name,
         emoji: form.emoji,
-        ...(isPhrase ? { phrase: form.phrase } : {}),
+        ...(isPhrase ? matchChanges(form.match) : {}),
       })
       toast.add({ title: `Created ${trackerLabel(created)}`, type: "success" })
       setOpen(false)
@@ -271,7 +278,7 @@ function NewTrackerDialog({
                   {
                     value: "phrase",
                     label: "A phrase",
-                    description: "Members earn a point for each message that says it.",
+                    description: "Members earn a point for each message that says it, or matches a pattern.",
                   },
                   {
                     value: "emojiUse",
@@ -303,26 +310,18 @@ function NewTrackerDialog({
               </Field>
             </div>
             {isPhrase && (
-              <Field>
-                <FieldLabel htmlFor="new-tracker-phrase">Phrase</FieldLabel>
-                <Input
-                  id="new-tracker-phrase"
-                  required
-                  minLength={2}
-                  maxLength={100}
-                  value={form.phrase}
-                  onChange={(e) => setForm({ ...form, phrase: e.target.value })}
-                  placeholder="ayo wtf"
-                />
-                <FieldDescription>Matches whole words anywhere in a message, once per message.</FieldDescription>
-              </Field>
+              <MatchFields
+                idPrefix="new-tracker"
+                value={form.match}
+                onChange={(match) => setForm({ ...form, match })}
+              />
             )}
           </FieldGroup>
           <DialogFooter>
             <Button
               type="submit"
               disabled={
-                pending || !form.name.trim() || !form.emoji.trim() || (isPhrase && form.phrase.trim().length < 2)
+                pending || !form.name.trim() || !form.emoji.trim() || (isPhrase && matchProblem(form.match) !== null)
               }
             >
               {pending && <Spinner data-icon="inline-start" />}

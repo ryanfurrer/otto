@@ -17,7 +17,6 @@ import { Icon } from "@/components/ui/icon"
 import {
   Add01Icon,
   AiMagicIcon,
-  Cancel01Icon,
   Delete02Icon,
   Message01Icon,
   PencilEdit01Icon,
@@ -42,6 +41,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
+import { PhraseInput } from "@/components/app/phrase-input"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -293,76 +293,6 @@ function ReplyRow({ reply }: { reply: Reply }) {
 }
 
 // ------------------------------------------------------------ editor
-
-/** Phrases as removable chips, with a text box to add more. Enter or comma adds one. */
-function PhraseInput({
-  id,
-  value,
-  placeholder,
-  onChange,
-}: {
-  id: string
-  value: string[]
-  /** Shown while there are no phrases yet. */
-  placeholder: string
-  onChange: (phrases: string[]) => void
-}) {
-  const [text, setText] = React.useState("")
-  const full = value.length >= REPLY_LIMITS.triggers
-
-  const add = (raw: string) => {
-    const phrase = raw.replace(/\s+/g, " ").trim().slice(0, REPLY_LIMITS.trigger)
-    if (!phrase || full) return
-    const key = normalizeForMatch(phrase)
-    if (key && !value.some((p) => normalizeForMatch(p) === key)) onChange([...value, phrase])
-    setText("")
-  }
-
-  return (
-    <div
-      className="flex min-h-8 w-full flex-wrap items-center gap-1.5 border border-field-border bg-input/50 px-1.5 py-1.5 transition-[color,box-shadow] duration-200 has-focus-visible:ring-3 has-focus-visible:ring-ring/30 has-[input:focus-visible]:border-ring"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) e.currentTarget.querySelector("input")?.focus()
-      }}
-    >
-      {value.map((phrase) => (
-        <Badge key={phrase} variant="secondary" className="h-6 gap-0.5 pe-0.5 text-sm font-normal">
-          {phrase}
-          <button
-            type="button"
-            aria-label={`Remove "${phrase}"`}
-            className="inline-flex size-5 cursor-pointer items-center justify-center text-muted-foreground hover:text-foreground"
-            onClick={() => onChange(value.filter((p) => p !== phrase))}
-          >
-            <Icon icon={Cancel01Icon} className="size-3" />
-          </button>
-        </Badge>
-      ))}
-      {!full && (
-        <input
-          id={id}
-          value={text}
-          maxLength={REPLY_LIMITS.trigger}
-          placeholder={value.length ? "Add a phrase" : placeholder}
-          className="h-6 min-w-32 flex-1 bg-transparent px-1 text-base outline-none placeholder:text-muted-foreground md:text-sm"
-          onChange={(e) => {
-            if (e.target.value.includes(",")) e.target.value.split(",").forEach(add)
-            else setText(e.target.value)
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault()
-              add(text)
-            } else if (e.key === "Backspace" && !text && value.length) {
-              onChange(value.slice(0, -1))
-            }
-          }}
-          onBlur={() => add(text)}
-        />
-      )}
-    </div>
-  )
-}
 
 function SuggestPhrases({
   draft,
@@ -623,8 +553,11 @@ function ReplyDialog({
                 <PhraseInput
                   id={`reply-phrases-${id}`}
                   value={draft.triggers}
-                  placeholder={forMembers ? "Anything they say" : "artist role"}
                   onChange={(triggers) => setDraft({ ...draft, triggers })}
+                  max={REPLY_LIMITS.triggers}
+                  maxLength={REPLY_LIMITS.trigger}
+                  sameAs={normalizeForMatch}
+                  placeholder={forMembers ? "Anything they say" : "artist role"}
                 />
                 <FieldDescription>
                   {forMembers

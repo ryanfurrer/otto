@@ -51,6 +51,18 @@ export function phraseList(phrases: string[]) {
   return phrases.map((p) => `"${p}"`).join(" or ")
 }
 
+/**
+ * What a phrase tracker counts, after "Count": every "ayo wtf" or "bruh",
+ * every message matching /bru+h/, or both joined with "and".
+ */
+export function phraseCountText(t: { phrases: string[]; pattern: string | null }) {
+  const parts = [
+    t.phrases.length > 0 ? `every ${phraseList(t.phrases)}` : "",
+    t.pattern ? `every message matching /${t.pattern}/` : "",
+  ]
+  return parts.filter(Boolean).join(", and ")
+}
+
 /** "🙌 👏 reactions", or just "reactions" when it uses server emoji (they'd show as code in text). */
 export function reactionsText(t: { emojis: { emojiDisplay: string }[] }) {
   const displays = t.emojis.map((e) => e.emojiDisplay)
@@ -63,9 +75,17 @@ export function usesText(t: { emojis: { emojiDisplay: string }[] }) {
   return displays.some((d) => d.startsWith("<")) ? "messages with its emoji" : `messages with ${displays.join(" or ")}`
 }
 
-/** What a tracker counts, for a sentence: "every \"ayo wtf\"", "🙌 reactions" or "messages with 💀". */
-export function countedText(t: { kind: string; phrases: string[]; emojis: { emojiDisplay: string }[] }) {
-  if (t.kind === "phrase") return `every ${phraseList(t.phrases)}`
+/**
+ * What a tracker counts, for a sentence: "every \"ayo wtf\"" (and "every
+ * message matching /bru+h/" with a pattern), "🙌 reactions" or "messages with 💀".
+ */
+export function countedText(t: {
+  kind: string
+  phrases: string[]
+  pattern?: string | null
+  emojis: { emojiDisplay: string }[]
+}) {
+  if (t.kind === "phrase") return phraseCountText({ phrases: t.phrases, pattern: t.pattern ?? null })
   if (t.kind === "emojiUse") return usesText(t)
   return reactionsText(t)
 }

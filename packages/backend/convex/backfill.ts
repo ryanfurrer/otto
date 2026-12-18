@@ -41,7 +41,7 @@ import { optionalEnv } from "./lib/env";
 import { fail, managerMutation, managerQuery } from "./lib/functions";
 import { isOwner, limit } from "./lib/limits";
 import { bucketsFor, type Bucket, vWeekStart } from "./lib/periods";
-import { phraseRegex } from "./lib/phrase";
+import { matchesTracker } from "./lib/pattern";
 import { adjustReactorTotals, liveReactorRun } from "./lib/topReactors";
 import { adjustRows } from "./lib/boards";
 import {
@@ -762,9 +762,13 @@ export const step = internalAction({
         const profiles = new Map<string, typeof vProfile.type>();
 
         if (trackerKind(tracker) === "phrase") {
-          const patterns = trackerPhrases(tracker).map((p) => phraseRegex(p, tracker.matchCase ?? false));
+          const rule = {
+            phrases: trackerPhrases(tracker),
+            pattern: tracker.pattern,
+            matchCase: tracker.matchCase ?? false,
+          };
           for (const m of countable) {
-            if (!patterns.some((pattern) => pattern.test(m.content))) continue;
+            if (!matchesTracker(m.content, rule)) continue;
             events.push({
               messageId: m.id,
               channelId: channel.id,

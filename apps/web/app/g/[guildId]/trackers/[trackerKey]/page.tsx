@@ -13,12 +13,7 @@ import {
 } from "@repo/backend/convex/lib/announce"
 import { DESCRIPTION_MAX, MAX_EMOJIS } from "@repo/backend/convex/lib/trackerLists"
 import { Icon } from "@/components/ui/icon"
-import {
-  AiMagicIcon,
-  Alert02Icon,
-  Delete02Icon,
-  TallyFiveIcon,
-} from "@hugeicons/core-free-icons"
+import { AiMagicIcon, Alert02Icon, Delete02Icon, TallyFiveIcon } from "@hugeicons/core-free-icons"
 
 import { CopyLeaderboardLink } from "@/components/app/copy-leaderboard-link"
 import { SECTION_SCROLL_MARGIN, SectionNavLayout } from "@/components/app/section-nav"
@@ -33,11 +28,11 @@ import { BackfillDialog, JobStatus, type Tracker } from "@/components/app/tracke
 import {
   AnnounceEditor,
   ChannelFilterField,
-  PhraseListField,
   TrackerAccessField,
   UnreadableChannels,
   type AnnounceDraft,
 } from "@/components/app/trackers/fields"
+import { matchChanges, matchDraft, MatchFields, matchProblem, savedMatch } from "@/components/app/trackers/match-fields"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -81,14 +76,14 @@ function WriteWithAI({
   onWritten,
 }: {
   tracker: Tracker
-  draft: { name: string; description: string; emoji: string; emojis: string[]; phrases: string[] }
+  draft: { name: string; description: string; emoji: string; emojis: string[]; phrases: string[]; pattern: string }
   onWritten: (description: string) => void
 }) {
   const { guildId } = useGuild()
   const write = useAction(api.aiHelpers.trackerDescription)
   const [pending, setPending] = React.useState(false)
   const isPhrase = tracker.kind === "phrase"
-  const ready = draft.name.trim() && (isPhrase ? draft.phrases.length > 0 : draft.emojis.length > 0)
+  const ready = draft.name.trim() && (isPhrase ? draft.phrases.length > 0 || !!draft.pattern : draft.emojis.length > 0)
 
   return (
     <Button
@@ -105,6 +100,7 @@ function WriteWithAI({
             kind: tracker.kind,
             emojis: isPhrase ? [draft.emoji] : draft.emojis,
             phrases: isPhrase ? draft.phrases : [],
+            pattern: isPhrase && draft.pattern ? draft.pattern : undefined,
             current: draft.description || undefined,
           })
           onWritten(description)
@@ -307,32 +303,23 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
     description: tracker.description ?? "",
     emoji: tracker.emojiDisplay,
     emojis: tracker.emojis.map((e) => e.emojiDisplay),
-    phrases: tracker.phrases,
-    matchCase: tracker.matchCase,
+    match: matchDraft(tracker),
     countReactions: tracker.countReactions,
   })
   const { save, pending } = useSave(tracker)
-  const phrases = draft.phrases.map((p) => p.trim()).filter(Boolean)
   const invalid =
     !draft.name.trim() ||
-    (isPhrase
-      ? !draft.emoji.trim() || phrases.length === 0 || phrases.some((p) => p.length < 2)
-      : draft.emojis.length === 0)
+    (isPhrase ? !draft.emoji.trim() || matchProblem(draft.match) !== null : draft.emojis.length === 0)
 
   return (
     <Card variant="plain" id="basics" className={SECTION_SCROLL_MARGIN}>
       <form
         onSubmit={(e) => {
           e.preventDefault()
+          if (isPhrase) setDraft({ ...draft, match: savedMatch(draft.match) })
           void save(
             isPhrase
-              ? {
-                  name: draft.name,
-                  description: draft.description,
-                  emoji: draft.emoji,
-                  phrases,
-                  matchCase: draft.matchCase,
-                }
+              ? { name: draft.name, description: draft.description, emoji: draft.emoji, ...matchChanges(draft.match) }
               : isUse
                 ? {
                     name: draft.name,
@@ -382,7 +369,11 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
                 </FieldLabel>
                 <WriteWithAI
                   tracker={tracker}
-                  draft={{ ...draft, phrases }}
+                  draft={{
+                    ...draft,
+                    phrases: draft.match.phrases,
+                    pattern: draft.match.pattern.trim(),
+                  }}
                   onWritten={(description) => setDraft({ ...draft, description })}
                 />
               </div>
@@ -433,20 +424,7 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
               </Field>
             )}
             {isPhrase && (
-              <>
-                <PhraseListField phrases={draft.phrases} onChange={(phrases) => setDraft({ ...draft, phrases })} />
-                <Field orientation="horizontal">
-                  <FieldContent>
-                    <FieldLabel htmlFor="tracker-case">Match case</FieldLabel>
-                    <FieldDescription>Only count them with this exact capitalization.</FieldDescription>
-                  </FieldContent>
-                  <Switch
-                    id="tracker-case"
-                    checked={draft.matchCase}
-                    onCheckedChange={(matchCase) => setDraft({ ...draft, matchCase })}
-                  />
-                </Field>
-              </>
+              <MatchFields idPrefix="tracker" value={draft.match} onChange={(match) => setDraft({ ...draft, match })} />
             )}
           </FieldGroup>
         </CardContent>
@@ -716,9 +694,8 @@ function PastMessagesCard({
       <CardHeader>
         <CardTitle>Past messages</CardTitle>
         <CardDescription>
-          Count {countedText(tracker)} from
-          before Otto was watching. Nothing is counted twice, so it&apos;s safe to run again, and it never posts
-          announcements.
+          Count {countedText(tracker)} from before Otto was watching. Nothing is counted twice, so it&apos;s safe to
+          run again, and it never posts announcements.
         </CardDescription>
       </CardHeader>
       {job && (

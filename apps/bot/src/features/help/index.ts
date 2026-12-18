@@ -7,6 +7,7 @@ import {
   type Guild,
 } from "discord.js";
 import type { FunctionReturnType } from "convex/server";
+import { matchText } from "@repo/backend/convex/lib/pattern";
 import { api, convex, isAdmin, secret } from "../../core/convex";
 import { env } from "../../core/env";
 import { on, type Feature, type MentionCommand } from "../../core/types";
@@ -32,7 +33,7 @@ export function command(guild: Guild, name: string) {
 function trackerLine(guild: Guild, t: HelpInfo["trackers"][number]) {
   const how =
     t.kind === "phrase"
-      ? `counts messages that say ${t.phrases.map((p) => `"${p}"`).join(" or ")}`
+      ? `counts messages that ${matchText(t, true)}`
       : t.kind === "emojiUse"
         ? `counts who uses ${t.emojis.join(" or ")} in messages`
         : `react to a message with ${t.emojis.join(" or ")}`;

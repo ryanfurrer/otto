@@ -4,6 +4,7 @@ import {
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
 } from "discord.js";
+import { matchText } from "@repo/backend/convex/lib/pattern";
 import { api, convex, secret } from "../../core/convex";
 import { env } from "../../core/env";
 import type { GuildCommandSource, SlashCommand } from "../../core/types";
@@ -76,10 +77,12 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
       reactors
         ? `Nobody has reacted with ${board.tracker.emojiDisplay} yet.`
         : tracker.kind === "phrase"
-        ? `Nobody has said ${tracker.phrases.map((p) => `"${p}"`).join(" or ")} yet.`
-        : tracker.kind === "emojiUse"
-          ? `Nobody yet. Use ${board.tracker.emojiDisplay} in a message to get started!`
-          : `Nobody yet. React to a message with ${board.tracker.emojiDisplay} to get started!`,
+          ? tracker.pattern
+            ? `No messages ${matchText(tracker, true)} yet.`
+            : `Nobody has said ${tracker.phrases.map((p) => `"${p}"`).join(" or ")} yet.`
+          : tracker.kind === "emojiUse"
+            ? `Nobody yet. Use ${board.tracker.emojiDisplay} in a message to get started!`
+            : `Nobody yet. React to a message with ${board.tracker.emojiDisplay} to get started!`,
     );
   }
   // Everyone here is a member, so the link works unless only managers can see it.

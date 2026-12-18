@@ -211,7 +211,9 @@ Work items (Linear issues) use `outline` until they're started, `info` in progre
 | A setting | Saves the moment it changes (switches, segmented controls, pickers) |
 | A group of fields that only make sense together | A card with `SaveFooter`: Discard (while there are changes) and Save |
 
-Forms use `Field`, `FieldLabel`, `FieldDescription` and `FieldGroup`. A switch beside its
+Forms use `Field`, `FieldLabel`, `FieldDescription` and `FieldGroup`. A list of short
+text items (trigger phrases, a tracker's phrases) is a `PhraseInput`
+(`components/app/phrase-input.tsx`): chips, with Enter or a comma adding one. A switch beside its
 label uses `Field orientation="horizontal"`.
 
 **Pickers.** Roles, channels and members use `RolePicker`, `ChannelPicker` and
@@ -374,6 +376,10 @@ Ghost, `size="xs"`, `AiMagicIcon`:
 
 - **"Write with AI"**, then **"Try another"**, fills in a text field.
 - **"Suggest with AI"** adds items to a list (like trigger phrases).
+- **"Build with AI"** opens a box under the field's label to describe what you want in
+  plain words, then fills the field (a tracker's pattern). Its button says "Build", then
+  "Try another" for the same description. Example messages it writes join the tracker's
+  test messages, where each one passes or fails as the phrases and pattern change.
 
 **Chat (Ask Otto).** Built from shadcn's [AI Elements](https://ui.shadcn.com/docs/ai-elements),
 in their Base UI versions. They're patterns over shadcn's chat primitives, added with the
