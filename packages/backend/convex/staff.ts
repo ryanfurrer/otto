@@ -37,6 +37,8 @@ import { optionalEnv } from "./lib/env";
 import { botMutation, fail, getGuild } from "./lib/functions";
 import { isLimitKey, isOwner, LIMIT_KEYS, LIMITS, limit } from "./lib/limits";
 import { bucketForDate, localDate, parseDate } from "./lib/periods";
+import { KEPT_DAYS, MIN_VERSION_VOTES, vReviewOutcome } from "./lib/keptAnswers";
+import { countOutcome } from "./lib/keptStore";
 import { FEATURE_AREAS, RATING_AREAS, type RatingArea } from "./lib/ratings";
 import { countUse, usageDay } from "./lib/usage";
 
@@ -50,7 +52,7 @@ const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
  * What someone can do in the staff area, each role able to do everything the
  * one before it can:
  * - viewer: sees every staff page, changes nothing.
- * - editor: also changes limits and retries feedback. A staff row with no
+ * - editor: also changes limits, retries feedback and reviews Not-useful answers. A staff row with no
  *   role is an editor, which is what every staff member could do before roles.
  * - admin: also adds and removes staff, makes setup codes and changes roles,
  *   for everyone but the owner and never their own role.
@@ -989,6 +991,122 @@ export const ratingTrend = staffQuery({
       })),
       changes: changes.sort((a, b) => a.day.localeCompare(b.day)),
     };
+  },
+});
+
+/** How many days of votes the version table reads, and how many kept answers the review queue shows at once. */
+const VERSION_DAYS = 90;
+const QUEUE_SHOW = 50;
+
+/**
+ * Useful rate for each version of the AI answer prompt (its hash, the model
+ * and the effort) over the last VERSION_DAYS. A version with fewer than
+ * `minVotes` votes has `enough: false`: the page says it's too early instead
+ * of showing a rate. Votes are counted per person, so one reply can add more
+ * than one.
+ */
+export const answerVersions = staffQuery({
+  args: {},
+  handler: async (ctx) => {
+    const first = usageDay(Date.now() - (VERSION_DAYS - 1) * DAY_MS);
+    const rows = await ctx.db
+      .query("ratingDaily")
+      .withIndex("by_day_feature_prompt", (q) => q.gte("day", first))
+      .take(5000);
+    const versions = new Map<
+      string,
+      { prompt: string; model: string; effort: string | null; firstDay: string; lastDay: string } & Tally
+    >();
+    for (const row of rows) {
+      if (row.feature !== "ai answer") continue;
+      const key = `${row.prompt}\u0000${row.model}`;
+      const version = versions.get(key) ?? {
+        prompt: row.prompt,
+        model: row.model,
+        effort: row.effort ?? null,
+        firstDay: row.day,
+        lastDay: row.day,
+        ...emptyTally(),
+      };
+      addTally(version, row);
+      version.effort ??= row.effort ?? null;
+      if (row.day < version.firstDay) version.firstDay = row.day;
+      if (row.day > version.lastDay) version.lastDay = row.day;
+      versions.set(key, version);
+    }
+    return {
+      days: VERSION_DAYS,
+      minVotes: MIN_VERSION_VOTES,
+      versions: [...versions.values()]
+        .map((version) => ({ ...version, enough: version.up + version.down >= MIN_VERSION_VOTES }))
+        .sort((a, b) => b.lastDay.localeCompare(a.lastDay) || b.firstDay.localeCompare(a.firstDay)),
+    };
+  },
+});
+
+/**
+ * The Not-useful AI answers Otto kept for review (see keptAnswers.ts), the
+ * ones closest to being deleted first, and how the ones already dealt with
+ * ended over the last 30 days (counts only).
+ */
+export const notUsefulQueue = staffQuery({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    const rows = await ctx.db.query("keptAnswers").withIndex("by_kept").order("asc").take(QUEUE_SHOW + 1);
+    const guildNames = new Map<string, string>();
+    const items = [];
+    for (const row of rows.slice(0, QUEUE_SHOW)) {
+      if (!guildNames.has(row.guildId)) {
+        guildNames.set(row.guildId, (await getGuild(ctx, row.guildId))?.name ?? "A server Otto left");
+      }
+      const reply = await ctx.db
+        .query("ratedReplies")
+        .withIndex("by_message", (q) => q.eq("messageId", row.messageId))
+        .unique();
+      items.push({
+        id: row._id,
+        guildName: guildNames.get(row.guildId)!,
+        question: row.question,
+        answer: row.answer,
+        prompt: row.prompt,
+        model: row.model,
+        effort: row.effort ?? null,
+        keptAt: row.keptAt,
+        deleteAt: row.keptAt + KEPT_DAYS * DAY_MS,
+        url: reply ? `https://discord.com/channels/${row.guildId}/${reply.channelId}/${row.messageId}` : null,
+      });
+    }
+    const outcomes = { fixPrompt: 0, savedReply: 0, ignore: 0, expired: 0 };
+    const days = await ctx.db
+      .query("keptAnswerOutcomes")
+      .withIndex("by_day", (q) => q.gte("day", usageDay(now - 29 * DAY_MS)))
+      .take(40);
+    for (const day of days) {
+      outcomes.fixPrompt += day.fixPrompt;
+      outcomes.savedReply += day.savedReply;
+      outcomes.ignore += day.ignore;
+      outcomes.expired += day.expired;
+    }
+    return { items, more: rows.length > QUEUE_SHOW, keptDays: KEPT_DAYS, outcomes };
+  },
+});
+
+/**
+ * Staff reviewed a kept answer: delete its text now and count how it ended
+ * (the prompt needs fixing, a saved reply should cover it, or nothing to do).
+ * Reviewing one that's already gone changes nothing.
+ */
+export const reviewKept = editorMutation({
+  args: { id: v.id("keptAnswers"), outcome: vReviewOutcome },
+  handler: async (ctx, { id, outcome }) => {
+    const row = await ctx.db.get(id);
+    if (!row) return { reviewed: false };
+    await ctx.db.delete(id);
+    await countOutcome(ctx, outcome);
+    // What was decided, never the text or the server.
+    await staffLog(ctx, ctx.me.discordId, "answer.review", outcome);
+    return { reviewed: true };
   },
 });
 

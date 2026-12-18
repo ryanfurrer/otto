@@ -1,4 +1,3 @@
-import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -7,78 +6,35 @@ import { makeFunctionReference } from "convex/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { createDemoBackend } from "./client"
+import {
+  NEEDS_NO_FIXTURE,
+  MUTATIONS_THAT_DO_NOTHING,
+  ACTIONS_THAT_DO_NOTHING,
+  SIGN_IN_ONLY,
+  usedFunctions,
+} from "./coverage"
 import { DEMO_IDS, DEMO_SCENARIO_NAMES } from "./ids"
 import { actions, mutations, queries } from "./registry"
-import { DEMO_ROUTES } from "./routes"
 import { createWorld } from "./world"
 import "./fixtures"
 import "./fixtures-staff"
+import "./fixtures-scaffolded"
 
 const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..")
 
-/**
- * Backend functions the pages call that need no fixture, and why. Everything else a page
- * calls must have one in `fixtures.ts`, so a new query without a fixture fails here, in CI,
- * and not as a broken screenshot.
- */
-const SIGN_IN_ONLY = [
-  // The auth provider runs these over HTTP, and demo mode is always signed in or out from the start.
-  "auth:refreshSession",
-  "auth:signOut",
-]
-/** Mutations that do nothing in the demo: the page works the same, and nothing on screen depends on them. */
-const MUTATIONS_THAT_DO_NOTHING = [
-  "agent:close",
-  "agent:markSaved",
-  "agent:reply",
-  "guildData:restoreData",
-  "staff:remove",
-  "staff:retryFeedback",
-  "staff:setAiBudget",
-  "staff:setAiChoice",
-  "staff:setLimit",
-  "staff:setRole",
-]
-/** Actions that need no fixture: the pages call them for a side effect and show nothing from the answer. */
-const ACTIONS_THAT_DO_NOTHING = ["autoSummaries:runNow", "guildData:removeOtto"]
-
-function sourceFiles(dir: string): string[] {
-  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const full = path.join(dir, entry.name)
-    if (entry.isDirectory())
-      return entry.name === "node_modules" || entry.name === ".next" || full.endsWith(path.join("lib", "demo"))
-        ? []
-        : sourceFiles(full)
-    return /\.(ts|tsx)$/.test(entry.name) && !/\.test\./.test(entry.name) ? [full] : []
-  })
-}
-
-/** Every backend function the dashboard's code refers to, as "module:name". */
-function usedFunctions() {
-  const used = new Set<string>()
-  for (const dir of ["app", "components", "lib", "hooks"]) {
-    for (const file of sourceFiles(path.join(WEB, dir))) {
-      for (const [, module, name] of fs.readFileSync(file, "utf8").matchAll(/\bapi\.([a-zA-Z]+)\.([a-zA-Z]+)\b/g))
-        used.add(`${module}:${name}`)
-    }
-  }
-  return [...used].sort()
-}
-
 describe("fixtures cover what the pages call", () => {
   it("has a fixture for every backend function a page uses", () => {
-    const missing = usedFunctions().filter(
-      (name) =>
-        !queries.has(name) &&
-        !mutations.has(name) &&
-        !actions.has(name) &&
-        ![...SIGN_IN_ONLY, ...MUTATIONS_THAT_DO_NOTHING, ...ACTIONS_THAT_DO_NOTHING].includes(name)
+    const missing = usedFunctions(WEB).filter(
+      (name) => !queries.has(name) && !mutations.has(name) && !actions.has(name) && !NEEDS_NO_FIXTURE.includes(name)
     )
-    expect(missing, `Add fixtures in apps/web/lib/demo/fixtures.ts for: ${missing.join(", ")}`).toEqual([])
+    expect(
+      missing,
+      `Run pnpm demo:scaffold, or add fixtures in apps/web/lib/demo/fixtures.ts, for: ${missing.join(", ")}`
+    ).toEqual([])
   })
 
   it("doesn't keep fixtures or exceptions for functions no page uses", () => {
-    const used = new Set(usedFunctions())
+    const used = new Set(usedFunctions(WEB))
     const stale = [
       ...queries.keys(),
       ...mutations.keys(),
@@ -89,25 +45,6 @@ describe("fixtures cover what the pages call", () => {
     ].filter((name) => !used.has(name))
     // The leaderboard preview is called from the server and only has a fixture for its type.
     expect(stale.filter((n) => n !== "leaderboards:preview")).toEqual([])
-  })
-
-  it("lists every page it covers, and each one exists", () => {
-    for (const { route, page } of DEMO_ROUTES) {
-      expect(fs.existsSync(path.join(WEB, page)), `${route} points at ${page}, which doesn't exist`).toBe(true)
-    }
-    expect(new Set(DEMO_ROUTES.map((r) => r.route)).size).toBe(DEMO_ROUTES.length)
-  })
-
-  it("covers every dashboard page", () => {
-    const covered = new Set(DEMO_ROUTES.map((r) => r.page))
-    // The brand guide pages don't read data, and these two only redirect or finish a sign-in.
-    const skipped = (page: string) =>
-      page.startsWith("app/brand/") || ["app/manage/page.tsx", "app/discord/callback/page.tsx"].includes(page)
-    const pages = sourceFiles(path.join(WEB, "app"))
-      .map((f) => path.relative(WEB, f).replaceAll("\\", "/"))
-      .filter((f) => f.endsWith("/page.tsx") && !skipped(f))
-    const uncovered = pages.filter((p) => !covered.has(p))
-    expect(uncovered, `Add these pages to DEMO_ROUTES in lib/demo/routes.ts: ${uncovered.join(", ")}`).toEqual([])
   })
 })
 
@@ -160,6 +97,9 @@ describe("every scenario", () => {
     expect(run("signed-out", "users:me", {})).toBeNull()
     expect(run("staff", "staff:status", {})).not.toBeNull()
     expect(run("default", "staff:status", {})).toBeNull()
+    expect(run("staff-empty", "staff:status", {})).not.toBeNull()
+    expect(run("staff", "staff:notUsefulQueue", {}).items.length).toBeGreaterThan(0)
+    expect(run("staff-empty", "staff:notUsefulQueue", {}).items).toEqual([])
   })
 
   it("has no real-looking emails or links in the data", () => {

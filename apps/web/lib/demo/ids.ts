@@ -21,6 +21,7 @@ export const DEMO_SCENARIOS = {
   limits: "Every list at its limit.",
   member: "Signed in, but only a member: no servers to manage.",
   staff: "An Otto staff admin, with the staff area.",
+  "staff-empty": "An Otto staff admin, with no Not-useful answers waiting for review.",
   "signed-out": "Not signed in.",
 } as const
 

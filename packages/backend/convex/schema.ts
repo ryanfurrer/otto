@@ -33,6 +33,7 @@ export const vNoticeKind = v.union(
   v.literal("postFailure"),
   v.literal("limitReached"),
   v.literal("savedMessagesLeft"),
+  v.literal("notUsefulKept"),
 ) satisfies Validator<NoticeKind>;
 export const vPostProblemReason = v.union(
   v.literal("missingAccess"),
@@ -1255,6 +1256,8 @@ export default defineSchema({
     /** The prompt's version and the model, so changes to either can be compared. */
     prompt: v.string(),
     model: v.string(),
+    /** The effort the reply was written with (part of the prompt's version too). Missing on older replies. */
+    effort: v.optional(v.string()),
     postedAt: v.number(),
     up: v.number(),
     down: v.number(),
@@ -1293,10 +1296,43 @@ export default defineSchema({
     feature: vRatedFeature,
     prompt: v.string(),
     model: v.string(),
+    /** The effort of the first reply counted in the row. Missing on older rows. */
+    effort: v.optional(v.string()),
     replies: v.number(),
     up: v.number(),
     down: v.number(),
   }).index("by_day_feature_prompt", ["day", "feature", "prompt", "model"]),
+
+  /**
+   * An AI answer someone marked Not useful, kept so Otto's developer can see
+   * why (the staff Ratings page). The question has names and mentions taken
+   * out, and nothing around it is kept. Deleted when staff review it, or
+   * KEPT_DAYS after it was kept (ratings.pruneKept), or with the server's data.
+   * Only for servers with rating on, and only AI answers.
+   */
+  keptAnswers: defineTable({
+    guildId: v.string(),
+    messageId: v.string(),
+    prompt: v.string(),
+    model: v.string(),
+    effort: v.optional(v.string()),
+    question: v.string(),
+    answer: v.string(),
+    keptAt: v.number(),
+  })
+    .index("by_message", ["messageId"])
+    .index("by_guild", ["guildId", "keptAt"])
+    .index("by_kept", ["keptAt"]),
+
+  /** How kept answers ended, per UTC day, with no text and no server on them. */
+  keptAnswerOutcomes: defineTable({
+    day: v.string(),
+    fixPrompt: v.number(),
+    savedReply: v.number(),
+    ignore: v.number(),
+    /** Deleted unreviewed after KEPT_DAYS. */
+    expired: v.number(),
+  }).index("by_day", ["day"]),
 
   // ----------------------------------------------------------- AI spend
 

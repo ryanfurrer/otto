@@ -53,6 +53,12 @@ Where the built version differs from the proposal below:
   heads-up, and the settings card (under "For you") turns it off. Everything else about DMs is
   the same: one an hour, a closed DM is remembered, the bell always has it. The notice is
   erased with the server (`eraseGuildNotices`), about when it would be pruned anyway.
+- **Otto now keeps Not-useful AI answers** (`notUsefulKept`, FB-131) is a one-time heads-up to
+  managers whose server uses AI answers with the rating switch on: the switch now also means
+  Otto keeps the question and answer of an answer marked Not useful for 30 days. Bell only
+  (`dm: false`, `channel: false`), normal severity. `keptAnswers.announce` raises it, once per
+  server, and is run by hand after the deploy (see docs/ratings.md). It links to the Rating
+  buttons card on Settings.
 - **The notices channel** (`guilds.noticesChannelId`) and **DMs** are scheduled actions in
   `convex/notices.ts`, the way reminders deliver. At most five channel posts an hour per
   server and one DM an hour per person.

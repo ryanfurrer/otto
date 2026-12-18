@@ -1,42 +1,97 @@
+import fs from "node:fs"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+
 /**
- * The pages demo mode covers: every dashboard page, with the demo scenario that signs in
- * the right person for it. `fixtures.test.ts` checks each one is a real page and that the
- * backend functions the pages call all have fixtures, and `pnpm shots --check` opens every
- * one of them in a browser and fails on any error. No imports, so `scripts/shots.mjs` reads it too.
+ * The pages demo mode covers, found from the app folder: every `page.tsx` under `apps/web/app`,
+ * with its dynamic segments filled with demo values. Nothing here is kept by hand except
+ * what a page can't tell us (`DEMO_PARAMS`, `DEMO_ROUTE_SKIPS`, `DEMO_ROUTE_SCENARIOS`).
+ *
+ * `fixtures.test.ts` and `routes.test.ts` check the list, and `pnpm shots --check` opens every
+ * route in a browser and fails on any error. Only node imports, so `scripts/shots.mjs` reads it too.
  *
  * `{guild}` is the id of "Demo Server" (see ids.ts).
  */
-export const DEMO_ROUTES: { route: string; page: string; scenario?: string }[] = [
-  // Public and sign-in
-  { route: "/", page: "app/page.tsx" },
-  { route: "/servers", page: "app/servers/page.tsx" },
-  { route: "/hub/{guild}", page: "app/hub/[guildId]/page.tsx" },
-  { route: "/terms", page: "app/terms/page.tsx" },
-  { route: "/privacy", page: "app/privacy/page.tsx" },
-  // Manage area, for a server
-  { route: "/g/{guild}", page: "app/g/[guildId]/page.tsx" },
-  { route: "/g/{guild}/ask", page: "app/g/[guildId]/ask/page.tsx" },
-  { route: "/g/{guild}/leaderboards", page: "app/g/[guildId]/leaderboards/page.tsx" },
-  { route: "/g/{guild}/trackers", page: "app/g/[guildId]/trackers/page.tsx" },
-  { route: "/g/{guild}/trackers/kudos", page: "app/g/[guildId]/trackers/[trackerKey]/page.tsx" },
-  { route: "/g/{guild}/streams", page: "app/g/[guildId]/streams/page.tsx" },
-  { route: "/g/{guild}/summaries", page: "app/g/[guildId]/summaries/page.tsx" },
-  { route: "/g/{guild}/replies", page: "app/g/[guildId]/replies/page.tsx" },
-  { route: "/g/{guild}/settings", page: "app/g/[guildId]/settings/page.tsx" },
-  { route: "/g/{guild}/access", page: "app/g/[guildId]/access/page.tsx" },
-  { route: "/g/{guild}/audit", page: "app/g/[guildId]/audit/page.tsx" },
-  // Member area
-  { route: "/me", page: "app/me/page.tsx" },
-  { route: "/me/saved", page: "app/me/saved/page.tsx" },
-  // Account settings
-  { route: "/account", page: "app/account/page.tsx" },
-  { route: "/account/notifications", page: "app/account/notifications/page.tsx" },
-  // Otto staff area
-  { route: "/staff", page: "app/staff/page.tsx", scenario: "staff" },
-  { route: "/staff/audit", page: "app/staff/audit/page.tsx", scenario: "staff" },
-  { route: "/staff/issues", page: "app/staff/issues/page.tsx", scenario: "staff" },
-  { route: "/staff/limits", page: "app/staff/limits/page.tsx", scenario: "staff" },
-  { route: "/staff/people", page: "app/staff/people/page.tsx", scenario: "staff" },
-  { route: "/staff/ratings", page: "app/staff/ratings/page.tsx", scenario: "staff" },
-  { route: "/staff/usage", page: "app/staff/usage/page.tsx", scenario: "staff" },
+export type DemoRoute = { route: string; page: string; scenario?: string }
+
+/** What each dynamic segment is filled with. A new `[something]` folder needs a line here. */
+export const DEMO_PARAMS: Record<string, string> = {
+  guildId: "{guild}",
+  trackerKey: "kudos",
+}
+
+/** Pages `pnpm shots --check` can't open, and why. Each must be a real page. */
+export const DEMO_ROUTE_SKIPS: { page: string; why: string }[] = [
+  { page: "app/manage/page.tsx", why: "It only redirects: to the server someone last managed, or to /servers." },
+  {
+    page: "app/brand/design-system/page.tsx",
+    why: "It shows skeletons and spinners on purpose, as examples, so it never looks finished loading.",
+  },
+  {
+    page: "app/discord/callback/page.tsx",
+    why: "It finishes a Discord sign-in, and does nothing without the state and code Discord sends back.",
+  },
 ]
+
+/** Routes that start with a prefix are opened with this demo scenario, so the right person is signed in. */
+export const DEMO_ROUTE_SCENARIOS: { prefix: string; scenario: string }[] = [{ prefix: "/staff", scenario: "staff" }]
+
+const WEB_DIR = fileURLToPath(new URL("../..", import.meta.url))
+
+/** `app/g/[guildId]/page.tsx` becomes `/g/{guild}`. Null for a page that isn't a route of its own (a slot, a private folder). */
+export function routeForPage(page: string): string | null {
+  const segments = page
+    .replaceAll("\\", "/")
+    .replace(/^app\//, "")
+    .replace(/(^|\/)page\.(tsx|ts|jsx|js)$/, "")
+    .split("/")
+    .filter(Boolean)
+  const parts: string[] = []
+  for (const segment of segments) {
+    // Route groups (group) add nothing to the address. Slots and private folders aren't routes.
+    if (/^\(.*\)$/.test(segment)) continue
+    if (segment.startsWith("@") || segment.startsWith("_")) return null
+    const dynamic = /^\[{1,2}(?:\.\.\.)?([^\]]+)\]{1,2}$/.exec(segment)
+    if (!dynamic) {
+      parts.push(segment)
+      continue
+    }
+    const value = DEMO_PARAMS[dynamic[1]]
+    if (!value) {
+      throw new Error(
+        `${page} has a dynamic segment [${dynamic[1]}] with no demo value. Add it to DEMO_PARAMS in apps/web/lib/demo/routes.ts.`
+      )
+    }
+    parts.push(value)
+  }
+  return `/${parts.join("/")}`
+}
+
+function pageFiles(dir: string, root = dir): string[] {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) return entry.name === "node_modules" ? [] : pageFiles(full, root)
+    return /^page\.(tsx|ts|jsx|js)$/.test(entry.name) ? [`app/${path.relative(root, full).replaceAll("\\", "/")}`] : []
+  })
+}
+
+/** Every page under `<webDir>/app`, as the route to open it with (and the demo scenario it needs), and the pages left out. */
+export function deriveRoutes(webDir: string = WEB_DIR) {
+  const skipped = new Set(DEMO_ROUTE_SKIPS.map((s) => s.page))
+  const routes: DemoRoute[] = []
+  const left: string[] = []
+  for (const page of pageFiles(path.join(webDir, "app")).sort()) {
+    if (skipped.has(page)) {
+      left.push(page)
+      continue
+    }
+    const route = routeForPage(page)
+    if (route === null) continue
+    const scenario = DEMO_ROUTE_SCENARIOS.find((s) => route === s.prefix || route.startsWith(`${s.prefix}/`))?.scenario
+    routes.push({ route, page, ...(scenario ? { scenario } : {}) })
+  }
+  routes.sort((a, b) => a.route.localeCompare(b.route))
+  return { routes, skipped: left }
+}
+
+export const DEMO_ROUTES: DemoRoute[] = deriveRoutes().routes

@@ -44,7 +44,8 @@ export default function PrivacyPage() {
           </li>
           <li>
             It reads messages to count phrases and answer when you mention it, but it doesn&apos;t keep a copy of your
-            messages.
+            messages. The one exception: when someone marks an AI answer Not useful, Otto keeps the question and the
+            answer for up to 30 days so it can be improved.
           </li>
           <li>
             Some features use Anthropic&apos;s Claude. When one runs, only the text it needs goes to Claude. Summaries
@@ -125,6 +126,12 @@ export default function PrivacyPage() {
             change it.
           </li>
           <li>
+            <Lead>Not-useful AI answers.</Lead>
+            When a member marks an AI answer Not useful, the question that was asked (with names and mentions removed)
+            and the answer, with which version of {SITE.name}&apos;s AI wrote it. Not who asked or who voted, and not
+            the messages around it. See <LegalLink href="#ai">AI features</LegalLink>.
+          </li>
+          <li>
             <Lead>Ask Otto.</Lead>
             The conversation you have with {SITE.name} while it drafts a tracker, live alert or summary for you.
           </li>
@@ -158,7 +165,9 @@ export default function PrivacyPage() {
         </LegalList>
         <p>
           It reads the message, does the job, and moves on. Message text isn&apos;t stored, except for the things you
-          ask {SITE.name} to keep: saved messages, reminders, feedback and Ask Otto conversations.
+          ask {SITE.name} to keep: saved messages, reminders, feedback and Ask Otto conversations. The one other
+          exception is the question and answer of an AI answer someone marks Not useful (see{" "}
+          <LegalLink href="#ai">AI features</LegalLink>).
         </p>
         <p>
           It uses the member list to find members by name in the dashboard, to show the names people use in each server,
@@ -198,6 +207,14 @@ export default function PrivacyPage() {
         <p>
           Anthropic&apos;s API terms say it doesn&apos;t train its models on this data. AI can get things wrong, so
           check anything important.
+        </p>
+        <p>
+          When a member marks an AI answer Not useful, {SITE.name} keeps the question (names and mentions removed) and
+          the answer for up to 30 days, so {SITE.name}&apos;s developer can review it and improve {SITE.name}. It&apos;s
+          deleted as soon as it&apos;s reviewed, or after 30 days, or with the server&apos;s data if that&apos;s
+          erased first. Summaries and Ask Otto drafts aren&apos;t kept this way. Managers can turn this off with the
+          Rating buttons switch in a server&apos;s Settings (open a server from{" "}
+          <LegalLink href="/servers">Servers</LegalLink>). With it off, nothing is kept.
         </p>
       </LegalSection>
 
@@ -253,6 +270,10 @@ export default function PrivacyPage() {
           <li>Who used an AI feature and when: deleted after 2 days.</li>
           <li>Who voted on an AI reply: forgotten 7 days after the reply was posted. The totals stay.</li>
           <li>
+            The question and answer of an AI answer marked Not useful: deleted when they&apos;re reviewed, or 30 days
+            after they were kept, whichever comes first.
+          </li>
+          <li>
             Feedback: the text is cleared once it&apos;s filed in Linear, and the rest is deleted 90 days later. The
             issue stays in Linear.
           </li>
@@ -288,7 +309,7 @@ export default function PrivacyPage() {
             <Lead>A server&apos;s data.</Lead>
             The server owner, or anyone with Administrator or Manage Server, can use Delete server data or Remove{" "}
             {SITE.name} on the server&apos;s Settings page. That removes its trackers, counts, live alerts, saved
-            replies, scheduled summaries and audit log. They can be restored for 30 days, then they&apos;re erased for
+            replies, scheduled summaries, audit log and any Not-useful answers kept for review. They can be restored for 30 days, then they&apos;re erased for
             good. Messages members saved are theirs, so they stay.
           </li>
           <li>
@@ -298,7 +319,8 @@ export default function PrivacyPage() {
           </li>
           <li>
             <Lead>Turn off AI.</Lead>
-            Managers can turn off summaries, AI answers and feedback write-ups in the server&apos;s Settings.
+            Managers can turn off summaries, AI answers and feedback write-ups in the server&apos;s Settings. The Rating
+            buttons switch there also decides whether Not-useful answers are kept.
           </li>
         </LegalList>
       </LegalSection>

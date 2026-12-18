@@ -27,6 +27,7 @@ import {
   withRatingCounts,
 } from "@repo/backend/convex/lib/ratings";
 import { api, convex, errorMessage, secret } from "./convex";
+import { authorName } from "./members";
 
 /**
  * The rating row to post with an AI reply: none when the server turned rating
@@ -90,6 +91,33 @@ const undoRow = (messageId: string, to: Vote | null) =>
   );
 
 /**
+ * Someone marked an AI answer Not useful and nothing is kept for it yet:
+ * send Convex the answer (the message the buttons are on) and the question
+ * (the message Otto replied to), so Otto's developer can see why it missed.
+ * Nothing is read until then, and nothing around the question is: not the
+ * channel's messages, and not the message the asker replied to. Convex takes
+ * out the asker's names (sent only for that) and mentions, and decides whether
+ * to keep it (an AI answer, the rating switch on). Never blocks the vote.
+ */
+async function keepNotUseful(rated: Message) {
+  try {
+    const asked = await rated.fetchReference().catch(() => undefined);
+    const names = asked
+      ? [authorName(asked), asked.author.displayName, asked.author.username].filter((name): name is string => !!name)
+      : [];
+    await convex().mutation(api.keptAnswers.keep, {
+      secret: secret(),
+      messageId: rated.id,
+      question: asked?.content ?? "",
+      answer: rated.content,
+      names,
+    });
+  } catch (error) {
+    console.warn(`Couldn't keep the Not-useful answer ${rated.id}`, error);
+  }
+}
+
+/**
  * 👍 or 👎 pressed under a reply: count it, show the new counts on the
  * buttons, and tell the person (only them) it counted, with an Undo.
  */
@@ -110,6 +138,7 @@ async function vote(interaction: ButtonInteraction<"cached">, vote: Vote) {
     components: result.status === "counted" ? [undoRow(messageId, result.previous)] : [],
     flags: MessageFlags.Ephemeral,
   });
+  if (result.status === "counted" && result.keep) await keepNotUseful(interaction.message);
 }
 
 /** Undo under the private "Thanks": put the vote back, and the counts on the reply's buttons. */
@@ -132,6 +161,8 @@ async function undo(interaction: ButtonInteraction<"cached">, messageId: string,
   await rated?.edit({ components: recounted(rated, result) }).catch((error) => {
     console.warn(`Couldn't update the rating buttons on ${messageId}`, error);
   });
+  // Undo can put a Not-useful vote back, so the text may need keeping again.
+  if (result.keep && rated) await keepNotUseful(rated);
 }
 
 /** Every rating button press, from any reply Otto ever posted with them. */

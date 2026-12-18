@@ -1,6 +1,7 @@
 import { api } from "@repo/backend/convex/_generated/api"
 import type { Id } from "@repo/backend/convex/_generated/dataModel"
 import { AI_CHOICE_DEFAULTS, AI_FEATURES } from "@repo/backend/convex/lib/aiCost"
+import { KEPT_DAYS, MIN_VERSION_VOTES } from "@repo/backend/convex/lib/keptAnswers"
 import { LIMIT_KEYS, LIMITS } from "@repo/backend/convex/lib/limits"
 
 import { PEOPLE, VIEWER } from "./people"
@@ -320,6 +321,48 @@ query(api.staff.ratingTrend, (_args, world) => {
         model: "claude-haiku-5-5",
         kind: "prompt" as const,
       },
+    ],
+  }
+})
+
+query(api.staff.notUsefulQueue, (_args, world) => ({
+  items: world.kept.items.map((item) => ({
+    ...item,
+    id: item.id as Id<"keptAnswers">,
+    deleteAt: item.keptAt + KEPT_DAYS * DAY,
+  })),
+  more: false,
+  keptDays: KEPT_DAYS,
+  outcomes: world.kept.outcomes,
+}))
+
+mutation(api.staff.reviewKept, ({ id, outcome }, world) => {
+  const before = world.kept.items.length
+  world.kept.items = world.kept.items.filter((item) => item.id !== id)
+  if (world.kept.items.length === before) return { reviewed: false }
+  world.kept.outcomes[outcome] += 1
+  return { reviewed: true }
+})
+
+query(api.staff.answerVersions, (_args, world) => {
+  const day = (ago: number) => new Date(world.now - ago * DAY).toISOString().slice(0, 10)
+  const version = (
+    prompt: string,
+    model: string,
+    effort: string | null,
+    firstDay: string,
+    lastDay: string,
+    replies: number,
+    up: number,
+    down: number
+  ) => ({ prompt, model, effort, firstDay, lastDay, replies, up, down, enough: up + down >= MIN_VERSION_VOTES })
+  return {
+    days: 90,
+    minVotes: MIN_VERSION_VOTES,
+    versions: [
+      version("7be10c44", "claude-sonnet-5-5", null, day(6), day(0), 21, 11, 6),
+      version("a3f9c2d1", "claude-haiku-5-5", "low", day(40), day(0), 188, 150, 31),
+      version("5d20b8e7", "claude-haiku-5-5", "low", day(88), day(41), 96, 61, 24),
     ],
   }
 })
