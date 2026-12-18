@@ -250,7 +250,9 @@ export const forAnswer = internalQuery({
       const how =
         trackerKind(t) === "phrase"
           ? `counts messages that say ${trackerPhrases(t).map((p) => `"${p}"`).join(" or ")}`
-          : `counts ${trackerEmojis(t).map((e) => e.emojiDisplay).join(" or ")} reactions`;
+          : trackerKind(t) === "emojiUse"
+            ? `counts who uses ${trackerEmojis(t).map((e) => e.emojiDisplay).join(" or ")} in messages most`
+            : `counts ${trackerEmojis(t).map((e) => e.emojiDisplay).join(" or ")} reactions`;
       const about = t.description ? ` ${t.description.replace(/\s+/g, " ").slice(0, 200)}` : "";
       return `Tracker ${t.emojiDisplay} ${t.name}: ${how}. Leaderboard: /${t.key}.${about}`;
     });

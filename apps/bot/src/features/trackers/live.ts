@@ -1,6 +1,6 @@
 /**
  * Every server's enabled trackers, kept live from Convex. Leaderboard commands
- * and phrase matching both read from here, so dashboard edits apply right away
+ * and phrase and emoji matching read from here, so dashboard edits apply right away
  * and checking a message costs no request at all.
  */
 import type { FunctionReturnType } from "convex/server";
@@ -38,4 +38,15 @@ export function watchTrackers(listener: (guilds: LiveGuild[]) => void) {
 export function phraseTrackers(guildId: string) {
   start();
   return (byGuild.get(guildId) ?? []).filter((t) => t.kind === "phrase" && t.phrases.length > 0);
+}
+
+/** The emoji the server's enabled emoji use trackers look for in messages (match keys). */
+export function usedEmojiKeys(guildId: string) {
+  start();
+  return (byGuild.get(guildId) ?? []).filter((t) => t.kind === "emojiUse").flatMap((t) => t.emojis);
+}
+
+/** Whether the server has any tracker that reads message text: phrase or emoji use. */
+export function readsMessages(guildId: string) {
+  return phraseTrackers(guildId).length > 0 || usedEmojiKeys(guildId).length > 0;
 }

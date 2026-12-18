@@ -7,8 +7,12 @@ import { vRatedFeature, vVote } from "./lib/ratings";
 
 export const vTrackerAccess = v.union(v.literal("everyone"), v.literal("roles"));
 export const vActorSource = v.union(v.literal("discord"), v.literal("dashboard"));
-/** What a tracker counts: emoji reactions, or a phrase in messages. */
-export const vTrackerKind = v.union(v.literal("reaction"), v.literal("phrase"));
+/**
+ * What a tracker counts: emoji reactions a message gets ("reaction", points go
+ * to the author), a phrase in messages ("phrase"), or an emoji people use in
+ * their messages ("emojiUse", points go to whoever uses it).
+ */
+export const vTrackerKind = v.union(v.literal("reaction"), v.literal("phrase"), v.literal("emojiUse"));
 /** Who can open a server's leaderboard. See lib/visibility.ts. */
 export const vLeaderboardVisibility = v.union(v.literal("public"), v.literal("members"), v.literal("managers"));
 /** How often a scheduled summary runs. */
@@ -403,9 +407,9 @@ export default defineSchema({
     /** Phrase trackers: match upper/lower case exactly. Default: ignore case. */
     matchCase: v.optional(v.boolean()),
     /**
-     * Reaction trackers: the normalized match key (custom emoji id, or the
-     * unicode emoji without variation selectors or skin tones). Phrase
-     * trackers: the emoji shown next to the name; it isn't matched.
+     * Reaction and emoji use trackers: the normalized match key (custom emoji
+     * id, or the unicode emoji without variation selectors or skin tones).
+     * Phrase trackers: the emoji shown next to the name; it isn't matched.
      */
     emoji: v.string(),
     /** How to render it in Discord: "🙌" or "<:kudos:123>". */
@@ -413,12 +417,17 @@ export default defineSchema({
     /** CDN image for custom emoji, for the web. */
     emojiImageUrl: v.optional(v.string()),
     /**
-     * Reaction trackers: more emoji that count the same as `emoji`. The first
-     * emoji stays the one shown next to the name.
+     * Reaction and emoji use trackers: more emoji that count the same as
+     * `emoji`. The first emoji stays the one shown next to the name.
      */
     extraEmojis: v.optional(
       v.array(v.object({ emoji: v.string(), emojiDisplay: v.string(), emojiImageUrl: v.optional(v.string()) })),
     ),
+    /**
+     * Emoji use trackers: reacting to someone else's message with the emoji
+     * counts too, once per message. Default: only message text counts.
+     */
+    countReactions: v.optional(v.boolean()),
     /** "everyone", or "roles": only `roleIds` + bot managers. */
     access: vTrackerAccess,
     roleIds: v.array(v.string()),
@@ -427,7 +436,7 @@ export default defineSchema({
     channelMode: v.optional(vChannelMode),
     /** Channels or categories for "only" / "except". */
     channelIds: v.optional(v.array(v.string())),
-    /** Missing = no announcements. Reaction trackers only. */
+    /** Missing = no announcements. Reaction and emoji use trackers. */
     announce: v.optional(vAnnounce),
     /** Why the last announcement couldn't be posted. Cleared when one works. */
     announceError: v.optional(v.string()),
@@ -438,8 +447,9 @@ export default defineSchema({
     .index("by_guild_key", ["guildId", "key"]),
 
   /**
-   * One row per counted reaction or phrase message. Source of truth for
-   * rebuilding totals. Phrase events use the author as both reactor and target.
+   * One row per counted reaction or message. Source of truth for rebuilding
+   * totals. Phrase and emoji use events use the author as both reactor and
+   * target; emoji use events from a reaction use the reactor as both.
    */
   trackerEvents: defineTable({
     guildId: v.string(),
@@ -452,11 +462,17 @@ export default defineSchema({
     /**
      * Reaction events: the tracker's emoji (match keys) this person reacted
      * with. The count goes away when the last one is removed. Missing on
-     * older events, which mean just the tracker's first emoji.
+     * older events, which mean just the tracker's first emoji. Emoji use
+     * events: the tracker's emoji the message (or reaction) used.
      */
     emojis: v.optional(v.array(v.string())),
     /** The buckets this event was counted into, so removal undoes exactly that. */
     buckets: v.array(vBucket),
+    /**
+     * Emoji use trackers: counted from a reaction the person added, not from
+     * their message's text. Editing the message never uncounts these.
+     */
+    reacted: v.optional(v.boolean()),
   })
     .index("by_tracker_message_reactor", ["trackerId", "messageId", "reactorId"])
     .index("by_tracker", ["trackerId", "at"]),
@@ -521,7 +537,7 @@ export default defineSchema({
     userId: v.string(),
     count: v.number(),
     /**
-     * Reaction trackers: how many of `count` used each of the tracker's emoji.
+     * Reaction and emoji use trackers: how many of `count` used each of the tracker's emoji.
      * One person can react with several of them on one message, which counts
      * once in `count` but once for each emoji here, so these can add up to
      * more. Missing on rows from before breakdowns (see

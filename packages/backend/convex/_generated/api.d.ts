@@ -35,6 +35,7 @@ import type * as lib_claude from "../lib/claude.js";
 import type * as lib_discord from "../lib/discord.js";
 import type * as lib_emoji from "../lib/emoji.js";
 import type * as lib_emojiStats from "../lib/emojiStats.js";
+import type * as lib_emojiText from "../lib/emojiText.js";
 import type * as lib_env from "../lib/env.js";
 import type * as lib_favorites from "../lib/favorites.js";
 import type * as lib_feedbackIssue from "../lib/feedbackIssue.js";
@@ -104,6 +105,7 @@ declare const fullApi: ApiFromModules<{
   "lib/discord": typeof lib_discord;
   "lib/emoji": typeof lib_emoji;
   "lib/emojiStats": typeof lib_emojiStats;
+  "lib/emojiText": typeof lib_emojiText;
   "lib/env": typeof lib_env;
   "lib/favorites": typeof lib_favorites;
   "lib/feedbackIssue": typeof lib_feedbackIssue;
