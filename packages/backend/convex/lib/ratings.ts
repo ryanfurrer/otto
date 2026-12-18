@@ -1,8 +1,8 @@
 /**
- * Ratings on Otto's AI replies: Otto reacts to its own reply with a "useful"
- * and a "not useful" emoji, and people's votes are counted per feature and
- * per prompt version, so staff can see what needs work (the staff Ratings
- * page).
+ * Ratings on Otto's AI replies: Otto puts a "useful" and a "not useful"
+ * button under its reply (older replies got reactions instead), and people's
+ * votes are counted per feature and per prompt version, so staff can see what
+ * needs work (the staff Ratings page).
  *
  * Shared with the bot, so nothing here touches the database or the network.
  */
@@ -89,4 +89,82 @@ export function voteFor(key: string): Vote | null {
 export function reactionPath(emoji: string) {
   const custom = /^<a?:(\w+):(\d+)>$/.exec(emoji);
   return encodeURIComponent(custom ? `${custom[1]}:${custom[2]}` : emoji);
+}
+
+// ------------------------------------------------------------ buttons
+
+/**
+ * The rating buttons' custom ids. They don't name the reply: the buttons sit
+ * on it, and Discord sends the message's id with every press, so nothing has
+ * to be remembered between restarts.
+ */
+export const RATING_BUTTON = { up: "rating:up", down: "rating:down" } as const;
+const UNDO = "rating:undo:";
+
+/** What a rating button press asks for: a vote, or undoing one back to `to` on the reply `messageId`. */
+export type RatingPress = { kind: "vote"; vote: Vote } | { kind: "undo"; messageId: string; to: Vote | null };
+
+/** The Undo button's custom id: put the vote on `messageId` back to `to`. */
+export function undoButtonId(messageId: string, to: Vote | null) {
+  return `${UNDO}${messageId}:${to ?? "none"}`;
+}
+
+/** Which press a button's custom id is, or null if it isn't a rating button. */
+export function parseRatingButton(customId: string): RatingPress | null {
+  if (customId === RATING_BUTTON.up) return { kind: "vote", vote: "up" };
+  if (customId === RATING_BUTTON.down) return { kind: "vote", vote: "down" };
+  const undo = /^rating:undo:(\d+):(up|down|none)$/.exec(customId);
+  if (!undo) return null;
+  return { kind: "undo", messageId: undo[1]!, to: undo[2] === "none" ? null : (undo[2] as Vote) };
+}
+
+/** Any of a message's top-level components, as Discord's API gives them: only what's needed to find the rating row. */
+type ApiRow = { type: number; components?: readonly object[] };
+
+/**
+ * The row of rating buttons, as Discord's API takes it. Before anyone votes
+ * they say what they mean ("Useful", "Not useful"); after, they show the counts.
+ */
+export function ratingButtonRow(counts: { up: number; down: number } = { up: 0, down: 0 }) {
+  const voted = counts.up + counts.down > 0;
+  const button = (vote: Vote, label: string) => ({
+    type: 2 as const,
+    style: 2 as const,
+    custom_id: RATING_BUTTON[vote],
+    emoji: { name: RATING_EMOJI[vote] },
+    label: voted ? String(counts[vote]) : label,
+  });
+  return { type: 1 as const, components: [button("up", "Useful"), button("down", "Not useful")] };
+}
+
+const isRatingRow = (row: ApiRow) =>
+  !!row.components?.some((c) => "custom_id" in c && typeof c.custom_id === "string" && c.custom_id.startsWith("rating:"));
+
+/** A message's rows with the rating row showing new counts. Messages without one are left as they are. */
+export function withRatingCounts<Row extends ApiRow>(rows: Row[], counts: { up: number; down: number }) {
+  return rows.map((row) => (isRatingRow(row) ? ratingButtonRow(counts) : row));
+}
+
+/** A message's rows without the rating row, or null if it has none. */
+export function withoutRatingRow<Row extends ApiRow>(rows: Row[]) {
+  return rows.some(isRatingRow) ? rows.filter((row) => !isRatingRow(row)) : null;
+}
+
+/** How a press came out, from ratings.press and ratings.setVote. */
+export type PressResult =
+  | { status: "counted"; vote: Vote | null; previous: Vote | null; up: number; down: number }
+  | { status: "closed" | "off" | "unknown" };
+
+/** What Otto tells the person who pressed, only them. */
+export function pressReply(result: PressResult) {
+  switch (result.status) {
+    case "counted":
+      return result.vote ? "Thanks, that helps tune Otto." : "Took your vote back.";
+    case "closed":
+      return `Voting on this reply closed ${VOTER_DAYS} days after it was posted.`;
+    case "off":
+      return "Rating replies is off in this server.";
+    case "unknown":
+      return "This reply can't be rated.";
+  }
 }

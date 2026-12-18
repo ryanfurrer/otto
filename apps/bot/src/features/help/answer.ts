@@ -1,6 +1,7 @@
 import type { Message } from "discord.js";
+import type { ratingButtonRow } from "@repo/backend/convex/lib/ratings";
 import { api, convex, errorMessage, secret } from "../../core/convex";
-import { makeRateable } from "../../core/ratings";
+import { makeRateable, ratingRows } from "../../core/ratings";
 
 /** How much of the channel goes along with a question. Matches ANSWER_CONTEXT in the backend. */
 const RECENT = { messages: 10, minutes: 30 };
@@ -45,12 +46,14 @@ function linkChannels(message: Message<true>, text: string) {
  * answer, so the caller can show help instead.
  */
 export async function answerMention(message: Message<true>, question: string): Promise<boolean> {
-  const reply = (content: string) =>
-    message.reply({ content, allowedMentions: { parse: [], repliedUser: false } });
+  const reply = (content: string, components: ReturnType<typeof ratingButtonRow>[] = []) =>
+    message.reply({ content, components, allowedMentions: { parse: [], repliedUser: false } });
   try {
     const referenced = message.reference?.messageId
       ? await message.fetchReference().catch(() => undefined)
       : undefined;
+    // Only AI answers get rating buttons; asked now so the answer doesn't wait for it.
+    const rows = ratingRows(message.guildId);
     const [recent] = await Promise.all([
       recentLines(message),
       message.channel.sendTyping().catch(() => {}),
@@ -69,7 +72,9 @@ export async function answerMention(message: Message<true>, question: string): P
     if (result.kind === "none") return false;
     if (result.kind === "ai") {
       // AI answers can be rated like summaries; saved replies are the server's own words.
-      makeRateable(await reply(linkChannels(message, result.text)), "ai answer");
+      const buttons = await rows;
+      const posted = await reply(linkChannels(message, result.text), buttons);
+      if (buttons.length > 0) makeRateable(posted, "ai answer");
     } else {
       await reply(result.text);
     }

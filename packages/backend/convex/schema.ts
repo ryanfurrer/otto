@@ -902,6 +902,11 @@ export default defineSchema({
      * on only the counts are kept, and new votes don't count.
      */
     votersClearedAt: v.optional(v.number()),
+    /**
+     * Posted with 👍 Useful and 👎 Not useful buttons, which are its only
+     * votes. Older replies without it are rated with reactions.
+     */
+    buttons: v.optional(v.boolean()),
   })
     .index("by_message", ["messageId"])
     .index("by_last_down", ["lastDownAt"])
