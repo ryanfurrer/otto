@@ -7,7 +7,7 @@
  */
 import type { FunctionArgs } from "convex/server";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import {
   EMBEDS_MAX,
   isRefreshable,
@@ -636,5 +636,42 @@ describe("YouTube", () => {
       expect(youtubePlayer({ url }), url).toBeNull();
     }
     expect(youtubePlayer({})).toBeNull();
+  });
+});
+
+// ----------------------------------------------------------------- cleanup
+
+describe("pruneMediaLinks", () => {
+  const DAY = 24 * HOUR;
+
+  test("clears links that expired more than a week ago", async () => {
+    const t = newBackend();
+    await t.run(async (ctx) => {
+      for (const [name, expiresAt] of [
+        ["old.png", NOW - 8 * DAY],
+        ["week.png", NOW - 6 * DAY],
+        ["fresh.png", NOW + DAY],
+      ] as const) {
+        const url = cdn(name, expiresAt);
+        await ctx.db.insert("mediaLinks", { key: mediaKey(url), url, expiresAt });
+      }
+    });
+    await t.mutation(internal.saved.pruneMediaLinks, {});
+    const left = await t.run((ctx) => ctx.db.query("mediaLinks").collect());
+    expect(left.map((row) => row.url.match(/\/(\w+\.png)/)![1]).sort()).toEqual(["fresh.png", "week.png"]);
+  });
+
+  test("carries on past one batch", async () => {
+    const t = newBackend();
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 1005; i++) {
+        const url = cdn(`f${i}.png`, NOW - 30 * DAY);
+        await ctx.db.insert("mediaLinks", { key: mediaKey(url), url, expiresAt: NOW - 30 * DAY });
+      }
+    });
+    await t.mutation(internal.saved.pruneMediaLinks, {});
+    expect(await t.run((ctx) => ctx.db.query("mediaLinks").collect())).toHaveLength(5);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await t.run((ctx) => ctx.db.query("mediaLinks").collect())).toHaveLength(0);
   });
 });

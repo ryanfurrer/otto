@@ -732,7 +732,9 @@ export default defineSchema({
      * The board's "Try again" skips it.
      */
     retryAt: v.optional(v.number()),
-  }).index("by_key", ["key"]),
+  })
+    .index("by_key", ["key"])
+    .index("by_expires", ["expiresAt"]),
 
   /** How many messages each person has saved, so saving doesn't read them all to check the limit. */
   savedCounts: defineTable({

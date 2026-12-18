@@ -81,4 +81,10 @@ crons.daily(
   internal.notify.pruneClosedDms,
 );
 
+crons.daily(
+  "clear saved media links expired over a week",
+  { hourUTC: 11, minuteUTC: 30 },
+  internal.saved.pruneMediaLinks,
+);
+
 export default crons;

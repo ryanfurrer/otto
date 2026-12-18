@@ -504,3 +504,26 @@ export const refreshMedia = action({
     return { refreshed: refreshed.length, failed: failed.length, rateLimitedUntil: limitedUntil };
   },
 });
+
+/** Fresh links are cleared this long after they expire. */
+const MEDIA_LINKS_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+const PRUNE_BATCH = 1000;
+
+/**
+ * Clear cached links that expired more than a week ago (crons.ts, daily).
+ * Nobody has looked at those files in that time, and a later look just asks
+ * Discord again. Removing a save doesn't remove its links, so this keeps
+ * `mediaLinks` from growing.
+ */
+export const pruneMediaLinks = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const old = await ctx.db
+      .query("mediaLinks")
+      .withIndex("by_expires", (q) => q.lt("expiresAt", Date.now() - MEDIA_LINKS_KEEP_MS))
+      .take(PRUNE_BATCH);
+    for (const row of old) await ctx.db.delete(row._id);
+    // More than one batch: carry on in a fresh transaction.
+    if (old.length === PRUNE_BATCH) await ctx.scheduler.runAfter(0, internal.saved.pruneMediaLinks, {});
+  },
+});
