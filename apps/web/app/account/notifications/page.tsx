@@ -47,7 +47,7 @@ export default function NotificationsPage() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex max-w-prose flex-col gap-3">
             <p className="trim-y text-sm text-pretty text-muted-foreground">
-              What Otto told you about the servers you manage. Otto keeps them for 30 days.
+              What Otto told you about the servers you manage. Problems stay here until they&apos;re fixed, and the rest for 30 days.
             </p>
             <p className="trim-y text-sm text-pretty text-muted-foreground">
               Some also come by DM, or in a channel on the server.{" "}

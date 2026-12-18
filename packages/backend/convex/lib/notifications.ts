@@ -18,13 +18,21 @@ export const DAY_MS = 24 * HOUR_MS;
 
 /** The same problem raised again inside this long adds nothing. After it, it alerts again and counts up. */
 export const NOTICE_REPEAT_MS = DAY_MS;
-/** Rows are deleted this long after they last came up. */
+/**
+ * Rows are deleted this long after they last came up, or after they were
+ * fixed. A problem that's still outstanding and "high" is never deleted (see
+ * `NoticeSeverity`).
+ */
 export const NOTICE_RETENTION_MS = 30 * DAY_MS;
 /** Rows kept per person, oldest dropped first. */
 export const NOTICE_MAX_PER_PERSON = 200;
 /** Managers a notification fans out to. Only people who've used the dashboard are in the list at all. */
 export const NOTICE_MAX_RECIPIENTS = 25;
-/** Someone whose manager check is older than this isn't told (they haven't opened the dashboard in a while). */
+/**
+ * Someone whose manager check is older than this isn't told about new things
+ * (they haven't opened the dashboard in a while). When they come back, they're
+ * shown the high-severity problems that are still outstanding.
+ */
 export const NOTICE_MANAGER_FRESH_MS = 14 * DAY_MS;
 /** At most this many posts an hour to a server's notices channel, across every problem. */
 export const NOTICE_CHANNEL_POSTS_PER_HOUR = 5;
@@ -45,7 +53,22 @@ export type NoticeText = {
   updatePermissions?: boolean;
 };
 
+/**
+ * How much a kind matters, set here by us and never shown or chosen by the
+ * people who get it.
+ *
+ * - `high`: a problem that stays broken until someone fixes it (Otto can't post,
+ *   it's missing a permission). It stays in the bell until it's fixed, however
+ *   long that takes, and a manager who comes back after a long time sees it.
+ * - `normal`: comes and goes by itself (a daily limit). It's deleted
+ *   `NOTICE_RETENTION_MS` after it last came up.
+ *
+ * Add a level only when a kind needs different handling from these two.
+ */
+export type NoticeSeverity = "high" | "normal";
+
 export type NoticeKindDef<D> = {
+  severity: NoticeSeverity;
   /** Shown on the settings card. */
   label: string;
   /** How often it can come, shown under the DM switch. */
@@ -90,6 +113,7 @@ const POST_FEATURE_PATHS: Record<PostFeature, string> = {
 
 export const NOTICE_KINDS = {
   missingPermissions: kind<{ labels: string[] }>({
+    severity: "high",
     label: "Otto is missing permissions",
     frequency: "Once when it's found, again if the list changes",
     channel: true,
@@ -102,6 +126,7 @@ export const NOTICE_KINDS = {
     }),
   }),
   postFailure: kind<{ feature: PostFeature; reason: PostProblemReason; missing: string[]; channelId: string }>({
+    severity: "high",
     label: "Otto can't post somewhere",
     frequency: "Once per channel until it's fixed, then a reminder each day it's still broken",
     channel: true,
@@ -123,6 +148,7 @@ export const NOTICE_KINDS = {
     },
   }),
   limitReached: kind<{ subject: LimitSubject; max: number }>({
+    severity: "normal",
     label: "A limit was reached",
     frequency: "Once per limit, then a reminder after a day if it's reached again",
     channel: true,

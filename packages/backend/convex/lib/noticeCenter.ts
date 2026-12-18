@@ -10,6 +10,9 @@
  *   dashboard (at most NOTICE_MAX_RECIPIENTS), keeps their `notificationCounts`
  *   row in step, and schedules the server's notices channel post and the DMs
  *   people asked for. Nothing here makes a Discord call itself; notices.ts does.
+ * - A kind's `severity` (lib/notifications.ts) decides how long a problem
+ *   stays. A "high" one that's still outstanding is never pruned, and a manager
+ *   who comes back after a long time is shown it (`catchUpNotices`).
  * - Costs one indexed read when the problem was already told.
  */
 import { internal } from "../_generated/api";
@@ -78,11 +81,13 @@ async function addRow(ctx: MutationCtx, row: Omit<Doc<"notifications">, "_id" | 
   await ctx.db.insert("notifications", row);
   const { total } = await adjustCounts(ctx, row.userId, { unread: 1, total: 1 });
   if (total <= NOTICE_MAX_PER_PERSON) return;
-  const oldest = await ctx.db
+  // The oldest goes, but an outstanding high-severity problem is the last thing to be dropped.
+  const oldestFew = await ctx.db
     .query("notifications")
     .withIndex("by_user_last", (q) => q.eq("userId", row.userId))
     .order("asc")
-    .first();
+    .take(20);
+  const oldest = oldestFew.find((r) => !r.holds) ?? oldestFew[0];
   if (!oldest) return;
   await ctx.db.delete(oldest._id);
   await adjustCounts(ctx, row.userId, { unread: oldest.readAt === undefined ? -1 : 0, total: -1 });
@@ -109,6 +114,7 @@ export async function raiseNotice<K extends NoticeKind>(
   const text = buildNotice(args.kind, args.data);
   const href = noticeHref(args.guildId, text.path);
   const count = (state?.count ?? 0) + 1;
+  const holds = NOTICE_KINDS[args.kind].severity === "high" ? true : undefined;
 
   // The server's notices channel: one short message, and no more than a few an hour whatever comes up.
   let postedAt = state?.channelPostedAt;
@@ -137,6 +143,10 @@ export async function raiseNotice<K extends NoticeKind>(
       signature: args.signature,
       fixedAt: undefined,
       channelPostedAt: postedAt,
+      holds,
+      title: text.title,
+      body: text.body,
+      href,
     });
   } else {
     await ctx.db.insert("noticeState", {
@@ -148,6 +158,10 @@ export async function raiseNotice<K extends NoticeKind>(
       firstAt: now,
       alertedAt: now,
       channelPostedAt: postedAt,
+      holds,
+      title: text.title,
+      body: text.body,
+      href,
     });
   }
 
@@ -156,7 +170,7 @@ export async function raiseNotice<K extends NoticeKind>(
       .query("notifications")
       .withIndex("by_user_key", (q) => q.eq("userId", userId).eq("guildId", args.guildId).eq("key", args.key))
       .unique();
-    const fields = { title: text.title, body: text.body, href, count, lastAt: now, fixedAt: undefined };
+    const fields = { title: text.title, body: text.body, href, count, lastAt: now, fixedAt: undefined, holds };
     if (existing) {
       await ctx.db.patch(existing._id, { ...fields, readAt: undefined });
       if (existing.readAt !== undefined) await adjustCounts(ctx, userId, { unread: 1 });
@@ -211,14 +225,15 @@ export async function resolveNotice(ctx: MutationCtx, guildId: string, key: stri
   const state = await stateFor(ctx, guildId, key);
   if (!state || state.fixedAt !== undefined) return;
   const now = Date.now();
-  await ctx.db.patch(state._id, { fixedAt: now });
+  // Its rows and this one are kept the usual 30 days from now, no longer held for being outstanding.
+  await ctx.db.patch(state._id, { fixedAt: now, alertedAt: now, holds: undefined });
   const rows = await ctx.db
     .query("notifications")
     .withIndex("by_guild_key", (q) => q.eq("guildId", guildId).eq("key", key))
     .take(NOTICE_MAX_RECIPIENTS * 2);
   for (const row of rows) {
     if (row.fixedAt !== undefined) continue;
-    await ctx.db.patch(row._id, { fixedAt: now, readAt: row.readAt ?? now });
+    await ctx.db.patch(row._id, { fixedAt: now, lastAt: now, holds: undefined, readAt: row.readAt ?? now });
     if (row.readAt === undefined) await adjustCounts(ctx, row.userId, { unread: -1 });
   }
 }
@@ -231,6 +246,9 @@ export async function updateNotice<K extends NoticeKind>(
   const state = await stateFor(ctx, args.guildId, args.key);
   if (!state || state.fixedAt !== undefined) return;
   const text = buildNotice(args.kind, args.data);
+  if (state.title !== text.title || state.body !== text.body) {
+    await ctx.db.patch(state._id, { title: text.title, body: text.body });
+  }
   const rows = await ctx.db
     .query("notifications")
     .withIndex("by_guild_key", (q) => q.eq("guildId", args.guildId).eq("key", args.key))
@@ -239,6 +257,40 @@ export async function updateNotice<K extends NoticeKind>(
     if (row.title !== text.title || row.body !== text.body) {
       await ctx.db.patch(row._id, { title: text.title, body: text.body });
     }
+  }
+}
+
+/**
+ * A manager is back after a long time (or is new): put the server's
+ * outstanding high-severity problems in their bell, unread, without alerting
+ * anyone else or sending a DM. Problems that came up while they were away
+ * missed them, because only recent managers are told as things happen.
+ */
+export async function catchUpNotices(ctx: MutationCtx, userId: string, guildId: string) {
+  const states = await ctx.db
+    .query("noticeState")
+    .withIndex("by_guild_key", (q) => q.eq("guildId", guildId))
+    .take(100);
+  for (const state of states) {
+    if (!state.holds || state.fixedAt !== undefined || state.title === undefined || state.href === undefined) continue;
+    const existing = await ctx.db
+      .query("notifications")
+      .withIndex("by_user_key", (q) => q.eq("userId", userId).eq("guildId", guildId).eq("key", state.key))
+      .unique();
+    if (existing) continue;
+    await addRow(ctx, {
+      userId,
+      kind: state.kind,
+      guildId,
+      key: state.key,
+      title: state.title,
+      body: state.body,
+      href: state.href,
+      count: state.count,
+      firstAt: state.firstAt,
+      lastAt: state.alertedAt,
+      holds: true,
+    });
   }
 }
 
@@ -259,12 +311,16 @@ export async function forgetUserNotices(ctx: MutationCtx, userId: string, guildI
   if (removed > 0) await adjustCounts(ctx, userId, { unread: -unread, total: -removed });
 }
 
-/** Delete notifications and notices nobody needs any more. Returns whether there may be more. */
+/**
+ * Delete notifications and notices nobody needs any more: 30 days after they
+ * last came up or were fixed, but never an outstanding high-severity problem.
+ * Returns whether there may be more.
+ */
 export async function pruneNotices(ctx: MutationCtx, batch = 500) {
   const cutoff = Date.now() - NOTICE_RETENTION_MS;
   const old = await ctx.db
     .query("notifications")
-    .withIndex("by_last", (q) => q.lt("lastAt", cutoff))
+    .withIndex("by_holds_last", (q) => q.eq("holds", undefined).lt("lastAt", cutoff))
     .take(batch);
   const perUser = new Map<string, { unread: number; total: number }>();
   for (const row of old) {
@@ -279,7 +335,7 @@ export async function pruneNotices(ctx: MutationCtx, batch = 500) {
   }
   const states = await ctx.db
     .query("noticeState")
-    .withIndex("by_alerted", (q) => q.lt("alertedAt", cutoff))
+    .withIndex("by_holds_alerted", (q) => q.eq("holds", undefined).lt("alertedAt", cutoff))
     .take(batch);
   for (const state of states) await ctx.db.delete(state._id);
   return old.length >= batch || states.length >= batch;

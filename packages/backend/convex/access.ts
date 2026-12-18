@@ -28,7 +28,8 @@ import {
   type Actor,
 } from "./lib/functions";
 import { favoritesFirst } from "./lib/favorites";
-import { forgetUserNotices } from "./lib/noticeCenter";
+import { catchUpNotices, forgetUserNotices } from "./lib/noticeCenter";
+import { NOTICE_MANAGER_FRESH_MS } from "./lib/notifications";
 import { leaderboardVisibility, type LeaderboardVisibility } from "./lib/visibility";
 
 /** A shared server list this recent narrows down which servers to check. */
@@ -109,11 +110,16 @@ export const writePermission = internalMutation({
         q.eq("guildId", args.guildId).eq("discordId", args.discordId),
       )
       .unique();
-    const row = { ...args, checkedAt: Date.now() };
+    const now = Date.now();
+    const row = { ...args, checkedAt: now };
     if (existing) await ctx.db.patch(existing._id, row);
     else await ctx.db.insert("permissionCache", row);
     // No longer a manager here: this server's notifications leave their bell.
     if (existing?.canManage && !args.canManage) await forgetUserNotices(ctx, args.discordId, args.guildId);
+    // A manager who's new here, or back after a while: show them what's still broken.
+    if (args.canManage && (!existing?.canManage || now - existing.checkedAt > NOTICE_MANAGER_FRESH_MS)) {
+      await catchUpNotices(ctx, args.discordId, args.guildId);
+    }
   },
 });
 

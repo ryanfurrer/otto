@@ -1075,15 +1075,25 @@ export default defineSchema({
     channelPostedAt: v.optional(v.number()),
     /** The problem went away on its own. */
     fixedAt: v.optional(v.number()),
+    /**
+     * True while a high-severity problem is outstanding. The daily prune skips
+     * these, and managers who come back later are shown them.
+     */
+    holds: v.optional(v.boolean()),
+    /** What it says, kept so a manager who comes back can be shown it. */
+    title: v.optional(v.string()),
+    body: v.optional(v.string()),
+    href: v.optional(v.string()),
   })
     .index("by_guild_key", ["guildId", "key"])
     .index("by_guild_posted", ["guildId", "channelPostedAt"])
-    .index("by_alerted", ["alertedAt"]),
+    .index("by_holds_alerted", ["holds", "alertedAt"]),
 
   /**
    * One row per person for each thing that came up, so the bell is one read.
    * `key` is the same as the server's `noticeState`. Deleted 30 days after
-   * `lastAt`, and the oldest go past 200 per person.
+   * `lastAt` (or after it was fixed), unless it's an outstanding high-severity
+   * problem, and the oldest go past 200 per person.
    */
   notifications: defineTable({
     /** The person's Discord id. */
@@ -1103,12 +1113,14 @@ export default defineSchema({
     readAt: v.optional(v.number()),
     /** The problem went away on its own. */
     fixedAt: v.optional(v.number()),
+    /** True while a high-severity problem is outstanding: never deleted by the prune, and the last to go past the cap. */
+    holds: v.optional(v.boolean()),
   })
     .index("by_user_last", ["userId", "lastAt"])
     .index("by_user_read", ["userId", "readAt"])
     .index("by_user_key", ["userId", "guildId", "key"])
     .index("by_guild_key", ["guildId", "key"])
-    .index("by_last", ["lastAt"]),
+    .index("by_holds_last", ["holds", "lastAt"]),
 
   /** The bell's number: one small row per person, kept in step by every write to their notifications. */
   notificationCounts: defineTable({

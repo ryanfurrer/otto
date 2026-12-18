@@ -265,11 +265,16 @@ test("a person keeps at most 200 notifications, and the oldest go first", async 
   expect(await countsOf(t, "100")).toMatchObject({ unread: NOTICE_MAX_PER_PERSON, total: NOTICE_MAX_PER_PERSON });
 });
 
-test("the daily prune deletes notifications 30 days after they last came up and fixes the counts", async () => {
+const raiseLimit = (t: Backend) =>
+  t.run((ctx) =>
+    raiseNotice(ctx, { guildId: "g1", kind: "limitReached", key: "limit:trackers", data: { subject: "trackers", max: 5 } }),
+  );
+
+test("the daily prune deletes a normal notification 30 days after it last came up and fixes the counts", async () => {
   const t = newBackend();
   await addGuild(t);
   await cache(t, "100");
-  await missingViewChannel(t);
+  await raiseLimit(t);
   expect((await countsOf(t, "100"))?.total).toBe(1);
 
   vi.advanceTimersByTime(NOTICE_RETENTION_MS - HOUR);
@@ -281,6 +286,102 @@ test("the daily prune deletes notifications 30 days after they last came up and 
   expect(await rowsOf(t, "100")).toHaveLength(0);
   expect(await countsOf(t, "100")).toMatchObject({ unread: 0, total: 0 });
   expect(await t.run((ctx) => ctx.db.query("noticeState").collect())).toHaveLength(0);
+});
+
+test("a high-severity problem that's still outstanding is never pruned, and is kept 30 days after it's fixed", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await cache(t, "100");
+  await missingViewChannel(t);
+  await raiseLimit(t);
+
+  // Three months on: the limit's gone, the permission problem is still there.
+  vi.advanceTimersByTime(90 * DAY_MS);
+  await t.mutation(internal.notifications.prune, {});
+  const rows = await rowsOf(t, "100");
+  expect(rows.map((r) => r.kind)).toEqual(["missingPermissions"]);
+  expect(await t.run((ctx) => ctx.db.query("noticeState").collect())).toHaveLength(1);
+  expect(await countsOf(t, "100")).toMatchObject({ unread: 1, total: 1 });
+
+  // Fixed: it stays as Fixed for the usual 30 days, then goes.
+  await report(t, ALL);
+  vi.advanceTimersByTime(NOTICE_RETENTION_MS - HOUR);
+  await t.mutation(internal.notifications.prune, {});
+  expect(await rowsOf(t, "100")).toHaveLength(1);
+  vi.advanceTimersByTime(2 * HOUR);
+  await t.mutation(internal.notifications.prune, {});
+  expect(await rowsOf(t, "100")).toHaveLength(0);
+  expect(await t.run((ctx) => ctx.db.query("noticeState").collect())).toHaveLength(0);
+});
+
+test("past the cap, an outstanding high-severity notification is the last one dropped", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await cache(t, "100");
+  await missingViewChannel(t);
+  await t.run(async (ctx) => {
+    for (let i = 0; i < NOTICE_MAX_PER_PERSON + 5; i++) {
+      await raiseNotice(ctx, {
+        guildId: "g1",
+        kind: "limitReached",
+        key: `limit:${i}`,
+        data: { subject: "trackers", max: i + 1 },
+      });
+    }
+  });
+  const rows = await rowsOf(t, "100");
+  expect(rows).toHaveLength(NOTICE_MAX_PER_PERSON);
+  expect(rows.some((r) => r.kind === "missingPermissions")).toBe(true);
+});
+
+test("a manager who comes back after a long time is shown what's still broken, but not what has passed", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  // Their last check is a month old, so a new problem doesn't reach them.
+  await cache(t, "100", { ageMs: 30 * DAY_MS });
+  await missingViewChannel(t);
+  await raiseLimit(t);
+  expect(await rowsOf(t, "100")).toHaveLength(0);
+
+  // They open the dashboard: Discord confirms they still manage the server.
+  await t.mutation(internal.access.writePermission, {
+    guildId: "g1",
+    discordId: "100",
+    isMember: true,
+    canManage: true,
+    isAdmin: true,
+  });
+  const rows = await rowsOf(t, "100");
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({ kind: "missingPermissions", count: 1, href: "/g/g1" });
+  expect(rows[0].readAt).toBeUndefined();
+  expect(await countsOf(t, "100")).toMatchObject({ unread: 1, total: 1 });
+
+  // A check a day later doesn't add it again.
+  vi.advanceTimersByTime(DAY_MS);
+  await t.mutation(internal.access.writePermission, {
+    guildId: "g1",
+    discordId: "100",
+    isMember: true,
+    canManage: true,
+    isAdmin: true,
+  });
+  expect(await rowsOf(t, "100")).toHaveLength(1);
+});
+
+test("a manager who has just been given the role is shown what's still broken, but not what's been fixed", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  const becomeManager = (discordId: string) =>
+    t.mutation(internal.access.writePermission, { guildId: "g1", discordId, isMember: true, canManage: true, isAdmin: true });
+
+  await missingViewChannel(t);
+  await becomeManager("200");
+  expect(await rowsOf(t, "200")).toHaveLength(1);
+
+  await report(t, ALL);
+  await becomeManager("300");
+  expect(await rowsOf(t, "300")).toHaveLength(0);
 });
 
 // ------------------------------------------------------------ the bell
