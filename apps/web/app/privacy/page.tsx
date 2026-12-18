@@ -88,7 +88,8 @@ export default function PrivacyPage() {
         </p>
       </main>
 
-      <SiteFooter analyticsNote={false} />
+      {/* The brand pages' width, so the footer lines up with the text above it. */}
+      <SiteFooter analyticsNote={false} className="max-w-5xl" />
     </div>
   )
 }
