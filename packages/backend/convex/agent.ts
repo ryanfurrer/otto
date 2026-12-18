@@ -11,7 +11,7 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalAction, internalMutation, internalQuery } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
 import { agentStep, MAX_QUESTIONS, type AgentStep } from "./lib/agent";
 import { claudeConfigured } from "./lib/claude";
 import { fetchGuildResources, type GuildResources } from "./lib/discord";
@@ -69,6 +69,23 @@ async function mine(
   return c;
 }
 
+/** The server's daily limit, how many started in the last 24 hours, and when the oldest of them stops counting. */
+async function usage(ctx: QueryCtx, guildId: string, now: number) {
+  const max = await limit(ctx, "agentConversationsPerDay", guildId);
+  const today = await ctx.db
+    .query("agentConversations")
+    .withIndex("by_guild_created", (q) => q.eq("guildId", guildId).gte("createdAt", now - DAY))
+    .take(max + 1);
+  return { max, used: Math.min(today.length, max), nextAt: today[0] ? today[0].createdAt + DAY : null };
+}
+
+/** "in about 3 hours", "in a few minutes". */
+function inHours(ms: number) {
+  const hours = Math.ceil(ms / (60 * 60 * 1000));
+  if (ms < 60 * 60 * 1000) return "in a few minutes";
+  return hours === 1 ? "in about an hour" : `in about ${hours} hours`;
+}
+
 // ------------------------------------------------------------ public
 
 /** Start a conversation with what the person wants. Otto's first reply arrives on `get`. */
@@ -83,13 +100,14 @@ export const start = managerMutation({
     const clean = cleanText(text);
     const now = Date.now();
     if (!isOwner(ctx.actor.discordId)) {
-      const max = await limit(ctx, "agentConversationsPerDay", guildId);
-      const today = await ctx.db
-        .query("agentConversations")
-        .withIndex("by_guild_created", (q) => q.eq("guildId", guildId).gte("createdAt", now - DAY))
-        .take(max + 1);
-      if (today.length >= max) {
-        const next = today[0] ? `<t:${Math.ceil((today[0].createdAt + DAY) / 1000)}:R>` : "tomorrow";
+      const { max, used, nextAt } = await usage(ctx, guildId, now);
+      if (used >= max) {
+        // Discord shows <t:…:R> as "in 3 hours"; the dashboard can't, so it gets the words.
+        const next = !nextAt
+          ? "tomorrow"
+          : ctx.actor.source === "discord"
+            ? `<t:${Math.ceil(nextAt / 1000)}:R>`
+            : inHours(nextAt - now);
         fail(
           "LIMIT",
           max === 0
@@ -170,9 +188,17 @@ export const current = managerQuery({
     const c = latest.find(
       (c) => c.guildId === guildId && c.source === "dashboard" && c.status !== "saved" && c.status !== "closed",
     );
+    const now = Date.now();
+    const { max, used, nextAt } = await usage(ctx, guildId, now);
+    const owner = isOwner(ctx.actor.discordId);
     return {
       conversation: c ? publicConversation(c) : null,
-      perDay: await limit(ctx, "agentConversationsPerDay", guildId),
+      /** Conversations the server can start a day. Null when this person has no limit (Otto's owner). */
+      perDay: owner ? null : max,
+      /** Started in the last 24 hours, by anyone in the server. */
+      usedToday: used,
+      /** At the limit: when the next one can start. */
+      nextAt: !owner && used >= max ? nextAt : null,
       available: claudeConfigured(),
     };
   },
