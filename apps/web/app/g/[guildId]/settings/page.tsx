@@ -344,7 +344,8 @@ export default function SettingsPage() {
           <CardHeader>
             <CardTitle>Feedback write-ups</CardTitle>
             <CardDescription className="text-pretty">
-              Have AI turn feedback from this server into a clear write-up for the people who make Otto.
+              Have AI turn feedback from this server into a clear write-up for the people who make Otto. If it
+              matches an open request, it&apos;s added to that one instead of filed twice.
             </CardDescription>
             <CardAction>
               <Switch
