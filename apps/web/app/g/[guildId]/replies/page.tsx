@@ -295,7 +295,18 @@ function ReplyRow({ reply }: { reply: Reply }) {
 // ------------------------------------------------------------ editor
 
 /** Phrases as removable chips, with a text box to add more. Enter or comma adds one. */
-function PhraseInput({ id, value, onChange }: { id: string; value: string[]; onChange: (phrases: string[]) => void }) {
+function PhraseInput({
+  id,
+  value,
+  placeholder,
+  onChange,
+}: {
+  id: string
+  value: string[]
+  /** Shown while there are no phrases yet. */
+  placeholder: string
+  onChange: (phrases: string[]) => void
+}) {
   const [text, setText] = React.useState("")
   const full = value.length >= REPLY_LIMITS.triggers
 
@@ -332,7 +343,7 @@ function PhraseInput({ id, value, onChange }: { id: string; value: string[]; onC
           id={id}
           value={text}
           maxLength={REPLY_LIMITS.trigger}
-          placeholder={value.length ? "Add a phrase" : "artist role"}
+          placeholder={value.length ? "Add a phrase" : placeholder}
           className="h-6 min-w-32 flex-1 bg-transparent px-1 text-base outline-none placeholder:text-muted-foreground md:text-sm"
           onChange={(e) => {
             if (e.target.value.includes(",")) e.target.value.split(",").forEach(add)
@@ -585,6 +596,7 @@ function ReplyDialog({
                 <PhraseInput
                   id={`reply-phrases-${id}`}
                   value={draft.triggers}
+                  placeholder={forMembers ? "Anything they say" : "artist role"}
                   onChange={(triggers) => setDraft({ ...draft, triggers })}
                 />
                 <FieldDescription>
