@@ -239,9 +239,10 @@ function IssueRow({ issue }: { issue: Issue }) {
   return (
     <Item variant="outline" size="sm" render={<a href={issue.url} target="_blank" rel="noreferrer" />}>
       <ItemContent className="min-w-0 gap-2.5">
-        <ItemTitle className="w-full">
+        <ItemTitle className="w-full items-start">
           <span className="shrink-0 font-normal text-muted-foreground tabular-nums">{issue.identifier}</span>
-          {issue.title}
+          {/* Titles wrap instead of truncating, so they can be read in full on phones. */}
+          <span className="min-w-0 text-pretty">{issue.title}</span>
         </ItemTitle>
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge variant={STATUS_BADGE[group]}>{issue.stateName}</Badge>
@@ -254,7 +255,7 @@ function IssueRow({ issue }: { issue: Issue }) {
           <time
             dateTime={new Date(issue.updatedAt).toISOString()}
             title={fullTime.format(issue.updatedAt)}
-            className="ms-1 text-xs text-muted-foreground"
+            className="text-xs text-muted-foreground"
           >
             Updated {timeAgo(issue.updatedAt)}
           </time>
