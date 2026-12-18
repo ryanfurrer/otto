@@ -28,12 +28,13 @@ import { PLATFORM_NAMES } from "@repo/backend/convex/lib/streamTemplates";
 import { api, convex, convexLive, errorMessage, memberAuth, secret } from "../../core/convex";
 import { env } from "../../core/env";
 import { on, type Feature, type MentionCommand, type SlashCommand } from "../../core/types";
-import { command } from "../help";
+import { command, help } from "../help";
 import { draftEmbed, KIND_NAMES, scheduleText, type Draft } from "./draft";
 import { PLAIN_THREAD_NAME, SETUP_PATTERN, setupRequest, threadName } from "./trigger";
 
 /**
- * Ask Otto in Discord: "@Otto set up …" or /setup opens a thread, and the
+ * Ask Otto in Discord: "@Otto set up …" (or "@Otto make a tracker …", see
+ * trigger.ts) or /setup opens a thread, and the
  * conversation runs there on the same backend as the dashboard's Ask Otto page
  * (convex/agent.ts). Otto's choices are buttons; typing in the thread works too,
  * without @Otto. The draft is an embed with Save, Change something and Cancel.
@@ -338,13 +339,18 @@ const setupMention: MentionCommand = {
     if (!setup.details) {
       return reply(`Tell me what to set up, like ${EXAMPLE}. I can set up trackers, live alerts and scheduled summaries.`);
     }
+    // "Make", "create" and "add" can also be a feature request ("can you add a birthday
+    // tracker?"). When Otto can't start a conversation for that person or place, it answers
+    // the way it answers anything else said to @Otto.
+    const answerInstead = () => help.mentionFallback?.(message, match.input, "mention");
     const problem = threadProblem(message.channel);
-    if (problem) return reply(problem);
+    if (problem) return setup.setUp ? reply(problem) : answerInstead();
     const member = message.member ?? (await memberOf(message.guild, message.author.id));
     if (!member) return;
     try {
       await startConversation(message, member, setup.request);
     } catch (error) {
+      if (!setup.setUp && errorCode(error) === "FORBIDDEN") return answerInstead();
       await reply(error instanceof DiscordAPIError ? THREAD_FAILED : startError(error)).catch(() => {});
     }
   },
