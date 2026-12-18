@@ -70,8 +70,8 @@ type SearchableFields = Pick<
 /**
  * What the board's search looks in for one save: its text, embed text,
  * mention and file names, who wrote it, and the server and channel it's from.
- * The server's name is the one it had when the message was saved (or when
- * `fillSearchText` last ran).
+ * The server's name is kept up to date: `fillGuildSearchText` rewrites it
+ * when a server is renamed.
  */
 export function savedSearchText(row: SearchableFields, guildName: string | undefined) {
   const mentions = row.mentions ? [...row.mentions.users, ...row.mentions.channels, ...row.mentions.roles] : [];
@@ -287,9 +287,9 @@ export const remove = mutation({
 
 /**
  * Fill in `searchText` on every save, so search finds them. Saves before
- * 2026-12-17 don't have it. It also picks up servers' current names, so it's
- * safe to run again after a server is renamed. Runs in batches and schedules
- * itself until it's done.
+ * 2026-12-17 don't have it. It uses servers' current names and skips rows
+ * that are already right, so it's safe to run again. Runs in batches and
+ * schedules itself until it's done.
  *
  * Run once after the prod deploy: `npx convex run --prod saved:fillSearchText`
  */
@@ -308,6 +308,36 @@ export const fillSearchText = internalMutation({
     }
     if (!page.isDone) {
       await ctx.scheduler.runAfter(0, internal.saved.fillSearchText, { cursor: page.continueCursor });
+    }
+    return { updated, done: page.isDone };
+  },
+});
+
+/**
+ * A server was renamed: rewrite `searchText` on its saves, so search finds
+ * them by the new name. `guilds.syncFromBot` schedules it when the bot sees a
+ * new name (on GuildUpdate, or at startup for renames while it was offline).
+ * Pages through the server's saves in batches and schedules itself until it's
+ * done. It reads the name when it runs, so a second rename mid-way just
+ * carries on with the newest name.
+ */
+export const fillGuildSearchText = internalMutation({
+  args: { guildId: v.string(), cursor: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, { guildId, cursor }): Promise<{ updated: number; done: boolean }> => {
+    const guildName = (await getGuild(ctx, guildId))?.name;
+    const page = await ctx.db
+      .query("savedMessages")
+      .withIndex("by_guild", (q) => q.eq("guildId", guildId))
+      .paginate({ cursor: cursor ?? null, numItems: FILL_BATCH });
+    let updated = 0;
+    for (const row of page.page) {
+      const searchText = savedSearchText(row, guildName);
+      if (row.searchText === searchText) continue;
+      await ctx.db.patch(row._id, { searchText });
+      updated++;
+    }
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.saved.fillGuildSearchText, { guildId, cursor: page.continueCursor });
     }
     return { updated, done: page.isDone };
   },

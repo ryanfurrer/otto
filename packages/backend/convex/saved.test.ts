@@ -266,3 +266,92 @@ test("fillSearchText works through many saves in batches", async () => {
     vi.useRealTimers();
   }
 });
+
+/** The bot reports a server's name and icon, as it does on GuildUpdate. */
+function syncGuild(t: Backend, guildId: string, name: string, iconUrl?: string) {
+  return t.mutation(api.guilds.syncFromBot, { secret: SECRET, guild: { guildId, name, iconUrl } });
+}
+
+async function searchTextOf(t: Backend, messageId: string) {
+  return await t.run(async (ctx) => {
+    const rows = await ctx.db.query("savedMessages").collect();
+    return rows.find((row) => row.messageId === messageId)?.searchText;
+  });
+}
+
+test("a server rename updates search for that server's saves only", async () => {
+  vi.useFakeTimers();
+  try {
+    const t = await searchSetup();
+    const { as } = await signIn(t, { discordId: "1000" });
+    const otherServer = await searchTextOf(t, "m3");
+
+    await syncGuild(t, "g1", "Brunch Club");
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+    expect(await searchFor(as, "brunch")).toEqual(["m1", "m2"]);
+    expect(await searchFor(as, "test server")).toEqual([]);
+    // Someone else's save from the same server is updated too.
+    expect(await searchTextOf(t, "m4")).toContain("Brunch Club");
+    // The other server's saves are untouched.
+    expect(await searchTextOf(t, "m3")).toBe(otherServer);
+    expect(await searchFor(as, "pixel")).toEqual(["m3"]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a server update without a new name schedules no rewrite", async () => {
+  const t = await searchSetup();
+  await syncGuild(t, "g1", "Test Server", "https://cdn.example/icon.png");
+  const scheduled = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+  expect(scheduled.map((job) => job.name)).not.toContain("saved:fillGuildSearchText");
+  expect(await searchTextOf(t, "m1")).toContain("Test Server");
+});
+
+test("fillGuildSearchText works through a big server in batches", async () => {
+  vi.useFakeTimers();
+  try {
+    const t = newBackend();
+    await addGuild(t, "g1");
+    await addGuild(t, "g2");
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 450; i++) {
+        await ctx.db.insert("savedMessages", {
+          userId: "1000",
+          guildId: i % 10 === 0 ? "g2" : "g1",
+          channelId: "c1",
+          messageId: `m${i}`,
+          authorId: "2000",
+          authorName: "Sam",
+          content: `note ${i}`,
+          attachments: 0,
+          postedAt: i,
+          savedAt: i,
+          searchText: `note ${i}\nSam\nTest Server`,
+        });
+      }
+      const g1 = await ctx.db
+        .query("guilds")
+        .withIndex("by_guildId", (q) => q.eq("guildId", "g1"))
+        .unique();
+      await ctx.db.patch(g1!._id, { name: "Brunch Club" });
+    });
+
+    expect(await t.mutation(internal.saved.fillGuildSearchText, { guildId: "g1" })).toEqual({
+      updated: 200,
+      done: false,
+    });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+    const rows = await t.run((ctx) => ctx.db.query("savedMessages").collect());
+    const g1 = rows.filter((row) => row.guildId === "g1");
+    const g2 = rows.filter((row) => row.guildId === "g2");
+    expect(g1).toHaveLength(405);
+    expect(g1.every((row) => row.searchText?.includes("Brunch Club"))).toBe(true);
+    expect(g2).toHaveLength(45);
+    expect(g2.every((row) => row.searchText?.endsWith("Test Server"))).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
+});
