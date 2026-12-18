@@ -39,7 +39,8 @@ the Danger zone stays last.
 **Section nav.** A settings-style page with five or more cards, where people come to
 change one thing, gets a link to each card: `SectionNavLayout`
 (`components/app/section-nav.tsx`). On wide screens it's a sticky list beside the cards;
-on phones it's a row of tabs in `PageBar` that scrolls sideways. The section in view is
+on phones it's a row of tabs in `PageBar` that scrolls sideways. The section in view (the
+last one whose top is past 30% of the window, or the last one at the bottom of the page) is
 highlighted, and a tapped one briefly gets an outline. Settings and the tracker page use
 it. To add it:
 - Wrap the cards in `<SectionNavLayout sections={...} className="max-w-4xl">`. It sets
@@ -65,9 +66,11 @@ them in both directions, so a manager never has to hunt for it:
 - The setting's card links back to the page it shapes (AI answers links to Saved replies).
 Add these whenever a feature's controls and its content live on different pages.
 
-**A bar under the top bar.** A page's section tabs go in `PageBar`
-(`components/app/app-shell.tsx`): a full-width slot under the top bar that sticks as the
-page scrolls. `SectionNavLayout`'s tabs on phones use it.
+**A bar under the top bar.** The top bar (sidebar button, page title, account) sticks as
+the page scrolls. A page's section tabs go in `PageBar` (`components/app/app-shell.tsx`): a
+full-width slot under the top bar that sticks with it. `SectionNavLayout`'s tabs on phones
+use it. Anything a link jumps to needs a scroll margin that clears them, like
+`SECTION_SCROLL_MARGIN`.
 
 **Spacing.**
 
