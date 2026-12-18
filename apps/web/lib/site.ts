@@ -21,7 +21,7 @@ export const SITE = {
  */
 export const CREATOR: { name: string; url: string } = {
   name: "Ryan Furrer",
-  url: "", // TODO: the creator's personal site, like "https://example.com"
+  url: "https://www.ryanfurrer.com/",
 }
 
 /**

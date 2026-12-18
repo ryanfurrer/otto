@@ -32,7 +32,7 @@ import { Separator } from "@/components/ui/separator"
 import { BRAND, CREATOR, SITE } from "@/lib/site"
 
 /** Smaller features, under the tabs. */
-const MORE: { icon: React.ComponentProps<typeof Icon>["icon"]; title: string; body: string; soon?: boolean }[] = [
+const MORE: { icon: React.ComponentProps<typeof Icon>["icon"]; title: string; body: string }[] = [
   {
     icon: Globe02Icon,
     title: "A Server Hub for members",
@@ -62,7 +62,6 @@ const MORE: { icon: React.ComponentProps<typeof Icon>["icon"]; title: string; bo
     icon: ChatBotIcon,
     title: "Ask Otto",
     body: "Describe what you want, like a tracker or a live alert, and Otto drafts it for you to check and save.",
-    soon: true,
   },
 ]
 
@@ -165,7 +164,6 @@ export default function Landing() {
                   <CardTitle className="flex flex-wrap items-center gap-2">
                     <Icon icon={item.icon} />
                     {item.title}
-                    {item.soon && <Badge variant="outline">Coming soon</Badge>}
                   </CardTitle>
                   <CardDescription>{item.body}</CardDescription>
                 </CardHeader>
