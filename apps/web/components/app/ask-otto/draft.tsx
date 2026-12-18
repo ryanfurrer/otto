@@ -12,6 +12,7 @@ import { useDraftEdits } from "@/components/app/ask-otto/draft-edits"
 import { EmojiField, EmojiListField } from "@/components/app/emoji"
 import { useGuild } from "@/components/app/guild-context"
 import { trackerLabel } from "@/components/app/leaderboard-view"
+import { useLiveAlertDefault } from "@/components/app/live-alert-default"
 import { LiveAlertFields, type LiveAlertForm } from "@/components/app/streams/alert-fields"
 import { ScheduleFields, validMinMessages, type ScheduleForm } from "@/components/app/summaries/schedule-fields"
 import {
@@ -36,7 +37,8 @@ export type AgentDraft = NonNullable<Conversation["draft"]>
 
 type TrackerForm = {
   kind: "tracker"
-  trackerKind: "reaction" | "phrase"
+  /** Otto only drafts reaction and phrase trackers, but the stored draft takes any kind. */
+  trackerKind: Extract<AgentDraft, { kind: "tracker" }>["trackerKind"]
   name: string
   /** Phrase trackers: the emoji shown with the name. */
   emoji: string
@@ -138,6 +140,7 @@ export function DraftCard({
   onChangeSomething: () => void
 }) {
   const { guildId, channelName } = useGuild()
+  const liveAlertDefault = useLiveAlertDefault()
   const settings = useQuery(api.guilds.getSettings, { guildId })
   const createTracker = useMutation(api.trackers.create)
   const addStream = useAction(api.streams.add)
@@ -160,7 +163,9 @@ export function DraftCard({
           name: form.name,
           ...(isPhrase
             ? { emoji: form.emoji, phrases: form.phrases.map((p) => p.trim()).filter(Boolean) }
-            : { emojis: form.emojis, access: form.access, roleIds: form.access === "roles" ? form.roleIds : [] }),
+            : form.trackerKind === "reaction"
+              ? { emojis: form.emojis, access: form.access, roleIds: form.access === "roles" ? form.roleIds : [] }
+              : { emojis: form.emojis }),
           channelMode: form.channelMode,
           channelIds: form.channelMode === "all" ? [] : form.channelIds,
         })
@@ -222,7 +227,9 @@ export function DraftCard({
             {form.kind === "tracker"
               ? form.trackerKind === "phrase"
                 ? "Counts messages that say a phrase."
-                : "Counts emoji reactions."
+                : form.trackerKind === "emojiUse"
+                  ? "Counts messages that use its emoji."
+                  : "Counts emoji reactions."
               : form.kind === "alert"
                 ? "Posts when the channel goes live."
                 : `Posts an AI summary of the channel. Times are in the server's timezone${settings ? ` (${settings.timezone})` : ""}.`}
@@ -235,7 +242,11 @@ export function DraftCard({
           {form.kind === "tracker" && <TrackerDraftFields form={form} onChange={setForm} />}
           {form.kind === "alert" && (
             <FieldGroup>
-              <LiveAlertFields value={form} onChange={(next) => setForm({ ...form, ...next })} />
+              <LiveAlertFields
+                defaultChannelId={liveAlertDefault.status === "ok" ? liveAlertDefault.channelId : null}
+                value={form}
+                onChange={(next) => setForm({ ...form, ...next })}
+              />
             </FieldGroup>
           )}
           {form.kind === "summary" && <ScheduleFields value={form} onChange={(next) => setForm({ ...form, ...next })} />}
@@ -298,7 +309,7 @@ function TrackerDraftFields({ form, onChange }: { form: TrackerForm; onChange: (
           onChange={(channelMode, channelIds) => onChange({ ...form, channelMode, channelIds })}
         />
       </FieldSet>
-      {!isPhrase && (
+      {form.trackerKind === "reaction" && (
         <FieldSet>
           <FieldLegend variant="label">Who can react</FieldLegend>
           <TrackerAccessField

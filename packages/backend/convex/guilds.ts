@@ -66,6 +66,10 @@ async function upsertGuild(
     .withIndex("by_guildId", (q) => q.eq("guildId", info.guildId))
     .unique();
   if (existing) {
+    if (existing.name !== info.name) {
+      // Saved messages search by server name: rewrite theirs, in batches.
+      await ctx.scheduler.runAfter(0, internal.saved.fillGuildSearchText, { guildId: info.guildId });
+    }
     await ctx.db.patch(existing._id, {
       name: info.name,
       iconUrl: info.iconUrl,
@@ -116,7 +120,10 @@ export const leaveFromBot = botMutation({
       .query("guilds")
       .withIndex("by_guildId", (q) => q.eq("guildId", guildId))
       .unique();
-    if (existing) await ctx.db.patch(existing._id, { active: false });
+    if (!existing) return;
+    await ctx.db.patch(existing._id, { active: false });
+    // Nobody can open a server Otto isn't in, so it comes off everyone's favorites.
+    await ctx.scheduler.runAfter(0, internal.member.dropLeftFavorites, { guildId });
   },
 });
 
@@ -139,6 +146,7 @@ export const getSettings = managerQuery({
       aiPerDay: await limit(ctx, "aiAnswersPerDay", guild.guildId),
       ratingReactions: guild.ratingReactions ?? true,
       feedbackWriteUps: guild.feedbackWriteUps ?? true,
+      liveAlertChannelId: guild.liveAlertChannelId ?? null,
       viewer: { discordId: actor.discordId, isAdmin: actor.isAdmin },
     };
   },
@@ -160,10 +168,12 @@ export const updateSettings = managerMutation({
     aiAnswers: v.optional(v.boolean()),
     /** Whether AI answers may read the server's saved replies. */
     aiAnswersUseReplies: v.optional(v.boolean()),
-    /** 👍 and 👎 on Otto's AI replies so people can rate them. */
+    /** 👍 Useful and 👎 Not useful buttons on Otto's AI replies so people can rate them. The name is from when they were reactions. */
     ratingReactions: v.optional(v.boolean()),
     /** Claude writes up this server's feedback before it's filed. */
     feedbackWriteUps: v.optional(v.boolean()),
+    /** Where new live alerts post by default; null clears it. */
+    liveAlertChannelId: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, { guildId, ...changes }) => {
     const { guild, actor } = ctx;
@@ -218,11 +228,20 @@ export const updateSettings = managerMutation({
     }
     if (changes.ratingReactions !== undefined && changes.ratingReactions !== (guild.ratingReactions ?? true)) {
       patch.ratingReactions = changes.ratingReactions;
-      notes.push(`rating reactions → ${changes.ratingReactions ? "on" : "off"}`);
+      notes.push(`rating buttons → ${changes.ratingReactions ? "on" : "off"}`);
     }
     if (changes.feedbackWriteUps !== undefined && changes.feedbackWriteUps !== (guild.feedbackWriteUps ?? true)) {
       patch.feedbackWriteUps = changes.feedbackWriteUps;
       notes.push(`feedback write-ups → ${changes.feedbackWriteUps ? "on" : "off"}`);
+    }
+    if (
+      changes.liveAlertChannelId !== undefined &&
+      (changes.liveAlertChannelId ?? undefined) !== guild.liveAlertChannelId
+    ) {
+      const channelId = changes.liveAlertChannelId ?? undefined;
+      if (channelId !== undefined && !/^\d{17,20}$/.test(channelId)) fail("INVALID", "That isn't a channel.");
+      patch.liveAlertChannelId = channelId;
+      notes.push(`live alert channel → ${channelId ? `<#${channelId}>` : "none"}`);
     }
     if (notes.length === 0) return { changed: false };
 
@@ -233,7 +252,7 @@ export const updateSettings = managerMutation({
     if (patch.timezone !== undefined || patch.weekStart !== undefined) {
       await ctx.scheduler.runAfter(0, internal.trackers.rebuildGuild, { guildId });
     }
-    // Rating reactions off: Otto takes its own 👍 and 👎 off recent replies.
+    // Rating off: Otto takes the buttons (or its own 👍 and 👎) off recent replies.
     if (patch.ratingReactions === false) await startRemovingReactions(ctx, guildId);
     return { changed: true };
   },

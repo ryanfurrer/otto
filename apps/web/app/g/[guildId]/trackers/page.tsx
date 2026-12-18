@@ -12,8 +12,9 @@ import { Add01Icon, Alert02Icon, ArrowRight01Icon, TallyFiveIcon } from "@hugeic
 import { CopyLeaderboardLink } from "@/components/app/copy-leaderboard-link"
 import { ROW_ACTIONS_BELOW_ON_PHONES } from "@/components/app/row-actions"
 import { EmojiField, EmojiGlyph } from "@/components/app/emoji"
-import { phraseList, trackerLabel } from "@/components/app/leaderboard-view"
+import { phraseList, trackerLabel, usesText } from "@/components/app/leaderboard-view"
 import { useGuild } from "@/components/app/guild-context"
+import { usePostProblemText } from "@/components/app/post-problems"
 import { atLimit, ListLimitFooter } from "@/components/app/list-limit"
 import { JobStatus, type Tracker } from "@/components/app/trackers/backfill"
 import { UnreadableChannels } from "@/components/app/trackers/fields"
@@ -47,6 +48,7 @@ export default function TrackersPage() {
   const jobs = useQuery(api.backfill.latest, { guildId })
   const settings = useQuery(api.guilds.getSettings, { guildId })
   const limits = useQuery(api.guilds.listLimits, { guildId })
+  const postProblem = usePostProblemText("announcements")
   const update = useMutation(api.trackers.update)
   const full = !!trackers && atLimit(trackers.length, limits?.trackers)
   const [newOpen, setNewOpen] = useNewFromUrl()
@@ -69,7 +71,8 @@ export default function TrackersPage() {
             Trackers decide what gets counted. <span className="text-foreground">Reaction trackers</span> give a
             message&apos;s author a point for each person who reacts with their emoji.{" "}
             <span className="text-foreground">Phrase trackers</span> give a point for each message that says their
-            phrase.
+            phrase. <span className="text-foreground">Emoji use trackers</span> give a point for each message that
+            uses their emoji, to whoever sent it.
           </p>
           <p>
             Otto only counts in channels it can see. Discord doesn&apos;t tell Otto about channels hidden from it, so
@@ -109,7 +112,7 @@ export default function TrackersPage() {
               <Icon icon={TallyFiveIcon} />
             </EmptyMedia>
             <EmptyTitle>No trackers</EmptyTitle>
-            <EmptyDescription>Create one to start counting reactions or phrases.</EmptyDescription>
+            <EmptyDescription>Create one to start counting reactions, phrases or emoji.</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             <NewTrackerDialog trigger={<Button>New tracker</Button>} />
@@ -139,11 +142,13 @@ export default function TrackersPage() {
                     <ItemDescription>
                       {tracker.kind === "phrase"
                         ? `Counts messages that say ${phraseList(tracker.phrases)}`
-                        : tracker.access === "everyone"
+                        : tracker.kind === "emojiUse"
+                          ? `Counts ${usesText(tracker)}${tracker.countReactions ? ", and reactions" : ""}`
+                          : tracker.access === "everyone"
                           ? "Anyone can react"
-                          : tracker.roleIds.length
-                            ? `Managers and ${tracker.roleIds.map(roleName).join(", ")}`
-                            : "Bot managers only"}
+                            : tracker.roleIds.length
+                              ? `Managers and ${tracker.roleIds.map(roleName).join(", ")}`
+                              : "Bot managers only"}
                       {tracker.channelMode !== "all" && (
                         <>
                           . {tracker.channelMode === "only" ? "Only in" : "Everywhere except"}{" "}
@@ -155,7 +160,7 @@ export default function TrackersPage() {
                     {tracker.announceError && (
                       <p className="flex items-start gap-1.5 text-sm text-warning">
                         <Icon icon={Alert02Icon} className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                        {tracker.announceError}
+                        {postProblem(tracker.announce?.channelId) ?? tracker.announceError}
                       </p>
                     )}
                     <JobStatus job={jobs?.find((j) => j.trackerId === tracker._id)} />
@@ -205,7 +210,7 @@ function NewTrackerDialog({
   const create = useMutation(api.trackers.create)
   const [open, setOpen] = useControlledOpen(control)
   const [pending, setPending] = React.useState(false)
-  const empty = { kind: "reaction" as "reaction" | "phrase", name: "", emoji: "", phrase: "" }
+  const empty = { kind: "reaction" as Tracker["kind"], name: "", emoji: "", phrase: "" }
   const [form, setForm] = React.useState(empty)
 
   // Start blank each time the dialog opens, however it was opened.
@@ -268,6 +273,11 @@ function NewTrackerDialog({
                     label: "A phrase",
                     description: "Members earn a point for each message that says it.",
                   },
+                  {
+                    value: "emojiUse",
+                    label: "Emoji use",
+                    description: "Members earn a point for each message where they use its emoji. Shows who uses it most.",
+                  },
                 ]}
               />
             </Field>
@@ -280,7 +290,7 @@ function NewTrackerDialog({
                   maxLength={32}
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder={isPhrase ? "Ayo WTF" : "Kudos"}
+                  placeholder={isPhrase ? "Ayo WTF" : form.kind === "emojiUse" ? "Skull" : "Kudos"}
                 />
               </Field>
               <Field>

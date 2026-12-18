@@ -212,6 +212,13 @@ details. Every feature works from Discord and the dashboard.
    - **Non-managers' drafts** (when the setting lets anyone use it) go to a manager to
      approve. With per-feature permissions, anyone allowed to set up that feature saves
      their own drafts.
+   - **Discord, decided and built 2026-12-17 (branch `feat/ask-otto-discord`):** a clear
+     trigger starts it: `@Otto set up …` or `/setup` (managers only, hidden without Manage
+     Server). Otto opens a thread off the message, and the starter's messages there answer
+     Otto without @Otto. Choices are buttons; the draft is an embed with Save, Change
+     something and Cancel. Saving uses the same create functions as the dashboard, then
+     links to the new thing's page. Only the starter can answer; the thread is archived
+     once it's saved or cancelled. Everything else sent to @Otto works as before.
 
 5. **Member area and personal reaction actions.** Biggest step; can be split.
    - A dashboard for every member: their servers, stats and settings.

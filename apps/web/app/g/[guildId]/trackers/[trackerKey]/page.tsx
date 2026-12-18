@@ -5,7 +5,12 @@ import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { useAction, useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
-import { DEFAULT_ANNOUNCE_TEMPLATE, DEFAULT_RESCIND_TEMPLATE } from "@repo/backend/convex/lib/announce"
+import {
+  DEFAULT_PILE_ON_RESCIND_TEMPLATE,
+  DEFAULT_PILE_ON_TEMPLATE,
+  DEFAULT_RESCIND_TEMPLATE,
+  defaultAnnounceTemplate,
+} from "@repo/backend/convex/lib/announce"
 import { DESCRIPTION_MAX, MAX_EMOJIS } from "@repo/backend/convex/lib/trackerLists"
 import { Icon } from "@/components/ui/icon"
 import {
@@ -19,10 +24,11 @@ import { CopyLeaderboardLink } from "@/components/app/copy-leaderboard-link"
 import { SECTION_SCROLL_MARGIN, SectionNavLayout } from "@/components/app/section-nav"
 import { FIELD_ACTION_BELOW_ON_PHONES } from "@/components/app/row-actions"
 import { EmojiField, EmojiGlyph, EmojiListField } from "@/components/app/emoji"
-import { BackLink } from "@/components/app/links"
+import { BackLink, TEXT_LINK } from "@/components/app/links"
 import { DangerZone } from "@/components/app/danger-zone"
 import { useGuild } from "@/components/app/guild-context"
-import { phraseList, reactionsText, trackerLabel } from "@/components/app/leaderboard-view"
+import { countedText, EmojiBreakdown, reactionsText, trackerLabel } from "@/components/app/leaderboard-view"
+import { PostProblemHint, usePostProblemText } from "@/components/app/post-problems"
 import { BackfillDialog, JobStatus, type Tracker } from "@/components/app/trackers/backfill"
 import {
   AnnounceEditor,
@@ -55,8 +61,10 @@ import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
+import { shownEmojiTotals } from "@/lib/emoji-totals"
 import { errorMessage } from "@/lib/errors"
 import { useDraft } from "@/lib/use-draft"
+import { useScrollToHash } from "@/lib/use-scroll-to-hash"
 import { SaveFooter } from "@/components/app/save-footer"
 import { cn } from "@/lib/utils"
 
@@ -131,6 +139,8 @@ export default function TrackerPage() {
   React.useEffect(() => {
     if (renamedTo) router.replace(`${base}/${encodeURIComponent(renamedTo)}`, { scroll: false })
   }, [renamedTo, base, router])
+  // Leaderboards links to #top-reactors.
+  useScrollToHash(trackers !== undefined)
 
   if (trackers === undefined) {
     return (
@@ -160,11 +170,14 @@ export default function TrackerPage() {
   }
 
   const isPhrase = tracker.kind === "phrase"
+  // Who can react is about who gives points, so it's for reaction trackers only.
+  const isReaction = tracker.kind === "reaction"
   const sections = [
     { id: "basics", label: "Basics" },
-    ...(isPhrase ? [] : [{ id: "access", label: "Who can react" }]),
+    ...(isReaction ? [{ id: "access", label: "Who can react" }] : []),
     { id: "channels", label: "Channels" },
     ...(isPhrase ? [] : [{ id: "announcements", label: "Announcements" }]),
+    ...(isPhrase ? [] : [{ id: "top-reactors", label: "Top reactors" }]),
     { id: "past-messages", label: "Past messages" },
     { id: "danger", label: "Danger zone" },
   ]
@@ -177,9 +190,10 @@ export default function TrackerPage() {
       <TrackerHeader tracker={tracker} running={running} />
       <SectionNavLayout sections={sections}>
         <BasicsCard tracker={tracker} />
-        {!isPhrase && <AccessCard tracker={tracker} />}
+        {isReaction && <AccessCard tracker={tracker} />}
         <ChannelsCard tracker={tracker} />
         {!isPhrase && <AnnounceCard tracker={tracker} />}
+        {!isPhrase && <TopReactorsCard tracker={tracker} />}
         <PastMessagesCard tracker={tracker} running={running} job={job} />
         <DangerCard tracker={tracker} />
       </SectionNavLayout>
@@ -193,6 +207,10 @@ function TrackerHeader({ tracker, running }: { tracker: Tracker; running: boolea
   const summary = useQuery(api.trackers.summary, { guildId, trackerId: tracker._id })
   const settings = useQuery(api.guilds.getSettings, { guildId })
   const countFormat = new Intl.NumberFormat()
+  // Trackers with more than one emoji also show each one's uses across everyone.
+  const emojiTotals = summary?.total ? shownEmojiTotals(tracker.emojis.length, summary.emojis) : null
+  // One person reacting with (or a message using) two of the emoji counts once in the total.
+  const overlaps = emojiTotals && emojiTotals.reduce((sum, e) => sum + e.count, 0) > (summary?.total ?? 0)
 
   const toggle = async (enabled: boolean) => {
     try {
@@ -214,9 +232,9 @@ function TrackerHeader({ tracker, running }: { tracker: Tracker; running: boolea
               <Badge variant="secondary" className="font-mono">
                 /{tracker.key}
               </Badge>
-              <Badge variant="outline">{tracker.kind === "phrase" ? "Phrase" : "Emoji reactions"}</Badge>
+              <Badge variant="outline">{KIND_LABELS[tracker.kind]}</Badge>
             </h2>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm text-pretty text-muted-foreground">
               {summary === undefined
                 ? " "
                 : summary.total === 0
@@ -224,6 +242,14 @@ function TrackerHeader({ tracker, running }: { tracker: Tracker; running: boolea
                   : `${countFormat.format(summary.total)} counted all-time, for ${countFormat.format(summary.people)} ${summary.people === 1 ? "person" : "people"}.`}
               {!tracker.enabled && " Counting is off."}
             </p>
+            {emojiTotals && <EmojiBreakdown emojis={tracker.emojis} counts={emojiTotals} />}
+            {overlaps && (
+              <p className="text-xs text-pretty text-muted-foreground">
+                {tracker.kind === "emojiUse"
+                  ? "A message using more than one of these counts once in the total."
+                  : "Someone reacting with more than one of these on a message counts once in the total."}
+              </p>
+            )}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -248,6 +274,12 @@ function TrackerHeader({ tracker, running }: { tracker: Tracker; running: boolea
   )
 }
 
+const KIND_LABELS: Record<Tracker["kind"], string> = {
+  reaction: "Emoji reactions",
+  phrase: "Phrase",
+  emojiUse: "Emoji use",
+}
+
 /** Saves a card's changes; shared by every card. */
 function useSave(tracker: Tracker) {
   const { guildId } = useGuild()
@@ -269,6 +301,7 @@ function useSave(tracker: Tracker) {
 
 function BasicsCard({ tracker }: { tracker: Tracker }) {
   const isPhrase = tracker.kind === "phrase"
+  const isUse = tracker.kind === "emojiUse"
   const { draft, setDraft, dirty, reset } = useDraft({
     name: tracker.name,
     description: tracker.description ?? "",
@@ -276,6 +309,7 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
     emojis: tracker.emojis.map((e) => e.emojiDisplay),
     phrases: tracker.phrases,
     matchCase: tracker.matchCase,
+    countReactions: tracker.countReactions,
   })
   const { save, pending } = useSave(tracker)
   const phrases = draft.phrases.map((p) => p.trim()).filter(Boolean)
@@ -299,7 +333,14 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
                   phrases,
                   matchCase: draft.matchCase,
                 }
-              : { name: draft.name, description: draft.description, emojis: draft.emojis }
+              : isUse
+                ? {
+                    name: draft.name,
+                    description: draft.description,
+                    emojis: draft.emojis,
+                    countReactions: draft.countReactions,
+                  }
+                : { name: draft.name, description: draft.description, emojis: draft.emojis }
           )
         }}
         className="flex flex-col gap-6"
@@ -351,7 +392,11 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
                 value={draft.description}
                 onChange={(e) => setDraft({ ...draft, description: e.target.value })}
                 placeholder={
-                  isPhrase ? "Every time someone can't believe what they just read." : "Thank someone for helping out."
+                  isPhrase
+                    ? "Every time someone can't believe what they just read."
+                    : isUse
+                      ? "Who's dying of laughter the most."
+                      : "Thank someone for helping out."
                 }
               />
               <FieldDescription>What it&apos;s for. Shown on its leaderboard, here and in Discord.</FieldDescription>
@@ -366,9 +411,25 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
                   onChange={(emojis) => setDraft({ ...draft, emojis })}
                 />
                 <FieldDescription>
-                  Reacting with any of these counts. Someone who uses two of them on the same message still counts once.
-                  The first is shown next to its name.
+                  {isUse
+                    ? "A message that uses any of these gives its sender a point, once per message, however many it uses. The first is shown next to its name."
+                    : "Reacting with any of these counts. Someone who uses two of them on the same message still counts once. The first is shown next to its name."}
                 </FieldDescription>
+              </Field>
+            )}
+            {isUse && (
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldLabel htmlFor="tracker-count-reactions">Count reactions too</FieldLabel>
+                  <FieldDescription>
+                    Reacting to someone else&apos;s message with one of these also gives a point, once per message.
+                  </FieldDescription>
+                </FieldContent>
+                <Switch
+                  id="tracker-count-reactions"
+                  checked={draft.countReactions}
+                  onCheckedChange={(countReactions) => setDraft({ ...draft, countReactions })}
+                />
               </Field>
             )}
             {isPhrase && (
@@ -400,6 +461,7 @@ function AccessCard({ tracker }: { tracker: Tracker }) {
     access: tracker.access,
     roleIds: tracker.roleIds,
     allowSelf: tracker.allowSelf,
+    pileOns: tracker.pileOns,
   })
   const { save, pending } = useSave(tracker)
 
@@ -432,6 +494,20 @@ function AccessCard({ tracker }: { tracker: Tracker }) {
                 id="tracker-self"
                 checked={draft.allowSelf}
                 onCheckedChange={(allowSelf) => setDraft({ ...draft, allowSelf })}
+              />
+            </Field>
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel htmlFor="tracker-pile-ons">Count pile-ons against the reactor</FieldLabel>
+                <FieldDescription>
+                  The first reaction on a message counts for its author. Anyone who adds it after that gets the
+                  point instead.
+                </FieldDescription>
+              </FieldContent>
+              <Switch
+                id="tracker-pile-ons"
+                checked={draft.pileOns}
+                onCheckedChange={(pileOns) => setDraft({ ...draft, pileOns })}
               />
             </Field>
           </FieldGroup>
@@ -478,14 +554,23 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
   const saved: AnnounceDraft = {
     on: Boolean(tracker.announce),
     channelId: tracker.announce?.channelId ?? null,
-    template: tracker.announce?.template ?? DEFAULT_ANNOUNCE_TEMPLATE,
+    template: tracker.announce?.template ?? defaultAnnounceTemplate(tracker.kind),
     rescindTemplate: tracker.announce?.rescindTemplate ?? DEFAULT_RESCIND_TEMPLATE,
+    pileOnTemplate: tracker.announce?.pileOnTemplate ?? DEFAULT_PILE_ON_TEMPLATE,
+    pileOnRescindTemplate: tracker.announce?.pileOnRescindTemplate ?? DEFAULT_PILE_ON_RESCIND_TEMPLATE,
     ping: tracker.announce?.ping ?? false,
     quote: tracker.announce?.quote ?? false,
   }
   const { draft, setDraft, dirty, reset } = useDraft(saved)
   const { save, pending } = useSave(tracker)
-  const invalid = draft.on && (!draft.channelId || !draft.template.trim() || !draft.rescindTemplate.trim())
+  const invalid =
+    draft.on &&
+    (!draft.channelId ||
+      !draft.template.trim() ||
+      !draft.rescindTemplate.trim() ||
+      (tracker.pileOns && (!draft.pileOnTemplate.trim() || !draft.pileOnRescindTemplate.trim())))
+  // What Otto is missing in the channel, in the same words as the dashboard's post problems.
+  const problem = usePostProblemText("announcements")(tracker.announce?.channelId)
 
   return (
     <Card variant="plain" id="announcements" className={SECTION_SCROLL_MARGIN}>
@@ -499,6 +584,8 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
                     channelId: draft.channelId,
                     template: draft.template,
                     rescindTemplate: draft.rescindTemplate,
+                    pileOnTemplate: draft.pileOnTemplate,
+                    pileOnRescindTemplate: draft.pileOnRescindTemplate,
                     ping: draft.ping,
                     quote: draft.quote,
                   }
@@ -510,7 +597,9 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
         <CardHeader>
           <CardTitle>Announcements</CardTitle>
           <CardDescription>
-            Post in a channel every time a reaction counts, and when someone takes theirs back.
+            {tracker.kind === "emojiUse"
+              ? "Post in a channel every time someone uses it."
+              : "Post in a channel every time a reaction counts, and when someone takes theirs back."}
           </CardDescription>
           <CardAction>
             <Switch
@@ -527,17 +616,88 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
                 <Alert variant="warning">
                   <Icon icon={Alert02Icon} />
                   <AlertTitle>The last announcement didn&apos;t post</AlertTitle>
-                  <AlertDescription>{tracker.announceError}</AlertDescription>
+                  {problem ? (
+                    <AlertDescription className="flex flex-col gap-3">
+                      <p>{problem}</p>
+                      <PostProblemHint />
+                    </AlertDescription>
+                  ) : (
+                    <AlertDescription>{tracker.announceError}</AlertDescription>
+                  )}
                 </Alert>
               )}
               {draft.on && (
-                <AnnounceEditor value={draft} onChange={setDraft} emoji={tracker.emojiDisplay} name={tracker.name} />
+                <AnnounceEditor
+                  value={draft}
+                  onChange={setDraft}
+                  emoji={tracker.emojiDisplay}
+                  name={tracker.name}
+                  pileOns={tracker.pileOns}
+                  kind={tracker.kind}
+                />
               )}
             </FieldGroup>
           </CardContent>
         )}
         <SaveFooter dirty={dirty} pending={pending} onReset={reset} disabled={invalid} />
       </form>
+    </Card>
+  )
+}
+
+/** "Show top reactors": a Top reactors tab on its leaderboard. Saves the moment it's switched. */
+function TopReactorsCard({ tracker }: { tracker: Tracker }) {
+  const { guildId } = useGuild()
+  const update = useMutation(api.trackers.update)
+  const toggle = async (showTopReactors: boolean) => {
+    try {
+      await update({ guildId, trackerId: tracker._id, showTopReactors })
+      toast.add({ title: showTopReactors ? "Showing top reactors" : "Not showing top reactors", type: "success" })
+    } catch (error) {
+      toast.add({ title: "Couldn't update", description: errorMessage(error), type: "error" })
+    }
+  }
+  const leaderboard = `/g/${guildId}/leaderboards?tracker=${encodeURIComponent(tracker.key)}&view=reactors`
+
+  return (
+    <Card variant="plain" id="top-reactors" className={SECTION_SCROLL_MARGIN}>
+      <CardHeader>
+        <CardTitle>Show top reactors</CardTitle>
+        <CardDescription>
+          Add a Top reactors tab to its leaderboard. It ranks who reacts with {reactionsText(tracker)} the most.
+        </CardDescription>
+        <CardAction>
+          <Switch
+            aria-label="Show top reactors"
+            checked={tracker.showTopReactors}
+            onCheckedChange={(on) => void toggle(on)}
+          />
+        </CardAction>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3 text-sm text-pretty text-muted-foreground">
+        <p className={tracker.showTopReactors ? "trim-t" : "trim-y"}>
+          Everyone who can see the leaderboard sees it, here, on the Server Hub and with /{tracker.key} in Discord.
+          Members who hide themselves from leaderboards stay hidden. Turning it on counts past reactions too.
+        </p>
+        {tracker.showTopReactors && (
+          <p className="trim-b">
+            {tracker.topReactorsCatchingUp ? (
+              <span className="inline-flex items-center gap-2">
+                <Spinner />
+                Counting past reactions. The Top reactors tab fills in as it goes.
+              </span>
+            ) : (
+              <>
+                See it on{" "}
+                <Link href={leaderboard} className={TEXT_LINK}>
+                  Leaderboards
+                </Link>
+                .
+              </>
+            )}
+          </p>
+        )}
+      </CardContent>
     </Card>
   )
 }
@@ -556,7 +716,7 @@ function PastMessagesCard({
       <CardHeader>
         <CardTitle>Past messages</CardTitle>
         <CardDescription>
-          Count {tracker.kind === "phrase" ? `every ${phraseList(tracker.phrases)}` : reactionsText(tracker)} from
+          Count {countedText(tracker)} from
           before Otto was watching. Nothing is counted twice, so it&apos;s safe to run again, and it never posts
           announcements.
         </CardDescription>

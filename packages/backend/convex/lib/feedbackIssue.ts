@@ -100,3 +100,32 @@ export function issueBody(f: FeedbackForIssue, guildName: string | undefined, wr
   }
   return lines.join("\n").trim();
 }
+
+/** Common words that would match almost any issue title. */
+const SEARCH_SKIP = new Set(
+  "a an and are but can could does doesn't don't for from have into isn't it's just like more need needs not now only other some than that the their them then there these they this when where which while will with would your about after again also make makes otto please should still want wants work works".split(
+    " ",
+  ),
+);
+
+/**
+ * Words to look for in open issue titles, from the write-up's title (or what
+ * they wrote): the longer, less common ones first, at most `max`.
+ */
+export function searchWords(text: string, max = 6) {
+  const words = text
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}'-]+/u)
+    .map((w) => w.replace(/^['-]+|['-]+$/g, ""))
+    .filter((w) => w.length >= 4 && !SEARCH_SKIP.has(w));
+  return [...new Set(words)].sort((a, b) => b.length - a.length).slice(0, max);
+}
+
+/** The comment added to an existing issue that's the same request: a note, then the issue body as usual. */
+export function commentBody(f: FeedbackForIssue, guildName: string | undefined, writeUp?: FeedbackWriteUp | null) {
+  return [
+    "**Another report of this.** Claude matched it to this issue. If it's a different request, give it its own issue.",
+    "",
+    issueBody(f, guildName, writeUp),
+  ].join("\n");
+}

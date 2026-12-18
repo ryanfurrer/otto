@@ -2,16 +2,24 @@
 
 import * as React from "react"
 import { useAction, useMutation, usePaginatedQuery, useQuery } from "convex/react"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import type { FunctionReturnType } from "convex/server"
 import { api } from "@repo/backend/convex/_generated/api"
 import { REFRESH_WITHIN_MS } from "@repo/backend/convex/lib/media"
 import { Icon } from "@/components/ui/icon"
-import { Bookmark02Icon, Delete02Icon, LinkSquare02Icon } from "@hugeicons/core-free-icons"
+import {
+  Bookmark02Icon,
+  Cancel01Icon,
+  Delete02Icon,
+  LinkSquare02Icon,
+  SearchIcon,
+} from "@hugeicons/core-free-icons"
 
 import { DiscordMarkdown } from "@/components/app/discord-markdown"
 import { GuildAvatar, UserAvatar } from "@/components/app/guild-avatar"
 import { RowActions } from "@/components/app/row-actions"
-import { SavedEmbeds, SavedFiles, type MediaContext } from "@/components/app/saved-media"
+import { LightboxGroup } from "@/components/app/image-lightbox"
+import { SavedEmbeds, SavedFiles, savedMedia, type MediaContext } from "@/components/app/saved-media"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,7 +31,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -37,6 +46,8 @@ const PAGE_SIZE = 20
 const ALL = "all"
 /** Most saved messages to ask fresh links for at once (refreshMedia's limit). */
 const REFRESH_IDS_MAX = 50
+/** How long typing pauses before the board searches. */
+const SEARCH_DEBOUNCE_MS = 300
 
 /**
  * Discord's links to files expire after about a day. When the board shows
@@ -93,16 +104,81 @@ function useFreshMedia(results: Saved[]): MediaContext {
 }
 
 /**
+ * The search in the URL (`?q=`), and what's typed in the field. Typing
+ * updates the URL once it pauses, so a search can be shared or reloaded.
+ */
+function useSearchQuery() {
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const search = (searchParams.get("q") ?? "").trim()
+  const [input, setInput] = React.useState(search)
+  // The search this field last put in the URL. When the URL changes some
+  // other way (a link to this page, say), the field follows it.
+  const [requested, setRequested] = React.useState(search)
+  const [seen, setSeen] = React.useState(search)
+  if (search !== seen) {
+    setSeen(search)
+    if (search !== requested) {
+      setRequested(search)
+      if (search !== input.trim()) setInput(search)
+    }
+  }
+
+  const setSearch = React.useCallback(
+    (value: string) => {
+      setRequested(value)
+      const params = new URLSearchParams(searchParams.toString())
+      if (value) params.set("q", value)
+      else params.delete("q")
+      const query = params.toString()
+      router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false })
+    },
+    [pathname, router, searchParams]
+  )
+
+  React.useEffect(() => {
+    const value = input.trim()
+    if (value === search) return
+    const timer = setTimeout(() => setSearch(value), SEARCH_DEBOUNCE_MS)
+    return () => clearTimeout(timer)
+  }, [input, search, setSearch])
+
+  const clear = React.useCallback(() => {
+    setInput("")
+    setSearch("")
+  }, [setSearch])
+
+  return { search, input, setInput, clear, pending: input.trim() !== search }
+}
+
+export default function SavedPage() {
+  return (
+    <React.Suspense
+      fallback={
+        <div className="flex flex-col gap-4">
+          <Skeleton className="h-28" />
+          <Skeleton className="h-28" />
+        </div>
+      }
+    >
+      <SavedBoard />
+    </React.Suspense>
+  )
+}
+
+/**
  * Your saved board: messages you saved by reacting 🔖, newest first, from
  * every server. The text was copied when you saved it, and is shown the way
- * Discord shows it.
+ * Discord shows it. Search finds them by text, author, server or channel.
  */
-export default function SavedPage() {
+function SavedBoard() {
   const [guildId, setGuildId] = React.useState<string>(ALL)
+  const { search, input, setInput, clear, pending } = useSearchQuery()
   const servers = useQuery(api.access.myServers)
   const { results, status, loadMore } = usePaginatedQuery(
     api.saved.list,
-    { guildId: guildId === ALL ? undefined : guildId },
+    { guildId: guildId === ALL ? undefined : guildId, search: search || undefined },
     { initialNumItems: PAGE_SIZE }
   )
   const media = useFreshMedia(results)
@@ -113,14 +189,41 @@ export default function SavedPage() {
 
   return (
     <>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <p className="max-w-prose text-sm text-muted-foreground">
-          React 🔖 to a message in any server with Otto to save it here. The text is copied when you save, so later
-          edits in Discord don&apos;t show here.
-        </p>
+      <p className="max-w-prose text-sm text-muted-foreground">
+        React 🔖 to a message in any server with Otto to save it here. The text is copied when you save, so later
+        edits in Discord don&apos;t show here.
+      </p>
+
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <InputGroup className="sm:flex-1">
+          <InputGroupAddon>
+            {pending || (search && status === "LoadingFirstPage") ? <Spinner /> : <Icon icon={SearchIcon} />}
+          </InputGroupAddon>
+          <InputGroupInput
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && input) {
+                event.preventDefault()
+                clear()
+              }
+            }}
+            placeholder="Search by text, author or server"
+            aria-label="Search saved messages"
+            enterKeyHint="search"
+            maxLength={200}
+          />
+          {input && (
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton size="icon-xs" aria-label="Clear search" onClick={clear}>
+                <Icon icon={Cancel01Icon} />
+              </InputGroupButton>
+            </InputGroupAddon>
+          )}
+        </InputGroup>
         <Select items={items} value={guildId} onValueChange={(value) => setGuildId((value as string) ?? ALL)}>
-          <SelectTrigger className="w-48" aria-label="Server">
-            <SelectValue />
+          <SelectTrigger className="w-full sm:w-fit sm:max-w-48 sm:shrink-0" aria-label="Server">
+            <SelectValue className="min-w-0" />
           </SelectTrigger>
           <SelectContent>
             {items.map((item) => (
@@ -137,6 +240,25 @@ export default function SavedPage() {
           <Skeleton className="h-28" />
           <Skeleton className="h-28" />
         </div>
+      ) : results.length === 0 && search ? (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Icon icon={SearchIcon} />
+            </EmptyMedia>
+            <EmptyTitle>No saved messages match “{search}”</EmptyTitle>
+            <EmptyDescription>
+              {guildId === ALL
+                ? "Search looks at the text, who wrote it, and the server and channel it came from."
+                : "Only this server's saves are searched. Pick All servers to search everything."}
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button variant="outline" onClick={clear}>
+              Clear search
+            </Button>
+          </EmptyContent>
+        </Empty>
       ) : results.length === 0 ? (
         <Empty className="border">
           <EmptyHeader>
@@ -179,6 +301,8 @@ type Saved = FunctionReturnType<typeof api.saved.list>["page"][number]
 function SavedItem({ item, showServer, media }: { item: Saved; showServer: boolean; media: MediaContext }) {
   const [removing, setRemoving] = React.useState(false)
   const where = item.channelName ? `#${item.channelName}` : "a channel"
+  // The message's images and videos, so clicking one opens a viewer that steps through them all.
+  const gallery = React.useMemo(() => savedMedia(item, media), [item, media])
 
   return (
     <Item variant="outline" className="items-start">
@@ -205,8 +329,10 @@ function SavedItem({ item, showServer, media }: { item: Saved; showServer: boole
         ) : item.attachments === 0 && item.embeds.length === 0 ? (
           <p className="text-sm text-muted-foreground">No text.</p>
         ) : null}
-        <SavedFiles item={item} ctx={media} />
-        <SavedEmbeds item={item} ctx={media} />
+        <LightboxGroup items={gallery} discordUrl={item.url}>
+          <SavedFiles item={item} ctx={media} />
+          <SavedEmbeds item={item} ctx={media} />
+        </LightboxGroup>
         <ItemDescription className="mt-1 flex items-center gap-1.5 text-xs">
           {showServer ? (
             <>

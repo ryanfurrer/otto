@@ -15,7 +15,7 @@ import { internalAction, internalMutation, internalQuery, type QueryCtx } from "
 import { agentStep, MAX_QUESTIONS, type AgentStep } from "./lib/agent";
 import { claudeConfigured } from "./lib/claude";
 import { fetchGuildResources, type GuildResources } from "./lib/discord";
-import { fail, getGuild, managerMutation, managerQuery } from "./lib/functions";
+import { botMutation, botQuery, fail, getGuild, managerMutation, managerQuery } from "./lib/functions";
 import { isOwner, limit } from "./lib/limits";
 import { countUse } from "./lib/usage";
 import { vAgentDraft } from "./schema";
@@ -26,6 +26,11 @@ const KEEP_MS = 7 * DAY;
 const MAX_TEXT = 1000;
 /** Most turns in one conversation, so a long back-and-forth can't run up costs. */
 const MAX_TURNS = 12;
+/** When the bot starts, it posts Otto's replies it missed from this far back at most. */
+const RESUME_MS = 30 * 60 * 1000;
+const RESUME_MAX = 10;
+/** People remembered per thread by tellOnce. Past this, Otto stays quiet for anyone new. */
+const MAX_TOLD = 50;
 
 type Draft = typeof vAgentDraft.type;
 type Conversation = Doc<"agentConversations">;
@@ -123,6 +128,7 @@ export const start = managerMutation({
       source: ctx.actor.source === "discord" ? "discord" : "dashboard",
       threadId,
       status: "thinking",
+      ...(threadId ? { waitingSince: now } : {}),
       messages: [{ role: "user", text: clean }],
       questions: 0,
       createdAt: now,
@@ -143,11 +149,13 @@ export const reply = managerMutation({
     if (c.messages.length >= MAX_TURNS) {
       fail("LIMIT", "This conversation is long enough. Save the draft, or start a new conversation.");
     }
+    const now = Date.now();
     await ctx.db.patch(c._id, {
       status: "thinking",
       error: undefined,
       messages: [...c.messages, { role: "user", text: cleanText(text) }],
-      updatedAt: Date.now(),
+      ...(c.threadId ? { waitingSince: now } : {}),
+      updatedAt: now,
     });
     await ctx.scheduler.runAfter(0, internal.agent.step, { conversationId });
   },
@@ -209,7 +217,7 @@ export const markSaved = managerMutation({
   args: { conversationId: v.id("agentConversations") },
   handler: async (ctx, { guildId, conversationId }) => {
     const c = await mine(ctx, guildId, ctx.actor.discordId, conversationId);
-    await ctx.db.patch(c._id, { status: "saved", updatedAt: Date.now() });
+    await ctx.db.patch(c._id, { status: "saved", waitingSince: undefined, updatedAt: Date.now() });
   },
 });
 
@@ -218,7 +226,85 @@ export const close = managerMutation({
   args: { conversationId: v.id("agentConversations") },
   handler: async (ctx, { guildId, conversationId }) => {
     const c = await mine(ctx, guildId, ctx.actor.discordId, conversationId);
-    if (c.status !== "saved") await ctx.db.patch(c._id, { status: "closed", updatedAt: Date.now() });
+    if (c.status !== "saved") {
+      await ctx.db.patch(c._id, { status: "closed", waitingSince: undefined, updatedAt: Date.now() });
+    }
+  },
+});
+
+/**
+ * For the bot: who started the conversation in a Discord thread, and whether
+ * it's over. Anyone can post in the thread or press its buttons, so the bot
+ * looks this up before it knows whether they're allowed to: only the starter
+ * may continue, and they still go through the manager functions above.
+ */
+export const forThread = botQuery({
+  args: { guildId: v.string(), threadId: v.string() },
+  handler: async (ctx, { guildId, threadId }) => {
+    const c = await ctx.db
+      .query("agentConversations")
+      .withIndex("by_thread", (q) => q.eq("threadId", threadId))
+      .first();
+    if (!c || c.guildId !== guildId) return null;
+    return { _id: c._id, userId: c.userId, status: c.status };
+  },
+});
+
+/**
+ * For the bot: someone other than the starter posted in the thread. True the
+ * first time for each person, when Otto tells them only the starter can answer;
+ * after that their messages are left alone.
+ */
+export const tellOnce = botMutation({
+  args: { guildId: v.string(), threadId: v.string(), userId: v.string() },
+  handler: async (ctx, { guildId, threadId, userId }) => {
+    const c = await ctx.db
+      .query("agentConversations")
+      .withIndex("by_thread", (q) => q.eq("threadId", threadId))
+      .first();
+    if (!c || c.guildId !== guildId || c.userId === userId) return false;
+    const told = c.toldUserIds ?? [];
+    if (told.includes(userId) || told.length >= MAX_TOLD) return false;
+    await ctx.db.patch(c._id, { toldUserIds: [...told, userId] });
+    return true;
+  },
+});
+
+/**
+ * For the bot: take Otto's reply to post in the thread. True once per reply, so
+ * the bot posts it only if this says so: a restart, or two things watching the
+ * same conversation, can't post it twice. `updatedAt` is the version of the
+ * conversation the bot is about to post; an older one gets false.
+ */
+export const claimReply = botMutation({
+  args: { guildId: v.string(), conversationId: v.id("agentConversations"), updatedAt: v.number() },
+  handler: async (ctx, { guildId, conversationId, updatedAt }) => {
+    const c = await ctx.db.get(conversationId);
+    if (!c || c.guildId !== guildId || c.waitingSince === undefined) return false;
+    if (c.status === "thinking" || c.updatedAt !== updatedAt) return false;
+    await ctx.db.patch(c._id, { waitingSince: undefined });
+    return c.status !== "saved" && c.status !== "closed";
+  },
+});
+
+/**
+ * For the bot, when it starts: Discord conversations whose latest reply from
+ * Otto hasn't been posted yet, from the last half hour. Otto may still be
+ * thinking on some; the bot waits for those.
+ */
+export const waitingThreads = botQuery({
+  args: {},
+  handler: async (ctx) => {
+    const waiting = await ctx.db
+      .query("agentConversations")
+      .withIndex("by_waiting", (q) => q.gte("waitingSince", Date.now() - RESUME_MS))
+      .order("desc")
+      .take(RESUME_MAX);
+    return waiting.flatMap((c) =>
+      c.threadId && c.status !== "saved" && c.status !== "closed"
+        ? [{ _id: c._id, guildId: c.guildId, threadId: c.threadId, userId: c.userId }]
+        : [],
+    );
   },
 });
 
@@ -240,6 +326,7 @@ export const context = internalQuery({
       server: guild.name,
       timezone: guild.timezone,
       trackers: trackers.map((t) => `${t.emojiDisplay} ${t.name} (/${t.key})`),
+      liveAlertChannelId: guild.liveAlertChannelId ?? null,
     };
   },
 });
@@ -280,23 +367,25 @@ export const step = internalAction({
     try {
       const resources = await fetchGuildResources(c.guildId);
       const names = namesOf(resources);
+      const alertDefault = usableChannel(resources, data.liveAlertChannelId);
       const base = {
         server: data.server,
         timezone: data.timezone,
         channels: names.text,
         roles: names.roles,
         trackers: data.trackers,
+        liveAlertChannel: alertDefault?.name,
         questionsLeft: Math.max(0, MAX_QUESTIONS - c.questions),
         messages: c.messages,
       };
 
       const caller = { ctx, feature: "askOtto" as const, guildId: c.guildId };
       let result = await agentStep(base, caller);
-      let checked = check(result, resources);
+      let checked = check(result, resources, alertDefault?.id);
       if (checked.problem) {
         // One more try with what was wrong, like a channel that doesn't exist.
         result = await agentStep({ ...base, correction: checked.problem }, caller);
-        checked = check(result, resources);
+        checked = check(result, resources, alertDefault?.id);
       }
 
       if (result.action === "ask" && base.questionsLeft > 0) {
@@ -383,13 +472,27 @@ function finder<T extends { id: string; name: string }>(items: T[]) {
   return { one, many, missing };
 }
 
+/**
+ * The server's default channel for live alerts, when Otto can post there. A
+ * deleted channel, or one Otto can't post in, counts as no default.
+ */
+function usableChannel(resources: GuildResources, channelId: string | null) {
+  const channel = channelId ? resources.channels.find((c) => c.id === channelId) : undefined;
+  return channel?.postable ? channel : undefined;
+}
+
 const STREAM_URL = /^(https?:\/\/)?(www\.|m\.)?(twitch\.tv|youtube\.com|youtu\.be)\//i;
 
 /**
  * Turn Claude's draft (names) into create arguments (ids). `problem` says what
  * didn't check out, in words Claude or the person can act on.
  */
-function check(step: AgentStep, resources: GuildResources): { draft?: Draft; problem?: string } {
+function check(
+  step: AgentStep,
+  resources: GuildResources,
+  /** Live alerts with no channel post here (the server's default, when Otto can use it). */
+  alertChannelId?: string,
+): { draft?: Draft; problem?: string } {
   if (step.action !== "draft") return {};
   const roles = resources.roles.filter((r) => !r.managed && r.name !== "@everyone");
   const roleFinder = finder(roles);
@@ -432,7 +535,7 @@ function check(step: AgentStep, resources: GuildResources): { draft?: Draft; pro
 
   if (step.alert) {
     const a = step.alert;
-    const channelId = textFinder.one(a.channel);
+    const channelId = a.channel.trim() ? textFinder.one(a.channel) : alertChannelId;
     const pingRoleIds = roleFinder.many(a.ping_roles);
     const problem =
       missing() ?? (!STREAM_URL.test(a.url.trim()) ? "The live alert needs a Twitch or YouTube channel link." : undefined);

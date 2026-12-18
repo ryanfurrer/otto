@@ -19,10 +19,16 @@ export function LiveAlertFields({
   value,
   onChange,
   withUrl = true,
+  defaultChannelId = null,
+  onPickChannel,
 }: {
   value: LiveAlertForm
   onChange: (value: LiveAlertForm) => void
   withUrl?: boolean
+  /** The server's default channel for live alerts, when Otto can post there. The description says so when it's picked. */
+  defaultChannelId?: string | null
+  /** Called when the person picks or clears the channel themselves. */
+  onPickChannel?: () => void
 }) {
   const { guildId } = useGuild()
   const limits = useQuery(api.guilds.listLimits, { guildId })
@@ -46,9 +52,17 @@ export function LiveAlertFields({
         <ChannelSelect
           id="stream-channel"
           value={value.channelId}
-          onChange={(channelId) => onChange({ ...value, channelId })}
+          onChange={(channelId) => {
+            onPickChannel?.()
+            onChange({ ...value, channelId })
+          }}
         />
-        <FieldDescription>The bot needs Send Messages and Embed Links there.</FieldDescription>
+        <FieldDescription>
+          {defaultChannelId && value.channelId === defaultChannelId
+            ? "The server's default channel for live alerts. "
+            : ""}
+          The bot needs Send Messages and Embed Links there.
+        </FieldDescription>
       </Field>
       <Field>
         <FieldLabel htmlFor="stream-ping">Ping</FieldLabel>

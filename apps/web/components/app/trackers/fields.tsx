@@ -162,28 +162,42 @@ export type AnnounceDraft = {
   channelId: string | null
   template: string
   rescindTemplate: string
+  /** Only shown, and only used, while the tracker counts pile-ons against the reactor. */
+  pileOnTemplate: string
+  /** Same: only while the tracker counts pile-ons against the reactor. */
+  pileOnRescindTemplate: string
   ping: boolean
   quote: boolean
 }
 
-/** Where announcements go, what they say, and whether they ping. The on/off switch lives with the card. */
+/**
+ * Where announcements go, what they say, and whether they ping. The on/off
+ * switch lives with the card. Emoji use trackers announce each use, and have
+ * no take-back message: the person who used it is the one who gets the point.
+ */
 export function AnnounceEditor({
   value,
   onChange,
   emoji,
   name,
+  pileOns,
+  kind = "reaction",
 }: {
   value: AnnounceDraft
   onChange: (value: AnnounceDraft) => void
   emoji: string
   name: string
+  /** The tracker counts pile-ons against the reactor, so it gets a pile-on message too. */
+  pileOns: boolean
+  kind?: string
 }) {
   const { channelName } = useGuild()
+  const isUse = kind === "emojiUse"
   const sample = {
     emoji,
     name,
     target: "@Sam",
-    reactor: "@Maya",
+    reactor: isUse ? "@Sam" : "@Maya",
     count: ordinal(12),
     link: value.channelId ? `${channelName(value.channelId)} › message` : "#general › message",
   }
@@ -199,18 +213,40 @@ export function AnnounceEditor({
       </Field>
       <TemplateField
         id="tracker-announce-message"
-        label="When a reaction counts"
+        label={isUse ? "When someone uses it" : "When a reaction counts"}
         value={value.template}
         onChange={(template) => onChange({ ...value, template })}
         sample={sample}
+        // {reactor} would only repeat {target}: the person who used it gets the point.
+        placeholders={isUse ? ANNOUNCE_PLACEHOLDERS.filter((p) => p.key !== "reactor") : undefined}
       />
-      <TemplateField
-        id="tracker-announce-rescind"
-        label="When someone takes theirs back"
-        value={value.rescindTemplate}
-        onChange={(rescindTemplate) => onChange({ ...value, rescindTemplate })}
-        sample={{ ...sample, count: ordinal(11) }}
-      />
+      {pileOns && (
+        <>
+          <TemplateField
+            id="tracker-announce-pile-on"
+            label="When someone piles on"
+            value={value.pileOnTemplate}
+            onChange={(pileOnTemplate) => onChange({ ...value, pileOnTemplate })}
+            sample={{ ...sample, target: sample.reactor, count: ordinal(3) }}
+          />
+          <TemplateField
+            id="tracker-announce-pile-on-rescind"
+            label="When someone takes back a pile-on"
+            value={value.pileOnRescindTemplate}
+            onChange={(pileOnRescindTemplate) => onChange({ ...value, pileOnRescindTemplate })}
+            sample={{ ...sample, target: sample.reactor, count: ordinal(2) }}
+          />
+        </>
+      )}
+      {!isUse && (
+        <TemplateField
+          id="tracker-announce-rescind"
+          label="When someone takes theirs back"
+          value={value.rescindTemplate}
+          onChange={(rescindTemplate) => onChange({ ...value, rescindTemplate })}
+          sample={{ ...sample, count: ordinal(11) }}
+        />
+      )}
       <Field orientation="horizontal">
         <FieldContent>
           <FieldLabel htmlFor="tracker-announce-ping">Ping them</FieldLabel>
@@ -228,7 +264,7 @@ export function AnnounceEditor({
         <FieldContent>
           <FieldLabel htmlFor="tracker-announce-quote">Quote the message</FieldLabel>
           <FieldDescription>
-            Show the message that got the reaction under the announcement, with who wrote it. Messages from channels not
+            Show the message that {isUse ? "counted" : "got the reaction"} under the announcement, with who wrote it. Messages from channels not
             everyone can see aren&apos;t quoted, so private text stays private. Every announcement has a button that
             jumps to the message either way.
           </FieldDescription>
@@ -250,12 +286,15 @@ export function TemplateField({
   value,
   onChange,
   sample,
+  placeholders = ANNOUNCE_PLACEHOLDERS,
 }: {
   id: string
   label: string
   value: string
   onChange: (value: string) => void
   sample: Parameters<typeof renderAnnouncement>[1]
+  /** The placeholder buttons to offer. Default: all of them. */
+  placeholders?: readonly (typeof ANNOUNCE_PLACEHOLDERS)[number][]
 }) {
   const ref = React.useRef<HTMLTextAreaElement>(null)
 
@@ -284,7 +323,7 @@ export function TemplateField({
         onChange={(e) => onChange(e.target.value)}
       />
       <div className="flex flex-wrap gap-1.5">
-        {ANNOUNCE_PLACEHOLDERS.map((p) => (
+        {placeholders.map((p) => (
           <Tooltip key={p.key}>
             <TooltipTrigger
               render={
@@ -336,7 +375,7 @@ export function UnreadableChannels() {
         Otto can&apos;t read {hidden.length} channel{hidden.length === 1 ? "" : "s"}
       </AlertTitle>
       <AlertDescription>
-        Reactions and phrases in {list} aren&apos;t counted. To count them, give Otto&apos;s role View Channel and Read
+        Reactions and messages in {list} aren&apos;t counted. To count them, give Otto&apos;s role View Channel and Read
         Message History there. If they&apos;re private on purpose, you can ignore this.
       </AlertDescription>
     </Alert>

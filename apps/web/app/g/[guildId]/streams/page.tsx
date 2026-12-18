@@ -24,6 +24,8 @@ import {
 import { UserAvatar } from "@/components/app/guild-avatar"
 import { useGuild } from "@/components/app/guild-context"
 import { atLimit, ListLimitFooter } from "@/components/app/list-limit"
+import { LiveAlertDefaultSetting, useLiveAlertDefault } from "@/components/app/live-alert-default"
+import { PostProblems } from "@/components/app/post-problems"
 import { RowActions } from "@/components/app/row-actions"
 import { LiveAlertFields } from "@/components/app/streams/alert-fields"
 import {
@@ -75,6 +77,7 @@ export default function StreamsPage() {
   const subs = useQuery(api.streams.list, { guildId })
   const limits = useQuery(api.guilds.listLimits, { guildId })
   const full = !!subs && atLimit(subs.length, limits?.liveAlerts)
+  const defaultChannel = useLiveAlertDefault()
   const [newOpen, setNewOpen] = useNewFromUrl()
   // Asked for a new one (from the command palette) at the limit: don't open it later by surprise.
   if (newOpen && full) setNewOpen(false)
@@ -97,6 +100,9 @@ export default function StreamsPage() {
           }
         />
       </div>
+
+      <LiveAlertDefaultSetting value={defaultChannel} alerts={subs} />
+      <PostProblems feature="liveAlerts" />
 
       {subs === undefined ? (
         <>
@@ -203,6 +209,10 @@ function StreamDialog({
   const [channelId, setChannelId] = React.useState<string | null>(null)
   const [pingRoleIds, setPingRoleIds] = React.useState<string[]>([])
   const [template, setTemplate] = React.useState("")
+  // New alerts start in the server's default channel, when Otto can post there.
+  const defaultChannel = useLiveAlertDefault()
+  const defaultChannelId = defaultChannel.status === "ok" ? defaultChannel.channelId : null
+  const [pickedChannel, setPickedChannel] = React.useState(false)
 
   // Fill the form each time the dialog opens, however it was opened.
   const [filledFor, setFilledFor] = React.useState(false)
@@ -210,10 +220,15 @@ function StreamDialog({
     setFilledFor(open)
     if (open) {
       setUrl(subscription?.source?.url ?? "")
-      setChannelId(subscription?.channelId ?? null)
+      setChannelId(subscription?.channelId ?? defaultChannelId)
+      setPickedChannel(false)
       setPingRoleIds(subscription?.pingRoleIds ?? [])
       setTemplate(subscription?.template ?? "")
     }
+  }
+  // Opened before the default loaded (from a link to ?new): fill it in once it arrives.
+  if (open && !subscription && !pickedChannel && channelId === null && defaultChannelId) {
+    setChannelId(defaultChannelId)
   }
 
   const platform = subscription?.source?.platform ?? platformFor(url)
@@ -259,6 +274,8 @@ function StreamDialog({
           <FieldGroup>
             <LiveAlertFields
               withUrl={!subscription}
+              defaultChannelId={subscription ? null : defaultChannelId}
+              onPickChannel={() => setPickedChannel(true)}
               value={{ url, channelId, pingRoleIds }}
               onChange={(next) => {
                 setUrl(next.url)
