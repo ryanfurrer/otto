@@ -109,7 +109,7 @@ export function ImageLightbox({
                     if (event.target === event.currentTarget) onOpenChange(false)
                   }}
                 >
-                  <Slide key={`${current}-${item.src}`} item={item} />
+                  <Slide key={`${current}-${item.src}`} item={item} active={open} />
                 </div>
                 {many && (
                   <>
@@ -163,10 +163,21 @@ function StepButton({
   )
 }
 
-/** The picture or video, as big as the screen allows and never bigger than it is. */
-function Slide({ item }: { item: LightboxMedia }) {
+/**
+ * The picture or video, as big as the screen allows and never bigger than it
+ * is. A video plays when you reach it and stops when you step away or close.
+ */
+function Slide({ item, active }: { item: LightboxMedia; active: boolean }) {
   const [broken, setBroken] = React.useState(false)
+  const video = React.useRef<HTMLVideoElement>(null)
   const fit = "max-h-full max-w-full rounded-md object-contain"
+
+  // Closing fades the viewer out first, so stop the sound at once. Stepping away unmounts it.
+  React.useEffect(() => {
+    const player = video.current
+    if (!active) player?.pause()
+    return () => player?.pause()
+  }, [active])
 
   if (broken) {
     return (
@@ -182,11 +193,12 @@ function Slide({ item }: { item: LightboxMedia }) {
   if (item.kind === "video") {
     return (
       <video
+        ref={video}
         src={item.src}
         width={item.width}
         height={item.height}
         controls={!item.loop}
-        autoPlay={item.loop}
+        autoPlay
         muted={item.loop}
         loop={item.loop}
         playsInline
@@ -215,7 +227,7 @@ const LightboxContext = React.createContext<Opener | null>(null)
 /**
  * Lets the images inside it open in one shared viewer, so the arrows move
  * between them. Pass every image and video the group shows, in order; an
- * image calls `useLightbox(src)` to get a function that opens it.
+ * image or video calls `useLightbox(src)` to get a function that opens it.
  */
 export function LightboxGroup({
   items,

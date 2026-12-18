@@ -5,6 +5,7 @@ import type { FunctionReturnType } from "convex/server"
 import { api } from "@repo/backend/convex/_generated/api"
 import { isRefreshable, youtubePlayer, youtubeThumbnail } from "@repo/backend/convex/lib/media"
 import {
+  ArrowExpand01Icon,
   Attachment01Icon,
   File01Icon,
   Image01Icon,
@@ -20,6 +21,7 @@ import { Button } from "@/components/ui/button"
 import { Icon } from "@/components/ui/icon"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 
 type Saved = FunctionReturnType<typeof api.saved.list>["page"][number]
@@ -159,19 +161,29 @@ function MediaImage({
   )
 }
 
+/**
+ * A video, playable where it is. Inside a `LightboxGroup` a button in its
+ * corner opens it in the viewer (the video itself keeps its clicks for its
+ * own controls).
+ */
 function MediaVideo({
   media,
+  label,
   fallback,
   loop,
 }: {
   media: { url: string; proxyUrl?: string; width?: number; height?: number }
+  label: string
   fallback: React.ReactNode
   loop?: boolean
 }) {
   const [broken, setBroken] = React.useState(false)
+  const video = React.useRef<HTMLVideoElement>(null)
+  const view = useLightbox(source(media))
   if (broken) return fallback
-  return (
+  const player = (
     <video
+      ref={video}
       src={source(media)}
       width={media.width}
       height={media.height}
@@ -181,6 +193,33 @@ function MediaVideo({
       onError={() => setBroken(true)}
       {...mediaBox(media)}
     />
+  )
+  if (!view) return player
+  return (
+    <div className="relative w-fit max-w-full">
+      {player}
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={label ? `View ${label} larger` : "View larger"}
+              aria-haspopup="dialog"
+              onClick={() => {
+                // The viewer plays it, so stop it here.
+                video.current?.pause()
+                view()
+              }}
+              className="absolute end-2 top-2 bg-black/60 text-white hover:bg-black/80 hover:text-white focus-visible:bg-black/80"
+            />
+          }
+        >
+          <Icon icon={ArrowExpand01Icon} />
+        </TooltipTrigger>
+        <TooltipContent>View larger</TooltipContent>
+      </Tooltip>
+    </div>
   )
 }
 
@@ -277,7 +316,7 @@ export function SavedFiles({ item, ctx }: { item: Saved; ctx: MediaContext }) {
                 ) : file.kind === "image" ? (
                   <MediaImage media={{ ...file, url: file.url! }} alt={file.name} fallback={fallback} />
                 ) : (
-                  <MediaVideo media={{ ...file, url: file.url! }} fallback={fallback} />
+                  <MediaVideo media={{ ...file, url: file.url! }} label={file.name} fallback={fallback} />
                 )}
               </li>
             )
@@ -359,7 +398,7 @@ function EmbedMedia({ media, kind, href, ctx, alt, onRetry }: {
   }
   if (state === "wait") return <Waiting media={media} />
   if (kind === "image") return <MediaImage media={media} alt={alt} href={href} fallback={fallback} />
-  return <MediaVideo media={media} loop={kind === "gifv"} fallback={fallback} />
+  return <MediaVideo media={media} label={alt} loop={kind === "gifv"} fallback={fallback} />
 }
 
 function Embed({

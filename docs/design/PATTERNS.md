@@ -129,8 +129,9 @@ bottom bar keeps the old routes one click away: "Open original" and "Open in Dis
 
 - Wrap a group (a saved message's files and embeds) in `LightboxGroup` with every image and
   video it shows, in order. An image inside calls `useLightbox(src)` and becomes a button
-  that opens it. Videos stay playable where they are, and the viewer plays them as you
-  step to them.
+  that opens it. Videos stay playable where they are and get a "View larger" icon button
+  in their top corner (with a tooltip) that opens the viewer. The viewer plays a video when
+  you reach it, with controls, and pauses it when you step away or close.
 - An image that won't load keeps its fallback on the page, and the viewer says it didn't
   load and points to Discord.
 - Small previews that stand for a link (an embed's thumbnail) stay links.
