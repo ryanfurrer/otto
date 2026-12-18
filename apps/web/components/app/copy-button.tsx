@@ -145,25 +145,30 @@ export function CopyButton({
 
 /**
  * A value you can click to copy, like a token name or a class list: the text itself, with a small copy icon
- * after it that turns into a check. It copies exactly what it shows, and takes its text styles from
+ * after it that turns into a check. It copies what it shows, unless `copy` says otherwise (a token shown as
+ * `--border` copies `var(--border)`); then a tooltip says what it copies. It takes its text styles from
  * `className`, so it reads like the text it replaces.
  */
 export function CopyValue({
   value,
+  copy: content = value,
   toast: message,
   className,
 }: {
   value: string
-  /** Default: "Copied", with the value as the description. */
+  /** What's copied, when it isn't exactly `value`. */
+  copy?: string
+  /** Default: "Copied", with the copied text as the description. */
   toast?: CopyToast
   className?: string
 }) {
   const { copied, copy } = useCopy()
-  return (
+  const label = `Copy ${content}`
+  const button = (
     <button
       type="button"
-      aria-label={`Copy ${value}`}
-      onClick={() => copy(value, message ?? { title: "Copied", description: value })}
+      aria-label={label}
+      onClick={() => copy(content, message ?? { title: "Copied", description: content })}
       className={cn(
         "group/copy inline-flex max-w-full items-center gap-1.5 rounded-sm text-start outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
         className
@@ -178,5 +183,13 @@ export function CopyValue({
         )}
       />
     </button>
+  )
+
+  if (content === value) return button
+  return (
+    <Tooltip>
+      <TooltipTrigger render={button} />
+      <TooltipContent>{copied ? "Copied" : label}</TooltipContent>
+    </Tooltip>
   )
 }

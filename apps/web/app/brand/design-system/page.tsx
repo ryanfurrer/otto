@@ -154,7 +154,7 @@ function Colors() {
     <BrandSection
       id="colors"
       title="Colors"
-      description="Read live from the stylesheet, so they're always current. The admin area is tinted mauve and the member area (Server Hubs) is neutral. Switch the theme to see dark mode. Click or tap a color to copy its hex, or a token to copy its name."
+      description="Read live from the stylesheet, so they're always current. The admin area is tinted mauve and the member area (Server Hubs) is neutral. Switch the theme to see dark mode. Click or tap a color to copy its hex, or a token to copy it as var(--name)."
     >
       <SegmentedControl value={palette} onValueChange={setPalette} options={PALETTES} aria-label="Palette" />
       <div
@@ -184,7 +184,11 @@ function Colors() {
                     <span className="w-full trim-y truncate font-mono text-xs text-muted-foreground">
                       {values[token.variable]?.label || "\u00a0"}
                     </span>
-                    <CopyValue value={token.variable} className="font-mono text-xs text-muted-foreground" />
+                    <CopyValue
+                      value={token.variable}
+                      copy={`var(${token.variable})`}
+                      className="font-mono text-xs text-muted-foreground"
+                    />
                   </div>
                 </div>
               ))}

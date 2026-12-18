@@ -193,9 +193,10 @@ look and answer the same way: the copy icon (`Copy01Icon`) turns into a check
 | A color | `Swatch` (`app/brand/swatch.tsx`): the color is the button and copies its hex |
 | Anything else | `useCopy()`, for your own button (the Server Hub link uses it) |
 
-- Copy exactly what's shown. A see-through color shows "#FFFFFF at 10%" and copies
-  `#FFFFFF1A`, so it pastes into CSS.
-- The accessible name starts with "Copy" and says what: "Copy the logo image", "Copy --border".
+- Copy what's shown, in the form people paste. A see-through color shows "#FFFFFF at 10%"
+  and copies `#FFFFFF1A`, so it pastes into CSS. A token shows `--border` and copies
+  `var(--border)` (`CopyValue copy=...`), with a tooltip saying so.
+- The accessible name starts with "Copy" and says what: "Copy the logo image", "Copy var(--border)".
 - Images copy as PNG (`content={{ image: src }}`), the one image type every clipboard
   takes. Where a browser can't copy images, the button turns off with a tooltip that
   says to download it instead. Copying a non-PNG file (the favicon's ICO) copies a PNG
