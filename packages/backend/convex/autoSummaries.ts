@@ -17,7 +17,7 @@ import { DiscordApiError, discordRequest, postMessage } from "./lib/discord";
 import { failingChannels, notePostFailure, notePostSuccess } from "./lib/postFailures";
 import { fail, getGuild, managerAction, managerMutation, managerQuery } from "./lib/functions";
 import { isOwner, limit, LIMITS } from "./lib/limits";
-import { RATING_EMOJI, reactionPath } from "./lib/ratings";
+import { ratingButtonRow } from "./lib/ratings";
 import { countUse } from "./lib/usage";
 import { describeSchedule, firstWindow, nextRun, type Schedule } from "./lib/schedule";
 import { summaryEmbed, summaryLinkRow } from "./lib/summaryEmbed";
@@ -356,6 +356,8 @@ export const run = internalAction({
         ctx,
         "scheduledSummary",
       );
+      // Checked before posting, so the buttons go out with the summary.
+      const rate = await ctx.runQuery(internal.ratings.buttonsOnFor, { guildId: schedule.guildId });
       const message = {
         embeds: [
           summaryEmbed(summary, schedule.channelId, {
@@ -364,7 +366,7 @@ export const run = internalAction({
             maxMessages: SUMMARY_LIMITS.maxMessages,
           }),
         ],
-        components: [summaryLinkRow(summary.firstUrl)],
+        components: [summaryLinkRow(summary.firstUrl), ...(rate ? [ratingButtonRow()] : [])],
         allowed_mentions: { parse: [] },
       };
       const failed: string[] = [];
@@ -373,7 +375,7 @@ export const run = internalAction({
         try {
           const posted = await postMessage(channelId, message);
           await notePostSuccess(ctx, { ...where, channelId }, failingBefore);
-          await makeRateable(ctx, { messageId: posted.id, guildId: schedule.guildId, channelId });
+          if (rate) await makeRateable(ctx, { messageId: posted.id, guildId: schedule.guildId, channelId });
         } catch (error) {
           await notePostFailure(ctx, { ...where, channelId }, error);
           failed.push(`<#${channelId}>`);
@@ -404,22 +406,14 @@ export const run = internalAction({
 });
 
 /**
- * Let people rate a summary Otto posted: register it and add 👍 and 👎,
- * unless the server turned rating reactions off. If Otto can't add reactions
- * there, the summary still counts as posted.
+ * Count the votes on a summary Otto posted with rating buttons. If that
+ * fails, the summary still counts as posted; its buttons say it can't be rated.
  */
 async function makeRateable(ctx: ActionCtx, reply: { messageId: string; guildId: string; channelId: string }) {
   try {
-    const { rate } = await ctx.runMutation(internal.ratings.registerPosted, { ...reply, feature: "scheduled summary" });
-    if (!rate) return;
-    for (const emoji of [RATING_EMOJI.up, RATING_EMOJI.down]) {
-      await discordRequest(
-        `/channels/${reply.channelId}/messages/${reply.messageId}/reactions/${reactionPath(emoji)}/@me`,
-        { method: "PUT" },
-      );
-    }
+    await ctx.runMutation(internal.ratings.registerPosted, { ...reply, feature: "scheduled summary", buttons: true });
   } catch (error) {
-    console.warn(`Couldn't add rating reactions to ${reply.messageId}`, error);
+    console.warn(`Couldn't register ${reply.messageId} for rating`, error);
   }
 }
 

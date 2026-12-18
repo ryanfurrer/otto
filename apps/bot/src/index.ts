@@ -11,6 +11,10 @@ const client = new Client({
     // the Developer Portal (Bot > Privileged Gateway Intents) or login fails.
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent,
+    // Member replies: the dashboard's member search, and keeping saved member names
+    // current when people change them. Also privileged: turn on Server Members Intent
+    // in the same place, for every bot that runs this code, or login fails.
+    GatewayIntentBits.GuildMembers,
   ],
   // Reactions on messages sent before the bot started arrive as partials.
   partials: [Partials.Message, Partials.Channel, Partials.Reaction, Partials.User],

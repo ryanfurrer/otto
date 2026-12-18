@@ -19,7 +19,7 @@ import { MoreLink, TEXT_LINK } from "@/components/app/links"
 import { ManageTopReactions } from "@/components/app/top-reactions"
 import { UserAvatar } from "@/components/app/guild-avatar"
 import { useGuild } from "@/components/app/guild-context"
-import { phraseList } from "@/components/app/leaderboard-view"
+import { phraseList, usesText } from "@/components/app/leaderboard-view"
 import { timeAgo } from "@/lib/time"
 import { PostProblems } from "@/components/app/post-problems"
 import { RestoreDataNotice } from "@/components/app/server-data"
@@ -102,7 +102,9 @@ export default function OverviewPage() {
                     <p className="text-sm text-muted-foreground">
                       {tracker.kind === "phrase"
                         ? `Nobody has said ${phraseList(tracker.phrases)} yet this week.`
-                        : "Nobody yet this week."}
+                        : tracker.kind === "emojiUse"
+                          ? `Nobody has sent ${usesText(tracker)} yet this week.`
+                          : "Nobody yet this week."}
                     </p>
                   ) : (
                     <ol className="flex flex-col gap-2">
