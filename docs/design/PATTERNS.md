@@ -120,7 +120,8 @@ tooltips on wider screens and a ⋯ menu on phones. Order: extra actions, then E
 switch goes last, as a child with `className="ms-2"`, labelled with the item's name.
 
 **Off.** A turned-off item keeps its place in the list and shows
-`<Badge variant="outline">Off</Badge>` after its name.
+`<Badge variant="outline">Off</Badge>` after its name. When only some rows have a badge, give
+every row's `ItemTitle` `min-h-5` (a badge's height), so rows with and without one are as tall.
 
 **Search.** A list people dig through (Saved messages) gets a search field in a filter
 row under the intro. The list's filters (a server picker) move from beside the intro into
@@ -168,6 +169,9 @@ a look (Code expired), `info` for waiting on someone (Invited), `success` and
 `destructive` for a change up or down. Types and labels (Weekly, Twitch, Owner, a
 tracker's `/key`) and switched-off items (Off) stay neutral: `outline` or `secondary`.
 A status badge always says the status in words, so color is never the only signal.
+While a status is waiting to clear (Invited, Code expired on staff People), it takes the
+place of the row's type badge (the person's role), and the type moves to the line under the
+name. Badges that say different things (Weekly and Off) still sit side by side.
 
 ## Creating and editing
 
@@ -301,6 +305,24 @@ look and answer the same way: the copy icon (`Copy01Icon`) turns into a check
   of it.
 - Say how to copy in the section's description when the whole area is the control
   ("Click or tap a color to copy its hex").
+
+## Things someone's role can't change
+
+When a role can see a setting but not change it (a staff viewer on Limits, anyone but the
+owner on AI models):
+- The control stays where it is, turned off, so the page reads the same for everyone.
+- Wrap it in `DisabledReason` (`components/app/staff-role.tsx`): a tooltip that names the
+  role and what it can't do ("Viewers can't change limits."). A disabled control gets no
+  hover or focus, so the wrapper carries the tooltip.
+- Links and buttons whose only job is a change ("Go back to it", "Set for one server") go
+  away instead of turning off.
+- The page's intro says it once, in words, and names what can't change ("You're a viewer,
+  so you can see these limits and AI settings but can't change them."). The tooltip only
+  shows on hover or focus, so the intro is the reason everyone sees.
+- One reason per place. A card that only some roles can change (AI models, owner only)
+  says so under its title, but not to someone the intro has already told.
+
+The backend checks the role on every change too; the UI only explains it.
 
 ## Feature switches
 

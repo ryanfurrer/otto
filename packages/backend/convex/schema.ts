@@ -875,10 +875,11 @@ export default defineSchema({
   }),
 
   /**
-   * Otto staff: people the owner trusts to change limits. The owner (from
+   * Otto staff: people trusted to see the staff area, and (by role) to
+   * change limits or manage other staff. The owner (from
    * OTTO_OWNER_DISCORD_ID) gets a row too, for their email and password.
-   * `setupCodeHash` is the SHA-256 of a one-time setup code the owner hands
-   * out; staff use it to set their password.
+   * `setupCodeHash` is the SHA-256 of a one-time setup code an admin or the
+   * owner hands out; staff use it to set their password.
    *
    * Someone who hasn't signed in to the dashboard yet is added as an invite:
    * no `userId` or `discordId`, just `invite`. The first time they sign in
@@ -893,6 +894,13 @@ export default defineSchema({
     email: v.string(),
     /** Set once they've chosen a password. */
     passwordSet: v.boolean(),
+    /**
+     * What they can do: "viewer" sees the staff area and changes nothing,
+     * "editor" also changes limits, "admin" also manages staff. Missing means
+     * editor, which is what every staff member could do before roles.
+     * Ignored on the owner's row.
+     */
+    role: v.optional(v.union(v.literal("viewer"), v.literal("editor"), v.literal("admin"))),
     setupCodeHash: v.optional(v.string()),
     setupExpiresAt: v.optional(v.number()),
     addedBy: v.string(),
