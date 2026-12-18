@@ -1,5 +1,6 @@
 import type { Message } from "discord.js";
 import { api, convex, secret } from "../../core/convex";
+import { authorName, loadMembers } from "../../core/members";
 import { KIND_NAME, type Kind } from "./intent";
 
 /**
@@ -10,15 +11,14 @@ import { KIND_NAME, type Kind } from "./intent";
  */
 export async function contextBefore(message: Message, count = 4) {
   const before = await message.channel.messages.fetch({ before: message.id, limit: count * 3 }).catch(() => null);
-  if (!before) return undefined;
-  return [...before.values()]
+  const kept = [...(before?.values() ?? [])]
     .reverse()
     .filter((m) => !m.system && !m.author.bot)
-    .slice(-count)
-    .map((m) => ({
-      authorName: m.member?.displayName ?? m.author.displayName,
-      content: quotedText(m).slice(0, 400),
-    }));
+    .slice(-count);
+  // Server nicknames for these authors and the quoted message's.
+  if (message.inGuild()) await loadMembers(message.guild, [message, ...kept]);
+  if (!before) return undefined;
+  return kept.map((m) => ({ authorName: authorName(m), content: quotedText(m).slice(0, 400) }));
 }
 
 /** The message's text, with notes for what text can't carry. */
@@ -31,22 +31,24 @@ export function quotedText(message: Message) {
 
 /** Send feedback someone said in a message, with the message they replied to (if any) quoted. */
 export async function sendFromMessage(message: Message<true>, kind: Kind, note: string, replied?: Message | null) {
+  // First, so it loads the server nicknames the quote uses too.
+  const context = replied ? await contextBefore(replied) : undefined;
   await convex().mutation(api.feedback.submitFromBot, {
     secret: secret(),
     guildId: message.guildId,
     userId: message.author.id,
-    userName: message.member?.displayName ?? message.author.displayName,
+    userName: authorName(message),
     kind,
     note: note.slice(0, 1000),
     messageId: replied?.id,
     quote: replied
       ? {
-          authorName: replied.member?.displayName ?? replied.author.displayName,
+          authorName: authorName(replied),
           content: quotedText(replied),
           url: replied.url,
         }
       : undefined,
-    context: replied ? await contextBefore(replied) : undefined,
+    context,
   });
 }
 
