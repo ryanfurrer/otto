@@ -198,6 +198,8 @@ export default defineSchema({
     ratingReactions: v.optional(v.boolean()),
     /** Claude writes up this server's feedback for Otto's developer. Missing = on. */
     feedbackWriteUps: v.optional(v.boolean()),
+    /** Where new live alerts post unless a manager picks another channel. Missing = none. */
+    liveAlertChannelId: v.optional(v.string()),
     joinedAt: v.number(),
   }).index("by_guildId", ["guildId"]),
 
@@ -227,6 +229,7 @@ export default defineSchema({
       aiAnswersUseReplies: v.optional(v.boolean()),
       ratingReactions: v.optional(v.boolean()),
       feedbackWriteUps: v.optional(v.boolean()),
+      liveAlertChannelId: v.optional(v.string()),
     }),
   }).index("by_guild", ["guildId", "requestedAt"]),
 

@@ -63,7 +63,10 @@ them in both directions, so a manager never has to hunt for it:
 - The page it affects shows one muted line with the setting's current state and a link
   to it ("AI answers are off. Turn them on in Settings.").
 - The setting's card links back to the page it shapes (AI answers links to Saved replies).
-Add these whenever a feature's controls and its content live on different pages.
+Add these whenever a feature's controls and its content live on different pages. Live
+alerts' default channel works the same way: the card is on Settings, the line is under
+the list on Live alerts, and a problem with the setting (Otto can't post there) turns the
+line into a warning `Alert` at the top of the page.
 
 **A bar under the top bar.** A page's section tabs go in `PageBar`
 (`components/app/app-shell.tsx`): a full-width slot under the top bar that sticks as the

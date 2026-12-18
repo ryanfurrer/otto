@@ -206,6 +206,7 @@ async function archiveGuild(ctx: MutationCtx, guild: Doc<"guilds">, actorId: str
       aiAnswersUseReplies: guild.aiAnswersUseReplies,
       ratingReactions: guild.ratingReactions,
       feedbackWriteUps: guild.feedbackWriteUps,
+      liveAlertChannelId: guild.liveAlertChannelId,
     },
   });
   await moveData(ctx, guild.guildId, archiveKey);
@@ -223,6 +224,7 @@ async function archiveGuild(ctx: MutationCtx, guild: Doc<"guilds">, actorId: str
     aiAnswersUseReplies: undefined,
     ratingReactions: undefined,
     feedbackWriteUps: undefined,
+    liveAlertChannelId: undefined,
   });
   await seedGuild(ctx, guild.guildId);
   return { purgeAt };
@@ -311,6 +313,7 @@ export const restoreData = managerMutation({
       aiAnswersUseReplies,
       ratingReactions,
       feedbackWriteUps,
+      liveAlertChannelId,
     } = deletion.settings;
     await ctx.db.patch(ctx.guild._id, {
       timezone,
@@ -322,6 +325,7 @@ export const restoreData = managerMutation({
       aiAnswersUseReplies,
       ratingReactions,
       feedbackWriteUps,
+      liveAlertChannelId,
       leaderboardVisibility: leaderboardVisibility(deletion.settings),
       publicLeaderboard: undefined,
     });

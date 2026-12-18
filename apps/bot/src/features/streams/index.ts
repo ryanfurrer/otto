@@ -1,5 +1,6 @@
 import {
   ChannelType,
+  type GuildBasedChannel,
   InteractionContextType,
   MessageFlags,
   PermissionFlagsBits,
@@ -34,7 +35,7 @@ const streams: SlashCommand = {
         .addChannelOption((o) =>
           o
             .setName("channel")
-            .setDescription("Where to post (default: this channel)")
+            .setDescription("Where to post (default: the server's live alert channel, or this channel)")
             .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
         )
         .addRoleOption((o) => o.setName("ping").setDescription("Role to ping"))
@@ -82,10 +83,34 @@ const streams: SlashCommand = {
     switch (interaction.options.getSubcommand()) {
       case "add": {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-        const channel = interaction.options.getChannel("channel") ?? interaction.channel;
-        if (!channel) throw new UserError("Pick a channel to post in.");
         const me = interaction.guild.members.me;
-        if (me && !channel.permissionsFor(me)?.has([PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
+        const canPost = (c: GuildBasedChannel) =>
+          !me ||
+          !!c
+            .permissionsFor(me)
+            ?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks]);
+
+        let channel = interaction.options.getChannel("channel");
+        // No channel given: the server's default, unless it's gone or Otto can't post there.
+        let note = "";
+        if (!channel) {
+          const { liveAlertChannelId } = await convex().query(api.guilds.getSettings, base);
+          if (liveAlertChannelId) {
+            const fallback = interaction.guild.channels.cache.get(liveAlertChannelId);
+            const postsHere =
+              fallback?.type === ChannelType.GuildText || fallback?.type === ChannelType.GuildAnnouncement;
+            if (fallback && postsHere && canPost(fallback)) {
+              channel = fallback;
+            } else {
+              note = fallback
+                ? ` I can't post in <#${liveAlertChannelId}>, the default live alert channel, so I used this one.`
+                : " The default live alert channel is gone, so I used this one. Pick a new default in Settings.";
+            }
+          }
+        }
+        channel ??= interaction.channel;
+        if (!channel) throw new UserError("Pick a channel to post in.");
+        if (!canPost(channel)) {
           throw new UserError(`I can't post in <#${channel.id}>. Give me Send Messages and Embed Links there first.`);
         }
         const roles = [interaction.options.getRole("ping"), interaction.options.getRole("also-ping")]
@@ -102,7 +127,8 @@ const streams: SlashCommand = {
         return interaction.editReply(
           `${result.alreadyFollowing ? "Updated" : "Following"} **${result.displayName}** on ${PLATFORM_NAMES[result.platform]}: alerts go to <#${channel.id}>` +
             (pingRoleIds.length ? `, pinging ${mentions(pingRoleIds, interaction.guildId)}` : "") +
-            ".",
+            "." +
+            note,
         );
       }
       case "remove": {

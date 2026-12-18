@@ -8,13 +8,30 @@ import { VOTER_DAYS } from "@repo/backend/convex/lib/ratings"
 import { Icon } from "@/components/ui/icon"
 import { TEXT_LINK } from "@/components/app/links"
 import { MenuPath } from "@/components/app/menu-path"
-import { LinkSquare02Icon } from "@hugeicons/core-free-icons"
+import { Alert02Icon, LinkSquare02Icon } from "@hugeicons/core-free-icons"
 
 import { CopyLeaderboardLink, type LeaderboardVisibility } from "@/components/app/copy-leaderboard-link"
 import { useGuild } from "@/components/app/guild-context"
+import {
+  LIVE_ALERT_SETTINGS_ID,
+  liveAlertDefaultProblem,
+  useLiveAlertDefault,
+} from "@/components/app/live-alert-default"
+import { ChannelSelect } from "@/components/app/pickers"
 import { PageSection } from "@/components/app/page-section"
 import { SECTION_SCROLL_MARGIN, SectionNavLayout, type Section } from "@/components/app/section-nav"
 import { DangerZone, RestoreDataNotice } from "@/components/app/server-data"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -55,6 +72,7 @@ const SECTIONS: Section[] = [
   { id: "leaderboard-periods", label: "Leaderboard periods" },
   { id: "server-hub", label: "Server Hub" },
   { id: "personal-actions", label: "Personal actions" },
+  { id: LIVE_ALERT_SETTINGS_ID, label: "Live alerts" },
   { id: "ai", label: "AI" },
   { id: "danger", label: "Danger zone" },
 ]
@@ -85,7 +103,7 @@ function summaryLimits({
 }
 
 export default function SettingsPage() {
-  const { guildId } = useGuild()
+  const { guildId, channelName } = useGuild()
   const settings = useQuery(api.guilds.getSettings, { guildId })
   const limits = useQuery(api.guilds.listLimits, { guildId })
   const update = useMutation(api.guilds.updateSettings)
@@ -219,6 +237,26 @@ export default function SettingsPage() {
             un-saves it.
           </p>
           <p>Turning this off stops new saves. Messages members already saved stay on their boards.</p>
+        </CardContent>
+      </Card>
+
+      <Card variant="plain" id={LIVE_ALERT_SETTINGS_ID} className={SECTION_SCROLL_MARGIN}>
+        <CardHeader>
+          <CardTitle>Live alerts</CardTitle>
+          <CardDescription className="text-pretty">
+            Pick where Twitch and YouTube alerts post unless you choose another channel for one.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <LiveAlertDefaultSettings
+            value={settings.liveAlertChannelId}
+            onChange={(channelId) =>
+              void save(
+                { liveAlertChannelId: channelId },
+                channelId ? `Live alerts default to ${channelName(channelId)}` : "Live alerts have no default channel"
+              )
+            }
+          />
         </CardContent>
       </Card>
 
@@ -373,5 +411,95 @@ export default function SettingsPage() {
 
       <DangerZone id="danger" className={SECTION_SCROLL_MARGIN} guildName={settings.name} />
     </SectionNavLayout>
+  )
+}
+
+/** The default channel for new live alerts, a warning if Otto can't use it, and moving every alert there. */
+function LiveAlertDefaultSettings({
+  value,
+  onChange,
+}: {
+  value: string | null
+  onChange: (channelId: string | null) => void
+}) {
+  const { guildId, channelName } = useGuild()
+  const defaultChannel = useLiveAlertDefault()
+  const problem = liveAlertDefaultProblem(defaultChannel, channelName)
+  const alerts = useQuery(api.streams.list, { guildId })
+  const moveAll = useMutation(api.streams.moveAll)
+  const [moving, setMoving] = React.useState(false)
+  const elsewhere =
+    defaultChannel.status === "ok" ? (alerts ?? []).filter((a) => a.channelId !== defaultChannel.channelId).length : 0
+
+  return (
+    <FieldGroup>
+      <Field>
+        <FieldLabel htmlFor="live-alert-channel">Default channel</FieldLabel>
+        <ChannelSelect id="live-alert-channel" clearable value={value} onChange={onChange} />
+        <FieldDescription>
+          New alerts on the dashboard start here, and <code className="text-foreground">/streams add</code> uses it
+          when no channel is given. Alerts you already have keep their channel.
+        </FieldDescription>
+      </Field>
+      {problem && (
+        <Alert variant="warning">
+          <Icon icon={Alert02Icon} />
+          <AlertTitle>{problem}</AlertTitle>
+          <AlertDescription>
+            {defaultChannel.status === "noAccess"
+              ? "Give Otto Send Messages and Embed Links there, or pick another channel. Until then, new alerts start with no channel."
+              : "Pick another channel. Until then, new alerts start with no channel."}
+          </AlertDescription>
+        </Alert>
+      )}
+      <p className="text-sm text-pretty text-muted-foreground">
+        {elsewhere > 0 && (
+          <>
+            {elsewhere} {elsewhere === 1 ? "alert posts" : "alerts post"} in another channel.{" "}
+          </>
+        )}
+        Change each alert on the{" "}
+        <Link href={`/g/${guildId}/streams`} className={TEXT_LINK}>
+          Live alerts
+        </Link>{" "}
+        page.
+      </p>
+      {elsewhere > 0 && defaultChannel.status === "ok" && (
+        <div>
+          <Button variant="outline" onClick={() => setMoving(true)}>
+            Move all alerts here
+          </Button>
+          <AlertDialog open={moving} onOpenChange={setMoving}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Move all alerts to {channelName(defaultChannel.channelId)}?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  {elsewhere} {elsewhere === 1 ? "alert posts" : "alerts post"} in another channel now. Every alert
+                  will post in {channelName(defaultChannel.channelId)}. Their pings and messages stay the same.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={async () => {
+                    try {
+                      const { moved } = await moveAll({ guildId, channelId: defaultChannel.channelId })
+                      toast.add({
+                        title: `Moved ${moved} ${moved === 1 ? "alert" : "alerts"} to ${channelName(defaultChannel.channelId)}`,
+                        type: "success",
+                      })
+                    } catch (error) {
+                      toast.add({ title: "Couldn't move alerts", description: errorMessage(error), type: "error" })
+                    }
+                  }}
+                >
+                  Move alerts
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
+      )}
+    </FieldGroup>
   )
 }

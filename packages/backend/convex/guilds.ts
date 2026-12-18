@@ -139,6 +139,7 @@ export const getSettings = managerQuery({
       aiPerDay: await limit(ctx, "aiAnswersPerDay", guild.guildId),
       ratingReactions: guild.ratingReactions ?? true,
       feedbackWriteUps: guild.feedbackWriteUps ?? true,
+      liveAlertChannelId: guild.liveAlertChannelId ?? null,
       viewer: { discordId: actor.discordId, isAdmin: actor.isAdmin },
     };
   },
@@ -164,6 +165,8 @@ export const updateSettings = managerMutation({
     ratingReactions: v.optional(v.boolean()),
     /** Claude writes up this server's feedback before it's filed. */
     feedbackWriteUps: v.optional(v.boolean()),
+    /** Where new live alerts post by default; null clears it. */
+    liveAlertChannelId: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, { guildId, ...changes }) => {
     const { guild, actor } = ctx;
@@ -223,6 +226,15 @@ export const updateSettings = managerMutation({
     if (changes.feedbackWriteUps !== undefined && changes.feedbackWriteUps !== (guild.feedbackWriteUps ?? true)) {
       patch.feedbackWriteUps = changes.feedbackWriteUps;
       notes.push(`feedback write-ups → ${changes.feedbackWriteUps ? "on" : "off"}`);
+    }
+    if (
+      changes.liveAlertChannelId !== undefined &&
+      (changes.liveAlertChannelId ?? undefined) !== guild.liveAlertChannelId
+    ) {
+      const channelId = changes.liveAlertChannelId ?? undefined;
+      if (channelId !== undefined && !/^\d{17,20}$/.test(channelId)) fail("INVALID", "That isn't a channel.");
+      patch.liveAlertChannelId = channelId;
+      notes.push(`live alert channel → ${channelId ? `<#${channelId}>` : "none"}`);
     }
     if (notes.length === 0) return { changed: false };
 
