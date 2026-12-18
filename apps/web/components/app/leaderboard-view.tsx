@@ -25,7 +25,9 @@ type Tracker = {
   description?: string
   emojiDisplay: string
   emojiImageUrl?: string
-  /** Every emoji a reaction tracker counts. */
+  /** What it counts. Older callers leave it out. */
+  kind?: string
+  /** Every emoji a reaction or emoji use tracker counts. */
   emojis?: TrackerEmoji[]
 }
 
@@ -231,7 +233,7 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
           )}
           {overlaps && (
             <p className="mt-3 text-xs text-muted-foreground">
-              {tracker.kind === "emojiUse"
+              {(board?.tracker.kind ?? tracker.kind) === "emojiUse"
                 ? "A message using more than one of these counts once in the total."
                 : "Someone reacting with more than one of these on a message counts once in the total."}
             </p>
