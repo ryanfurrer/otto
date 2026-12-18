@@ -7,8 +7,12 @@ import { vRatedFeature, vVote } from "./lib/ratings";
 
 export const vTrackerAccess = v.union(v.literal("everyone"), v.literal("roles"));
 export const vActorSource = v.union(v.literal("discord"), v.literal("dashboard"));
-/** What a tracker counts: emoji reactions, or a phrase in messages. */
-export const vTrackerKind = v.union(v.literal("reaction"), v.literal("phrase"));
+/**
+ * What a tracker counts: emoji reactions a message gets ("reaction", points go
+ * to the author), a phrase in messages ("phrase"), or an emoji people use in
+ * their messages ("emojiUse", points go to whoever uses it).
+ */
+export const vTrackerKind = v.union(v.literal("reaction"), v.literal("phrase"), v.literal("emojiUse"));
 /** Who can open a server's leaderboard. See lib/visibility.ts. */
 export const vLeaderboardVisibility = v.union(v.literal("public"), v.literal("members"), v.literal("managers"));
 /** How often a scheduled summary runs. */
@@ -265,12 +269,21 @@ export default defineSchema({
     error: v.optional(v.string()),
     /** Otto's last reply said it can't do what was asked, so offer to send it as feedback. */
     unsupported: v.optional(v.boolean()),
+    /**
+     * Discord threads only: set when the person says something, cleared once the
+     * bot has taken Otto's reply to post (claimReply). Still set when the bot
+     * starts up means the bot restarted before posting it.
+     */
+    waitingSince: v.optional(v.number()),
+    /** Discord threads only: people Otto has told that only the starter can answer (see tellOnce). */
+    toldUserIds: v.optional(v.array(v.string())),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
     .index("by_guild_created", ["guildId", "createdAt"])
     .index("by_user", ["userId", "updatedAt"])
-    .index("by_thread", ["threadId"]),
+    .index("by_thread", ["threadId"])
+    .index("by_waiting", ["waitingSince"]),
 
   savedReplies: defineTable({
     guildId: v.string(),
@@ -281,7 +294,34 @@ export default defineSchema({
     reply: v.string(),
     enabled: v.boolean(),
     updatedAt: v.number(),
-  }).index("by_guild", ["guildId"]),
+    /**
+     * A member reply: only these people set it off, by @mentioning Otto. With
+     * no `triggers` it answers anything they say to Otto. Names are for the
+     * dashboard: saved with the reply, and refreshed by the bot when it fires
+     * or when a member's name changes (`renameMember`).
+     */
+    members: v.optional(v.array(v.object({ userId: v.string(), name: v.string() }))),
+    /**
+     * True when `members` is set, so the bot can load every member reply at
+     * once, or one server's when a member's name changes.
+     */
+    forMembers: v.optional(v.boolean()),
+    /** Member replies: reply 1 in this many times. Missing = every time. */
+    chance: v.optional(v.number()),
+    /** Member replies: minutes before it can fire again, server-wide. Missing = no wait. */
+    cooldownMinutes: v.optional(v.number()),
+  })
+    .index("by_guild", ["guildId"])
+    .index("by_for_members_guild", ["forMembers", "guildId"]),
+
+  /**
+   * When each member reply last fired, for its cooldown. Kept apart from
+   * `savedReplies` so a reply firing doesn't resend the bot's live list.
+   */
+  replyFires: defineTable({
+    replyId: v.id("savedReplies"),
+    at: v.number(),
+  }).index("by_reply", ["replyId"]),
 
   /** One row per AI answer, for the per-person and per-server limits. Pruned after 2 days. */
   aiAnswerUsage: defineTable({
@@ -367,9 +407,9 @@ export default defineSchema({
     /** Phrase trackers: match upper/lower case exactly. Default: ignore case. */
     matchCase: v.optional(v.boolean()),
     /**
-     * Reaction trackers: the normalized match key (custom emoji id, or the
-     * unicode emoji without variation selectors or skin tones). Phrase
-     * trackers: the emoji shown next to the name; it isn't matched.
+     * Reaction and emoji use trackers: the normalized match key (custom emoji
+     * id, or the unicode emoji without variation selectors or skin tones).
+     * Phrase trackers: the emoji shown next to the name; it isn't matched.
      */
     emoji: v.string(),
     /** How to render it in Discord: "🙌" or "<:kudos:123>". */
@@ -377,12 +417,17 @@ export default defineSchema({
     /** CDN image for custom emoji, for the web. */
     emojiImageUrl: v.optional(v.string()),
     /**
-     * Reaction trackers: more emoji that count the same as `emoji`. The first
-     * emoji stays the one shown next to the name.
+     * Reaction and emoji use trackers: more emoji that count the same as
+     * `emoji`. The first emoji stays the one shown next to the name.
      */
     extraEmojis: v.optional(
       v.array(v.object({ emoji: v.string(), emojiDisplay: v.string(), emojiImageUrl: v.optional(v.string()) })),
     ),
+    /**
+     * Emoji use trackers: reacting to someone else's message with the emoji
+     * counts too, once per message. Default: only message text counts.
+     */
+    countReactions: v.optional(v.boolean()),
     /** "everyone", or "roles": only `roleIds` + bot managers. */
     access: vTrackerAccess,
     roleIds: v.array(v.string()),
@@ -391,10 +436,27 @@ export default defineSchema({
     channelMode: v.optional(vChannelMode),
     /** Channels or categories for "only" / "except". */
     channelIds: v.optional(v.array(v.string())),
-    /** Missing = no announcements. Reaction trackers only. */
+    /** Missing = no announcements. Reaction and emoji use trackers. */
     announce: v.optional(vAnnounce),
     /** Why the last announcement couldn't be posted. Cleared when one works. */
     announceError: v.optional(v.string()),
+    /**
+     * Reaction trackers: also rank who reacts the most (a "Top reactors" view on
+     * its leaderboard). Off by default. See topReactors.ts.
+     */
+    showTopReactors: v.optional(v.boolean()),
+    /**
+     * The "Top reactors" counts while `showTopReactors` is on. `run` names the job that
+     * fills them in: it clears old rows ("clearing"), then counts every past
+     * reaction ("catchingUp") while new ones count as they happen, then it's
+     * "ready". See topReactors.ts.
+     */
+    topReactors: v.optional(
+      v.object({
+        run: v.number(),
+        stage: v.union(v.literal("clearing"), v.literal("catchingUp"), v.literal("ready")),
+      }),
+    ),
     enabled: v.boolean(),
     createdAt: v.number(),
   })
@@ -402,8 +464,9 @@ export default defineSchema({
     .index("by_guild_key", ["guildId", "key"]),
 
   /**
-   * One row per counted reaction or phrase message. Source of truth for
-   * rebuilding totals. Phrase events use the author as both reactor and target.
+   * One row per counted reaction or message. Source of truth for rebuilding
+   * totals. Phrase and emoji use events use the author as both reactor and
+   * target; emoji use events from a reaction use the reactor as both.
    */
   trackerEvents: defineTable({
     guildId: v.string(),
@@ -416,11 +479,22 @@ export default defineSchema({
     /**
      * Reaction events: the tracker's emoji (match keys) this person reacted
      * with. The count goes away when the last one is removed. Missing on
-     * older events, which mean just the tracker's first emoji.
+     * older events, which mean just the tracker's first emoji. Emoji use
+     * events: the tracker's emoji the message (or reaction) used.
      */
     emojis: v.optional(v.array(v.string())),
     /** The buckets this event was counted into, so removal undoes exactly that. */
     buckets: v.array(vBucket),
+    /**
+     * Reaction events: the `trackers.topReactors.run` that counted it toward its
+     * reactor's "Top reactors" total. Removal only uncounts it there if it matches.
+     */
+    reactorRun: v.optional(v.number()),
+    /**
+     * Emoji use trackers: counted from a reaction the person added, not from
+     * their message's text. Editing the message never uncounts these.
+     */
+    reacted: v.optional(v.boolean()),
   })
     .index("by_tracker_message_reactor", ["trackerId", "messageId", "reactorId"])
     .index("by_tracker", ["trackerId", "at"]),
@@ -485,7 +559,7 @@ export default defineSchema({
     userId: v.string(),
     count: v.number(),
     /**
-     * Reaction trackers: how many of `count` used each of the tracker's emoji.
+     * Reaction and emoji use trackers: how many of `count` used each of the tracker's emoji.
      * One person can react with several of them on one message, which counts
      * once in `count` but once for each emoji here, so these can add up to
      * more. Missing on rows from before breakdowns (see
@@ -498,7 +572,26 @@ export default defineSchema({
     .index("by_tracker", ["trackerId"]),
 
   /**
-   * Reaction trackers with more than one emoji: each emoji's uses across
+   * The "Top reactors" side of a reaction tracker's leaderboard: one row per
+   * (tracker, period, bucket, reactor), counting the reactions they gave. Same
+   * shape as `trackerTotals`. Only kept while the tracker's `showTopReactors` is on.
+   */
+  trackerReactorTotals: defineTable({
+    guildId: v.string(),
+    trackerId: v.id("trackers"),
+    period: vPeriod,
+    bucket: v.string(),
+    userId: v.string(),
+    count: v.number(),
+    /** How many of `count` used each of the tracker's emoji. Can add up to more than `count`. */
+    emojis: v.optional(v.array(v.object({ emoji: v.string(), count: v.number() }))),
+  })
+    .index("by_board", ["trackerId", "period", "bucket", "count"])
+    .index("by_board_user", ["trackerId", "period", "bucket", "userId"])
+    .index("by_tracker", ["trackerId"]),
+
+  /**
+   * Reaction and emoji use trackers with more than one emoji: each emoji's uses across
    * everyone on one board (a tracker's period bucket), so leaderboards read
    * one row instead of adding up every person's. Single-emoji trackers keep
    * none: their one emoji's total is the board's. Kept in step with the per-person breakdowns in
@@ -656,9 +749,17 @@ export default defineSchema({
     writeUpAt: v.optional(v.number()),
     /** Claude's write-up, kept until it's filed so a retry doesn't pay for another. */
     writeUp: v.optional(vFeedbackWriteUp),
+    /**
+     * The duplicate check's answer: the open Linear issue that's the same request,
+     * or "none". Kept until it's filed so a retry doesn't pay for another check.
+     */
+    duplicateOf: v.optional(v.union(v.literal("none"), v.object({ issueId: v.string(), url: v.string() }))),
     /** waiting: Linear isn't set up yet, or it failed and will be retried. */
     state: v.union(v.literal("waiting"), v.literal("sent")),
+    /** The issue it was filed as, or the existing issue it was added to. */
     linearUrl: v.optional(v.string()),
+    /** Added to an existing issue as a comment, instead of filed as a new one. */
+    addedToExisting: v.optional(v.boolean()),
     error: v.optional(v.string()),
     createdAt: v.number(),
   })
@@ -674,6 +775,41 @@ export default defineSchema({
     name: v.string(),
     labelId: v.string(),
   }).index("by_team_name", ["teamId", "name"]),
+
+  /**
+   * A short-lived copy of the Linear team's issues for the staff Issues page:
+   * open ones plus those done in the last 14 days. Replaced whole by
+   * `issues.refresh`, at most once a minute, so the page doesn't call Linear
+   * on every render.
+   */
+  linearIssues: defineTable({
+    issueId: v.string(),
+    identifier: v.string(),
+    title: v.string(),
+    url: v.string(),
+    stateName: v.string(),
+    /** Linear's state type: triage, backlog, unstarted, started, completed or canceled. */
+    stateType: v.string(),
+    stateColor: v.optional(v.string()),
+    /** 0 none, 1 urgent, 2 high, 3 medium, 4 low (Linear's numbers). */
+    priority: v.number(),
+    priorityLabel: v.string(),
+    labels: v.array(v.object({ name: v.string(), color: v.string() })),
+    updatedAt: v.number(),
+    completedAt: v.optional(v.number()),
+  })
+    .index("by_issueId", ["issueId"])
+    .index("by_updatedAt", ["updatedAt"]),
+
+  /** One row: when the Issues page last refreshed from Linear, and how it went. */
+  linearSync: defineTable({
+    /** When a refresh started; another waits a minute after it. */
+    startedAt: v.number(),
+    /** When the last refresh finished and saved the issues. */
+    refreshedAt: v.optional(v.number()),
+    /** Why the last refresh failed, cleared by the next one that works. */
+    error: v.optional(v.string()),
+  }),
 
   /**
    * A reminder waiting to be sent (/remind, "@Otto remind me"). Deleted once
@@ -760,11 +896,18 @@ export default defineSchema({
     /** When the message was posted. */
     postedAt: v.number(),
     savedAt: v.number(),
+    /**
+     * What the board's search looks in: the text, embeds, mention and file
+     * names, the author, the server and the channel (`savedSearchText`).
+     * Saves before 2026-12-17 get it from `saved.fillSearchText`.
+     */
+    searchText: v.optional(v.string()),
   })
     .index("by_user", ["userId", "savedAt"])
     .index("by_user_guild", ["userId", "guildId", "savedAt"])
     .index("by_user_message", ["userId", "messageId"])
-    .index("by_guild", ["guildId"]),
+    .index("by_guild", ["guildId"])
+    .searchIndex("search", { searchField: "searchText", filterFields: ["userId", "guildId"] }),
 
   /**
    * Fresh links to files on saved messages. Discord's links expire after
@@ -844,10 +987,11 @@ export default defineSchema({
   }),
 
   /**
-   * Otto staff: people the owner trusts to change limits. The owner (from
+   * Otto staff: people trusted to see the staff area, and (by role) to
+   * change limits or manage other staff. The owner (from
    * OTTO_OWNER_DISCORD_ID) gets a row too, for their email and password.
-   * `setupCodeHash` is the SHA-256 of a one-time setup code the owner hands
-   * out; staff use it to set their password.
+   * `setupCodeHash` is the SHA-256 of a one-time setup code an admin or the
+   * owner hands out; staff use it to set their password.
    *
    * Someone who hasn't signed in to the dashboard yet is added as an invite:
    * no `userId` or `discordId`, just `invite`. The first time they sign in
@@ -862,6 +1006,13 @@ export default defineSchema({
     email: v.string(),
     /** Set once they've chosen a password. */
     passwordSet: v.boolean(),
+    /**
+     * What they can do: "viewer" sees the staff area and changes nothing,
+     * "editor" also changes limits, "admin" also manages staff. Missing means
+     * editor, which is what every staff member could do before roles.
+     * Ignored on the owner's row.
+     */
+    role: v.optional(v.union(v.literal("viewer"), v.literal("editor"), v.literal("admin"))),
     setupCodeHash: v.optional(v.string()),
     setupExpiresAt: v.optional(v.number()),
     addedBy: v.string(),
@@ -922,6 +1073,11 @@ export default defineSchema({
      * on only the counts are kept, and new votes don't count.
      */
     votersClearedAt: v.optional(v.number()),
+    /**
+     * Posted with 👍 Useful and 👎 Not useful buttons, which are its only
+     * votes. Older replies without it are rated with reactions.
+     */
+    buttons: v.optional(v.boolean()),
   })
     .index("by_message", ["messageId"])
     .index("by_last_down", ["lastDownAt"])

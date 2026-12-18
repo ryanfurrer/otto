@@ -880,3 +880,174 @@ test("deleting a tracker deletes its totals", async () => {
   await t.finishAllScheduledFunctions(vi.runAllTimers);
   expect(await t.run((ctx) => ctx.db.query("trackerEmojiTotals").collect())).toEqual([]);
 });
+
+// ------------------------------- with emoji use trackers and top reactors
+
+/** 💀 Skull, an emoji use tracker counting 💀 and 😭, reactions included. */
+async function addSkull(t: Backend, guildId: string) {
+  return await t.run((ctx) =>
+    ctx.db.insert("trackers", {
+      guildId,
+      key: "skull",
+      name: "Skull",
+      kind: "emojiUse",
+      emoji: "💀",
+      emojiDisplay: "💀",
+      extraEmojis: [{ emoji: "😭", emojiDisplay: "😭" }],
+      access: "everyone",
+      roleIds: [],
+      allowSelf: false,
+      enabled: true,
+      countReactions: true,
+      createdAt: 0,
+    }),
+  );
+}
+
+/** The bot saw `by`'s message using these emoji (none: edited away, or deleted). */
+const sawMessage = (t: Backend, guildId: string, messageId: string, emojis: string[], by: string | null) =>
+  t.mutation(api.trackers.setPhraseMatches, {
+    secret: SECRET,
+    guildId,
+    messageId,
+    channelId: "c1",
+    at: Date.now(),
+    trackerIds: [],
+    emojis,
+    ...(by ? { author: { userId: by, username: by, displayName: by } } : {}),
+  });
+
+const runningBackfill = (t: Backend, guildId: string, trackerId: Id<"trackers">) =>
+  t.run((ctx) =>
+    ctx.db.insert("backfills", {
+      guildId,
+      trackerId,
+      status: "running",
+      channelIndex: 0,
+      scanned: 0,
+      counted: 0,
+      skipped: [],
+      startedAt: Date.now(),
+      updatedAt: Date.now(),
+    }),
+  );
+
+test("emoji use trackers keep board totals through messages, edits, reactions and past messages", async () => {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const skull = await addSkull(t, guildId);
+  const skullBoard = () =>
+    t.query(api.leaderboards.get, { botSecret: SECRET, guildId, tracker: "skull", period: "all" });
+
+  await sawMessage(t, guildId, "m1", ["💀", "😭"], "sam");
+  await sawMessage(t, guildId, "m2", ["💀"], "maya");
+  expect(sorted((await skullBoard()).emojiTotals ?? undefined)).toEqual([
+    { emoji: "💀", count: 2 },
+    { emoji: "😭", count: 1 },
+  ]);
+  await expectTotalsMatchRows(t, skull);
+
+  // Edited to use other ones of its emoji: still counted, totals follow.
+  await sawMessage(t, guildId, "m2", ["😭"], "maya");
+  await expectTotalsMatchRows(t, skull);
+  // Reactions count for the reactor, and taking one back uncounts it.
+  await reactTo(t, guildId, "💀", "lee", "sam", "m1");
+  await reactTo(t, guildId, "😭", "lee", "sam", "m1");
+  await expectTotalsMatchRows(t, skull);
+  await reactTo(t, guildId, "😭", "kim", "sam", "m1");
+  await unreact(t, guildId, "😭", "kim", "m1");
+  await unreact(t, guildId, "💀", "lee", "m1");
+  await expectTotalsMatchRows(t, skull);
+  // Deleted: uncounted.
+  await sawMessage(t, guildId, "m2", [], null);
+  await expectTotalsMatchRows(t, skull);
+
+  // Past messages: one already counted live (adds nothing), one new.
+  await t.mutation(internal.backfill.record, {
+    backfillId: await runningBackfill(t, guildId, skull),
+    events: [
+      { messageId: "m1", channelId: "c1", reactorId: "sam", targetId: "sam", at: Date.now(), emojis: ["💀"] },
+      { messageId: "m0", channelId: "c1", reactorId: "sam", targetId: "sam", at: Date.now(), emojis: ["😭"] },
+    ],
+    profiles: [],
+    timezone: "America/Chicago",
+    weekStart: "monday",
+  });
+  expect(sorted((await skullBoard()).emojiTotals ?? undefined)).toEqual([
+    { emoji: "💀", count: 1 },
+    { emoji: "😭", count: 3 },
+  ]);
+  await expectTotalsMatchRows(t, skull);
+
+  const as = await asManager(t, guildId);
+  const summary = await as.query(api.trackers.summary, { guildId, trackerId: skull });
+  expect(summary.emojis).toEqual((await skullBoard()).emojiTotals);
+});
+
+test("fillEmojiTotals covers emoji use trackers too", async () => {
+  vi.useFakeTimers();
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const skull = await addSkull(t, guildId);
+  await addRows(t, guildId, skull, "all", "all", 2, [
+    { emoji: "💀", count: 1 },
+    { emoji: "😭", count: 2 },
+  ]);
+  expect(await t.mutation(internal.trackers.fillEmojiTotals, {})).toEqual({ started: 1 });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(sorted((await boardRow(t, skull, "all", "all"))?.emojis)).toEqual([
+    { emoji: "💀", count: 2 },
+    { emoji: "😭", count: 4 },
+  ]);
+  await expectTotalsMatchRows(t, skull);
+});
+
+test("with top reactors on, totals still match who got them, on either view", async () => {
+  vi.useFakeTimers();
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const kudos = await addKudos(t, guildId);
+  const manager = { secret: SECRET, userId: "boss", isAdmin: true, roleIds: [] };
+  await t.mutation(api.trackers.update, { guildId, bot: manager, trackerId: kudos, showTopReactors: true });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+  await reactTo(t, guildId, "🙌", "fan1", "author1", "m1");
+  await reactTo(t, guildId, "👏", "fan1", "author1", "m1");
+  await reactTo(t, guildId, "👏", "fan2", "author2", "m2");
+  await reactTo(t, guildId, "🙌", "fan2", "author1", "m3");
+  await unreact(t, guildId, "🙌", "fan2", "m3");
+  await unreact(t, guildId, "🙌", "fan1", "m1");
+  await expectTotalsMatchRows(t, kudos);
+
+  // Past reactions, one already counted live.
+  await t.mutation(internal.backfill.record, {
+    backfillId: await runningBackfill(t, guildId, kudos),
+    events: [
+      { messageId: "m2", channelId: "c1", reactorId: "fan2", targetId: "author2", at: Date.now(), emojis: ["🙌"] },
+      { messageId: "m4", channelId: "c1", reactorId: "fan3", targetId: "author2", at: Date.now(), emojis: ["🙌", "👏"] },
+    ],
+    profiles: [],
+    timezone: "America/Chicago",
+    weekStart: "monday",
+  });
+  await expectTotalsMatchRows(t, kudos);
+
+  const view = (v: "top" | "reactors") =>
+    t.query(api.leaderboards.get, { botSecret: SECRET, guildId, tracker: "kudos", period: "all", view: v });
+  const top = await view("top");
+  const reactors = await view("reactors");
+  expect(reactors.view).toBe("reactors");
+  expect(reactors.catchingUp).toBe(false);
+  expect(reactors.entries.map((e) => e.userId).sort()).toEqual(["fan1", "fan2", "fan3"]);
+  expect(sorted(top.emojiTotals ?? undefined)).toEqual([
+    { emoji: "👏", count: 3 },
+    { emoji: "🙌", count: 2 },
+  ]);
+  expect(reactors.emojiTotals).toEqual(top.emojiTotals);
+
+  // A recount (timezone change) adds the totals up again, and Top reactors counts again.
+  await t.mutation(internal.trackers.rebuildTracker, { trackerId: kudos, phase: "clear" });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  await expectTotalsMatchRows(t, kudos);
+  expect(sorted((await view("reactors")).emojiTotals ?? undefined)).toEqual(sorted(top.emojiTotals ?? undefined));
+});

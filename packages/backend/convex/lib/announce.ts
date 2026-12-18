@@ -1,12 +1,20 @@
 /**
- * Announcements: a reaction tracker can post a message in a channel every
- * time a reaction counts. Shared by the bot, the dashboard and the sender.
+ * Announcements: a reaction or emoji use tracker can post a message in a
+ * channel every time one counts. Shared by the bot, the dashboard and the sender.
  */
 
 export const ANNOUNCE_TEMPLATE_MAX = 500;
 
 /** "🔨 @Sam has received their 12th Bans from @Maya!" */
 export const DEFAULT_ANNOUNCE_TEMPLATE = "{emoji} {target} has received their {count} {name} from {reactor}!";
+
+/** Emoji use trackers: "💀 That's @Sam's 12th Skull!" */
+export const DEFAULT_USE_TEMPLATE = "{emoji} That's {target}'s {count} {name}!";
+
+/** The default announcement for a kind of tracker. */
+export function defaultAnnounceTemplate(kind: string) {
+  return kind === "emojiUse" ? DEFAULT_USE_TEMPLATE : DEFAULT_ANNOUNCE_TEMPLATE;
+}
 
 /** Posted when someone takes their reaction back: "@Maya has rescinded one 🔨 Bans from @Sam." */
 export const DEFAULT_RESCIND_TEMPLATE = "{reactor} has rescinded one {emoji} {name} from {target}.";

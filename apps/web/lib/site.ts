@@ -11,6 +11,17 @@ export const SITE = {
     (process.env.VERCEL_PROJECT_PRODUCTION_URL
       ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
       : "http://localhost:3000"),
+  /** Otto's code. */
+  github: "https://github.com/ryanfurrer/otto",
+}
+
+/**
+ * Who made Otto, for "Made by" in the home page's footer. The link stays
+ * hidden until `url` is set to the creator's personal site.
+ */
+export const CREATOR: { name: string; url: string } = {
+  name: "Ryan Furrer",
+  url: "https://www.ryanfurrer.com/",
 }
 
 /**

@@ -24,7 +24,8 @@ staff areas.
 (admin, member or staff). A page starts with an intro paragraph:
 `max-w-prose text-sm text-muted-foreground`, saying what the feature does in one or two
 sentences. A control for the whole page (a period, a server filter) sits beside it, in
-the same `flex flex-wrap items-end justify-between gap-4` row as a list's New button.
+the same `flex flex-wrap items-end justify-between gap-4` row as a list's New button. A
+list with search puts its filters in the search row instead (see Search).
 
 **Cards.** Sections of settings are `Card variant="plain"`, in every area. Bordered cards
 are for things side by side in a grid (Overview's leaderboards, Member Home's servers)
@@ -39,7 +40,8 @@ the Danger zone stays last.
 **Section nav.** A settings-style page with five or more cards, where people come to
 change one thing, gets a link to each card: `SectionNavLayout`
 (`components/app/section-nav.tsx`). On wide screens it's a sticky list beside the cards;
-on phones it's a row of tabs in `PageBar` that scrolls sideways. The section in view is
+on phones it's a row of tabs in `PageBar` that scrolls sideways. The section in view (the
+last one whose top is past 30% of the window, or the last one at the bottom of the page) is
 highlighted, and a tapped one briefly gets an outline. Settings and the tracker page use
 it. To add it:
 - Wrap the cards in `<SectionNavLayout sections={...} className="max-w-4xl">`. It sets
@@ -65,9 +67,26 @@ them in both directions, so a manager never has to hunt for it:
 - The setting's card links back to the page it shapes (AI answers links to Saved replies).
 Add these whenever a feature's controls and its content live on different pages.
 
-**A bar under the top bar.** A page's section tabs go in `PageBar`
-(`components/app/app-shell.tsx`): a full-width slot under the top bar that sticks as the
-page scrolls. `SectionNavLayout`'s tabs on phones use it.
+**A bar under the top bar.** The top bar (sidebar button, page title, account) sticks as
+the page scrolls. On phones it slides away while you scroll down and comes back when you
+scroll up or reach the top (`useHideOnScroll`, `hooks/use-hide-on-scroll.ts`). A page's section tabs go in `PageBar` (`components/app/app-shell.tsx`): a
+full-width slot under the top bar that sticks with it. `SectionNavLayout`'s tabs on phones
+use it, and slide to the top while the top bar is away. Anything a link jumps to needs a
+scroll margin that clears both bars, like `SECTION_SCROLL_MARGIN`, since the top bar can
+come back.
+
+**Where a setting goes.** A setting about one server goes on that server's Settings page
+(`/g/[guildId]/settings`). A setting about the person, the same in every server and every
+mode, goes in Account settings (`/account`): appearance, timezone, reminders, leaderboard
+privacy, favorite servers and their Discord account. Bot replies that point people to a
+personal setting link to its card there (`/account#timezone`).
+
+**Areas off to the side.** The Otto staff area and Account settings aren't modes. They
+open from the account menu in any mode, use the member grays, have no Admin / Member tabs,
+and don't change the mode people land in next time. Their sidebar has `AreaBrand` on top
+and `BackToLastPlace` at the bottom (`components/app/side-area.tsx`), and their
+`AppShell` mode is `"staff"` or `"account"`. Account settings is also linked at the bottom
+of every other sidebar, above Otto's logo or the "Back to" link (`AppShell` adds it).
 
 **Spacing.**
 
@@ -108,16 +127,59 @@ A list page (Trackers is the reference):
    `api.guilds.listLimits`; turn the New button off with `atLimit`. The owner skips some
    limits, so the footer hides for them there.
 
+**Filters.** A long list people search through (staff Issues) gets a row under the intro:
+a search `InputGroup` with `Search01Icon` that takes the free width, then a `Select` per
+filter (`sm:w-40`). On phones the search takes its own line and the selects share the
+next. When filters hide everything, the Empty state says "No *things* match" with a
+"Clear filters" button. Under the list, a muted line says "*N* of *M* *things*."
+
 **Row actions** use `RowActions` (`components/app/row-actions.tsx`): icon buttons with
 tooltips on wider screens and a ⋯ menu on phones. Order: extra actions, then Edit
 (`PencilEdit01Icon`), then Remove or Delete (`Delete02Icon`, destructive). An on/off
 switch goes last, as a child with `className="ms-2"`, labelled with the item's name.
 
 **Off.** A turned-off item keeps its place in the list and shows
-`<Badge variant="outline">Off</Badge>` after its name.
+`<Badge variant="outline">Off</Badge>` after its name. When only some rows have a badge, give
+every row's `ItemTitle` `min-h-5` (a badge's height), so rows with and without one are as tall.
+
+**Search.** A list people dig through (Saved messages) gets a search field in a filter
+row under the intro. The list's filters (a server picker) move from beside the intro into
+that row: `flex flex-col gap-3 sm:flex-row sm:items-center`, search first with
+`sm:flex-1`, then each filter at its natural width (`sm:w-fit`, capped with
+`sm:max-w-48`). On phones they stack, full width, search on top.
+- `InputGroup` with `SearchIcon` at the start (a `Spinner` while it searches) and a
+  clear button (`Cancel01Icon`, "Clear search") at the end once something is typed.
+  Escape clears it too.
+- The placeholder says what it looks in ("Search by text, author or server").
+- It searches once typing pauses (300ms), and keeps the search in the URL as `?q=`, so
+  it survives a reload and can be shared.
+- Results use the list's own rows. No matches: `<Empty className="border">` with
+  `SearchIcon`, "No *things* match “*search*”", a line on what search looks at, and a
+  Clear search button.
+- On the backend it's a Convex search index, filtered to the signed-in person.
 
 **Paging.** A feed (newest first, read top down, like Saved messages) ends with a
 "Show more" button. A log (the audit logs) pages with Newer and Older under the table.
+
+## Images
+
+An image people might want to see bigger opens in the dashboard's viewer, not a new tab:
+`ImageLightbox` (`components/app/image-lightbox.tsx`). It's full-screen on a black scrim,
+always dark (light mode too), with the picture or video as big as fits at its own shape
+(scaled up if it's small). Arrows and the arrow keys step through a group; Esc, the close
+button or a click beside the picture closes it. On a
+phone, swipe left or right to step and down to close (not from a video's controls bar, so
+scrubbing still works); the picture follows the finger unless reduced motion is on. Its
+bottom bar keeps the old routes one click away: "Open original" and "Open in Discord".
+
+- Wrap a group (a saved message's files and embeds) in `LightboxGroup` with every image and
+  video it shows, in order. An image inside calls `useLightbox(src)` and becomes a button
+  that opens it. Videos stay playable where they are and get a "View larger" icon button
+  in their top corner (with a tooltip) that opens the viewer. The viewer plays a video when
+  you reach it, with controls, and pauses it when you step away or close.
+- An image that won't load keeps its fallback on the page, and the viewer says it didn't
+  load and points to Discord.
+- Small previews that stand for a link (an embed's thumbnail) stay links.
 
 ## Badges
 
@@ -126,6 +188,11 @@ a look (Code expired), `info` for waiting on someone (Invited), `success` and
 `destructive` for a change up or down. Types and labels (Weekly, Twitch, Owner, a
 tracker's `/key`) and switched-off items (Off) stay neutral: `outline` or `secondary`.
 A status badge always says the status in words, so color is never the only signal.
+While a status is waiting to clear (Invited, Code expired on staff People), it takes the
+place of the row's type badge (the person's role), and the type moves to the line under the
+name. Badges that say different things (Weekly and Off) still sit side by side.
+Work items (Linear issues) use `outline` until they're started, `info` in progress and
+`success` when done, with the status's own name ("Todo", "In Review").
 
 ## Creating and editing
 
@@ -139,6 +206,16 @@ A status badge always says the status in words, so color is never the only signa
 
 Forms use `Field`, `FieldLabel`, `FieldDescription` and `FieldGroup`. A switch beside its
 label uses `Field orientation="horizontal"`.
+
+**Pickers.** Roles, channels and members use `RolePicker`, `ChannelPicker` and
+`MemberPicker` (`components/app/pickers.tsx`): chips in a box, with a list to add more.
+`MemberPicker` searches Discord as you type, since a server can have too many members to
+list.
+
+**Chance and cooldown.** Something that shouldn't fire every time (a member reply) gets
+two selects side by side: "How often" ("Every time", "Half the time", "1 in 3 times") and
+"Then wait" ("No wait", "10 minutes", "1 hour"). The labels come from `chanceLabel` and
+`cooldownLabel` in `lib/replies.ts`, so the dashboard and the list rows say the same thing.
 
 **Tall dialogs.** `DialogContent` fits the screen and scrolls inside. Put the buttons in
 `DialogFooter`, last: it sticks to the bottom, so Save is always in view, even on a phone.
@@ -166,6 +243,52 @@ Both ask first with an AlertDialog titled "Delete *name*?" or "Remove *name*?", 
 The description says what happens and what stays ("Replies it already sent stay in
 Discord.").
 
+## List rows
+
+The row pattern every list is moving to (FB-85). Until the follow-up PR switches them
+over, lists keep `RowActions` as described under Lists. The live page, with every list
+and its states, is `/brand/design-system/list-rows`. The components are in
+`app/brand/design-system/list-rows/list-row.tsx` and move to `components/app/` then.
+
+A row: the icon or emoji, the name (a link to the item's page when it has one), badges,
+a muted description. At the end, in order (`ListRowActions`):
+
+1. **The on/off switch, or a picker** (#51's role picker on staff People). It stays in
+   the row, so its state can be read and changed in one tap. Labelled with the item's name.
+2. **An icon button for each main action** (`RowIconButton`): ghost, `size="icon"`, a
+   tooltip with the action ("Edit") and an `aria-label` with the item's name
+   ("Edit Kudos"). No text labels.
+3. **⋯ for the rest** (`RowMoreMenu`), labelled "More for *name*": Duplicate, Post one
+   now, Copy link and the like, then Remove or Delete last, in red
+   (`variant="destructive"`), with no line before it. A row with nothing to put in it
+   has no ⋯.
+
+**What's on the row.** Edit, and Open in Discord on saved messages. Everything else goes
+in ⋯.
+
+| List | On the row | In ⋯ |
+| --- | --- | --- |
+| Trackers | Switch, Edit (opens its page) | Copy leaderboard link |
+| Scheduled summaries | Switch, Edit | Post one now, Remove |
+| Live alerts | Edit | Remove |
+| Saved replies and member replies | Switch, Edit | Delete |
+| Reminders (no list yet) | Edit, once reminders can be edited | Open in Discord, Cancel |
+| Saved messages | Open in Discord | Remove |
+| Staff People | Role picker | New setup code, Remove |
+
+**Layout.**
+- **The same on every screen.** The end has no breakpoints; the buttons stay icon buttons
+  on phones. The one change is a saved message's avatar, which moves into the name's line
+  below `sm`, as on the Saved page today.
+- **The end never wraps** under the text: put `ROW` (`flex-nowrap`) on the `Item`.
+- **Badges wrap under a long name** instead of squeezing it: put `TITLE`
+  (`flex-wrap gap-y-1.5`) on the `ItemTitle`. Names and one-line descriptions (an email)
+  cut off; longer text wraps.
+- **The end sits on the row's first line**, in the top corner, short row or tall.
+  `ListRowActions` does this, so a row that grows on a phone keeps its buttons in place.
+
+Tables (staff Ratings, the audit logs) keep their own buttons.
+
 ## Feedback
 
 Toasts (`toast.add`):
@@ -176,6 +299,51 @@ Toasts (`toast.add`):
 | Created | "*Thing* added" |
 | Removed or deleted | "Removed *name*" or "Deleted *name*" |
 | Failed | "Couldn't *verb*", with the error as the description |
+| Copied | "Copied *thing*" ("Copied the Server Hub link", "Copied Lavender"), with the value as the description when it's short |
+
+## Copying
+
+Anything people will paste somewhere else (a link, a code, a hex, a token, a font name,
+artwork) gets a copy control. They all use `components/app/copy-button.tsx`, so they
+look and answer the same way: the copy icon (`Copy01Icon`) turns into a check
+(`Tick02Icon`) for two seconds, and a "Copied" toast says what was copied.
+
+| What | Use |
+| --- | --- |
+| Beside a Download or other outline button | `CopyButton`: outline, says "Copy", then "Copied" |
+| Beside a label, for the text under it | `CopyButton iconOnly`: ghost icon button with a tooltip |
+| A short value shown on its own (a token, a class list, a font name) | `CopyValue`: the value itself, with a small icon after it. Pass the text styles it replaces in `className` |
+| A color | `Swatch` (`app/brand/swatch.tsx`): the color is the button and copies its hex |
+| Anything else | `useCopy()`, for your own button (the Server Hub link uses it) |
+
+- Copy what's shown, in the form people paste. A see-through color shows "#FFFFFF at 10%"
+  and copies `#FFFFFF1A`, so it pastes into CSS. A token shows `--border` and copies
+  `var(--border)` (`CopyValue copy=...`), with a tooltip saying so.
+- The accessible name starts with "Copy" and says what: "Copy the logo image", "Copy var(--border)".
+- Images copy as PNG (`content={{ image: src }}`), the one image type every clipboard
+  takes. Where a browser can't copy images, the button turns off with a tooltip that
+  says to download it instead. Copying a non-PNG file (the favicon's ICO) copies a PNG
+  of it.
+- Say how to copy in the section's description when the whole area is the control
+  ("Click or tap a color to copy its hex").
+
+## Things someone's role can't change
+
+When a role can see a setting but not change it (a staff viewer on Limits, anyone but the
+owner on AI models):
+- The control stays where it is, turned off, so the page reads the same for everyone.
+- Wrap it in `DisabledReason` (`components/app/staff-role.tsx`): a tooltip that names the
+  role and what it can't do ("Viewers can't change limits."). A disabled control gets no
+  hover or focus, so the wrapper carries the tooltip.
+- Links and buttons whose only job is a change ("Go back to it", "Set for one server") go
+  away instead of turning off.
+- The page's intro says it once, in words, and names what can't change ("You're a viewer,
+  so you can see these limits and AI settings but can't change them."). The tooltip only
+  shows on hover or focus, so the intro is the reason everyone sees.
+- One reason per place. A card that only some roles can change (AI models, owner only)
+  says so under its title, but not to someone the intro has already told.
+
+The backend checks the role on every change too; the UI only explains it.
 
 ## Feature switches
 

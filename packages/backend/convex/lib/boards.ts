@@ -1,11 +1,112 @@
 /**
- * Reading leaderboard rows. People can hide themselves from every leaderboard
- * (a member setting on the dashboard), so boards skip them: they keep their
+ * Leaderboard rows. People can hide themselves from every leaderboard (a
+ * member setting on the dashboard), so boards skip them: they keep their
  * counts and still see their own stats, but aren't listed or ranked.
+ *
+ * A board is either side of a tracker: `trackerTotals` ranks who got the most,
+ * `trackerReactorTotals` who reacted the most (reaction trackers with "Show
+ * top reactors" on). Both tables have the same fields and indexes.
  */
-import type { Id } from "../_generated/dataModel";
-import type { QueryCtx } from "../_generated/server";
-import type { Period } from "./periods";
+import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
+import type { Bucket, Period } from "./periods";
+
+export type BoardTable = "trackerTotals" | "trackerReactorTotals";
+
+/**
+ * The tables are the same shape, so one set of code reads and writes both.
+ * Convex's types can't follow a table name that's a union, so it's typed as
+ * `trackerTotals` here.
+ */
+const same = (table: BoardTable) => table as "trackerTotals";
+
+/** Changes to a row's per-emoji counts, by emoji match key. */
+export type EmojiDeltas = Record<string, number>;
+
+/** `n` for each emoji: the deltas for one event's emoji. */
+export function eachEmoji(emojis: string[], n: number): EmojiDeltas {
+  return Object.fromEntries(emojis.map((e) => [e, n]));
+}
+
+export type EmojiCount = { emoji: string; count: number };
+
+/** Apply deltas to a row's per-emoji counts, dropping any that reach zero. */
+export function applyEmojiDeltas(current: EmojiCount[], deltas: EmojiDeltas): EmojiCount[] {
+  const counts = new Map(current.map((e) => [e.emoji, e.count]));
+  for (const [emoji, delta] of Object.entries(deltas)) counts.set(emoji, (counts.get(emoji) ?? 0) + delta);
+  return [...counts].filter(([, count]) => count > 0).map(([emoji, count]) => ({ emoji, count }));
+}
+
+/** The change from one breakdown to another, by emoji. Zero changes are left out. */
+export function emojiDiff(before: EmojiCount[] = [], after: EmojiCount[] = []): EmojiDeltas {
+  const diff: EmojiDeltas = {};
+  for (const { emoji, count } of after) diff[emoji] = (diff[emoji] ?? 0) + count;
+  for (const { emoji, count } of before) diff[emoji] = (diff[emoji] ?? 0) - count;
+  return Object.fromEntries(Object.entries(diff).filter(([, n]) => n !== 0));
+}
+
+/**
+ * Change someone's rows on one side of a board: `delta` to the count, and
+ * `emojis` to the per-emoji breakdown (trackers that count emoji). A delta of
+ * 0 changes just the breakdown, for an emoji added to or taken off an already
+ * counted reaction. Returns how each bucket's breakdown actually changed
+ * (rows from before breakdowns don't), so board-wide emoji totals can follow.
+ */
+export async function adjustRows(
+  ctx: MutationCtx,
+  table: BoardTable,
+  guildId: string,
+  trackerId: Id<"trackers">,
+  userId: string,
+  buckets: Bucket[],
+  delta: number,
+  emojis: EmojiDeltas = {},
+) {
+  const hasEmojis = Object.keys(emojis).length > 0;
+  const changed: { bucket: Bucket; emojis: EmojiDeltas }[] = [];
+  const note = (bucket: Bucket, diff: EmojiDeltas) => {
+    if (Object.keys(diff).length > 0) changed.push({ bucket, emojis: diff });
+  };
+  for (const b of buckets) {
+    const { period, bucket } = b;
+    const row = await ctx.db
+      .query(same(table))
+      .withIndex("by_board_user", (q) =>
+        q.eq("trackerId", trackerId).eq("period", period).eq("bucket", bucket).eq("userId", userId),
+      )
+      .unique();
+    if (row) {
+      const count = row.count + delta;
+      if (count <= 0) {
+        await ctx.db.delete(row._id);
+        if (row.emojis) note(b, emojiDiff(row.emojis, []));
+        continue;
+      }
+      const patch: Partial<Doc<"trackerTotals">> = {};
+      if (delta !== 0) patch.count = count;
+      // Rows from before breakdowns stay without one until fillEmojiBreakdowns
+      // runs, rather than show a breakdown of only the newest reactions.
+      if (hasEmojis && row.emojis) {
+        patch.emojis = applyEmojiDeltas(row.emojis, emojis);
+        note(b, emojiDiff(row.emojis, patch.emojis));
+      }
+      if (Object.keys(patch).length > 0) await ctx.db.patch(row._id, patch);
+    } else if (delta > 0) {
+      const breakdown = hasEmojis ? applyEmojiDeltas([], emojis) : undefined;
+      await ctx.db.insert(same(table), {
+        guildId,
+        trackerId,
+        period,
+        bucket,
+        userId,
+        count: delta,
+        ...(breakdown ? { emojis: breakdown } : {}),
+      });
+      if (breakdown) note(b, emojiDiff([], breakdown));
+    }
+  }
+  return changed;
+}
 
 export async function hiddenFromBoards(ctx: QueryCtx, userId: string) {
   const user = await ctx.db
@@ -22,10 +123,11 @@ export async function topRows(
   period: Period,
   bucket: string,
   limit: number,
+  table: BoardTable = "trackerTotals",
 ) {
   const rows = [];
   const board = ctx.db
-    .query("trackerTotals")
+    .query(same(table))
     .withIndex("by_board", (q) => q.eq("trackerId", trackerId).eq("period", period).eq("bucket", bucket))
     .order("desc");
   for await (const row of board) {
