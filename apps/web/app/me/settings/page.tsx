@@ -3,7 +3,6 @@
 import * as React from "react"
 import { useMutation, useQuery } from "convex/react"
 import { useTheme } from "next-themes"
-import { InformationCircleIcon } from "@hugeicons/core-free-icons"
 import { api } from "@repo/backend/convex/_generated/api"
 
 import { Button } from "@/components/ui/button"
@@ -17,7 +16,6 @@ import {
   ComboboxList,
 } from "@/components/ui/combobox"
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { Icon } from "@/components/ui/icon"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
@@ -42,6 +40,8 @@ export default function MemberSettingsPage() {
   }
 
   if (!settings) return <Skeleton className="h-80" />
+  // A reply for everyone already showed the note, so it isn't hidden when it goes off either.
+  const replyForEveryone = settings.reminderConfirm === "everyone"
 
   return (
     <>
@@ -178,38 +178,33 @@ export default function MemberSettingsPage() {
                 ]}
               />
               <FieldDescription>
-                The reply says when Otto will remind you, with your note. You can still choose each time.
-                &quot;@Otto remind me&quot; always replies in the channel.
+                The reply says when Otto will remind you, with your note. You can still choose each time. &quot;@Otto
+                remind me&quot; always replies for everyone.
               </FieldDescription>
             </Field>
-            <Field orientation="horizontal">
-              <FieldContent>
-                <FieldLabel htmlFor="private-reminders">Hide the note when it goes off</FieldLabel>
-                <FieldDescription>
-                  In a channel, Otto only pings you. A Show reminder button opens the note for you alone, for 3 days.
-                  DMs always include the note.
-                </FieldDescription>
-                {settings.privateReminders && settings.reminderConfirm === "everyone" && (
-                  <FieldDescription className="flex gap-2">
-                    <Icon icon={InformationCircleIcon} aria-hidden className="mt-0.5 size-4 shrink-0" />
-                    <span>
-                      Hiding only applies when the reminder goes off. When Otto&apos;s reply is for everyone, the
-                      channel still sees your note.
-                    </span>
+            {/* Only channel reminders hide anything. The saved value stays either way. */}
+            {settings.reminderDeliver === "channel" && (
+              <Field orientation="horizontal" data-disabled={replyForEveryone}>
+                <FieldContent>
+                  <FieldLabel htmlFor="private-reminders">Hide the note when it goes off</FieldLabel>
+                  <FieldDescription>
+                    Otto only pings you. A Show reminder button opens the note for you alone, for 3 days.
                   </FieldDescription>
-                )}
-              </FieldContent>
-              <Switch
-                id="private-reminders"
-                checked={settings.privateReminders}
-                onCheckedChange={(on) =>
-                  void save(
-                    { privateReminders: on },
-                    on ? "Notes stay hidden in channels" : "Notes show in channels again"
-                  )
-                }
-              />
-            </Field>
+                  {replyForEveryone && <FieldDescription>Your note is already shown when you set it.</FieldDescription>}
+                </FieldContent>
+                <Switch
+                  id="private-reminders"
+                  checked={settings.privateReminders && !replyForEveryone}
+                  disabled={replyForEveryone}
+                  onCheckedChange={(on) =>
+                    void save(
+                      { privateReminders: on },
+                      on ? "Notes stay hidden in channels" : "Notes show in channels again"
+                    )
+                  }
+                />
+              </Field>
+            )}
           </FieldGroup>
         </CardContent>
       </Card>
