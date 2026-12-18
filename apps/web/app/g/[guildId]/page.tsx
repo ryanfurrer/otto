@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
+import { matchText } from "@repo/backend/convex/lib/pattern"
 import type { FunctionReturnType } from "convex/server"
 import { Icon } from "@/components/ui/icon"
 import {
@@ -100,7 +101,7 @@ export default function OverviewPage() {
                     <p className="text-sm text-muted-foreground">
                       {tracker.kind === "phrase"
                         ? tracker.pattern
-                          ? `No messages match /${tracker.pattern}/ yet this week.`
+                          ? `No messages ${matchText(tracker)} yet this week.`
                           : `Nobody has said ${phraseList(tracker.phrases)} yet this week.`
                         : "Nobody yet this week."}
                     </p>

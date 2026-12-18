@@ -16,56 +16,50 @@ import { Field, FieldContent, FieldDescription, FieldError, FieldLabel } from "@
 import { Icon } from "@/components/ui/icon"
 import { Input } from "@/components/ui/input"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
-import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "@/components/ui/toast"
 import { errorMessage } from "@/lib/errors"
 
-/** What a phrase tracker looks for, as a form holds it. Both lists are kept, so switching back loses nothing. */
+/** What a phrase tracker looks for, as a form holds it: phrases, a pattern, or both. An empty pattern means none. */
 export type MatchDraft = {
-  mode: "phrases" | "pattern"
   phrases: string[]
   pattern: string
   matchCase: boolean
 }
 
 export function matchDraft(tracker: { phrases: string[]; pattern: string | null; matchCase: boolean }): MatchDraft {
-  return {
-    mode: tracker.pattern ? "pattern" : "phrases",
-    phrases: tracker.phrases,
-    pattern: tracker.pattern ?? "",
-    matchCase: tracker.matchCase,
-  }
+  return { phrases: tracker.phrases, pattern: tracker.pattern ?? "", matchCase: tracker.matchCase }
 }
 
-/** Just the picked mode's values, as the server will store them. Set it when saving, so the form isn't left dirty. */
+/** The values as the server will store them. Set it when saving, so the form isn't left dirty. */
 export function savedMatch(draft: MatchDraft): MatchDraft {
-  return draft.mode === "pattern" ? { ...draft, phrases: [], pattern: draft.pattern.trim() } : { ...draft, pattern: "" }
+  return { ...draft, pattern: draft.pattern.trim() }
 }
 
-/** What to send to trackers.create or update: the phrases or the pattern, whichever is picked. */
+/** What to send to trackers.create or update. An empty pattern removes it. */
 export function matchChanges(draft: MatchDraft) {
-  return draft.mode === "pattern"
-    ? { pattern: draft.pattern.trim(), matchCase: draft.matchCase }
-    : { phrases: draft.phrases, matchCase: draft.matchCase }
+  return { phrases: draft.phrases, pattern: draft.pattern.trim(), matchCase: draft.matchCase }
 }
 
-/** Why the form can't be saved yet, or null. Patterns get the same check the server does. */
-export function matchProblem(draft: MatchDraft): string | null {
-  if (draft.mode === "phrases") {
-    if (draft.phrases.length === 0) return "Add a phrase to look for."
-    if (draft.phrases.some((p) => p.length < 2)) return "Phrases need at least 2 characters."
-    return null
-  }
-  if (!draft.pattern.trim()) return "Type a pattern to look for."
+/** Why the pattern can't be saved, or null. It gets the same check the server does. */
+function patternProblem(draft: MatchDraft): string | null {
+  if (!draft.pattern.trim()) return null
   const checked = checkPattern(draft.pattern, draft.matchCase)
   return checked.ok ? null : checked.error
 }
 
+/** Why the form can't be saved yet, or null. */
+export function matchProblem(draft: MatchDraft): string | null {
+  if (draft.phrases.length === 0 && !draft.pattern.trim()) return "Add a phrase or a pattern to look for."
+  if (draft.phrases.some((p) => p.length < 2)) return "Phrases need at least 2 characters."
+  return patternProblem(draft)
+}
+
 /**
- * A phrase tracker's phrases or pattern, match case, and a box to try a
- * message against them. The tracker page and the New tracker dialog share it.
+ * A phrase tracker's phrases, an optional pattern, match case, and a box to
+ * try a message against them. A message counts once if it says a phrase or
+ * matches the pattern. The tracker page and the New tracker dialog share it.
  */
 export function MatchFields({
   idPrefix,
@@ -78,102 +72,84 @@ export function MatchFields({
 }) {
   const [examples, setExamples] = React.useState<string[]>([])
   const [building, setBuilding] = React.useState(false)
-  const patternError = value.mode === "pattern" && value.pattern.trim() ? matchProblem(value) : null
-  const pattern = value.mode === "pattern" && !patternError ? value.pattern.trim() : null
-  const ready = value.mode === "phrases" ? value.phrases.length > 0 : pattern !== null
-  const counts = (text: string) =>
-    matchesTracker(text, {
-      phrases: value.mode === "phrases" ? value.phrases : [],
-      pattern,
-      matchCase: value.matchCase,
-    })
+  const patternError = patternProblem(value)
+  // The tester uses the pattern only once it's valid, so a half-typed one doesn't hide the phrases' result.
+  const pattern = value.pattern.trim() && !patternError ? value.pattern.trim() : null
+  const ready = value.phrases.length > 0 || pattern !== null
+  const counts = (text: string) => matchesTracker(text, { phrases: value.phrases, pattern, matchCase: value.matchCase })
 
   return (
     <>
       <Field>
-        <FieldLabel>Look for</FieldLabel>
-        <SegmentedControl
-          aria-label="Look for"
-          value={value.mode}
-          onValueChange={(mode) => onChange({ ...value, mode })}
-          options={[
-            { value: "phrases", label: "Phrases" },
-            { value: "pattern", label: "A pattern" },
-          ]}
+        <FieldLabel htmlFor={`${idPrefix}-phrases`}>{value.phrases.length > 1 ? "Phrases" : "Phrase"}</FieldLabel>
+        <PhraseInput
+          id={`${idPrefix}-phrases`}
+          value={value.phrases}
+          onChange={(phrases) => onChange({ ...value, phrases })}
+          max={MAX_PHRASES}
+          maxLength={PHRASE_MAX}
+          placeholder="ayo wtf"
         />
+        <FieldDescription>
+          Press Enter or type a comma after each one, up to {MAX_PHRASES}. Matches whole words anywhere in a message,
+          once per message, even if it says several of them. &quot;ayo wtf&quot; matches &quot;bro ayo wtf?!&quot; but
+          not &quot;kayo wtf&quot;.
+        </FieldDescription>
       </Field>
-      {value.mode === "phrases" ? (
-        <Field>
-          <FieldLabel htmlFor={`${idPrefix}-phrases`}>{value.phrases.length > 1 ? "Phrases" : "Phrase"}</FieldLabel>
-          <PhraseInput
-            id={`${idPrefix}-phrases`}
-            value={value.phrases}
-            onChange={(phrases) => onChange({ ...value, phrases })}
-            max={MAX_PHRASES}
-            maxLength={PHRASE_MAX}
-            placeholder="ayo wtf"
+      <Field data-invalid={patternError ? true : undefined}>
+        <div className="flex items-center justify-between gap-2">
+          <FieldLabel htmlFor={`${idPrefix}-pattern`}>
+            Pattern <span className="font-normal text-muted-foreground">(optional)</span>
+          </FieldLabel>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="text-foreground"
+            aria-expanded={building}
+            aria-controls={`${idPrefix}-describe`}
+            onClick={() => setBuilding(!building)}
+          >
+            <Icon icon={AiMagicIcon} data-icon="inline-start" />
+            Build with AI
+          </Button>
+        </div>
+        {building && (
+          <BuildWithAI
+            idPrefix={idPrefix}
+            value={value}
+            onBuilt={(built, texts) => {
+              onChange({ ...value, pattern: built })
+              setExamples(texts)
+            }}
           />
+        )}
+        <Input
+          id={`${idPrefix}-pattern`}
+          className="font-mono"
+          maxLength={PATTERN_MAX}
+          spellCheck={false}
+          autoCapitalize="off"
+          autoCorrect="off"
+          aria-invalid={patternError ? true : undefined}
+          value={value.pattern}
+          onChange={(e) => onChange({ ...value, pattern: e.target.value })}
+          placeholder="\bclank(a|er)s?\b"
+        />
+        {patternError ? (
+          <FieldError>{patternError}</FieldError>
+        ) : (
           <FieldDescription>
-            Press Enter or type a comma after each one, up to {MAX_PHRASES}. Matches whole words anywhere in a message,
-            once per message, even if it says several of them. &quot;ayo wtf&quot; matches &quot;bro ayo wtf?!&quot; but
-            not &quot;kayo wtf&quot;.
+            A regular expression, for spellings and plurals the phrases don&apos;t cover. A message counts once if it
+            says a phrase or matches the pattern, even both. Use \b at the ends of words, so &quot;clanker&quot;
+            doesn&apos;t count inside &quot;clankerific&quot;.
           </FieldDescription>
-        </Field>
-      ) : (
-        <Field data-invalid={patternError ? true : undefined}>
-          <div className="flex items-center justify-between gap-2">
-            <FieldLabel htmlFor={`${idPrefix}-pattern`}>Pattern</FieldLabel>
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              className="text-foreground"
-              aria-expanded={building}
-              aria-controls={`${idPrefix}-describe`}
-              onClick={() => setBuilding(!building)}
-            >
-              <Icon icon={AiMagicIcon} data-icon="inline-start" />
-              Build with AI
-            </Button>
-          </div>
-          {building && (
-            <BuildWithAI
-              idPrefix={idPrefix}
-              value={value}
-              onBuilt={(built, texts) => {
-                onChange({ ...value, pattern: built })
-                setExamples(texts)
-              }}
-            />
-          )}
-          <Input
-            id={`${idPrefix}-pattern`}
-            className="font-mono"
-            maxLength={PATTERN_MAX}
-            spellCheck={false}
-            autoCapitalize="off"
-            autoCorrect="off"
-            aria-invalid={patternError ? true : undefined}
-            value={value.pattern}
-            onChange={(e) => onChange({ ...value, pattern: e.target.value })}
-            placeholder="\bclank(a|er)s?\b"
-          />
-          {patternError ? (
-            <FieldError>{patternError}</FieldError>
-          ) : (
-            <FieldDescription>
-              A regular expression. A message counts once if it matches anywhere, however many times. Use \b at the ends
-              of words, so &quot;clanker&quot; doesn&apos;t count inside &quot;clankerific&quot;.
-            </FieldDescription>
-          )}
-        </Field>
-      )}
+        )}
+      </Field>
       <Field orientation="horizontal">
         <FieldContent>
           <FieldLabel htmlFor={`${idPrefix}-case`}>Match case</FieldLabel>
-          <FieldDescription>
-            Only count {value.mode === "pattern" ? "matches" : "them"} with this exact capitalization.
-          </FieldDescription>
+          <FieldDescription>Only count phrases and matches with this exact capitalization.</FieldDescription>
         </FieldContent>
         <Switch
           id={`${idPrefix}-case`}
@@ -181,7 +157,7 @@ export function MatchFields({
           onCheckedChange={(matchCase) => onChange({ ...value, matchCase })}
         />
       </Field>
-      <TryIt idPrefix={idPrefix} ready={ready} counts={counts} examples={value.mode === "pattern" ? examples : []} />
+      <TryIt idPrefix={idPrefix} ready={ready} counts={counts} examples={examples} />
     </>
   )
 }

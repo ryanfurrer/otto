@@ -331,8 +331,8 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
                   tracker={tracker}
                   draft={{
                     ...draft,
-                    phrases: draft.match.mode === "phrases" ? draft.match.phrases : [],
-                    pattern: draft.match.mode === "pattern" ? draft.match.pattern.trim() : "",
+                    phrases: draft.match.phrases,
+                    pattern: draft.match.pattern.trim(),
                   }}
                   onWritten={(description) => setDraft({ ...draft, description })}
                 />

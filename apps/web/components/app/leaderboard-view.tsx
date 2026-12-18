@@ -41,9 +41,16 @@ export function phraseList(phrases: string[]) {
   return phrases.map((p) => `"${p}"`).join(" or ")
 }
 
-/** What a phrase tracker counts, after "Count": every "ayo wtf" or "bruh", or every message matching /bru+h/. */
+/**
+ * What a phrase tracker counts, after "Count": every "ayo wtf" or "bruh",
+ * every message matching /bru+h/, or both joined with "and".
+ */
 export function phraseCountText(t: { phrases: string[]; pattern: string | null }) {
-  return t.pattern ? `every message matching /${t.pattern}/` : `every ${phraseList(t.phrases)}`
+  const parts = [
+    t.phrases.length > 0 ? `every ${phraseList(t.phrases)}` : "",
+    t.pattern ? `every message matching /${t.pattern}/` : "",
+  ]
+  return parts.filter(Boolean).join(", and ")
 }
 
 /** "🙌 👏 reactions", or just "reactions" when it uses server emoji (they'd show as code in text). */

@@ -211,7 +211,7 @@ function NewTrackerDialog({
     kind: "reaction" as "reaction" | "phrase",
     name: "",
     emoji: "",
-    match: { mode: "phrases", phrases: [], pattern: "", matchCase: false } as MatchDraft,
+    match: { phrases: [], pattern: "", matchCase: false } as MatchDraft,
   }
   const [form, setForm] = React.useState(empty)
 
