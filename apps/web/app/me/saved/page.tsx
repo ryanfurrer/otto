@@ -188,14 +188,41 @@ function SavedBoard() {
 
   return (
     <>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <p className="max-w-prose text-sm text-muted-foreground">
-          React 🔖 to a message in any server with Otto to save it here. The text is copied when you save, so later
-          edits in Discord don&apos;t show here.
-        </p>
+      <p className="max-w-prose text-sm text-muted-foreground">
+        React 🔖 to a message in any server with Otto to save it here. The text is copied when you save, so later
+        edits in Discord don&apos;t show here.
+      </p>
+
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <InputGroup className="sm:flex-1">
+          <InputGroupAddon>
+            {pending || (search && status === "LoadingFirstPage") ? <Spinner /> : <Icon icon={SearchIcon} />}
+          </InputGroupAddon>
+          <InputGroupInput
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && input) {
+                event.preventDefault()
+                clear()
+              }
+            }}
+            placeholder="Search by text, author or server"
+            aria-label="Search saved messages"
+            enterKeyHint="search"
+            maxLength={200}
+          />
+          {input && (
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton size="icon-xs" aria-label="Clear search" onClick={clear}>
+                <Icon icon={Cancel01Icon} />
+              </InputGroupButton>
+            </InputGroupAddon>
+          )}
+        </InputGroup>
         <Select items={items} value={guildId} onValueChange={(value) => setGuildId((value as string) ?? ALL)}>
-          <SelectTrigger className="w-48" aria-label="Server">
-            <SelectValue />
+          <SelectTrigger className="w-full sm:w-fit sm:max-w-48 sm:shrink-0" aria-label="Server">
+            <SelectValue className="min-w-0" />
           </SelectTrigger>
           <SelectContent>
             {items.map((item) => (
@@ -206,33 +233,6 @@ function SavedBoard() {
           </SelectContent>
         </Select>
       </div>
-
-      <InputGroup>
-        <InputGroupAddon>
-          {pending || (search && status === "LoadingFirstPage") ? <Spinner /> : <Icon icon={SearchIcon} />}
-        </InputGroupAddon>
-        <InputGroupInput
-          value={input}
-          onChange={(event) => setInput(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Escape" && input) {
-              event.preventDefault()
-              clear()
-            }
-          }}
-          placeholder="Search by text, author or server"
-          aria-label="Search saved messages"
-          enterKeyHint="search"
-          maxLength={200}
-        />
-        {input && (
-          <InputGroupAddon align="inline-end">
-            <InputGroupButton size="icon-xs" aria-label="Clear search" onClick={clear}>
-              <Icon icon={Cancel01Icon} />
-            </InputGroupButton>
-          </InputGroupAddon>
-        )}
-      </InputGroup>
 
       {status === "LoadingFirstPage" ? (
         <div className="flex flex-col gap-4">

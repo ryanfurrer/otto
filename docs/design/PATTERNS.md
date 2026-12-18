@@ -24,7 +24,8 @@ staff areas.
 (admin, member or staff). A page starts with an intro paragraph:
 `max-w-prose text-sm text-muted-foreground`, saying what the feature does in one or two
 sentences. A control for the whole page (a period, a server filter) sits beside it, in
-the same `flex flex-wrap items-end justify-between gap-4` row as a list's New button.
+the same `flex flex-wrap items-end justify-between gap-4` row as a list's New button. A
+list with search puts its filters in the search row instead (see Search).
 
 **Cards.** Sections of settings are `Card variant="plain"`, in every area. Bordered cards
 are for things side by side in a grid (Overview's leaderboards, Member Home's servers)
@@ -116,8 +117,11 @@ switch goes last, as a child with `className="ms-2"`, labelled with the item's n
 **Off.** A turned-off item keeps its place in the list and shows
 `<Badge variant="outline">Off</Badge>` after its name.
 
-**Search.** A list people dig through (Saved messages) gets a search field in its own
-row under the intro row, full width:
+**Search.** A list people dig through (Saved messages) gets a search field in a filter
+row under the intro. The list's filters (a server picker) move from beside the intro into
+that row: `flex flex-col gap-3 sm:flex-row sm:items-center`, search first with
+`sm:flex-1`, then each filter at its natural width (`sm:w-fit`, capped with
+`sm:max-w-48`). On phones they stack, full width, search on top.
 - `InputGroup` with `SearchIcon` at the start (a `Spinner` while it searches) and a
   clear button (`Cancel01Icon`, "Clear search") at the end once something is typed.
   Escape clears it too.
