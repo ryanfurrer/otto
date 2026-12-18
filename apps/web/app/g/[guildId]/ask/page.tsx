@@ -43,6 +43,9 @@ type Usage = FunctionReturnType<typeof api.agent.current>
 /** The longest message Otto takes (the backend's limit). */
 const MAX_TEXT = 1000
 
+/** At this many conversations left today or fewer, the count shows during a conversation too. */
+const LOW_CONVERSATIONS = 3
+
 /** Ideas for a first message, sent as is. */
 const STARTERS = ["Count 🙌 reactions as kudos", "Alert when a streamer goes live", "Summarize #general every Friday"]
 
@@ -100,6 +103,8 @@ export default function AskOttoPage() {
   const over = !conversation || conversation.status === "saved" || conversation.status === "closed"
   const atLimit = current.perDay != null && current.usedToday >= current.perDay
   const thinking = conversation?.status === "thinking"
+  // During a conversation, the day's count shows only once it's running low.
+  const lowOnConversations = current.perDay != null && current.perDay - current.usedToday <= LOW_CONVERSATIONS
 
   const send = async (message: string) => {
     const clean = message.trim()
@@ -203,6 +208,7 @@ export default function AskOttoPage() {
       <div className={cn("flex flex-col gap-4", COLUMN, FILL_WINDOW)}>
         {thread}
         {box}
+        {lowOnConversations && <UsageLine usage={current} />}
       </div>
     )
   }
@@ -212,6 +218,7 @@ export default function AskOttoPage() {
       <div className="flex min-h-0 flex-col gap-4">
         {thread}
         {box}
+        {lowOnConversations && <UsageLine usage={current} />}
       </div>
       <section aria-labelledby="draft-heading" className="flex min-h-0 flex-col gap-3">
         <h2 id="draft-heading" className="trim-y text-sm font-medium text-muted-foreground">
@@ -457,7 +464,10 @@ function Composer({
   )
 }
 
-/** "2 of 20 conversations today." The limit is the server's, shared by everyone who manages it. */
+/**
+ * "2 of 20 conversations today." The limit is the server's, shared by everyone who manages it.
+ * It shows on the start screen, and under the message box once few are left.
+ */
 function UsageLine({ usage }: { usage: Usage }) {
   return (
     <ListLimitFooter count={usage.usedToday} max={usage.perDay} things="conversations today">

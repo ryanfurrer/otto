@@ -205,6 +205,9 @@ them without the Vercel AI SDK:
   While a conversation is going, "Start over" is a ghost button at the start of that row.
   It's the only one: the draft card's footer keeps just its own actions (Save, Change
   something), so it isn't repeated there.
+- The day's count ("2 of 20 conversations today.") is a muted `ListLimitFooter` line under
+  the message box. It shows on the start screen, and during a conversation only once 3 or
+  fewer are left.
 - Suggestion (`components/ui/suggestion.tsx`) for Otto's clickable choices. Earlier
   questions keep theirs, turned off, with the one picked in `secondary`.
 - `shimmer` on "Otto is thinking" while it works.
