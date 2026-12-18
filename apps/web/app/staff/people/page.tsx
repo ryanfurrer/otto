@@ -119,7 +119,8 @@ function PersonRow({
         <UserAvatar name={person.name} avatarUrl={person.avatarUrl} className="size-10" />
       </ItemMedia>
       <ItemContent className="min-w-0">
-        <ItemTitle>
+        {/* A badge's height with or without one, so every row is as tall and the emails line up. */}
+        <ItemTitle className="min-h-5">
           <span className="truncate">{person.invited ? `@${person.name}` : person.name}</span>
           {person.isOwner ? (
             <Badge variant="secondary">Owner</Badge>

@@ -114,7 +114,8 @@ tooltips on wider screens and a ⋯ menu on phones. Order: extra actions, then E
 switch goes last, as a child with `className="ms-2"`, labelled with the item's name.
 
 **Off.** A turned-off item keeps its place in the list and shows
-`<Badge variant="outline">Off</Badge>` after its name.
+`<Badge variant="outline">Off</Badge>` after its name. When only some rows have a badge, give
+every row's `ItemTitle` `min-h-5` (a badge's height), so rows with and without one are as tall.
 
 **Paging.** A feed (newest first, read top down, like Saved messages) ends with a
 "Show more" button. A log (the audit logs) pages with Newer and Older under the table.
