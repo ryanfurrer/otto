@@ -1,18 +1,29 @@
 "use client"
 
-import Link from "next/link"
-import { useQuery } from "convex/react"
+import * as React from "react"
+import { useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import { Alert02Icon } from "@hugeicons/core-free-icons"
 
 import { useGuild } from "@/components/app/guild-context"
-import { TEXT_LINK } from "@/components/app/links"
-import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { ChannelSelect } from "@/components/app/pickers"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Icon } from "@/components/ui/icon"
-
-/** Where Settings' "Live alerts" card is, for links from the Live alerts page. */
-export const LIVE_ALERT_SETTINGS_ID = "live-alerts"
+import { Skeleton } from "@/components/ui/skeleton"
+import { toast } from "@/components/ui/toast"
+import { errorMessage } from "@/lib/errors"
 
 /**
  * The server's default channel for new live alerts, and whether Otto can use it:
@@ -24,8 +35,7 @@ export const LIVE_ALERT_SETTINGS_ID = "live-alerts"
  * Only `ok` pre-fills new alerts; otherwise they start with no channel, like before.
  */
 export type LiveAlertDefault =
-  | { status: "loading" | "none"; channelId: null }
-  | { status: "ok" | "missing" | "noAccess"; channelId: string }
+  { status: "loading" | "none"; channelId: null } | { status: "ok" | "missing" | "noAccess"; channelId: string }
 
 export function useLiveAlertDefault(): LiveAlertDefault {
   const { guildId, resources } = useGuild()
@@ -40,57 +50,114 @@ export function useLiveAlertDefault(): LiveAlertDefault {
 }
 
 /** The warning's title for a default Otto can't use, or null when it can. */
-export function liveAlertDefaultProblem(value: LiveAlertDefault, channelName: (id: string) => string) {
+function liveAlertDefaultProblem(value: LiveAlertDefault, channelName: (id: string) => string) {
   if (value.status === "missing") return "The default channel for live alerts was deleted"
   if (value.status === "noAccess") return `Otto can't post in ${channelName(value.channelId)}`
   return null
 }
 
 /**
- * For the Live alerts page: a warning when the default channel can't be used,
- * with a way to Settings to pick another.
+ * The top of the Live alerts page: the default channel for new alerts (saves on pick),
+ * a warning if Otto can't use it, and moving every alert there.
  */
-export function LiveAlertDefaultWarning({ value }: { value: LiveAlertDefault }) {
+export function LiveAlertDefaultSetting({
+  value,
+  alerts,
+}: {
+  value: LiveAlertDefault
+  /** The page's alerts, to count the ones posting somewhere else. */
+  alerts: { channelId: string }[] | undefined
+}) {
   const { guildId, channelName } = useGuild()
-  const problem = liveAlertDefaultProblem(value, channelName)
-  if (!problem) return null
-  return (
-    <Alert variant="warning">
-      <Icon icon={Alert02Icon} />
-      <AlertTitle>{problem}</AlertTitle>
-      <AlertDescription>
-        {value.status === "noAccess"
-          ? "It's the default channel for new live alerts, but Otto needs Send Messages and Embed Links there. Until then, pick a channel for each new alert."
-          : "Pick a new default in Settings. Until then, pick a channel for each new alert."}
-      </AlertDescription>
-      <AlertAction>
-        <Button
-          size="sm"
-          variant="outline"
-          render={<Link href={`/g/${guildId}/settings#${LIVE_ALERT_SETTINGS_ID}`} />}
-        >
-          Open Settings
-        </Button>
-      </AlertAction>
-    </Alert>
-  )
-}
+  const settings = useQuery(api.guilds.getSettings, { guildId })
+  const update = useMutation(api.guilds.updateSettings)
+  const moveAll = useMutation(api.streams.moveAll)
+  const [moving, setMoving] = React.useState(false)
 
-/** For the Live alerts page: one muted line with the default channel and a link to change it. */
-export function LiveAlertDefaultStatus({ value }: { value: LiveAlertDefault }) {
-  const { guildId, channelName } = useGuild()
-  if (value.status !== "ok" && value.status !== "none") return null
-  const [status, link] =
-    value.status === "ok"
-      ? [`New alerts post in ${channelName(value.channelId)} unless you pick another channel.`, "Change this in Settings"]
-      : ["New alerts don't have a default channel.", "Pick one in Settings"]
+  if (settings === undefined) return <Skeleton className="h-24 max-w-sm" />
+
+  const problem = liveAlertDefaultProblem(value, channelName)
+  const elsewhere = value.status === "ok" ? (alerts ?? []).filter((a) => a.channelId !== value.channelId).length : 0
+
+  const save = async (channelId: string | null) => {
+    try {
+      await update({ guildId, liveAlertChannelId: channelId })
+      toast.add({
+        title: channelId ? `Live alerts default to ${channelName(channelId)}` : "Live alerts have no default channel",
+        type: "success",
+      })
+    } catch (error) {
+      toast.add({ title: "Couldn't save", description: errorMessage(error), type: "error" })
+    }
+  }
+
   return (
-    <p className="max-w-prose text-sm text-pretty text-muted-foreground">
-      {status}{" "}
-      <Link href={`/g/${guildId}/settings#${LIVE_ALERT_SETTINGS_ID}`} className={TEXT_LINK}>
-        {link}
-      </Link>
-      .
-    </p>
+    <FieldGroup className="gap-4">
+      <Field>
+        <FieldLabel htmlFor="live-alert-channel">Default channel</FieldLabel>
+        <div className="max-w-sm">
+          <ChannelSelect
+            id="live-alert-channel"
+            clearable
+            value={settings.liveAlertChannelId}
+            onChange={(channelId) => void save(channelId)}
+          />
+        </div>
+        <FieldDescription className="max-w-prose">
+          New alerts start here, and <code className="text-foreground">/streams add</code> uses it when no channel is
+          given. Alerts you already have keep their channel.
+        </FieldDescription>
+      </Field>
+      {problem && (
+        <Alert variant="warning">
+          <Icon icon={Alert02Icon} />
+          <AlertTitle>{problem}</AlertTitle>
+          <AlertDescription>
+            {value.status === "noAccess"
+              ? "Give Otto Send Messages and Embed Links there, or pick another channel. Until then, new alerts start with no channel."
+              : "Pick another channel. Until then, new alerts start with no channel."}
+          </AlertDescription>
+        </Alert>
+      )}
+      {elsewhere > 0 && value.status === "ok" && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <p className="text-sm text-pretty text-muted-foreground">
+            {elsewhere} {elsewhere === 1 ? "alert posts" : "alerts post"} in another channel.
+          </p>
+          <Button variant="outline" size="sm" onClick={() => setMoving(true)}>
+            Move all alerts here
+          </Button>
+          <AlertDialog open={moving} onOpenChange={setMoving}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Move all alerts to {channelName(value.channelId)}?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  {elsewhere} {elsewhere === 1 ? "alert posts" : "alerts post"} in another channel now. Every alert will
+                  post in {channelName(value.channelId)}. Their pings and messages stay the same.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={async () => {
+                    try {
+                      const { moved } = await moveAll({ guildId, channelId: value.channelId })
+                      toast.add({
+                        title: `Moved ${moved} ${moved === 1 ? "alert" : "alerts"} to ${channelName(value.channelId)}`,
+                        type: "success",
+                      })
+                    } catch (error) {
+                      toast.add({ title: "Couldn't move alerts", description: errorMessage(error), type: "error" })
+                    }
+                  }}
+                >
+                  Move alerts
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
+      )}
+    </FieldGroup>
   )
 }

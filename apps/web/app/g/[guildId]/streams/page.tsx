@@ -24,11 +24,7 @@ import {
 import { UserAvatar } from "@/components/app/guild-avatar"
 import { useGuild } from "@/components/app/guild-context"
 import { atLimit, ListLimitFooter } from "@/components/app/list-limit"
-import {
-  LiveAlertDefaultStatus,
-  LiveAlertDefaultWarning,
-  useLiveAlertDefault,
-} from "@/components/app/live-alert-default"
+import { LiveAlertDefaultSetting, useLiveAlertDefault } from "@/components/app/live-alert-default"
 import { ChannelSelect, PingRolesPicker } from "@/components/app/pickers"
 import { RowActions } from "@/components/app/row-actions"
 import {
@@ -105,7 +101,7 @@ export default function StreamsPage() {
         />
       </div>
 
-      <LiveAlertDefaultWarning value={defaultChannel} />
+      <LiveAlertDefaultSetting value={defaultChannel} alerts={subs} />
 
       {subs === undefined ? (
         <>
@@ -135,8 +131,6 @@ export default function StreamsPage() {
           <ListLimitFooter count={subs.length} max={limits?.liveAlerts} things="live alerts" />
         </>
       )}
-
-      <LiveAlertDefaultStatus value={defaultChannel} />
     </div>
   )
 }
