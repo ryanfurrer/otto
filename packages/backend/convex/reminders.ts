@@ -8,6 +8,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { DiscordApiError, discordRequest, postMessage, type DiscordMessage } from "./lib/discord";
+import { failingChannels, notePostFailure, notePostSuccess } from "./lib/postFailures";
 import { sendDm } from "./notify";
 import { isOwner, limit } from "./lib/limits";
 import { countUse } from "./lib/usage";
@@ -225,7 +226,12 @@ export const get = internalQuery({
     if (!reminder) return null;
     const guild = await getGuild(ctx, reminder.guildId);
     const prefs = await reminderPrefsFor(ctx, reminder.userId);
-    return { reminder, guildName: guild?.name, private: hidesNote(prefs.private, reminder.confirm) };
+    return {
+      reminder,
+      guildName: guild?.name,
+      private: hidesNote(prefs.private, reminder.confirm),
+      failing: await failingChannels(ctx, reminder.guildId, "reminders"),
+    };
   },
 });
 
@@ -360,7 +366,18 @@ export const deliver = internalAction({
         throw error;
       }
     };
-    const tryChannel = found.private ? tryChannelPrivately : () => postMessage(reminder.channelId, inChannel);
+    const postInChannel = found.private ? tryChannelPrivately : () => postMessage(reminder.channelId, inChannel);
+    // Tell managers when the channel refuses, even though the DM may still get through.
+    const target = { guildId: reminder.guildId, feature: "reminders" as const, channelId: reminder.channelId };
+    const tryChannel = async () => {
+      try {
+        await postInChannel();
+      } catch (error) {
+        await notePostFailure(ctx, target, error);
+        throw error;
+      }
+      await notePostSuccess(ctx, target, found.failing);
+    };
     const attempts = reminder.deliver === "dm" ? [tryDm, tryChannel] : [tryChannel, tryDm];
 
     let sent = false;

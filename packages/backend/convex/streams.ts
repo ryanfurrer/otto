@@ -21,6 +21,7 @@ import {
 } from "./lib/functions";
 import { isOwner, limit, LIMITS } from "./lib/limits";
 import { countUse } from "./lib/usage";
+import { failingChannels } from "./lib/postFailures";
 import { deliverAlert, pingRoles, releaseSource, sourceUrl } from "./lib/streams";
 import { PLATFORM_NAMES, STREAM_TEMPLATE_MAX } from "./lib/streamTemplates";
 import {
@@ -444,7 +445,7 @@ export const deliveryTargets = internalQuery({
         .query("guilds")
         .withIndex("by_guildId", (q) => q.eq("guildId", sub.guildId))
         .unique();
-      if (guild?.active) targets.push(sub);
+      if (guild?.active) targets.push({ ...sub, failing: await failingChannels(ctx, sub.guildId, "liveAlerts") });
     }
     return { source, targets };
   },

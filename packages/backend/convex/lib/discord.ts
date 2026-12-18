@@ -15,6 +15,16 @@ export class DiscordApiError extends Error {
   ) {
     super(`Discord API ${status} on ${path}: ${body.slice(0, 300)}`);
   }
+
+  /** Discord's JSON error code, like 50013 (Missing Permissions), when the body has one. */
+  get code(): number | undefined {
+    try {
+      const parsed = JSON.parse(this.body) as { code?: unknown };
+      return typeof parsed.code === "number" ? parsed.code : undefined;
+    } catch {
+      return undefined;
+    }
+  }
 }
 
 export async function discordRequest<T>(
@@ -166,20 +176,19 @@ function botUserId() {
 }
 
 /**
- * Whether Otto can read each channel's messages (View Channel and Read Message
- * History), following Discord's order: roles, then @everyone, role and member
- * overwrites on the channel.
+ * Otto's own permissions in each channel, following Discord's order: roles,
+ * then @everyone, role and member overwrites on the channel. Administrator
+ * means everything.
  */
-export async function botReadAccess(guild: ApiGuild) {
+export async function botPermissions(guild: ApiGuild) {
   const botId = botUserId();
   const member = await discordRequest<ApiMember>(`/guilds/${guild.id}/members/${botId}`);
   const held = new Set([guild.id, ...member.roles]);
   let base = 0n;
   for (const role of guild.roles) if (held.has(role.id)) base |= BigInt(role.permissions);
-  const needed = VIEW_CHANNEL | READ_MESSAGE_HISTORY;
 
-  return (channel: ApiChannel) => {
-    if ((base & ADMINISTRATOR) !== 0n) return true;
+  return (channel: Pick<ApiChannel, "permission_overwrites">) => {
+    if ((base & ADMINISTRATOR) !== 0n) return ALL_PERMISSIONS;
     const overwrites = channel.permission_overwrites ?? [];
     let perms = base;
     const everyone = overwrites.find((o) => o.id === guild.id);
@@ -195,8 +204,31 @@ export async function botReadAccess(guild: ApiGuild) {
     perms = (perms & ~deny) | allow;
     const own = overwrites.find((o) => o.type === 1 && o.id === botId);
     if (own) perms = (perms & ~BigInt(own.deny)) | BigInt(own.allow);
-    return (perms & needed) === needed;
+    return perms;
   };
+}
+
+const ALL_PERMISSIONS = (1n << 64n) - 1n;
+
+/** Whether Otto can read each channel's messages (View Channel and Read Message History). */
+export async function botReadAccess(guild: ApiGuild) {
+  const permissionsIn = await botPermissions(guild);
+  const needed = VIEW_CHANNEL | READ_MESSAGE_HISTORY;
+  return (channel: ApiChannel) => (permissionsIn(channel) & needed) === needed;
+}
+
+/**
+ * Otto's permissions in one channel of a server. A thread follows its parent
+ * channel. Null when the channel is gone or in another server.
+ */
+export async function botPermissionsInChannel(guildId: string, channelId: string): Promise<bigint | null> {
+  let channel = await discordRequest<ApiChannel & { guild_id?: string }>(`/channels/${channelId}`);
+  if (channel.guild_id !== guildId) return null;
+  if (THREAD_TYPES.includes(channel.type) && channel.parent_id) {
+    channel = await discordRequest<ApiChannel & { guild_id?: string }>(`/channels/${channel.parent_id}`);
+  }
+  const guild = await discordRequest<ApiGuild>(`/guilds/${guildId}`);
+  return (await botPermissions(guild))(channel);
 }
 
 export type GuildResources = {

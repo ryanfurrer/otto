@@ -14,6 +14,7 @@ import { type ActionCtx, internalAction, internalMutation, internalQuery } from 
 import { audit } from "./lib/audit";
 import { claudeConfigured } from "./lib/claude";
 import { DiscordApiError, discordRequest, postMessage } from "./lib/discord";
+import { failingChannels, notePostFailure, notePostSuccess } from "./lib/postFailures";
 import { fail, getGuild, managerAction, managerMutation, managerQuery } from "./lib/functions";
 import { isOwner, limit, LIMITS } from "./lib/limits";
 import { RATING_EMOJI, reactionPath } from "./lib/ratings";
@@ -309,7 +310,7 @@ export const runContext = internalQuery({
     if (!schedule) return null;
     const guild = await getGuild(ctx, schedule.guildId);
     if (!guild?.active || !guild.summaries) return null;
-    return { schedule, guildName: guild.name };
+    return { schedule, guildName: guild.name, failing: await failingChannels(ctx, schedule.guildId, "summaries") };
   },
 });
 
@@ -322,7 +323,7 @@ export const run = internalAction({
       await ctx.runMutation(internal.autoSummaries.finish, { scheduleId });
       return;
     }
-    const { schedule, guildName } = data;
+    const { schedule, guildName, failing: failingBefore } = data;
     try {
       if (!claudeConfigured()) fail("NOT_CONFIGURED", "AI summaries aren't set up on this bot (missing the AI provider key).");
       const since = schedule.coveredUntil ?? until - firstWindow(schedule.frequency);
@@ -367,11 +368,14 @@ export const run = internalAction({
         allowed_mentions: { parse: [] },
       };
       const failed: string[] = [];
+      const where = { guildId: schedule.guildId, feature: "summaries" as const };
       for (const channelId of targets(schedule)) {
         try {
           const posted = await postMessage(channelId, message);
+          await notePostSuccess(ctx, { ...where, channelId }, failingBefore);
           await makeRateable(ctx, { messageId: posted.id, guildId: schedule.guildId, channelId });
         } catch (error) {
+          await notePostFailure(ctx, { ...where, channelId }, error);
           failed.push(`<#${channelId}>`);
           console.warn(`Scheduled summary ${scheduleId} couldn't post in ${channelId}`, error);
         }
