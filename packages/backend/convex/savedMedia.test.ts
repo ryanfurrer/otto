@@ -18,6 +18,7 @@ import {
   REFRESH_WITHIN_MS,
   trimEmbeds,
   youtubePlayer,
+  youtubeThumbnail,
 } from "./lib/media";
 import { addGuild, newBackend, signIn } from "./test.setup";
 
@@ -636,6 +637,29 @@ describe("YouTube", () => {
     expect(youtubePlayer({ url: `https://youtu.be/${ID}?t=90` })).toBe(`${player}?start=90`);
     expect(youtubePlayer({ url: `https://www.youtube.com/watch?v=${ID}&t=42s` })).toBe(`${player}?start=42`);
     expect(youtubePlayer({ url: `https://www.youtube.com/watch?v=${ID}&t=1m2s` })).toBe(player);
+  });
+
+  test("starts at once when it's clicked to play, keeping the start time", () => {
+    expect(youtubePlayer({ url: `https://youtu.be/${ID}` }, { autoplay: true })).toBe(`${player}?autoplay=1`);
+    expect(youtubePlayer({ url: `https://youtu.be/${ID}?t=90` }, { autoplay: true })).toBe(
+      `${player}?start=90&autoplay=1`
+    );
+  });
+
+  test("shows Discord's copy of the thumbnail, never YouTube's", () => {
+    const fromYouTube = `https://i.ytimg.com/vi/${ID}/hqdefault.jpg`;
+    const proxied = `https://images-ext-1.discordapp.net/external/abc/https/i.ytimg.com/vi/${ID}/hqdefault.jpg`;
+    const [saved] = trimEmbeds([
+      {
+        type: "video",
+        url: `https://www.youtube.com/watch?v=${ID}`,
+        thumbnail: { url: fromYouTube, proxy_url: proxied, width: 480, height: 360 },
+      },
+    ]);
+    expect(youtubeThumbnail(saved)).toEqual({ url: fromYouTube, proxyUrl: proxied, width: 480, height: 360 });
+    // Without Discord's copy, the board shows no picture rather than load YouTube's.
+    expect(youtubeThumbnail({ thumbnail: { url: fromYouTube } })).toBeNull();
+    expect(youtubeThumbnail({})).toBeNull();
   });
 
   test("anything else isn't a YouTube video", () => {

@@ -249,11 +249,26 @@ function youtubeVideo(url: string | undefined): { id: string; start?: number } |
 /**
  * The privacy-enhanced player for a YouTube embed, or null if it isn't one.
  * youtube-nocookie.com doesn't set cookies until someone plays the video.
+ * `autoplay` starts it at once, for a player that loads when it's clicked.
  */
-export function youtubePlayer(embed: Pick<SavedEmbed, "url" | "video">): string | null {
+export function youtubePlayer(
+  embed: Pick<SavedEmbed, "url" | "video">,
+  { autoplay = false }: { autoplay?: boolean } = {}
+): string | null {
   const video = youtubeVideo(embed.video?.url) ?? youtubeVideo(embed.url);
   if (!video) return null;
   const player = new URL(`https://www.youtube-nocookie.com/embed/${video.id}`);
   if (video.start) player.searchParams.set("start", String(video.start));
+  if (autoplay) player.searchParams.set("autoplay", "1");
   return player.toString();
+}
+
+/**
+ * The thumbnail to show before a YouTube video is played: Discord's copy of
+ * the one in the embed, so nothing loads from YouTube until it's clicked.
+ * Null when Discord didn't give its own copy.
+ */
+export function youtubeThumbnail<M extends SavedMedia>(embed: { thumbnail?: M }): (M & { proxyUrl: string }) | null {
+  const thumbnail = embed.thumbnail;
+  return thumbnail?.proxyUrl ? (thumbnail as M & { proxyUrl: string }) : null;
 }

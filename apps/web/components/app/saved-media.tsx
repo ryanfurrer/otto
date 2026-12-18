@@ -3,12 +3,13 @@
 import * as React from "react"
 import type { FunctionReturnType } from "convex/server"
 import { api } from "@repo/backend/convex/_generated/api"
-import { isRefreshable, youtubePlayer } from "@repo/backend/convex/lib/media"
+import { isRefreshable, youtubePlayer, youtubeThumbnail } from "@repo/backend/convex/lib/media"
 import {
   Attachment01Icon,
   File01Icon,
   Image01Icon,
   MusicNote01Icon,
+  PlayIcon,
   Refresh01Icon,
   Video01Icon,
 } from "@hugeicons/core-free-icons"
@@ -329,21 +330,60 @@ function Embed({
 }
 
 /**
- * YouTube's player, from youtube-nocookie.com so it sets no cookies until
- * someone plays it. It loads when it's near the screen, and fills the card's
- * width at 16:9, so it fits a phone.
+ * A YouTube video, click to play. Until it's clicked it's Discord's copy of
+ * the thumbnail with a play button, so nothing loads from YouTube. Clicking
+ * swaps in the youtube-nocookie.com player, which starts at once. It fills
+ * the card's width at 16:9, so it fits a phone.
  */
-function YouTubePlayer({ src, title }: { src: string; title: string }) {
+function YouTubePlayer({ embed, ctx }: { embed: SavedEmbed; ctx: MediaContext }) {
+  const [playing, setPlaying] = React.useState(false)
+  const [broken, setBroken] = React.useState(false)
+  const player = React.useRef<HTMLIFrameElement>(null)
+  const title = embed.title ?? "YouTube video"
+  const src = youtubePlayer(embed, { autoplay: true })
+  const thumbnail = youtubeThumbnail(embed)
+  const picture = thumbnail && !broken && linkState(thumbnail, ctx) === "show" ? thumbnail : undefined
+
+  // Keep keyboard focus on the video when the button turns into it.
+  React.useEffect(() => {
+    if (playing) player.current?.focus()
+  }, [playing])
+
+  if (!src) return null
+  if (playing) {
+    return (
+      <iframe
+        ref={player}
+        src={src}
+        title={title}
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+        referrerPolicy="strict-origin-when-cross-origin"
+        allowFullScreen
+        className="mt-1 aspect-video w-full rounded-md border-0 bg-muted"
+      />
+    )
+  }
   return (
-    <iframe
-      src={src}
-      title={title}
-      loading="lazy"
-      allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-      referrerPolicy="strict-origin-when-cross-origin"
-      allowFullScreen
-      className="mt-1 aspect-video w-full rounded-md border-0 bg-muted"
-    />
+    <button
+      type="button"
+      aria-label={`Play ${title}`}
+      onClick={() => setPlaying(true)}
+      className="group/play relative mt-1 flex aspect-video w-full items-center justify-center overflow-hidden rounded-md bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
+      {picture && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={picture.proxyUrl}
+          alt=""
+          loading="lazy"
+          onError={() => setBroken(true)}
+          className="absolute inset-0 size-full object-cover"
+        />
+      )}
+      <span className="relative flex size-12 items-center justify-center rounded-full bg-black/70 text-white transition-colors group-hover/play:bg-black/85 group-focus-visible/play:bg-black/85">
+        <Icon icon={PlayIcon} aria-hidden className="size-6 translate-x-px" />
+      </span>
+    </button>
   )
 }
 
@@ -396,7 +436,7 @@ function EmbedCard({
           </div>
         )}
         {youtube ? (
-          <YouTubePlayer src={youtube} title={embed.title ?? "YouTube video"} />
+          <YouTubePlayer embed={embed} ctx={ctx} />
         ) : video ? (
           <div className="mt-1">
             <EmbedMedia media={video} kind="video" href={embed.url} ctx={ctx} alt={embed.title ?? ""} onRetry={onRetry} />
