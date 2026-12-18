@@ -3,8 +3,8 @@
 > **Status.** Part of phase 1 is built (PR "Notification center: bell, DMs and a notices
 > channel"). Built: the tables, the bell and popover in every area's top bar, the list at
 > `/account/notifications` with the Discord DM switches under it, the 30 day and 200 row
-> retention, and three events: missing Otto permissions, refused posts (absorbing
-> `postFailures`) and limits reached. New: each server can pick one notices channel in
+> retention, and four events: missing Otto permissions, refused posts (absorbing
+> `postFailures`), limits reached and Otto leaving a server where you saved messages. New: each server can pick one notices channel in
 > Settings where Otto posts those problems. DMs are per kind, per person and off by
 > default. Not built yet: reminders, the AI budget DM, servers added or removed, list
 > almost full, new feedback and phase 3. See "What shipped" below for where it differs
@@ -38,11 +38,27 @@ Where the built version differs from the proposal below:
   that can't go out): it isn't pruned or dropped past the cap while it's outstanding. `normal`
   comes and goes by itself (a limit) and follows the usual 30 days. Add a level only when a
   kind needs different handling.
+- **Otto left a server where you saved messages** (`savedMessagesLeft`, FB-126) is the first
+  notice for members, not managers. Its audience is `members`: the people are named by the
+  event, not found from the server. `markLeft` (every way Otto leaves: removed from the
+  dashboard, Discord's event, the startup sync) schedules `saved.notifyServerLeft` five minutes
+  later, so a restart that briefly misses a server sends nothing. It walks the server's savers
+  through `savedMessages.by_guild_user` (one read per person, not per save), 50 a run, up to
+  5,000 people, and `raiseUserNotices` writes each a row keyed `savedMessagesLeft:<leftAt>`
+  (so hearing about a leave twice tells no one twice, and a later leave is a new row). The
+  words say when the server's data is erased (30 days after Otto left), that their saved text
+  stays, and that the server's name and picture go and files may stop loading. Otto being
+  added back marks the rows Fixed ("Otto is back in ..."), read, through `resolveServerLeft`.
+  Unlike the managers' kinds, the DM is **on by default** (`dmDefault`): it's a one-time, useful
+  heads-up, and the settings card (under "For you") turns it off. Everything else about DMs is
+  the same: one an hour, a closed DM is remembered, the bell always has it. The notice is
+  erased with the server (`eraseGuildNotices`), about when it would be pruned anyway.
 - **The notices channel** (`guilds.noticesChannelId`) and **DMs** are scheduled actions in
   `convex/notices.ts`, the way reminders deliver. At most five channel posts an hour per
   server and one DM an hour per person.
 - **No separate DM settings card on Account settings.** The Discord DMs card is at the
-  bottom of `/account/notifications`, and shows to people who manage a server.
+  bottom of `/account/notifications`. "For you" shows to everyone; "Servers you manage" only to
+  people who manage a server.
 
 ## Today
 

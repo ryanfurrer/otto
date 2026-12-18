@@ -487,11 +487,19 @@ notification. Don't make a new alert on the page, and don't DM from the feature.
   shows "(2 times)". If the problem fixes itself, call `resolveNotice` and its rows get
   a Fixed badge and drop out of the count. Pass `signature` when a change to the notice
   should alert at once (a new missing permission).
+- **For people, not managers**: when an event is about named people (everyone who saved a
+  message from a server), the kind's `audience` is `members` and the write calls
+  `raiseUserNotices(ctx, { guildId, kind, key, data, userIds })` in batches (`NOTICE_USER_BATCH`,
+  scheduled), with the event in the `key` so each person gets one row per event. A notice can
+  set its own `href` (like `/me/saved`) and a `resolved` text for when `resolveUserNotices`
+  marks it Fixed. `dmDefault` is on only for a one-time, useful heads-up; everything else is
+  off until someone turns it on.
 - **Limits** call `noteLimitReached` right after the use that reaches the cap, never on a
   refusal: a refusal throws, which would undo the notice.
 - **It reaches** the server's managers who've used the dashboard recently (at most 25),
-  one row each, kept in step with their unread count. It never reaches anyone else, and
-  people drop out when Discord says they've lost Manage Server.
+  one row each, kept in step with their unread count. A `members` kind reaches the people
+  the event names instead. People drop out of a manager kind when Discord says they've lost
+  Manage Server (their member notices stay).
 - **Delivery is opt-in and throttled.** The notices channel (a manager's choice, off until
   picked) gets one short message per problem, at most five an hour. A DM only goes to
   someone who turned that kind on, at most one an hour, and Otto checks with Discord that

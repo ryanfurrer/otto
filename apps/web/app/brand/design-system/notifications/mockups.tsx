@@ -133,6 +133,16 @@ export const SAMPLE: Notice[] = [
     unread: false,
     fixed: true,
   },
+  {
+    id: "saved-left",
+    area: "member",
+    server: "Quiet Lake",
+    title: "Otto was removed from Quiet Lake",
+    body: "Your saved messages from it are still on your Saved page. Otto erases the server's data on January 17 unless it's added back. After that your saved text stays, but the server's name and picture are gone and files may stop loading. Open or copy what you need before then.",
+    at: "Yesterday",
+    listAt: "9:40 AM",
+    unread: true,
+  },
 ]
 
 export const OLDER: Notice[] = [
@@ -500,6 +510,12 @@ export function DmSettingsCard({ closed }: { closed?: boolean }) {
                 label="Replies to messages you saved"
                 description="When someone replies to a message you saved in the last week."
                 on={false}
+              />
+              <DmField
+                id="dm-saved-left"
+                label="Otto left a server where you saved messages"
+                description="Once each time it happens. On unless you turn it off."
+                on
               />
               <DmField
                 id="dm-rank"

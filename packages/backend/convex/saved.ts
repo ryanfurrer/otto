@@ -37,8 +37,11 @@ import {
   type SavedEmbed,
   type SavedMedia,
 } from "./lib/media";
+import { raiseUserNotices, resolveUserNotices } from "./lib/noticeCenter";
+import { DAY_MS, NOTICE_USER_BATCH, NOTICE_USER_MAX } from "./lib/notifications";
 import { countUse } from "./lib/usage";
 import { optionalEnv } from "./lib/env";
+import { PURGE_AFTER_LEAVING_DAYS } from "./guildData";
 import { vSavedEmbed, vSavedFile, vSavedMentions } from "./schema";
 
 /** The emoji that saves a message. */
@@ -327,7 +330,7 @@ export const fillGuildSearchText = internalMutation({
     const guildName = (await getGuild(ctx, guildId))?.name;
     const page = await ctx.db
       .query("savedMessages")
-      .withIndex("by_guild", (q) => q.eq("guildId", guildId))
+      .withIndex("by_guild_user", (q) => q.eq("guildId", guildId))
       .paginate({ cursor: cursor ?? null, numItems: FILL_BATCH });
     let updated = 0;
     for (const row of page.page) {
@@ -340,6 +343,74 @@ export const fillGuildSearchText = internalMutation({
       await ctx.scheduler.runAfter(0, internal.saved.fillGuildSearchText, { guildId, cursor: page.continueCursor });
     }
     return { updated, done: page.isDone };
+  },
+});
+
+// ------------------------------------------------------------ Otto left a server
+
+/** One notice per person per leave, so Otto leaving again later is a new one. */
+const leftKey = (leftAt: number) => `savedMessagesLeft:${leftAt}`;
+
+/** The words' data for a server's leave: its name, and when its data will be erased. */
+function leftData(guild: Doc<"guilds">, leftAt: number) {
+  return { server: guild.name, eraseAt: leftAt + PURGE_AFTER_LEAVING_DAYS * DAY_MS };
+}
+
+/**
+ * Otto left a server: tell everyone who saved a message from it. They keep the
+ * saves, but the server's data goes after 30 days (`guildData.purgeLeft`), and
+ * with it the server's name and picture on the board. `guilds.markLeft`
+ * schedules it a few minutes after the leave.
+ *
+ * Walks the server's savers through `by_guild_user`, one read per person
+ * rather than one per saved message, `NOTICE_USER_BATCH` a run, and schedules
+ * itself for the rest, up to `NOTICE_USER_MAX` people. Does nothing if Otto is
+ * back or left again since (`leftAt` no longer matches). Safe to run twice:
+ * someone with the notice already is skipped.
+ */
+export const notifyServerLeft = internalMutation({
+  args: { guildId: v.string(), leftAt: v.number(), after: v.optional(v.string()), told: v.optional(v.number()) },
+  handler: async (ctx, { guildId, leftAt, after, told }) => {
+    const guild = await getGuild(ctx, guildId);
+    if (!guild || guild.active || guild.leftAt !== leftAt) return;
+    const userIds: string[] = [];
+    let last = after;
+    while (userIds.length < NOTICE_USER_BATCH) {
+      const row = await ctx.db
+        .query("savedMessages")
+        .withIndex("by_guild_user", (q) => (last === undefined ? q.eq("guildId", guildId) : q.eq("guildId", guildId).gt("userId", last)))
+        .first();
+      if (!row) break;
+      userIds.push(row.userId);
+      last = row.userId;
+    }
+    await raiseUserNotices(ctx, { guildId, kind: "savedMessagesLeft", key: leftKey(leftAt), data: leftData(guild, leftAt), userIds });
+    const total = (told ?? 0) + userIds.length;
+    if (userIds.length === NOTICE_USER_BATCH && total < NOTICE_USER_MAX) {
+      await ctx.scheduler.runAfter(0, internal.saved.notifyServerLeft, { guildId, leftAt, after: last, told: total });
+    }
+  },
+});
+
+/**
+ * Otto is back in a server it left: the notices about the leave say so (Fixed,
+ * "Otto is back") instead of telling people their saves are about to lose the
+ * server. `guilds.upsertGuild` schedules it with the `leftAt` it just cleared.
+ */
+export const resolveServerLeft = internalMutation({
+  args: { guildId: v.string(), leftAt: v.number(), cursor: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, { guildId, leftAt, cursor }) => {
+    const guild = await getGuild(ctx, guildId);
+    // Left again since: that's a new leave with its own notice.
+    if (!guild?.active) return;
+    const next = await resolveUserNotices(ctx, {
+      guildId,
+      kind: "savedMessagesLeft",
+      key: leftKey(leftAt),
+      data: leftData(guild, leftAt),
+      cursor: cursor ?? null,
+    });
+    if (next !== null) await ctx.scheduler.runAfter(0, internal.saved.resolveServerLeft, { guildId, leftAt, cursor: next });
   },
 });
 

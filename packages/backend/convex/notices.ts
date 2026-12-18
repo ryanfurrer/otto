@@ -102,3 +102,41 @@ export const dmManager = internalAction({
     }
   },
 });
+
+/** Whether Otto is still out of a server, so a DM about it isn't sent after it came back (or after the server was erased). */
+export const leftContext = internalQuery({
+  args: { guildId: v.string() },
+  handler: async (ctx, { guildId }) => {
+    const guild = await getGuild(ctx, guildId);
+    return guild !== null && !guild.active;
+  },
+});
+
+/**
+ * DM someone about a server they're a member of, not one they manage (a notice
+ * made by `raiseUserNotices`). Nothing to check with Discord about their
+ * access: the notice is about their own saved messages. Skipped when Otto came
+ * back in the meantime. A closed DM is remembered (see notify.ts) and the bell
+ * still has it.
+ */
+export const dmMember = internalAction({
+  args: {
+    userId: v.string(),
+    guildId: v.string(),
+    title: v.string(),
+    body: v.optional(v.string()),
+    href: v.string(),
+  },
+  handler: async (ctx, { userId, guildId, title, body, href }) => {
+    try {
+      if (!(await ctx.runQuery(internal.notices.leftContext, { guildId }))) return;
+      const site = (optionalEnv("SITE_URL") ?? "http://localhost:3000").replace(/\/$/, "");
+      await sendDm(ctx, userId, {
+        content: `${title}.${body ? ` ${body}` : ""}\n[Open your saved messages](<${site}${href}>)`,
+        allowed_mentions: { parse: [] },
+      });
+    } catch (error) {
+      console.warn(`Couldn't DM a notice to ${userId}`, error);
+    }
+  },
+});
