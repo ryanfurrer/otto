@@ -213,7 +213,8 @@ export default function AskOttoPage() {
         {thread}
         {box}
       </div>
-      <section aria-labelledby="draft-heading" className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+      {/* px-1 pb-1: room for the card's ring and shadow, which the scrolling column would clip. */}
+      <section aria-labelledby="draft-heading" className="flex min-h-0 flex-col gap-3 overflow-y-auto px-1 pb-1">
         <h2 id="draft-heading" className="trim-y text-sm font-medium text-muted-foreground">
           Draft
         </h2>
@@ -309,7 +310,12 @@ function Thread({
                 </Alert>
               </MessageScrollerItem>
             )}
-            {after && <MessageScrollerItem messageId="after">{after}</MessageScrollerItem>}
+            {/* px-1 pb-1: items clip what's outside them, like the draft card's ring and shadow. */}
+            {after && (
+              <MessageScrollerItem messageId="after" className="px-1 pb-1">
+                {after}
+              </MessageScrollerItem>
+            )}
           </MessageScrollerContent>
         </MessageScrollerViewport>
         <MessageScrollerButton />

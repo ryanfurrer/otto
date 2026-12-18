@@ -221,6 +221,9 @@ calls the feature's normal create function, then links to what it made.
 - Narrower: one column, and the draft is Otto's last message.
 - The page fills the window under the top bar, so the thread scrolls and the message box
   stays at the bottom.
+- On wide screens the draft column scrolls on its own, so Save is reachable at any height.
+  A scrolling column clips what's outside its children, like a card's ring and shadow, so
+  it gets `px-1 pb-1` to keep the card's usual edge, in light mode especially.
 
 **Floating link.** One quiet button for a page people may want from anywhere: an outline
 `size="sm"` button with an icon and a label, fixed at the bottom right (`end-4 bottom-4`,
