@@ -22,6 +22,7 @@ import {
   withRatingCounts,
 } from "./lib/ratings";
 import { OLD_PROMPT, PROMPT_VERSIONS } from "./ratings";
+import { trendWeeks } from "./staff";
 import { addGuild, newBackend, signIn } from "./test.setup";
 
 const SECRET = "test-bot-secret";
@@ -213,6 +214,119 @@ test("people who aren't staff can't see ratings", async () => {
   const t = newBackend();
   const someone = await signIn(t, { discordId: "1000" });
   await expect(someone.as.query(api.staff.ratings, {})).rejects.toThrow(/staff/);
+});
+
+// ------------------------------------------------------------ trend
+
+async function signInStaff(t: Backend) {
+  vi.stubEnv("OTTO_OWNER_DISCORD_ID", "owner");
+  const owner = await signIn(t, { discordId: "owner" });
+  await t.run((ctx) =>
+    ctx.db.insert("staff", {
+      userId: owner.userId,
+      discordId: "owner",
+      email: "owner@example.com",
+      passwordSet: true,
+      addedBy: "owner",
+      addedAt: 0,
+    }),
+  );
+  return owner;
+}
+
+type DayRow = { day: string; feature: "summary" | "scheduled summary" | "ai answer"; prompt?: string; model?: string; up?: number; down?: number };
+
+async function addDays(t: Backend, rows: DayRow[]) {
+  await t.run(async (ctx) => {
+    for (const row of rows) {
+      await ctx.db.insert("ratingDaily", {
+        day: row.day,
+        feature: row.feature,
+        prompt: row.prompt ?? "p1",
+        model: row.model ?? "claude-sonnet-5-5",
+        replies: 1,
+        up: row.up ?? 0,
+        down: row.down ?? 0,
+      });
+    }
+  });
+}
+
+test("trend weeks start on Monday in Chicago and end with this week", () => {
+  // Thursday.
+  const weeks = trendWeeks(Date.parse("2026-12-17T15:00:00Z"), 12);
+  expect(weeks).toHaveLength(12);
+  expect(weeks[0]).toBe("2026-09-28");
+  expect(weeks[11]).toBe("2026-12-14");
+  // Monday 3am UTC is still Sunday evening in Chicago, so this week is the one before.
+  expect(trendWeeks(Date.parse("2026-12-21T03:00:00Z"), 2)).toEqual(["2026-12-07", "2026-12-14"]);
+  // And Monday morning in Chicago starts the new week.
+  expect(trendWeeks(Date.parse("2026-12-21T15:00:00Z"), 1)).toEqual(["2026-12-21"]);
+});
+
+test("the ratings trend adds up each area's votes per week", async () => {
+  const t = newBackend();
+  const owner = await signInStaff(t);
+  await addDays(t, [
+    { day: "2026-12-15", feature: "summary", up: 3, down: 1 },
+    { day: "2026-12-17", feature: "scheduled summary", up: 1 },
+    // Sunday: still last week.
+    { day: "2026-12-13", feature: "summary", down: 2 },
+    { day: "2026-12-08", feature: "ai answer", up: 2, down: 2 },
+    // Before the 12 weeks.
+    { day: "2026-09-27", feature: "summary", up: 9 },
+  ]);
+
+  const trend = await owner.as.query(api.staff.ratingTrend, {});
+  expect(trend.weeks).toHaveLength(12);
+  expect(trend.areas.map((a) => a.key)).toEqual(["summaries", "ai answers"]);
+  const [summaries, answers] = trend.areas;
+  expect(summaries.label).toBe("Summaries");
+  expect(summaries.weeks[11]).toEqual({ replies: 2, up: 4, down: 1 });
+  expect(summaries.weeks[10]).toEqual({ replies: 1, up: 0, down: 2 });
+  expect(summaries.weeks.slice(0, 10).every((w) => w.replies === 0)).toBe(true);
+  expect(answers.weeks[10]).toEqual({ replies: 1, up: 2, down: 2 });
+  expect(trend.changes).toEqual([]);
+});
+
+test("the ratings trend leaves out areas with nothing in range, and caps the weeks", async () => {
+  const t = newBackend();
+  const owner = await signInStaff(t);
+  await addDays(t, [{ day: "2026-12-16", feature: "ai answer", up: 1 }]);
+  const trend = await owner.as.query(api.staff.ratingTrend, { weeks: 100 });
+  expect(trend.weeks).toHaveLength(26);
+  expect(trend.areas.map((a) => a.key)).toEqual(["ai answers"]);
+  expect((await owner.as.query(api.staff.ratingTrend, { weeks: 4 })).weeks).toEqual([
+    "2026-11-23",
+    "2026-11-30",
+    "2026-12-07",
+    "2026-12-14",
+  ]);
+});
+
+test("the ratings trend marks new prompt versions and models, but not the one running when it starts", async () => {
+  const t = newBackend();
+  const owner = await signInStaff(t);
+  await addDays(t, [
+    { day: "2026-11-02", feature: "summary", prompt: "s1" },
+    { day: "2026-11-20", feature: "summary", prompt: "s2" },
+    // Same version for scheduled summaries: no second change.
+    { day: "2026-11-21", feature: "scheduled summary", prompt: "s2" },
+    { day: "2026-11-02", feature: "ai answer", prompt: "a1", model: "claude-sonnet-5-5" },
+    { day: "2026-12-01", feature: "ai answer", prompt: "a2", model: "claude-opus-5-5" },
+  ]);
+
+  const trend = await owner.as.query(api.staff.ratingTrend, {});
+  expect(trend.changes).toEqual([
+    { area: "summaries", day: "2026-11-20", week: "2026-11-16", prompt: "s2", model: "claude-sonnet-5-5", kind: "prompt" },
+    { area: "ai answers", day: "2026-12-01", week: "2026-11-30", prompt: "a2", model: "claude-opus-5-5", kind: "model" },
+  ]);
+});
+
+test("people who aren't staff can't see the ratings trend", async () => {
+  const t = newBackend();
+  const someone = await signIn(t, { discordId: "1000" });
+  await expect(someone.as.query(api.staff.ratingTrend, {})).rejects.toThrow(/staff/);
 });
 
 // ------------------------------------------------------------ AI answers

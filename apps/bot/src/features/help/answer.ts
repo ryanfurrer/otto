@@ -1,6 +1,7 @@
 import type { Message } from "discord.js";
 import type { ratingButtonRow } from "@repo/backend/convex/lib/ratings";
 import { api, convex, errorMessage, secret } from "../../core/convex";
+import { authorName, loadMembers } from "../../core/members";
 import { makeRateable, ratingRows } from "../../core/ratings";
 
 /** How much of the channel goes along with a question. Matches ANSWER_CONTEXT in the backend. */
@@ -12,24 +13,20 @@ function lineOf(message: Message): Line | undefined {
   const text = message.cleanContent.trim();
   if (!text) return undefined;
   return {
-    name: message.member?.displayName ?? message.author.displayName,
+    name: authorName(message),
     text,
     ...(message.author.bot ? { bot: true } : {}),
   };
 }
 
 /** Up to 10 messages from the last 30 minutes before `message`, oldest first. */
-async function recentLines(message: Message<true>) {
+async function recentMessages(message: Message<true>) {
   const after = Date.now() - RECENT.minutes * 60_000;
   const fetched = await message.channel.messages
     .fetch({ before: message.id, limit: RECENT.messages })
     .catch(() => undefined);
   if (!fetched) return [];
-  return [...fetched.values()]
-    .filter((m) => m.createdTimestamp >= after)
-    .reverse()
-    .map(lineOf)
-    .filter((l): l is Line => !!l);
+  return [...fetched.values()].filter((m) => m.createdTimestamp >= after).reverse();
 }
 
 /** "#general" in an answer becomes a clickable channel link when the server has that channel. */
@@ -54,17 +51,20 @@ export async function answerMention(message: Message<true>, question: string): P
       : undefined;
     // Only AI answers get rating buttons; asked now so the answer doesn't wait for it.
     const rows = ratingRows(message.guildId);
-    const [recent] = await Promise.all([
-      recentLines(message),
+    const [fetched] = await Promise.all([
+      recentMessages(message),
       message.channel.sendTyping().catch(() => {}),
     ]);
+    // Server nicknames for everyone in the context, as authors and in mentions.
+    await loadMembers(message.guild, [message, referenced, ...fetched]);
+    const recent = fetched.map(lineOf).filter((l): l is Line => !!l);
     const replyingTo = referenced && lineOf(referenced);
     const result = await convex().action(api.replies.answer, {
       secret: secret(),
       guildId: message.guildId,
       channelName: "name" in message.channel ? message.channel.name : "a channel",
       userId: message.author.id,
-      askerName: message.member?.displayName ?? message.author.displayName,
+      askerName: authorName(message),
       question,
       recent,
       ...(replyingTo ? { replyingTo } : {}),

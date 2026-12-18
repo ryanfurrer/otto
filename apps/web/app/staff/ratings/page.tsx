@@ -4,6 +4,7 @@ import * as React from "react"
 import { useQuery } from "convex/react"
 import type { FunctionReturnType } from "convex/server"
 import { api } from "@repo/backend/convex/_generated/api"
+import { FEATURE_AREAS, RATING_AREAS } from "@repo/backend/convex/lib/ratings"
 import { Icon } from "@/components/ui/icon"
 import { LinkSquare02Icon, ThumbsDownIcon, ThumbsUpIcon } from "@hugeicons/core-free-icons"
 
@@ -17,17 +18,21 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { featureLabel } from "@/lib/feature-labels"
 import { fullTime, shortTime } from "@/lib/time"
 
+import { RatingsTrend } from "./ratings-trend"
+
 type Ratings = FunctionReturnType<typeof api.staff.ratings>
 type Group = Ratings["groups"][number]
 type Tally = Group["month"]
 
 const number = new Intl.NumberFormat()
 
-/** Each area gets its own table, so summaries and AI answers are read apart. */
-const AREAS = [
-  { title: "Summaries", features: ["summary", "scheduled summary"] },
-  { title: "AI answers", features: ["ai answer"] },
-]
+/** Each area gets its own table, so summaries and AI answers are read apart. Same areas as the trend chart. */
+const AREAS: { title: string; features: string[] }[] = RATING_AREAS.map((area) => ({
+  title: area.label,
+  features: Object.entries(FEATURE_AREAS)
+    .filter(([, key]) => key === area.key)
+    .map(([feature]) => feature),
+}))
 
 function areaGroups(groups: Group[]) {
   const known = new Set(AREAS.flatMap((a) => a.features))
@@ -99,6 +104,7 @@ export default function RatingsPage() {
         <Stat label="Votes, 30 days" value={number.format(total.up + total.down)} />
         <Stat label="Useful, 30 days" value={share === null ? "None yet" : `${share}%`} />
       </div>
+      <RatingsTrend />
       {areaGroups(ratings.groups).map((area) => (
         <Card key={area.title}>
           <CardHeader>

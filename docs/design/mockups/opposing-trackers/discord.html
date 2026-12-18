@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Balance in Discord</title>
+<style>
+  /* Static mockup for FB-64: what Otto posts in Discord for a balance.
+     Discord's own colors, approximated. Each screen at 1280px and 390px, dark and light. */
+  .frame.dark {
+    --bg: #313338; --header: #313338; --text: #dbdee1; --strong: #f2f3f5; --muted: #949ba4;
+    --embed: #2b2d31; --mention-bg: rgb(88 101 242 / 30%); --mention: #c9cdfb; --line: #3f4147;
+    --btn: #4e5058; --btn-text: #fff; --bot: #5865f2; --code: #2b2d31;
+  }
+  .frame.light {
+    --bg: #ffffff; --header: #ffffff; --text: #313338; --strong: #060607; --muted: #5c5e66;
+    --embed: #f2f3f5; --mention-bg: rgb(88 101 242 / 15%); --mention: #505cdc; --line: #e1e2e4;
+    --btn: #6d6f78; --btn-text: #fff; --bot: #5865f2; --code: #f2f3f5;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0b0b0c; color: #eee; font: 14px/1.45 Geist, "Segoe UI", ui-sans-serif, system-ui, sans-serif; padding: 32px; }
+  .doc-h { font-size: 22px; font-weight: 600; margin: 0 0 6px; }
+  .doc-p { color: #a9a9b0; max-width: 820px; margin-bottom: 24px; }
+  .screen-h { font-size: 17px; font-weight: 600; margin: 48px 0 4px; }
+  .screen-p { color: #a9a9b0; max-width: 820px; margin-bottom: 16px; }
+  .frames-wide { display: flex; flex-direction: column; gap: 24px; }
+  .frames-narrow { display: flex; gap: 24px; margin-top: 24px; flex-wrap: wrap; align-items: flex-start; }
+  .label { font-size: 12px; color: #8b8b93; margin-bottom: 6px; }
+  pre.raw { background: #18181b; color: #d4d4d8; border: 1px solid #333; padding: 12px 14px; font: 12.5px/1.5 "Geist Mono", ui-monospace, Consolas, monospace; white-space: pre-wrap; max-width: 820px; margin-top: 16px; }
+
+  .frame { container-type: inline-size; background: var(--bg); color: var(--text); border: 1px solid #333; font: 15px/1.375 "gg sans", "Segoe UI", ui-sans-serif, system-ui, sans-serif; overflow: hidden; }
+  .frame.w1280 { width: 1280px; }
+  .frame.w390 { width: 390px; }
+  .chan { height: 48px; display: flex; align-items: center; gap: 6px; padding: 0 16px; border-bottom: 1px solid var(--line); background: var(--header); font-weight: 600; color: var(--strong); }
+  .chan .hash { color: var(--muted); font-size: 22px; font-weight: 400; }
+  .msgs { padding: 16px 0 20px; display: flex; flex-direction: column; gap: 16px; }
+  .msg { display: grid; grid-template-columns: 40px 1fr; gap: 0 16px; padding: 2px 16px 2px 16px; }
+  .reply { grid-column: 2; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 4px; margin-bottom: 2px; }
+  .reply .cmd { color: var(--mention); }
+  .avatar { width: 40px; height: 40px; border-radius: 999px; background: var(--bot); display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; grid-row: span 3; }
+  .head { display: flex; align-items: center; gap: 6px; }
+  .name { font-weight: 600; color: var(--strong); }
+  .app { background: var(--bot); color: #fff; font-size: 10px; font-weight: 600; padding: 1px 5px; border-radius: 3px; }
+  .time { font-size: 12px; color: var(--muted); }
+  .content { color: var(--text); }
+  .mention { background: var(--mention-bg); color: var(--mention); padding: 0 2px; border-radius: 3px; font-weight: 500; }
+  .embed { margin-top: 4px; max-width: 520px; background: var(--embed); border-left: 4px solid #5865f2; border-radius: 4px; padding: 10px 16px 14px 12px; display: flex; flex-direction: column; gap: 6px; }
+  .e-author { font-size: 13px; font-weight: 600; color: var(--strong); display: flex; align-items: center; gap: 8px; }
+  .e-author .mini { width: 22px; height: 22px; border-radius: 999px; background: oklch(0.55 0.12 30); color: #fff; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; }
+  .e-title { font-weight: 600; color: var(--strong); font-size: 16px; }
+  .e-desc { font-size: 14px; display: flex; flex-direction: column; }
+  .sub { font-size: 13px; color: var(--muted); }
+  .h3 { font-size: 16px; font-weight: 700; color: var(--strong); margin: 8px 0 2px; }
+  .gap { height: 10px; }
+  .elink { color: #00a8fc; }
+  .light .elink { color: #006ce7; }
+  .field { display: flex; flex-direction: column; gap: 1px; font-size: 14px; }
+  .field .fn { font-weight: 600; color: var(--strong); }
+  .btnrow { margin-top: 6px; display: flex; }
+  .dbtn { background: var(--btn); color: var(--btn-text); font-size: 14px; font-weight: 500; padding: 6px 14px; border-radius: 4px; }
+  .quote { border-left: 4px solid var(--line); padding-left: 10px; color: var(--muted); font-size: 13px; }
+
+  @container (max-width: 500px) {
+    .msg { grid-template-columns: 40px 1fr; gap: 0 10px; padding: 2px 10px; }
+    .embed { max-width: 100%; }
+  }
+</style>
+</head>
+<body>
+<h1 class="doc-h">Opposing trackers: Discord</h1>
+<p class="doc-p">What Otto posts for ⚖️ Karma (🙌 Kudos minus 🔨 Bans). Each screen shows the message as Discord draws it, then the exact text Otto sends. Mockups only; names and counts are made up.</p>
+
+<template id="board">
+  <div class="chan"><span class="hash">#</span>bot-commands</div>
+  <div class="msgs">
+    <div class="msg">
+      <div class="reply"><span class="mention">@Lena</span> used <span class="cmd">/karma</span></div>
+      <div class="avatar">O</div>
+      <div class="head"><span class="name">Otto</span><span class="app">APP</span><span class="time">Today at 9:41 PM</span></div>
+      <div>
+        <div class="embed">
+          <div class="e-author">Week of Dec 14, 2026</div>
+          <div class="e-title">⚖️ Karma</div>
+          <div class="e-desc">
+            <span class="sub">Kudos lift you up, bans pull you down.</span>
+            <span class="sub">🙌 Kudos minus 🔨 Bans</span>
+            <span class="h3">🙌 Kudos end</span>
+            <span>🥇 <span class="mention">@Sam</span> (<b>+11</b>)</span><span class="sub">🙌 14&nbsp; 🔨 3</span>
+            <span>🥈 <span class="mention">@Maya</span> (<b>+8</b>)</span><span class="sub">🙌 8</span>
+            <span>🥉 <span class="mention">@Priya</span> (<b>+6</b>)</span><span class="sub">🙌 7&nbsp; 🔨 1</span>
+            <span><b>4.</b> <span class="mention">@Theo</span> (<b>+5</b>)</span><span class="sub">🙌 5</span>
+            <span><b>5.</b> <span class="mention">@Lena</span> (<b>+3</b>)</span><span class="sub">🙌 4&nbsp; 🔨 1</span>
+            <span><b>5.</b> <span class="mention">@Ade</span> (<b>+3</b>)</span><span class="sub">🙌 3</span>
+            <span class="h3">🔨 Bans end</span>
+            <span><b>1.</b> <span class="mention">@Jo</span> (<b>−4</b>)</span><span class="sub">🙌 1&nbsp; 🔨 5</span>
+            <span><b>2.</b> <span class="mention">@Kit</span> (<b>−2</b>)</span><span class="sub">🔨 2</span>
+            <span><b>3.</b> <span class="mention">@Max</span> (<b>−1</b>)</span><span class="sub">🙌 2&nbsp; 🔨 3</span>
+            <span class="gap"></span>
+            <span class="sub">4 members are at 0. 1 more on the 🙌 Kudos end.</span>
+            <span class="gap"></span>
+            <span class="elink">Full leaderboard ↗</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+<script type="text/plain" id="board-raw">Embed author: Week of Dec 14, 2026
+Embed title:  ⚖️ Karma
+Description:
+-# Kudos lift you up, bans pull you down.
+-# 🙌 Kudos minus 🔨 Bans
+### 🙌 Kudos end
+🥇 <@Sam> (**+11**)
+-# 🙌 14  🔨 3
+🥈 <@Maya> (**+8**)
+-# 🙌 8
+🥉 <@Priya> (**+6**)
+-# 🙌 7  🔨 1
+**4.** <@Theo> (**+5**)
+-# 🙌 5
+**5.** <@Lena> (**+3**)
+-# 🙌 4  🔨 1
+**5.** <@Ade> (**+3**)
+-# 🙌 3
+### 🔨 Bans end
+**1.** <@Jo> (**−4**)
+-# 🙌 1  🔨 5
+**2.** <@Kit> (**−2**)
+-# 🔨 2
+**3.** <@Max> (**−1**)
+-# 🙌 2  🔨 3
+
+-# 4 members are at 0. 1 more on the 🙌 Kudos end.
+
+[Full leaderboard ↗](https://…/hub/…?tracker=karma&period=week)
+
+Rules: 5 on each end, plus anyone tied at the cut (Ade ties Lena for 5th).
+Mentions never ping (allowed_mentions: none), like tracker boards today.
+With "Show the 🔨 Bans end" off, the Bans end section and its count line are left out.</script>
+
+<template id="stats">
+  <div class="chan"><span class="hash">#</span>bot-commands</div>
+  <div class="msgs">
+    <div class="msg">
+      <div class="reply"><span class="mention">@Kit</span> used <span class="cmd">/stats</span></div>
+      <div class="avatar">O</div>
+      <div class="head"><span class="name">Otto</span><span class="app">APP</span><span class="time">Today at 9:43 PM</span></div>
+      <div>
+        <div class="embed">
+          <div class="e-author"><span class="mini">K</span>Kit</div>
+          <div class="field"><span class="fn">⚖️ Karma</span><span><b>0</b> today, <b>−2</b> this week, <b>−2</b> this month, <b>−5</b> this year, <b>−5</b> all-time</span><span class="sub">🙌 Kudos minus 🔨 Bans</span></div>
+          <div class="field"><span class="fn">🙌 Kudos</span><span><b>0</b> today, <b>0</b> this week, <b>1</b> this month, <b>4</b> this year, <b>9</b> all-time</span></div>
+          <div class="field"><span class="fn">🔨 Bans</span><span><b>0</b> today, <b>2</b> this week, <b>3</b> this month, <b>9</b> this year, <b>14</b> all-time</span></div>
+          <div class="field"><span class="fn">💬 Ayo WTF</span><span><b>1</b> today, <b>3</b> this week, <b>7</b> this month, <b>40</b> this year, <b>52</b> all-time</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+<script type="text/plain" id="stats-raw">Embed author: Kit (their avatar)
+Field: ⚖️ Karma
+**0** today, **−2** this week, **−2** this month, **−5** this year, **−5** all-time
+-# 🙌 Kudos minus 🔨 Bans
+Field: 🙌 Kudos
+**0** today, **0** this week, **1** this month, **4** this year, **9** all-time
+(…the other trackers as today)
+
+Balances come first, then trackers. Positive numbers have no "+" here, to match the tracker lines;
+only negatives get a sign (−).</script>
+
+<template id="announce">
+  <div class="chan"><span class="hash">#</span>penalty-box</div>
+  <div class="msgs">
+    <div class="msg">
+      <div class="avatar">O</div>
+      <div class="head"><span class="name">Otto</span><span class="app">APP</span><span class="time">Today at 9:45 PM</span></div>
+      <div>
+        <div class="content">🔨 <span class="mention">@Kit</span> has received their 15th Bans from <span class="mention">@Maya</span>! ⚖️ Karma: −6</div>
+        <div class="embed" style="border-left-color: var(--line)">
+          <div class="e-author"><span class="mini">K</span>Kit</div>
+          <div class="e-desc"><span>pineapple belongs on pizza and I will die on this hill</span></div>
+          <div class="sub">#general</div>
+        </div>
+        <div class="btnrow"><span class="dbtn">Jump to message</span></div>
+      </div>
+    </div>
+    <div class="msg">
+      <div class="avatar">O</div>
+      <div class="head"><span class="name">Otto</span><span class="app">APP</span><span class="time">Today at 9:46 PM</span></div>
+      <div>
+        <div class="content"><span class="mention">@Maya</span> has rescinded one 🔨 Bans from <span class="mention">@Kit</span>. ⚖️ Karma: −5</div>
+        <div class="btnrow"><span class="dbtn">Jump to message</span></div>
+      </div>
+    </div>
+  </div>
+</template>
+<script type="text/plain" id="announce-raw">Template:  {emoji} {target} has received their {count} {name} from {reactor}! {balance}
+Rescind:   {reactor} has rescinded one {emoji} {name} from {target}. {balance}
+
+{balance} becomes "⚖️ Karma: −6": the target's all-time number after this one.
+For a tracker in two balances: "⚖️ Karma: −6, 🎭 Vibes: +1".
+For a tracker in none: nothing (the template's other text stays).
+No new messages are posted; it's a placeholder in the announcements servers already have.</script>
+
+<div id="out"></div>
+
+<script>
+  const screens = [
+    { id: "board", title: "1. /karma", note: "The balance's own command, like /kudos. The kudos end, then the bans end, each counted from its far end." },
+    { id: "stats", title: "2. /stats", note: "Balances get a line like trackers, first, with signed numbers." },
+    { id: "announce", title: "3. An announcement with {balance}", note: "🔨 Bans' existing announcement, with {balance} added at the end of its template. The rescind post updates the number too." },
+  ];
+  const out = document.getElementById("out");
+  const only = new URLSearchParams(location.search).get("frame");
+  const frame = (s, theme, width) => {
+    const f = document.createElement("div"); f.className = `frame ${theme} w${width}`;
+    f.append(document.getElementById(s.id).content.cloneNode(true)); return f;
+  };
+  if (only) {
+    const [id, theme, width] = only.split("-");
+    document.querySelectorAll(".doc-h, .doc-p").forEach((n) => n.remove());
+    document.body.style.padding = "0";
+    document.body.style.background = theme === "dark" ? "#313338" : "#fff";
+    const f = frame(screens.find((x) => x.id === id), theme, width); f.style.border = "0"; out.append(f); document.body.dataset.h = f.offsetHeight;
+  }
+  for (const s of only ? [] : screens) {
+    const h = document.createElement("h2"); h.className = "screen-h"; h.textContent = s.title; out.append(h);
+    const p = document.createElement("p"); p.className = "screen-p"; p.textContent = s.note; out.append(p);
+    const make = (theme, width) => {
+      const wrap = document.createElement("div");
+      const l = document.createElement("div"); l.className = "label"; l.textContent = `${theme}, ${width}px`;
+      wrap.append(l, frame(s, theme, width)); return wrap;
+    };
+    const wide = document.createElement("div"); wide.className = "frames-wide";
+    wide.append(make("dark", 1280), make("light", 1280));
+    const narrow = document.createElement("div"); narrow.className = "frames-narrow";
+    narrow.append(make("dark", 390), make("light", 390));
+    const raw = document.createElement("pre"); raw.className = "raw"; raw.textContent = document.getElementById(`${s.id}-raw`).textContent;
+    out.append(wide, narrow, raw);
+  }
+</script>
+</body>
+</html>
