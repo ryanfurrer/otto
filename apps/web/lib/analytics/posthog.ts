@@ -5,10 +5,10 @@
  */
 import posthog from "posthog-js"
 
-import { POSTHOG_KEY } from "./config"
+import { POSTHOG_PROJECT_TOKEN } from "./config"
 import { posthogOptions } from "./options"
 
 export function startPostHog() {
-  posthog.init(POSTHOG_KEY, posthogOptions(window.location.origin))
+  posthog.init(POSTHOG_PROJECT_TOKEN, posthogOptions(window.location.origin))
   return posthog
 }

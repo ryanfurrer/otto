@@ -4,13 +4,13 @@
  * and nothing is sent. See docs/analytics.md.
  */
 
-export const POSTHOG_KEY = process.env.NEXT_PUBLIC_POSTHOG_KEY ?? ""
+export const POSTHOG_PROJECT_TOKEN = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN ?? ""
 /** PostHog's US cloud. Must match DEFAULT_POSTHOG_HOST in next.config.ts. */
 export const DEFAULT_POSTHOG_HOST = "https://us.i.posthog.com"
 /** PostHog's ingest host. US cloud unless the env var says otherwise (EU cloud or self-hosted). */
 export const POSTHOG_HOST = process.env.NEXT_PUBLIC_POSTHOG_HOST || DEFAULT_POSTHOG_HOST
 
-export const ANALYTICS_ENABLED = POSTHOG_KEY !== ""
+export const ANALYTICS_ENABLED = POSTHOG_PROJECT_TOKEN !== ""
 
 /**
  * Events go to this path on our own domain, and next.config.ts forwards them

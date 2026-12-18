@@ -27,7 +27,7 @@ describe("the PostHog proxy in next.config.ts", () => {
 
   test("is off without the key", async () => {
     const { config, rewrites } = await loadNextConfig({
-      NEXT_PUBLIC_POSTHOG_KEY: "",
+      NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: "",
       NEXT_PUBLIC_POSTHOG_HOST: "https://us.i.posthog.com",
     })
     expect(rewrites).toEqual([])
@@ -36,7 +36,7 @@ describe("the PostHog proxy in next.config.ts", () => {
 
   test("goes to the US cloud when no host is set", async () => {
     const { config, rewrites } = await loadNextConfig({
-      NEXT_PUBLIC_POSTHOG_KEY: "phc_test",
+      NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: "phc_test",
       NEXT_PUBLIC_POSTHOG_HOST: "",
     })
     expect(config.skipTrailingSlashRedirect).toBe(true)
@@ -49,7 +49,7 @@ describe("the PostHog proxy in next.config.ts", () => {
 
   test("the host env var picks another region", async () => {
     const { config, rewrites } = await loadNextConfig({
-      NEXT_PUBLIC_POSTHOG_KEY: "phc_test",
+      NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: "phc_test",
       NEXT_PUBLIC_POSTHOG_HOST: "https://eu.i.posthog.com",
     })
     expect(config.skipTrailingSlashRedirect).toBe(true)

@@ -9,7 +9,7 @@ const POSTHOG_PROXY = "/otto-relay"
 // DEFAULT_POSTHOG_HOST in lib/analytics/config.ts.
 const DEFAULT_POSTHOG_HOST = "https://us.i.posthog.com"
 const posthogHost = (process.env.NEXT_PUBLIC_POSTHOG_HOST || DEFAULT_POSTHOG_HOST).replace(/\/$/, "")
-const analyticsOn = Boolean(process.env.NEXT_PUBLIC_POSTHOG_KEY)
+const analyticsOn = Boolean(process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN)
 
 /** PostHog Cloud serves its scripts from a separate host; a self-hosted PostHog serves everything itself. */
 function posthogRewrites() {

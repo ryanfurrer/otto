@@ -17,7 +17,7 @@ Without it, no PostHog code loads and nothing is sent.
 
    | Variable | Value |
    | --- | --- |
-   | `NEXT_PUBLIC_POSTHOG_KEY` | The project's API key (starts with `phc_`) |
+   | `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` | The project token (starts with `phc_`), named as in PostHog's Next.js docs |
    | `NEXT_PUBLIC_POSTHOG_HOST` | Optional. Defaults to `https://us.i.posthog.com` (US cloud). Set `https://eu.i.posthog.com` or a self-hosted address to use another host. |
 
 3. Redeploy. `NEXT_PUBLIC_` values are built into the page, so a new deploy is
@@ -82,5 +82,5 @@ one shared client for the process, `shutdown()` on exit:
   without the id itself, and no person profiles (`$process_person_profile: false`).
 - Nothing about who ran it, which channel, or any text they typed.
 
-It would need `POSTHOG_KEY` and `POSTHOG_HOST` on the bot's host and its own
+It would need `POSTHOG_PROJECT_TOKEN` and `POSTHOG_HOST` on the bot's host and its own
 switch, off by default.
