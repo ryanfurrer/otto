@@ -17,9 +17,9 @@ const SECTIONS = [
   { id: "ai", title: "AI-generated content" },
   { id: "limits", title: "Limits" },
   { id: "as-is", title: "No warranty" },
-  { id: "liability", title: "Limitation of liability" },
-  { id: "changes-to-otto", title: "Changing or stopping Otto" },
-  { id: "changes-to-terms", title: "Changes to these terms" },
+  { id: "liability", title: "Limitation of liability", label: "Liability" },
+  { id: "changes-to-otto", title: "Changing or stopping Otto", label: "Stopping Otto" },
+  { id: "changes-to-terms", title: "Changes to these terms", label: "Changes" },
   { id: "contact", title: "Contact" },
 ]
 

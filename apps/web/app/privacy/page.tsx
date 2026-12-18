@@ -14,12 +14,12 @@ const SECTIONS = [
   { id: "messages", title: "Messages Otto reads" },
   { id: "ai", title: "AI features" },
   { id: "how-we-use-it", title: "How we use it" },
-  { id: "services", title: "Services that handle data for Otto" },
+  { id: "services", title: "Services that handle data for Otto", label: "Services" },
   { id: "how-long", title: "How long we keep it" },
-  { id: "your-choices", title: "Your choices and deleting data" },
+  { id: "your-choices", title: "Your choices and deleting data", label: "Your choices" },
   { id: "analytics", title: "Analytics" },
   { id: "children", title: "Children" },
-  { id: "changes", title: "Changes to this policy" },
+  { id: "changes", title: "Changes to this policy", label: "Changes" },
   { id: "contact", title: "Contact" },
 ]
 
