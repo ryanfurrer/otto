@@ -28,7 +28,7 @@ export function SiteFooter({ analyticsNote = true }: { analyticsNote?: boolean }
         <p className="basis-full text-pretty">
           We count page visits and how features get used, to make {SITE.name} better. No cookies, no personal details,
           and we skip browsers that ask not to be tracked.{" "}
-          <Link href="/privacy" className="underline underline-offset-4 hover:text-foreground">
+          <Link href="/privacy" className="whitespace-nowrap underline underline-offset-4 hover:text-foreground">
             What we count
           </Link>
         </p>
