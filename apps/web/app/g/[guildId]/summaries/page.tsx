@@ -278,6 +278,7 @@ function ScheduleDialog({
   onOpenChange?: (open: boolean) => void
 }) {
   const { guildId } = useGuild()
+  const limits = useQuery(api.guilds.listLimits, { guildId })
   const save = useAction(api.autoSummaries.save)
   const [open, setOpen] = useControlledOpen(control)
   const [pending, setPending] = React.useState(false)
@@ -400,8 +401,10 @@ function ScheduleDialog({
                 placeholder="The summarized channel"
               />
               <FieldDescription>
-                Up to 5 channels. Leave it empty to post in the channel being summarized. Otto needs Send Messages and
-                Embed Links wherever it posts.
+                {limits?.postChannels != null &&
+                  `Up to ${limits.postChannels} ${limits.postChannels === 1 ? "channel" : "channels"}. `}
+                Leave it empty to post in the channel being summarized. Otto needs Send Messages and Embed Links
+                wherever it posts.
               </FieldDescription>
             </Field>
             <Field>

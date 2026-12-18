@@ -51,9 +51,29 @@ const VISIBILITY_SAVED: Record<LeaderboardVisibility, string> = {
   managers: "Leaderboard is managers only",
 }
 
+/**
+ * "Each summary reads up to 500 messages, each person can make one every 30
+ * seconds, and the server can make 50 a day." with the limits in force. The
+ * owner has none, so they only see the first part.
+ */
+function summaryLimits({
+  summaryCooldownSeconds: cooldown,
+  summariesPerDay: perDay,
+}: {
+  summaryCooldownSeconds: number | null
+  summariesPerDay: number | null
+}) {
+  const parts = ["each summary reads up to 500 messages"]
+  if (cooldown) parts.push(`each person can make one every ${cooldown} ${cooldown === 1 ? "second" : "seconds"}`)
+  if (perDay != null) parts.push(`the server can make ${perDay} a day`)
+  const text = parts.length > 1 ? `${parts.slice(0, -1).join(", ")}, and ${parts.at(-1)}` : parts[0]
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`
+}
+
 export default function SettingsPage() {
   const { guildId } = useGuild()
   const settings = useQuery(api.guilds.getSettings, { guildId })
+  const limits = useQuery(api.guilds.listLimits, { guildId })
   const update = useMutation(api.guilds.updateSettings)
 
   const save = async (changes: Omit<Parameters<typeof update>[0], "guildId">, message: string) => {
@@ -65,7 +85,7 @@ export default function SettingsPage() {
     }
   }
 
-  if (!settings) return <Skeleton className="h-80 max-w-2xl" />
+  if (!settings || !limits) return <Skeleton className="h-80 max-w-2xl" />
 
   return (
     <div className="flex max-w-2xl flex-col gap-10">
@@ -195,8 +215,7 @@ export default function SettingsPage() {
           </p>
           <p>
             The messages being summarized are sent to Anthropic&apos;s Claude to write the summary. Otto doesn&apos;t
-            store the messages or the summaries. Each summary reads up to 500 messages, each person can make one every
-            30 seconds, and the server can make 50 a day.
+            store the messages or the summaries. {summaryLimits(limits)}
           </p>
           <p>
             To limit who can use <code className="text-foreground">/summarize</code>, use Discord&apos;s Server Settings

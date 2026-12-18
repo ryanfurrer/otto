@@ -196,6 +196,7 @@ function StreamDialog({
   onOpenChange?: (open: boolean) => void
 }) {
   const { guildId } = useGuild()
+  const limits = useQuery(api.guilds.listLimits, { guildId })
   const add = useAction(api.streams.add)
   const update = useMutation(api.streams.update)
   const [open, setOpen] = useControlledOpen(control)
@@ -281,7 +282,11 @@ function StreamDialog({
             <Field>
               <FieldLabel htmlFor="stream-ping">Ping</FieldLabel>
               <PingRolesPicker id="stream-ping" value={pingRoleIds} onChange={setPingRoleIds} />
-              <FieldDescription>Up to 5 roles.</FieldDescription>
+              {limits?.pingRoles != null && (
+                <FieldDescription>
+                  Up to {limits.pingRoles} {limits.pingRoles === 1 ? "role" : "roles"}.
+                </FieldDescription>
+              )}
             </Field>
             <Field>
               <FieldLabel htmlFor="stream-template">Message</FieldLabel>

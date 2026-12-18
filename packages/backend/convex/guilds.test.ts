@@ -104,7 +104,11 @@ test("list limits come from the server's overrides, and the owner skips the ones
   await expect(t.query(api.guilds.listLimits, manage)).resolves.toEqual({
     trackers: 25,
     liveAlerts: 50,
+    pingRoles: 5,
     summaries: 10,
+    postChannels: 5,
+    summariesPerDay: 50,
+    summaryCooldownSeconds: 30,
     replies: 50,
   });
 
@@ -117,13 +121,21 @@ test("list limits come from the server's overrides, and the owner skips the ones
       updatedAt: 0,
     }),
   );
-  await expect(t.query(api.guilds.listLimits, manage)).resolves.toMatchObject({ summaries: 3 });
+  // A staff-set default for every server applies too, under a server's own override.
+  await t.run((ctx) =>
+    ctx.db.insert("limitOverrides", { key: "summariesPerDay", value: 80, updatedBy: "staff", updatedAt: 0 }),
+  );
+  await expect(t.query(api.guilds.listLimits, manage)).resolves.toMatchObject({ summaries: 3, summariesPerDay: 80 });
 
   vi.stubEnv("OTTO_OWNER_DISCORD_ID", "42");
   await expect(t.query(api.guilds.listLimits, manage)).resolves.toEqual({
     trackers: 25,
     liveAlerts: null,
+    pingRoles: null,
     summaries: null,
+    postChannels: null,
+    summariesPerDay: null,
+    summaryCooldownSeconds: null,
     replies: 50,
   });
 });

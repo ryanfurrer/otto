@@ -7,7 +7,7 @@ import { audit } from "./lib/audit";
 import { botMutation, fail, getGuild, managerMutation, managerQuery } from "./lib/functions";
 import { bucketForDate, bucketLabel, isValidTimezone, localDate, vWeekStart } from "./lib/periods";
 import { sourceUrl } from "./lib/streams";
-import { isOwner, limit } from "./lib/limits";
+import { isOwner, limit, type LimitKey } from "./lib/limits";
 import { leaderboardVisibility, type LeaderboardVisibility } from "./lib/visibility";
 import { MAX_TRACKERS, publicTracker } from "./trackers";
 import { vLeaderboardVisibility } from "./schema";
@@ -257,18 +257,28 @@ export const auditLog = managerQuery({
 });
 
 /**
- * How many of each list a server can have, for the "N of M" under each list.
- * `null` means no limit for this person: the owner skips the limits that
- * the backend lets them skip.
+ * The limits in force for this server and this person, for the "N of M"
+ * under each list and the limits pages mention. They're the same values the
+ * backend enforces, so a staff change shows up here. `null` means no limit
+ * for this person: the owner skips the limits that the backend lets them skip.
  */
 export const listLimits = managerQuery({
   args: {},
   handler: async (ctx, { guildId }) => {
     const owner = isOwner(ctx.actor.discordId);
+    const skippable = async (key: LimitKey) => (owner ? null : await limit(ctx, key, guildId));
     return {
       trackers: MAX_TRACKERS,
-      liveAlerts: owner ? null : await limit(ctx, "liveAlertChannels", guildId),
-      summaries: owner ? null : await limit(ctx, "schedulesPerServer", guildId),
+      liveAlerts: await skippable("liveAlertChannels"),
+      /** Roles one live alert can ping. */
+      pingRoles: await skippable("liveAlertPingRoles"),
+      summaries: await skippable("schedulesPerServer"),
+      /** Channels one scheduled summary can post in. */
+      postChannels: await skippable("schedulePostChannels"),
+      /** Summaries the server can make a day, from /summarize and the Summarize app. */
+      summariesPerDay: await skippable("summariesPerDay"),
+      /** Seconds between one person's summaries. */
+      summaryCooldownSeconds: await skippable("summaryCooldownSeconds"),
       replies: await limit(ctx, "savedRepliesPerServer", guildId),
     };
   },
