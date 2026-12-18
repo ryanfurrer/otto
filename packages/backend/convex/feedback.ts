@@ -278,8 +278,8 @@ export const cacheLabel = internalMutation({
 });
 
 /**
- * The label for a write-up's area, like "Trackers and leaderboards": the cached id, else the
- * team's label with that name, else a new one. "Other" gets no label. Undefined if it can't.
+ * The label for a write-up's area, like "Trackers and leaderboards" or "Other": the cached id,
+ * else the team's label with that name, else a new one. Undefined if it can't.
  */
 async function areaLabel(
   ctx: ActionCtx,
@@ -288,7 +288,6 @@ async function areaLabel(
   area: string,
   labels: LinearLabel[],
 ): Promise<string | undefined> {
-  if (area === "Other") return undefined;
   const name = area.toLowerCase();
   try {
     const cached = await ctx.runQuery(internal.feedback.cachedLabel, { teamId, name });

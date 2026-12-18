@@ -373,16 +373,20 @@ test("an area label the team already has is used, not made again", async () => {
   expect(apis.created[0].labelIds).toEqual(["area-label"]);
 });
 
-test("Other gets no area label", async () => {
+test("Other gets the team's Other label, like any area", async () => {
   const t = newBackend();
   await addGuild(t);
   await turnOn(t, 5);
   linearEnv();
-  const apis = fakeApis("ok", { area: "Other" });
+  // The FB team's "Other" label.
+  const other = "ed72a8ff-2b44-448f-914c-4c2196f090a6";
+  const apis = fakeApis("ok", { area: "Other", labels: [{ id: other, name: "Other" }] });
   const f = await sendFeedback(t);
   await t.action(internal.feedback.send, { id: f._id });
   expect(apis.madeLabels).toHaveLength(0);
-  expect(apis.created[0].labelIds).toBeUndefined();
+  expect(apis.created[0].labelIds).toEqual([other]);
+  const cached = await t.run((ctx) => ctx.db.query("linearLabels").collect());
+  expect(cached).toMatchObject([{ teamId: "team", name: "other", labelId: other }]);
 });
 
 test("a cached area label Linear no longer has is dropped, and the issue still goes in", async () => {
