@@ -2,6 +2,7 @@ import type { Feature } from "../core/types";
 import { feedback } from "./feedback";
 import { general } from "./general";
 import { help } from "./help";
+import { ratings } from "./ratings";
 import { reminders } from "./reminders";
 import { serverSettings } from "./settings";
 import { streamAlerts } from "./streams";
@@ -15,4 +16,4 @@ import { trackers } from "./trackers";
 // Order matters for "@Otto …" messages: the first feature whose pattern matches handles it.
 // Feedback ("@Otto bug: …") goes before summaries and reminders, so "@Otto bug: remind me is broken"
 // files a bug instead of setting a reminder.
-export const features: Feature[] = [general, help, feedback, trackers, streamAlerts, summaries, reminders, serverSettings];
+export const features: Feature[] = [general, help, feedback, trackers, streamAlerts, summaries, reminders, serverSettings, ratings];

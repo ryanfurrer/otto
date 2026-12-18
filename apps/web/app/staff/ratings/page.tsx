@@ -52,7 +52,7 @@ function usefulShare(tally: Tally) {
 }
 
 /**
- * How people rate Otto's AI replies with 👍 and 👎, per feature and prompt
+ * How people rate Otto's AI replies with its 👍 and 👎 buttons, per feature and prompt
  * version, so a worse prompt shows up next to the one it replaced.
  */
 export default function RatingsPage() {
@@ -76,7 +76,8 @@ export default function RatingsPage() {
           </EmptyMedia>
           <EmptyTitle>No ratings yet</EmptyTitle>
           <EmptyDescription>
-            Otto adds 👍 and 👎 to the summaries and AI answers it posts. Votes show up here, by UTC day.
+            Otto adds 👍 Useful and 👎 Not useful buttons to the summaries and AI answers it posts. Votes show up here,
+            by UTC day.
           </EmptyDescription>
         </EmptyHeader>
       </Empty>

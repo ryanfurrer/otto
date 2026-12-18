@@ -6,7 +6,21 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { ANSWER_PROMPT, answerMessage, SUMMARY_PROMPT, summaryMessage } from "./lib/claude";
-import { canonicalJson, promptVersion, RATING_EMOJI, voteFor, reactionPath, VOTER_DAYS } from "./lib/ratings";
+import {
+  canonicalJson,
+  parseRatingButton,
+  pressReply,
+  promptVersion,
+  RATING_BUTTON,
+  RATING_EMOJI,
+  ratingButtonRow,
+  reactionPath,
+  undoButtonId,
+  VOTER_DAYS,
+  voteFor,
+  withoutRatingRow,
+  withRatingCounts,
+} from "./lib/ratings";
 import { OLD_PROMPT, PROMPT_VERSIONS } from "./ratings";
 import { trendWeeks } from "./staff";
 import { addGuild, newBackend, signIn } from "./test.setup";
@@ -516,6 +530,177 @@ test("reactions come off in batches, and stop if the switch is turned back on", 
   await t.mutation(api.guilds.updateSettings, { guildId: "g1", bot: asAdmin, ratingReactions: true });
   await t.finishAllScheduledFunctions(vi.runAllTimers);
   expect(calls).toEqual([]);
+});
+
+// ------------------------------------------------------------ buttons
+
+function registerWithButtons(t: Backend, messageId = "m1") {
+  return t.mutation(api.ratings.register, {
+    secret: SECRET,
+    messageId,
+    guildId: "g1",
+    channelId: "c1",
+    feature: "ai answer",
+    buttons: true,
+  });
+}
+
+function press(t: Backend, userId: string, choice: "up" | "down", messageId = "m1") {
+  return t.mutation(api.ratings.press, { secret: SECRET, messageId, userId, vote: choice });
+}
+
+function setVote(t: Backend, userId: string, choice: "up" | "down" | null, messageId = "m1") {
+  return t.mutation(api.ratings.setVote, { secret: SECRET, messageId, userId, vote: choice });
+}
+
+test("pressing a button votes, and the reply and its day count it", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  expect(await t.query(api.ratings.buttonsOn, { secret: SECRET, guildId: "g1" })).toBe(true);
+  await registerWithButtons(t);
+  expect(await reply(t)).toMatchObject({ buttons: true, up: 0, down: 0 });
+
+  expect(await press(t, "u1", "up")).toEqual({ status: "counted", vote: "up", previous: null, up: 1, down: 0 });
+  expect(await press(t, "u2", "down")).toEqual({ status: "counted", vote: "down", previous: null, up: 1, down: 1 });
+  const after = await reply(t);
+  expect(after).toMatchObject({ up: 1, down: 1 });
+  expect(after?.lastDownAt).toBeDefined();
+  expect(await days(t)).toMatchObject([{ feature: "ai answer", replies: 1, up: 1, down: 1 }]);
+});
+
+test("pressing the other button switches the vote", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await registerWithButtons(t);
+  await press(t, "u1", "up");
+  expect(await press(t, "u1", "down")).toEqual({ status: "counted", vote: "down", previous: "up", up: 0, down: 1 });
+  expect(await t.run((ctx) => ctx.db.query("replyVotes").collect())).toMatchObject([{ userId: "u1", vote: "down" }]);
+  expect(await days(t)).toMatchObject([{ up: 0, down: 1 }]);
+});
+
+test("pressing the same button again takes the vote back", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await registerWithButtons(t);
+  await press(t, "u1", "up");
+  await press(t, "u2", "up");
+  expect(await press(t, "u1", "up")).toEqual({ status: "counted", vote: null, previous: "up", up: 1, down: 0 });
+  expect(await t.run((ctx) => ctx.db.query("replyVotes").collect())).toMatchObject([{ userId: "u2" }]);
+  expect(await days(t)).toMatchObject([{ replies: 1, up: 1, down: 0 }]);
+});
+
+test("Undo puts the vote back to what it was", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await registerWithButtons(t);
+  // A first vote, undone: no vote.
+  await press(t, "u1", "up");
+  expect(await setVote(t, "u1", null)).toEqual({ status: "counted", vote: null, previous: "up", up: 0, down: 0 });
+  // A switch, undone: the old vote again.
+  await press(t, "u1", "up");
+  await press(t, "u1", "down");
+  expect(await setVote(t, "u1", "up")).toEqual({ status: "counted", vote: "up", previous: "down", up: 1, down: 0 });
+  // A vote taken back, undone: it's back. Undoing twice changes nothing more.
+  await press(t, "u1", "up");
+  expect(await setVote(t, "u1", "up")).toMatchObject({ vote: "up", up: 1, down: 0 });
+  expect(await setVote(t, "u1", "up")).toMatchObject({ vote: "up", previous: "up", up: 1, down: 0 });
+  expect(await days(t)).toMatchObject([{ up: 1, down: 0 }]);
+});
+
+test("presses don't count on unrated, closed or switched-off replies", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  expect(await press(t, "u1", "up", "not-a-reply")).toEqual({ status: "unknown" });
+
+  await registerWithButtons(t, "old");
+  vi.setSystemTime(Date.now() + (VOTER_DAYS + 1) * DAY);
+  await t.mutation(internal.ratings.clearOldVoters, {});
+  expect(await press(t, "u1", "up", "old")).toEqual({ status: "closed" });
+
+  await registerWithButtons(t, "m1");
+  await press(t, "u1", "up");
+  await t.mutation(api.guilds.updateSettings, { guildId: "g1", bot: asAdmin, ratingReactions: false });
+  expect(await t.query(api.ratings.buttonsOn, { secret: SECRET, guildId: "g1" })).toBe(false);
+  expect(await press(t, "u2", "up")).toEqual({ status: "off" });
+  expect(await setVote(t, "u1", null)).toEqual({ status: "off" });
+  expect(await reply(t)).toMatchObject({ up: 1, down: 0 });
+});
+
+test("reactions on a reply with buttons aren't votes, and don't touch button votes", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await registerWithButtons(t);
+  await press(t, "u1", "up");
+  expect(await vote(t, "u2", "down")).toEqual({ counted: false });
+  await unvote(t, "u1", "up");
+  expect(await reply(t)).toMatchObject({ up: 1, down: 0 });
+  expect(await t.run((ctx) => ctx.db.query("replyVotes").collect())).toMatchObject([{ userId: "u1", vote: "up" }]);
+});
+
+test("rating button ids, labels and rows", () => {
+  expect(parseRatingButton(RATING_BUTTON.up)).toEqual({ kind: "vote", vote: "up" });
+  expect(parseRatingButton(RATING_BUTTON.down)).toEqual({ kind: "vote", vote: "down" });
+  expect(parseRatingButton(undoButtonId("123", "down"))).toEqual({ kind: "undo", messageId: "123", to: "down" });
+  expect(parseRatingButton(undoButtonId("123", null))).toEqual({ kind: "undo", messageId: "123", to: null });
+  expect(parseRatingButton("reminder:show:1")).toBeNull();
+  expect(parseRatingButton("rating:undo:abc:up")).toBeNull();
+
+  const labels = (row: ReturnType<typeof ratingButtonRow>) => row.components.map((b) => `${b.emoji.name} ${b.label}`);
+  expect(labels(ratingButtonRow())).toEqual(["👍 Useful", "👎 Not useful"]);
+  expect(labels(ratingButtonRow({ up: 3, down: 0 }))).toEqual(["👍 3", "👎 0"]);
+  expect(ratingButtonRow().components.every((b) => b.style === 2)).toBe(true);
+
+  const link = { type: 1, components: [{ type: 2, style: 5, label: "Go to the first message", url: "https://x" }] };
+  expect(withRatingCounts([link, ratingButtonRow()], { up: 1, down: 2 })).toEqual([
+    link,
+    ratingButtonRow({ up: 1, down: 2 }),
+  ]);
+  expect(withRatingCounts([link], { up: 1, down: 2 })).toEqual([link]);
+  expect(withoutRatingRow([link, ratingButtonRow()])).toEqual([link]);
+  expect(withoutRatingRow([link])).toBeNull();
+
+  expect(pressReply({ status: "counted", vote: "up", previous: null, up: 1, down: 0 })).toBe(
+    "Thanks, that helps tune Otto.",
+  );
+  expect(pressReply({ status: "counted", vote: null, previous: "up", up: 0, down: 0 })).toBe("Took your vote back.");
+  expect(pressReply({ status: "closed" })).toContain(`${VOTER_DAYS} days`);
+});
+
+/** Fake Discord for taking rating buttons off: each message has a link row and the rating row. */
+function fakeDiscordMessages({ gone = [] }: { gone?: string[] } = {}) {
+  vi.stubEnv("DISCORD_BOT_TOKEN", "test-token");
+  const calls: string[] = [];
+  const patched: Record<string, unknown> = {};
+  const link = { type: 1, components: [{ type: 2, style: 5, label: "Go to the first message", url: "https://x" }] };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit = {}) => {
+      const path = url.replace("https://discord.com/api/v10", "");
+      const method = init.method ?? "GET";
+      calls.push(`${method} ${path}`);
+      const match = /^\/channels\/[^/]+\/messages\/([^/]+)$/.exec(path);
+      if (!match) return new Response("not faked", { status: 500 });
+      if (gone.includes(match[1])) return new Response("Unknown Message", { status: 404 });
+      if (method === "GET") return Response.json({ id: match[1], components: [link, ratingButtonRow({ up: 1, down: 0 })] });
+      patched[match[1]] = JSON.parse(String(init.body));
+      return Response.json({ id: match[1] });
+    }),
+  );
+  return { calls, patched, link };
+}
+
+test("turning rating off takes the buttons off replies still open for voting, and keeps their other rows", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await registerWithButtons(t, "m1");
+  await registerWithButtons(t, "deleted");
+  const { calls, patched, link } = fakeDiscordMessages({ gone: ["deleted"] });
+
+  await t.mutation(api.guilds.updateSettings, { guildId: "g1", bot: asAdmin, ratingReactions: false });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+  expect(calls).toEqual(["GET /channels/c1/messages/m1", "PATCH /channels/c1/messages/m1", "GET /channels/c1/messages/deleted"]);
+  expect(patched).toEqual({ m1: { components: [link] } });
 });
 
 // ------------------------------------------------------------ prompt versions
