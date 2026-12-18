@@ -214,6 +214,7 @@ export const context = internalQuery({
       server: guild.name,
       timezone: guild.timezone,
       trackers: trackers.map((t) => `${t.emojiDisplay} ${t.name} (/${t.key})`),
+      liveAlertChannelId: guild.liveAlertChannelId ?? null,
     };
   },
 });
@@ -254,23 +255,25 @@ export const step = internalAction({
     try {
       const resources = await fetchGuildResources(c.guildId);
       const names = namesOf(resources);
+      const alertDefault = usableChannel(resources, data.liveAlertChannelId);
       const base = {
         server: data.server,
         timezone: data.timezone,
         channels: names.text,
         roles: names.roles,
         trackers: data.trackers,
+        liveAlertChannel: alertDefault?.name,
         questionsLeft: Math.max(0, MAX_QUESTIONS - c.questions),
         messages: c.messages,
       };
 
       const caller = { ctx, feature: "askOtto" as const, guildId: c.guildId };
       let result = await agentStep(base, caller);
-      let checked = check(result, resources);
+      let checked = check(result, resources, alertDefault?.id);
       if (checked.problem) {
         // One more try with what was wrong, like a channel that doesn't exist.
         result = await agentStep({ ...base, correction: checked.problem }, caller);
-        checked = check(result, resources);
+        checked = check(result, resources, alertDefault?.id);
       }
 
       if (result.action === "ask" && base.questionsLeft > 0) {
@@ -357,13 +360,27 @@ function finder<T extends { id: string; name: string }>(items: T[]) {
   return { one, many, missing };
 }
 
+/**
+ * The server's default channel for live alerts, when Otto can post there. A
+ * deleted channel, or one Otto can't post in, counts as no default.
+ */
+function usableChannel(resources: GuildResources, channelId: string | null) {
+  const channel = channelId ? resources.channels.find((c) => c.id === channelId) : undefined;
+  return channel?.postable ? channel : undefined;
+}
+
 const STREAM_URL = /^(https?:\/\/)?(www\.|m\.)?(twitch\.tv|youtube\.com|youtu\.be)\//i;
 
 /**
  * Turn Claude's draft (names) into create arguments (ids). `problem` says what
  * didn't check out, in words Claude or the person can act on.
  */
-function check(step: AgentStep, resources: GuildResources): { draft?: Draft; problem?: string } {
+function check(
+  step: AgentStep,
+  resources: GuildResources,
+  /** Live alerts with no channel post here (the server's default, when Otto can use it). */
+  alertChannelId?: string,
+): { draft?: Draft; problem?: string } {
   if (step.action !== "draft") return {};
   const roles = resources.roles.filter((r) => !r.managed && r.name !== "@everyone");
   const roleFinder = finder(roles);
@@ -406,7 +423,7 @@ function check(step: AgentStep, resources: GuildResources): { draft?: Draft; pro
 
   if (step.alert) {
     const a = step.alert;
-    const channelId = textFinder.one(a.channel);
+    const channelId = a.channel.trim() ? textFinder.one(a.channel) : alertChannelId;
     const pingRoleIds = roleFinder.many(a.ping_roles);
     const problem =
       missing() ?? (!STREAM_URL.test(a.url.trim()) ? "The live alert needs a Twitch or YouTube channel link." : undefined);
