@@ -93,7 +93,7 @@ const tracker: SlashCommand = {
         .addStringOption((o) =>
           o
             .setName("pattern")
-            .setDescription("Or a regular expression instead of phrases, e.g. \\bclank(a|er)s?\\b")
+            .setDescription("A regular expression to look for, with or without phrases, e.g. \\bclank(a|er)s?\\b")
             .setMaxLength(PATTERN_MAX),
         )
         .addStringOption((o) => o.setName("emoji").setDescription("Shown with its name (default: 💬)"))
@@ -120,14 +120,14 @@ const tracker: SlashCommand = {
         .addStringOption((o) =>
           o
             .setName("phrase")
-            .setDescription("Phrase trackers: every phrase to count, separated by commas")
+            .setDescription('Phrase trackers: every phrase to count, separated by commas. Type "none" to remove them.')
             .setMinLength(2)
             .setMaxLength(1100),
         )
         .addStringOption((o) =>
           o
             .setName("pattern")
-            .setDescription("Phrase trackers: a regular expression to count instead of phrases")
+            .setDescription('Phrase trackers: a regular expression to count too. Type "none" to remove it.')
             .setMaxLength(PATTERN_MAX),
         )
         .addBooleanOption((o) => o.setName("match-case").setDescription("Phrase trackers: only count exact capitalization"))
@@ -266,7 +266,8 @@ const tracker: SlashCommand = {
     const describe = (t: (typeof trackers)[number]) =>
       `${t.emojiDisplay} **${t.name}** (\`/${t.key}\`): ${t.enabled ? "on" : "**off**"}, ` +
       (t.kind === "phrase"
-        ? `${t.pattern ? `counts messages that ${matchText(t, true)}` : `counts ${t.phrases.map((p) => `"${p}"`).join(", ")}`}${t.matchCase ? " (exact case)" : ""}`
+        ? // Phrases alone read as a short list; with a pattern, as a sentence.
+          `${t.pattern ? `counts messages that ${matchText(t, true)}` : `counts ${t.phrases.map((p) => `"${p}"`).join(", ")}`}${t.matchCase ? " (exact case)" : ""}`
         : (t.emojis.length > 1 ? `counts ${t.emojis.map((e) => e.emojiDisplay).join(" ")}, ` : "") +
           (t.access === "everyone"
             ? "anyone can react"
@@ -293,14 +294,14 @@ const tracker: SlashCommand = {
       case "create-phrase": {
         const phrase = interaction.options.getString("phrase");
         const pattern = interaction.options.getString("pattern");
-        if (!phrase && !pattern) throw new UserError("Give it a phrase to look for, or a pattern.");
-        if (phrase && pattern) throw new UserError("Give it phrases or a pattern, not both.");
+        if (!phrase && !pattern) throw new UserError("Give it a phrase to look for, a pattern, or both.");
         const created = await convex().mutation(api.trackers.create, {
           ...base,
           kind: "phrase",
           name: interaction.options.getString("name", true),
           description: interaction.options.getString("description") ?? undefined,
-          ...(pattern ? { pattern } : { phrases: splitPhrases(phrase ?? "") }),
+          phrases: splitPhrases(phrase ?? ""),
+          pattern: pattern ?? undefined,
           emoji: interaction.options.getString("emoji") ?? "💬",
           matchCase: interaction.options.getBoolean("match-case") ?? false,
         });
@@ -312,7 +313,8 @@ const tracker: SlashCommand = {
         const emoji = interaction.options.getString("emoji");
         const phrase = interaction.options.getString("phrase");
         const pattern = interaction.options.getString("pattern");
-        if (phrase && pattern) throw new UserError("Give it phrases or a pattern, not both.");
+        // "none" removes them, like description. The tracker has to keep one or the other.
+        const none = (text: string | null) => text?.trim().toLowerCase() === "none";
         const description = interaction.options.getString("description");
         const updated = await convex().mutation(api.trackers.update, {
           ...base,
@@ -320,8 +322,8 @@ const tracker: SlashCommand = {
           name: interaction.options.getString("name") ?? undefined,
           description: description === null ? undefined : description.trim().toLowerCase() === "none" ? "" : description,
           ...(emoji === null ? {} : t.kind === "phrase" ? { emoji } : { emojis: splitEmojis(emoji) }),
-          phrases: phrase === null ? undefined : splitPhrases(phrase),
-          pattern: pattern ?? undefined,
+          phrases: phrase === null ? undefined : none(phrase) ? [] : splitPhrases(phrase),
+          pattern: pattern === null ? undefined : none(pattern) ? "" : pattern,
           matchCase: interaction.options.getBoolean("match-case") ?? undefined,
           access: restricted === null ? undefined : restricted ? "roles" : "everyone",
           allowSelf: interaction.options.getBoolean("allow-self") ?? undefined,
@@ -442,7 +444,7 @@ const tracker: SlashCommand = {
 
 /**
  * Ask Claude for a description and let the manager keep it, try again or
- * leave it. Only the tracker's name, emoji and phrases (or pattern) are sent.
+ * leave it. Only the tracker's name, emoji, phrases and pattern are sent.
  */
 async function suggestDescription(
   interaction: Parameters<SlashCommand["execute"]>[0],

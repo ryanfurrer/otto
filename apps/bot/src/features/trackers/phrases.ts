@@ -1,6 +1,6 @@
 /**
- * Phrase trackers: count messages that contain a phrase, like "ayo wtf", or
- * match a tracker's pattern.
+ * Phrase trackers: count messages that contain a phrase, like "ayo wtf",
+ * match a tracker's pattern, or both.
  * Matching happens here, so message text never leaves the bot; Convex only
  * hears about messages that match (or used to, after an edit or delete).
  */
@@ -29,7 +29,7 @@ function countable(message: Message) {
 }
 
 function matching(guildId: string, content: string) {
-  // One count per message, whichever phrase (or however much of the pattern) it says.
+  // One count per message, even if it says several phrases and matches the pattern too.
   return phraseTrackers(guildId).filter((t) => matchesTracker(content, t));
 }
 
