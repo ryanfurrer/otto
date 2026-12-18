@@ -250,10 +250,7 @@ export default function SettingsPage() {
             Votes help Otto&apos;s developer make the AI replies better. They only see how many people voted each way,
             never who. Otto forgets who voted after 30 days and keeps only the counts.
           </p>
-          <p>
-            Each member has one vote per reply: their latest. If Otto has Manage Messages in the channel, it takes
-            their other reaction off.
-          </p>
+          <p>Each member has one vote per reply: their latest.</p>
           <p>Turning this off stops reactions on new replies. Replies that already have them keep them.</p>
         </CardContent>
       </Card>
