@@ -12,7 +12,6 @@ import { Logout01Icon } from "@hugeicons/core-free-icons"
 import { FavoriteButton } from "@/components/app/favorite"
 import { GuildAvatar, UserAvatar } from "@/components/app/guild-avatar"
 import { TEXT_LINK } from "@/components/app/links"
-import { CARD_ACTION_BELOW_ON_PHONES } from "@/components/app/row-actions"
 import { SECTION_SCROLL_MARGIN, SectionNavLayout, type Section } from "@/components/app/section-nav"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -303,14 +302,31 @@ function DiscordAccountCard() {
 
   return (
     <Card variant="plain" id="discord" className={SECTION_SCROLL_MARGIN}>
-      <CardHeader className={CARD_ACTION_BELOW_ON_PHONES.header}>
+      <CardHeader>
         <CardTitle>Discord account</CardTitle>
         <CardDescription>
           You sign in to Otto with Discord. Your name and picture come from Discord, and update each time you sign in.
         </CardDescription>
-        <CardAction className={CARD_ACTION_BELOW_ON_PHONES.action}>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-6">
+        {/* Sign out sits with who's signed in: beside them on wide screens, under them on phones. */}
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          {me ? (
+            <div className="flex min-w-0 items-center gap-3">
+              <UserAvatar name={me.name} avatarUrl={me.avatarUrl} className="size-10" />
+              <div className="flex min-w-0 flex-col gap-1">
+                <p className="trim-y truncate text-sm font-medium">{me.name}</p>
+                {me.username && me.username !== me.name && (
+                  <p className="trim-y truncate text-sm text-muted-foreground">@{me.username}</p>
+                )}
+              </div>
+            </div>
+          ) : (
+            <Skeleton className="h-10 w-48" />
+          )}
           <Button
             variant="outline"
+            className="shrink-0 self-start sm:self-auto"
             onClick={async () => {
               await signOut()
               router.push("/")
@@ -319,22 +335,7 @@ function DiscordAccountCard() {
             <Icon icon={Logout01Icon} data-icon="inline-start" />
             Sign out
           </Button>
-        </CardAction>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-6">
-        {me ? (
-          <div className="flex items-center gap-3">
-            <UserAvatar name={me.name} avatarUrl={me.avatarUrl} className="size-10" />
-            <div className="flex min-w-0 flex-col gap-1">
-              <p className="trim-y truncate text-sm font-medium">{me.name}</p>
-              {me.username && me.username !== me.name && (
-                <p className="trim-y truncate text-sm text-muted-foreground">@{me.username}</p>
-              )}
-            </div>
-          </div>
-        ) : (
-          <Skeleton className="h-10 w-48" />
-        )}
+        </div>
         {staff?.email && (
           <p className="max-w-prose text-sm text-pretty text-muted-foreground">
             You can also sign in to the staff area with {staff.email} and your password. Change them on{" "}
