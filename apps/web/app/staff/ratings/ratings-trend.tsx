@@ -156,13 +156,10 @@ function TrendChart({ trend }: { trend: Trend }) {
   const every = Math.max(1, Math.ceil((weeks.length * 48) / Math.max(plotWidth, 1)))
   const tickWeeks = weeks.map((_, i) => i).filter((i) => (weeks.length - 1 - i) % every === 0)
 
-  // A change sits on the day it happened: a week's point is its middle (Thursday), so Monday is 3/7 of a step
-  // before it.
-  const changeX = (change: Change) => {
-    const i = weeks.indexOf(change.week)
-    const offset = (Date.parse(change.day) - Date.parse(change.week)) / 86_400_000
-    return Math.min(LEFT + plotWidth, Math.max(LEFT, x(i) + ((offset - 3) / 7) * step))
-  }
+  // A change sits on its week's point, so it reads as part of that week. Placing it on the exact day put a
+  // Tuesday change just left of the week's point, where it read as the week before. The tooltip and the table
+  // give the exact day.
+  const changeX = (change: Change) => x(weeks.indexOf(change.week))
 
   // Direct labels in the right margin, level with each line's last point, on wide screens, unless they'd sit on
   // top of each other.
