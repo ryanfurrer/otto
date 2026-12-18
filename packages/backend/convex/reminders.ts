@@ -51,6 +51,15 @@ export async function reminderPrefsFor(ctx: { db: QueryCtx["db"] }, userId: stri
   };
 }
 
+/**
+ * Whether a reminder hides its note when it goes off in a channel. Never when
+ * Otto's reply was for everyone, since the channel already saw the note then.
+ * DMs always include the note, whatever this says.
+ */
+export function hidesNote(hide: boolean, confirm: "me" | "everyone" | undefined) {
+  return hide && confirm !== "everyone";
+}
+
 /** Change some of someone's reminder settings. Returns all of them. */
 export async function saveReminderPrefs(
   ctx: { db: MutationCtx["db"] },
@@ -100,6 +109,7 @@ export const create = botMutation({
     const prefs = await reminderPrefsFor(ctx, args.userId);
     const timeZone = user?.timezone ?? guild?.timezone ?? DEFAULT_TIMEZONE;
     const deliver = args.deliver ?? prefs.deliver;
+    const confirm = args.confirm ?? prefs.confirm;
     const now = Date.now();
 
     const input = args.text ?? args.when ?? "";
@@ -133,6 +143,7 @@ export const create = botMutation({
       what,
       linkUrl: args.linkUrl,
       deliver,
+      confirm,
       dueAt: parsed.dueAt,
       createdAt: now,
     });
@@ -145,9 +156,7 @@ export const create = botMutation({
       what,
       deliver,
       /** Whether the bot should post its reply for everyone, or just for them. */
-      confirm: args.confirm ?? prefs.confirm,
-      /** Their "Hide the note" setting. It doesn't cover a reply for everyone, so the bot says so. */
-      hideNote: prefs.private,
+      confirm,
       /** Set when a clock time was read in a timezone, to show it. */
       timeZone: parsed.usedClock ? timeZone : undefined,
     };
@@ -216,7 +225,7 @@ export const get = internalQuery({
     if (!reminder) return null;
     const guild = await getGuild(ctx, reminder.guildId);
     const prefs = await reminderPrefsFor(ctx, reminder.userId);
-    return { reminder, guildName: guild?.name, private: prefs.private };
+    return { reminder, guildName: guild?.name, private: hidesNote(prefs.private, reminder.confirm) };
   },
 });
 

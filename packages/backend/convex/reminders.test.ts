@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
-import { HELD_MS } from "./reminders";
+import { HELD_MS, hidesNote } from "./reminders";
 import { addGuild, newBackend, signIn } from "./test.setup";
 
 const SECRET = "test-bot-secret";
@@ -255,14 +255,66 @@ test("the dashboard can make Otto's reply public by default, and picking in Disc
   expect((await remind(t, { confirm: "me" })).confirm).toBe("me");
 });
 
-test("Otto's reply says whether they hide the note, so the bot can say a reply for everyone still shows it", async () => {
+test("the note is hidden only when they hide it and Otto's reply was just for them", () => {
+  expect(hidesNote(true, "me")).toBe(true);
+  expect(hidesNote(true, "everyone")).toBe(false);
+  expect(hidesNote(false, "me")).toBe(false);
+  expect(hidesNote(false, "everyone")).toBe(false);
+  // Reminders set before Otto kept who saw the reply.
+  expect(hidesNote(true, undefined)).toBe(true);
+});
+
+test("a reply for everyone means the note shows when it goes off, even with Hide the note on", async () => {
   const t = newBackend();
   await addGuild(t);
-  expect(await remind(t, { confirm: "everyone" })).toMatchObject({ confirm: "everyone", hideNote: false });
   await setPrefs(t, { privateReminders: true });
-  expect(await remind(t, { confirm: "everyone" })).toMatchObject({ confirm: "everyone", hideNote: true });
-  await t.mutation(api.reminders.updatePreferences, { secret: SECRET, userId: "1000", private: false });
-  expect(await remind(t, { confirm: "everyone" })).toMatchObject({ hideNote: false });
+  const posts = fakeDiscord({ dmsOpen: true });
+  await remind(t, { deliver: "channel", confirm: "everyone" });
+  await goOff(t);
+  expect(posts).toHaveLength(1);
+  expect(posts[0].channelId).toBe("c1");
+  expect(posts[0].body.content).toContain("call the dentist");
+  expect(await t.run((ctx) => ctx.db.query("heldReminders").collect())).toEqual([]);
+});
+
+test("a reply for everyone by default shows the note too, and picking only me hides it again", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  const as = await setPrefs(t, { privateReminders: true, reminderConfirm: "everyone" });
+  // The saved hide setting is kept, just not used while the reply is for everyone.
+  expect(await as.query(api.member.settings, {})).toMatchObject({ privateReminders: true, reminderConfirm: "everyone" });
+  const posts = fakeDiscord({ dmsOpen: true });
+  await remind(t, { deliver: "channel" });
+  await goOff(t);
+  expect(posts[0].body.content).toContain("call the dentist");
+
+  await remind(t, { deliver: "channel", confirm: "me" });
+  await goOff(t);
+  expect(posts).toHaveLength(2);
+  expect(JSON.stringify(posts[1].body)).not.toContain("dentist");
+});
+
+test("a reply for everyone that falls back to the channel shows the note", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await setPrefs(t, { privateReminders: true });
+  const posts = fakeDiscord({ dmsOpen: false });
+  await remind(t, { confirm: "everyone" });
+  await goOff(t);
+  expect(posts).toHaveLength(1);
+  expect(posts[0].channelId).toBe("c1");
+  expect(posts[0].body.content).toContain("call the dentist");
+});
+
+test("a reminder set before Otto kept who saw the reply still hides its note", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await setPrefs(t, { privateReminders: true, reminderConfirm: "everyone" });
+  const posts = fakeDiscord({ dmsOpen: true });
+  const { id } = await remind(t, { deliver: "channel" });
+  await t.run((ctx) => ctx.db.patch(id, { confirm: undefined }));
+  await goOff(t);
+  expect(JSON.stringify(posts[0].body)).not.toContain("dentist");
 });
 
 // ------------------------------------------------------------ /remind settings

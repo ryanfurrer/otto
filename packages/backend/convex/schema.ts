@@ -620,6 +620,8 @@ export default defineSchema({
     /** A message to link back to, e.g. the one they replied to. */
     linkUrl: v.optional(v.string()),
     deliver: vReminderDeliver,
+    /** Who saw Otto's reply. "everyone" means the note is never hidden when it goes off. Missing = set before this was kept. */
+    confirm: v.optional(vReminderConfirm),
     dueAt: v.number(),
     createdAt: v.number(),
     scheduledId: v.optional(v.id("_scheduled_functions")),
