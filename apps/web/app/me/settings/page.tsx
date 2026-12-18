@@ -40,6 +40,8 @@ export default function MemberSettingsPage() {
   }
 
   if (!settings) return <Skeleton className="h-80" />
+  // A reply for everyone already showed the note, so it isn't hidden when it goes off either.
+  const replyForEveryone = settings.reminderConfirm === "everyone"
 
   return (
     <>
@@ -128,14 +130,17 @@ export default function MemberSettingsPage() {
       <Card>
         <CardHeader>
           <CardTitle>Reminders</CardTitle>
-          <CardDescription>For /remind, &quot;@Otto remind me&quot; and Remind me about this.</CardDescription>
+          <CardDescription>
+            For /remind, &quot;@Otto remind me&quot; and Remind me about this. Change them in Discord with /remind
+            settings.
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <FieldGroup>
             <Field>
-              <FieldLabel>Send them</FieldLabel>
+              <FieldLabel>Where they go off</FieldLabel>
               <SegmentedControl
-                aria-label="Send them"
+                aria-label="Where they go off"
                 value={settings.reminderDeliver}
                 onValueChange={(where) => {
                   if (where !== settings.reminderDeliver) {
@@ -150,27 +155,56 @@ export default function MemberSettingsPage() {
                   { value: "channel", label: "In the channel" },
                 ]}
               />
-              <FieldDescription>Used when you don&apos;t say where. You can still choose each time.</FieldDescription>
+              <FieldDescription>
+                Used when you don&apos;t pick one. If your DMs are closed, Otto uses the channel instead.
+              </FieldDescription>
             </Field>
-            <Field orientation="horizontal">
-              <FieldContent>
-                <FieldLabel htmlFor="private-reminders">Keep them private</FieldLabel>
-                <FieldDescription>
-                  In a channel, Otto just pings you and a button shows the reminder to you alone. That includes DM
-                  reminders sent there because your DMs are closed.
-                </FieldDescription>
-              </FieldContent>
-              <Switch
-                id="private-reminders"
-                checked={settings.privateReminders}
-                onCheckedChange={(on) =>
-                  void save(
-                    { privateReminders: on },
-                    on ? "Your reminders are private" : "Reminders show in the channel again"
-                  )
-                }
+            <Field>
+              <FieldLabel>Who sees Otto&apos;s reply when you set one</FieldLabel>
+              <SegmentedControl
+                aria-label="Who sees Otto's reply when you set one"
+                value={settings.reminderConfirm}
+                onValueChange={(who) => {
+                  if (who !== settings.reminderConfirm) {
+                    void save(
+                      { reminderConfirm: who },
+                      who === "everyone" ? "Otto will reply for everyone to see" : "Otto will reply just to you"
+                    )
+                  }
+                }}
+                options={[
+                  { value: "me", label: "Only me" },
+                  { value: "everyone", label: "Everyone" },
+                ]}
               />
+              <FieldDescription>
+                The reply says when Otto will remind you, with your note. You can still choose each time. &quot;@Otto
+                remind me&quot; always replies for everyone.
+              </FieldDescription>
             </Field>
+            {/* Only channel reminders hide anything. The saved value stays either way. */}
+            {settings.reminderDeliver === "channel" && (
+              <Field orientation="horizontal" data-disabled={replyForEveryone}>
+                <FieldContent>
+                  <FieldLabel htmlFor="private-reminders">Hide the note when it goes off</FieldLabel>
+                  <FieldDescription>
+                    Otto only pings you. A Show reminder button opens the note for you alone, for 3 days.
+                  </FieldDescription>
+                  {replyForEveryone && <FieldDescription>Your note is already shown when you set it.</FieldDescription>}
+                </FieldContent>
+                <Switch
+                  id="private-reminders"
+                  checked={settings.privateReminders && !replyForEveryone}
+                  disabled={replyForEveryone}
+                  onCheckedChange={(on) =>
+                    void save(
+                      { privateReminders: on },
+                      on ? "Notes stay hidden in channels" : "Notes show in channels again"
+                    )
+                  }
+                />
+              </Field>
+            )}
           </FieldGroup>
         </CardContent>
       </Card>

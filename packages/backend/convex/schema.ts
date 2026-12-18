@@ -17,6 +17,8 @@ export const vFrequency = v.union(v.literal("daily"), v.literal("weekly"));
 export const vMode = v.union(v.literal("manage"), v.literal("member"));
 /** Where a reminder goes off: by DM, or in the channel it was set in. */
 export const vReminderDeliver = v.union(v.literal("dm"), v.literal("channel"));
+/** Who sees Otto's "Okay! I'll remind you" reply to /remind and Remind me about this. */
+export const vReminderConfirm = v.union(v.literal("me"), v.literal("everyone"));
 /** Light, dark, or whatever their device uses. */
 export const vTheme = v.union(v.literal("system"), v.literal("light"), v.literal("dark"));
 
@@ -121,7 +123,7 @@ export default defineSchema({
     timezoneSource: v.optional(v.union(v.literal("device"), v.literal("chosen"), v.literal("servers"))),
     /** Left off every leaderboard, in every server. */
     hideFromLeaderboards: v.optional(v.boolean()),
-    /** Where reminders go when they don't say. Missing = by DM. */
+    /** Old home of reminder settings, read until they save new ones (see reminderPrefs). */
     reminderDeliver: v.optional(vReminderDeliver),
     /**
      * In a channel, a reminder only says "You have a reminder" with a button
@@ -633,6 +635,8 @@ export default defineSchema({
     /** A message to link back to, e.g. the one they replied to. */
     linkUrl: v.optional(v.string()),
     deliver: vReminderDeliver,
+    /** Who saw Otto's reply. "everyone" means the note is never hidden when it goes off. Missing = set before this was kept. */
+    confirm: v.optional(vReminderConfirm),
     dueAt: v.number(),
     createdAt: v.number(),
     scheduledId: v.optional(v.id("_scheduled_functions")),
@@ -643,7 +647,7 @@ export default defineSchema({
   /**
    * A private reminder that went off in a channel. The channel message only
    * pings them, and the Show button reads it from here, for them alone.
-   * Deleted a week after it went off.
+   * Deleted 3 days after it went off, along with the ping.
    */
   heldReminders: defineTable({
     userId: v.string(),
@@ -652,7 +656,25 @@ export default defineSchema({
     /** When they set it. */
     setAt: v.number(),
     expiresAt: v.number(),
+    /** The ping in the channel, deleted when this expires. */
+    channelId: v.optional(v.string()),
+    messageId: v.optional(v.string()),
   }),
+
+  /**
+   * Someone's reminder settings, by Discord id, so people who never sign in
+   * to the dashboard can set them with /remind settings too. Missing fields
+   * fall back to the old ones on their account, then to the defaults.
+   */
+  reminderPrefs: defineTable({
+    userId: v.string(),
+    /** Where reminders go when they don't say. Default: by DM. */
+    deliver: v.optional(vReminderDeliver),
+    /** Who sees Otto's reply when they set one. Default: only them. */
+    confirm: v.optional(vReminderConfirm),
+    /** In a channel, only ping them, with a Show button for the note. Default: off. */
+    private: v.optional(v.boolean()),
+  }).index("by_user", ["userId"]),
 
   // -------------------------------------------------------- member area
 
