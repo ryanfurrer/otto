@@ -119,6 +119,26 @@ switch goes last, as a child with `className="ms-2"`, labelled with the item's n
 **Paging.** A feed (newest first, read top down, like Saved messages) ends with a
 "Show more" button. A log (the audit logs) pages with Newer and Older under the table.
 
+## Images
+
+An image people might want to see bigger opens in the dashboard's viewer, not a new tab:
+`ImageLightbox` (`components/app/image-lightbox.tsx`). It's full-screen on a black scrim,
+always dark (light mode too), with the picture or video as big as fits at its own shape
+(scaled up if it's small). Arrows and the arrow keys step through a group; Esc, the close
+button or a click beside the picture closes it. On a
+phone, swipe left or right to step and down to close (not from a video's controls bar, so
+scrubbing still works); the picture follows the finger unless reduced motion is on. Its
+bottom bar keeps the old routes one click away: "Open original" and "Open in Discord".
+
+- Wrap a group (a saved message's files and embeds) in `LightboxGroup` with every image and
+  video it shows, in order. An image inside calls `useLightbox(src)` and becomes a button
+  that opens it. Videos stay playable where they are and get a "View larger" icon button
+  in their top corner (with a tooltip) that opens the viewer. The viewer plays a video when
+  you reach it, with controls, and pauses it when you step away or close.
+- An image that won't load keeps its fallback on the page, and the viewer says it didn't
+  load and points to Discord.
+- Small previews that stand for a link (an embed's thumbnail) stay links.
+
 ## Badges
 
 A badge's color means a state: `destructive` for Live, `warning` for something that needs
