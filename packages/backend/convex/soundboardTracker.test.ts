@@ -41,6 +41,9 @@ const play = (t: Backend, guildId: string, soundId: string, userId = "sam", chan
     player: { userId, username: userId, displayName: userId },
   });
 
+/** A leaderboard entry's sound breakdown. Only soundboard boards have one. */
+const soundsOf = (entry: object | undefined) => (entry && "sounds" in entry ? entry.sounds : undefined);
+
 const allTime = (t: Backend, trackerId: Id<"trackers">, userId: string) =>
   t.run((ctx) =>
     ctx.db
@@ -250,13 +253,13 @@ test("soundboard leaderboards break each person's plays down by sound", async ()
     ["maya", 1],
   ]);
   // Most played first, then other servers' sounds as one item, which still count in the total.
-  expect(board.entries[0].sounds).toEqual([
+  expect(soundsOf(board.entries[0])).toEqual([
     { id: AIRHORN, name: "airhorn", emoji: "📯", count: 3 },
     { id: BRUH, name: "bruh", emoji: "😐", count: 1 },
     { id: QUACK, name: "quack", count: 1 },
     { id: "other", name: "Other sounds", count: 2 },
   ]);
-  expect(board.entries[1].sounds).toEqual([{ id: BRUH, name: "bruh", emoji: "😐", count: 1 }]);
+  expect(soundsOf(board.entries[1])).toEqual([{ id: BRUH, name: "bruh", emoji: "😐", count: 1 }]);
   // Renamed sounds show their newest name.
   await t.mutation(api.trackers.recordSound, {
     secret: SECRET,
@@ -267,7 +270,7 @@ test("soundboard leaderboards break each person's plays down by sound", async ()
     player: { userId: "maya", username: "maya", displayName: "maya" },
   });
   const renamed = await t.query(api.leaderboards.get, { botSecret: SECRET, guildId, tracker: "dj", period: "all" });
-  expect(renamed.entries.find((e) => e.userId === "maya")?.sounds).toEqual([
+  expect(soundsOf(renamed.entries.find((e) => e.userId === "maya"))).toEqual([
     { id: BRUH, name: "bruh moment", emoji: "😐", count: 2 },
   ]);
   // Only one row per sound, however often it's played.
