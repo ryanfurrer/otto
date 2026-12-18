@@ -10,6 +10,7 @@ import { internal } from "./_generated/api";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { announceTemplate, ordinal, renderAnnouncement } from "./lib/announce";
 import { DiscordApiError, discordRequest, everyoneCanView, postMessage, userAvatarUrl } from "./lib/discord";
+import { failingChannels, notePostFailure, notePostSuccess } from "./lib/postFailures";
 import { SUMMARY_COLOR } from "./lib/summaryEmbed";
 
 export const context = internalQuery({
@@ -23,7 +24,8 @@ export const context = internalQuery({
         q.eq("trackerId", trackerId).eq("period", "all").eq("bucket", "all").eq("userId", targetId),
       )
       .unique();
-    return { tracker, count: total?.count ?? 0 };
+    const failing = await failingChannels(ctx, tracker.guildId, "announcements");
+    return { tracker, count: total?.count ?? 0, failing };
   },
 });
 
@@ -59,7 +61,7 @@ export const send = internalAction({
       targetId: args.targetId,
     });
     if (!data) return;
-    const { tracker, count } = data;
+    const { tracker, count, failing } = data;
     const announce = tracker.announce!;
 
     const template = announceTemplate(announce, args.kind);
@@ -73,6 +75,7 @@ export const send = internalAction({
       link: messageUrl,
     });
 
+    const target = { guildId: tracker.guildId, feature: "announcements" as const, channelId: announce.channelId };
     let error: string | undefined;
     try {
       // Only ever post in a channel of the tracker's own server.
@@ -91,9 +94,11 @@ export const send = internalAction({
           // Mentions inside the quote never ping (embeds don't), and neither do the template's others.
           allowed_mentions: announce.ping ? { users: [args.targetId] } : { parse: [] },
         });
+        await notePostSuccess(ctx, target, failing);
       }
     } catch (e) {
       console.error("Announcement failed", e);
+      await notePostFailure(ctx, target, e);
       error = failure(e);
     }
     await ctx.runMutation(internal.announcements.setError, { trackerId: args.trackerId, error });
