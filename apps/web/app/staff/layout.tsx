@@ -147,11 +147,7 @@ function Frame({ children }: { children: React.ReactNode }) {
   useMode("staff")
   const { isAuthenticated } = useConvexAuth()
   return (
-    <div
-      data-mode="member"
-      data-area="staff"
-      className="relative flex min-h-svh items-center justify-center bg-background px-4 py-10"
-    >
+    <div data-mode="member" className="relative flex min-h-svh items-center justify-center bg-background px-4 py-10">
       {isAuthenticated && (
         <div className="absolute top-3 right-4">
           <UserMenu />

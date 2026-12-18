@@ -208,23 +208,6 @@
     --sidebar-ring: oklch(0.556 0 0);
 }
 
-/*
- * The Otto staff area in dark mode: the member grays, lifted off near-black.
- * The page sits at L 0.205 and each surface on it a step lighter. Set by
- * data-area="staff" next to data-mode="member".
- */
-.dark[data-area="staff"],
-.dark [data-area="staff"] {
-    --background: oklch(0.205 0 0);
-    --card: oklch(0.24 0 0);
-    --popover: oklch(0.255 0 0);
-    --secondary: oklch(0.29 0 0);
-    --muted: oklch(0.29 0 0);
-    --accent: oklch(0.31 0 0);
-    --sidebar: oklch(0.225 0 0);
-    --sidebar-accent: oklch(0.3 0 0);
-}
-
 @layer base {
   * {
     @apply border-border outline-ring/50;

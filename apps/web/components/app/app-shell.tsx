@@ -107,11 +107,7 @@ export function AppShell({
           : "/"
 
   return (
-    <div
-      data-mode={mode === "manage" ? undefined : "member"}
-      data-area={mode === "staff" ? "staff" : undefined}
-      className="contents"
-    >
+    <div data-mode={mode === "manage" ? undefined : "member"} className="contents">
       <SidebarProvider>
         <AppSidebar
           tabs={mode === "staff" ? undefined : <ModeTabs mode={mode} guildId={guildId} />}
