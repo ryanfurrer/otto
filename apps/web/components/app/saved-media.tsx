@@ -15,6 +15,7 @@ import {
 } from "@hugeicons/core-free-icons"
 
 import { DiscordMarkdown, type MentionNames } from "@/components/app/discord-markdown"
+import { type LightboxMedia, useLightbox } from "@/components/app/image-lightbox"
 import { Button } from "@/components/ui/button"
 import { Icon } from "@/components/ui/icon"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -108,7 +109,10 @@ function mediaBox(media: { width?: number; height?: number }): {
   }
 }
 
-/** An image, linked to the full-size file. Shows `fallback` if it won't load. */
+/**
+ * An image. Inside a `LightboxGroup` it opens in the viewer; otherwise it's
+ * linked to the full-size file. Shows `fallback` if it won't load.
+ */
 function MediaImage({
   media,
   alt,
@@ -121,19 +125,36 @@ function MediaImage({
   fallback: React.ReactNode
 }) {
   const [broken, setBroken] = React.useState(false)
+  const view = useLightbox(source(media))
   if (broken) return fallback
+  const image = (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={source(media)}
+      width={media.width}
+      height={media.height}
+      alt={alt}
+      loading="lazy"
+      onError={() => setBroken(true)}
+      {...mediaBox(media)}
+    />
+  )
+  if (view) {
+    return (
+      <button
+        type="button"
+        onClick={view}
+        aria-label={alt ? `View ${alt}` : "View image"}
+        aria-haspopup="dialog"
+        className="block max-w-full cursor-zoom-in rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        {image}
+      </button>
+    )
+  }
   return (
     <a href={href ?? media.url} target="_blank" rel="noreferrer" className="block max-w-full">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={source(media)}
-        width={media.width}
-        height={media.height}
-        alt={alt}
-        loading="lazy"
-        onError={() => setBroken(true)}
-        {...mediaBox(media)}
-      />
+      {image}
     </a>
   )
 }
@@ -167,6 +188,45 @@ function MediaVideo({
 function Waiting({ media }: { media: { width?: number; height?: number } }) {
   const box = mediaBox(media)
   return <Skeleton className={cn("max-w-full rounded-lg", !box.style && "size-48")} style={box.style} />
+}
+
+/**
+ * Every image and video the board shows for a message, in the order it shows
+ * them, for the viewer. It follows the same rules as `SavedFiles` and `Embed`;
+ * one it misses just opens its link instead of the viewer.
+ */
+export function savedMedia(item: Saved, ctx: MediaContext): LightboxMedia[] {
+  const list: LightboxMedia[] = []
+  const add = (media: Media, kind: "image" | "video" | "gifv", label: string) => {
+    if (linkState(media, ctx) !== "show") return
+    list.push({
+      kind: kind === "image" ? "image" : "video",
+      src: source(media),
+      original: media.url,
+      label,
+      width: media.width,
+      height: media.height,
+      loop: kind === "gifv",
+    })
+  }
+
+  for (const file of item.files) {
+    if ((file.kind === "image" || file.kind === "video") && file.url) add({ ...file, url: file.url }, file.kind, file.name)
+  }
+  for (const embed of item.embeds) {
+    const picture = embed.image ?? embed.thumbnail
+    const hasText = !!(embed.title || embed.description || embed.authorName || embed.footerText)
+    const label = embed.title ?? embed.providerName ?? "Image"
+    if (embed.type === "image" && picture) add(picture, "image", label)
+    else if ((embed.type === "gifv" || embed.type === "video") && embed.video && playable(embed.video.url) && !hasText) {
+      add(embed.video, embed.type, embed.title ?? (embed.type === "gifv" ? "GIF" : "Video"))
+    } else if (hasText || embed.providerName) {
+      if (youtubePlayer(embed)) continue
+      if (embed.video && playable(embed.video.url)) add(embed.video, "video", embed.title ?? "Video")
+      else if (embed.image) add(embed.image, "image", label)
+    } else if (!embed.url && picture) add(picture, "image", label)
+  }
+  return list
 }
 
 const FILE_ICONS = { image: Image01Icon, video: Video01Icon, audio: MusicNote01Icon, file: File01Icon }
