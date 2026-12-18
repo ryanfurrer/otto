@@ -12,6 +12,8 @@ import { BrandSection } from "../parts"
 type Asset = {
   name: string
   file: string
+  /** Where it's served, when it isn't public/brand/. */
+  src?: string
   /** Shown under the name, like "640 × 640 PNG, transparent". */
   format: string
   use: string
@@ -25,6 +27,8 @@ const ASSETS: Asset[] = [
   {
     name: "Logo",
     file: "otto-logo.png",
+    // The same file the site uses as its logo, so there's only one copy.
+    src: "/otto-logo.png",
     format: "640 × 640 PNG, transparent",
     use: "Websites, posts and anywhere the mascot sits on your own background.",
     preview: 120,
@@ -59,9 +63,19 @@ const FAVICON_PNGS = [16, 32, 48, 64]
 const CHECKERBOARD =
   "bg-[repeating-conic-gradient(var(--color-muted)_0_25%,transparent_0_50%)] bg-size-[16px_16px] bg-background"
 
-function Download({ file, size = "sm", children }: { file: string; size?: "xs" | "sm"; children: React.ReactNode }) {
+function Download({
+  file,
+  src = `/brand/${file}`,
+  size = "sm",
+  children,
+}: {
+  file: string
+  src?: string
+  size?: "xs" | "sm"
+  children: React.ReactNode
+}) {
   return (
-    <Button variant="outline" size={size} render={<a href={`/brand/${file}`} download={file} />}>
+    <Button variant="outline" size={size} render={<a href={src} download={file} />}>
       <Icon icon={Download04Icon} data-icon="inline-start" />
       {children}
     </Button>
@@ -88,7 +102,7 @@ export default function BrandAssets() {
                 )}
               >
                 <Image
-                  src={`/brand/${asset.file}`}
+                  src={asset.src ?? `/brand/${asset.file}`}
                   alt=""
                   width={asset.preview}
                   height={asset.preview}
@@ -101,7 +115,9 @@ export default function BrandAssets() {
                 <p className="trim-y text-sm text-pretty text-muted-foreground">{asset.use}</p>
               </div>
               <div>
-                <Download file={asset.file}>Download</Download>
+                <Download file={asset.file} src={asset.src}>
+                  Download
+                </Download>
               </div>
             </div>
           ))}

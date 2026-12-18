@@ -274,7 +274,12 @@ export default function Landing() {
       </main>
 
       <footer className="flex flex-wrap justify-between gap-2 border-t px-4 py-6 text-sm text-muted-foreground md:px-8">
-        <span>{SITE.name}</span>
+        <span className="flex gap-4">
+          <span>{SITE.name}</span>
+          <Link href="/brand" className="underline-offset-4 hover:text-foreground hover:underline">
+            Brand
+          </Link>
+        </span>
         <span>Not affiliated with Discord, Twitch or YouTube.</span>
       </footer>
     </div>
