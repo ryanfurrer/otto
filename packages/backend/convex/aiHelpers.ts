@@ -9,7 +9,7 @@ import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
 import { buildTrackerPattern, claudeConfigured, suggestTriggers, writeTrackerDescription, type BuiltPattern } from "./lib/claude";
 import { PATTERN_MAX, PATTERN_REQUEST_MAX } from "./lib/pattern";
-import { cleanTriggers, normalizeForMatch, REPLY_LIMITS } from "./lib/replies";
+import { cleanTriggers, normalizeForMatch, REPLY_LIMITS, sliceUnits } from "./lib/replies";
 import { fail, managerAction } from "./lib/functions";
 import { isOwner, limit } from "./lib/limits";
 import { countUse } from "./lib/usage";
@@ -92,8 +92,8 @@ export const replyTriggers = managerAction({
   },
   handler: async (ctx, args): Promise<{ phrases: string[] }> => {
     if (!claudeConfigured()) fail("NOT_CONFIGURED", "AI helpers aren't set up on this bot.");
-    const name = args.name.trim().slice(0, REPLY_LIMITS.name);
-    const reply = args.reply.trim().slice(0, REPLY_LIMITS.reply);
+    const name = sliceUnits(args.name.trim(), REPLY_LIMITS.name);
+    const reply = sliceUnits(args.reply.trim(), REPLY_LIMITS.reply);
     if (!name && !reply) fail("INVALID", "Write the reply first, so the AI knows what it's about.");
     await ctx.runMutation(internal.aiHelpers.reserve, { guildId: args.guildId, userId: ctx.actor.discordId });
     const current = cleanTriggers(args.current);
