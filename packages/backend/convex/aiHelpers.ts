@@ -1,7 +1,7 @@
 /**
  * Small AI helpers for managers, starting with "Write with AI" for tracker
  * descriptions (dashboard and /tracker describe). Only the tracker's name,
- * emoji and phrases (or pattern) go to Claude; no members' messages. Limited per server
+ * emoji, phrases and pattern go to Claude; no members' messages. Limited per server
  * and per person, separately from summaries.
  */
 import { v } from "convex/values";
@@ -62,7 +62,7 @@ export const trackerDescription = managerAction({
     kind: v.union(v.literal("reaction"), v.literal("phrase")),
     emojis: v.array(v.string()),
     phrases: v.array(v.string()),
-    /** Phrase trackers in pattern mode. */
+    /** Phrase trackers: their pattern, if they have one. */
     pattern: v.optional(v.string()),
     current: v.optional(v.string()),
   },

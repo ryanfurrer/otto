@@ -222,7 +222,7 @@ export async function writeTrackerDescription(tracker: {
   kind: "reaction" | "phrase";
   emojis: string[];
   phrases: string[];
-  /** Phrase trackers in pattern mode: the regular expression it looks for instead of phrases. */
+  /** Phrase trackers: a regular expression it looks for, beside or instead of phrases. */
   pattern?: string;
   /** What it says now, so a second try comes out different. */
   current?: string;
@@ -230,7 +230,12 @@ export async function writeTrackerDescription(tracker: {
   const client = new Anthropic({ apiKey: requireEnv("ANTHROPIC_API_KEY"), maxRetries: 2, timeout: 30_000 });
   const counts =
     tracker.kind === "phrase"
-      ? `messages that ${tracker.pattern ? `match the regular expression /${tracker.pattern}/` : `say ${tracker.phrases.map((p) => JSON.stringify(p)).join(" or ")}`} (shown with ${tracker.emojis[0] ?? "no emoji"})`
+      ? `messages that ${[
+          tracker.phrases.length > 0 ? `say ${tracker.phrases.map((p) => JSON.stringify(p)).join(" or ")}` : "",
+          tracker.pattern ? `match the regular expression /${tracker.pattern}/` : "",
+        ]
+          .filter(Boolean)
+          .join(", or ")} (shown with ${tracker.emojis[0] ?? "no emoji"})`
       : `reactions with ${tracker.emojis.join(" or ")}`;
   const lines = [`Tracker name: ${tracker.name}`, `Counts: ${counts}`];
   if (tracker.current) lines.push(`Its description now (write a different one): ${tracker.current}`);

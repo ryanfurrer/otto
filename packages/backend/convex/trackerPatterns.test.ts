@@ -1,6 +1,6 @@
 /**
- * Phrase trackers in pattern mode: saving a pattern (checked for safety),
- * switching between phrases and a pattern, and "Build with AI".
+ * Phrase trackers with a pattern: saving one (checked for safety), phrases
+ * and a pattern together, and "Build with AI".
  */
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
@@ -21,7 +21,7 @@ const bot = { secret: SECRET, userId: "manager", isAdmin: true, roleIds: [] };
 const createPattern = (t: Backend, pattern: string, name = "Clanker") =>
   t.mutation(api.trackers.create, { guildId: "g1", bot, kind: "phrase", name, emoji: "🤖", pattern });
 
-test("a pattern tracker saves the pattern and no phrases", async () => {
+test("a tracker with only a pattern saves the pattern and no phrases", async () => {
   const t = newBackend();
   await addGuild(t);
   const tracker = await createPattern(t, "  \\bclank(a|er)s?\\b ");
@@ -47,20 +47,51 @@ test("unsafe, broken and too-broad patterns are refused", async () => {
   expect(await t.run((ctx) => ctx.db.query("trackers").collect())).toHaveLength(0);
 });
 
-test("phrases and a pattern can't both be given", async () => {
+test("a tracker can have phrases and a pattern together", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  const made = await t.mutation(api.trackers.create, {
+    guildId: "g1",
+    bot,
+    kind: "phrase",
+    name: "Both",
+    emoji: "🤖",
+    phrases: ["clanker"],
+    pattern: "\\bclanka\\b",
+  });
+  expect(made).toMatchObject({ phrases: ["clanker"], pattern: "\\bclanka\\b" });
+  const live = await t.query(api.trackers.liveForBot, { secret: SECRET });
+  expect(live[0].trackers[0]).toMatchObject({ phrases: ["clanker"], pattern: "\\bclanka\\b" });
+  const log = await t.run((ctx) => ctx.db.query("auditLog").collect());
+  expect(log.at(-1)?.details).toBe('🤖 Both ("clanker", /\\bclanka\\b/)');
+});
+
+test("a phrase tracker needs a phrase or a pattern", async () => {
   const t = newBackend();
   await addGuild(t);
   await expect(
-    t.mutation(api.trackers.create, {
-      guildId: "g1",
-      bot,
-      kind: "phrase",
-      name: "Both",
-      emoji: "🤖",
-      phrases: ["clanker"],
-      pattern: "\\bclanka\\b",
-    }),
-  ).rejects.toThrow(/not both/);
+    t.mutation(api.trackers.create, { guildId: "g1", bot, kind: "phrase", name: "Empty", emoji: "🤖", phrases: [] }),
+  ).rejects.toThrow(/need a phrase or a pattern/);
+  await expect(
+    t.mutation(api.trackers.create, { guildId: "g1", bot, kind: "phrase", name: "Empty", emoji: "🤖", pattern: "  " }),
+  ).rejects.toThrow(/need a phrase or a pattern/);
+
+  // Removing the only thing it looks for is refused too.
+  const onlyPhrases = await t.mutation(api.trackers.create, {
+    guildId: "g1",
+    bot,
+    kind: "phrase",
+    name: "Phrases",
+    emoji: "🤖",
+    phrases: ["ayo wtf"],
+  });
+  await expect(
+    t.mutation(api.trackers.update, { guildId: "g1", bot, trackerId: onlyPhrases._id, phrases: [] }),
+  ).rejects.toThrow(/need a phrase or a pattern/);
+  const onlyPattern = await createPattern(t, "\\bbru+h\\b", "Bruh");
+  await expect(
+    t.mutation(api.trackers.update, { guildId: "g1", bot, trackerId: onlyPattern._id, pattern: "" }),
+  ).rejects.toThrow(/need a phrase or a pattern/);
 });
 
 test("two trackers can't use the same pattern", async () => {
@@ -70,7 +101,7 @@ test("two trackers can't use the same pattern", async () => {
   await expect(createPattern(t, "\\bbru+h\\b", "Bruh 2")).rejects.toThrow(/Bruh.*already looks for that pattern/);
 });
 
-test("editing switches between phrases and a pattern", async () => {
+test("editing adds and removes the pattern and the phrases separately", async () => {
   const t = newBackend();
   await addGuild(t);
   const made = await t.mutation(api.trackers.create, {
@@ -83,16 +114,14 @@ test("editing switches between phrases and a pattern", async () => {
   });
   expect(made.pattern).toBeNull();
 
-  const toPattern = await t.mutation(api.trackers.update, {
+  // Adding a pattern keeps the phrases.
+  const withPattern = await t.mutation(api.trackers.update, {
     guildId: "g1",
     bot,
     trackerId: made._id,
     pattern: "\\bclank(a|er)s?\\b",
   });
-  expect(toPattern).toMatchObject({ pattern: "\\bclank(a|er)s?\\b", phrases: [] });
-  const stored = await t.run((ctx) => ctx.db.get(made._id));
-  expect(stored?.phrase).toBeUndefined();
-  expect(stored?.extraPhrases).toBeUndefined();
+  expect(withPattern).toMatchObject({ pattern: "\\bclank(a|er)s?\\b", phrases: ["clanker", "clanka"] });
 
   // An unsafe edit changes nothing.
   await expect(
@@ -100,17 +129,23 @@ test("editing switches between phrases and a pattern", async () => {
   ).rejects.toThrow(/repeat a group/);
   expect((await t.run((ctx) => ctx.db.get(made._id)))?.pattern).toBe("\\bclank(a|er)s?\\b");
 
-  const back = await t.mutation(api.trackers.update, {
-    guildId: "g1",
-    bot,
-    trackerId: made._id,
-    phrases: ["clanker"],
-  });
+  // Removing the phrases leaves only the pattern.
+  const patternOnly = await t.mutation(api.trackers.update, { guildId: "g1", bot, trackerId: made._id, phrases: [] });
+  expect(patternOnly).toMatchObject({ pattern: "\\bclank(a|er)s?\\b", phrases: [] });
+  const stored = await t.run((ctx) => ctx.db.get(made._id));
+  expect(stored?.phrase).toBeUndefined();
+  expect(stored?.extraPhrases).toBeUndefined();
+
+  // Phrases back, then the pattern removed.
+  await t.mutation(api.trackers.update, { guildId: "g1", bot, trackerId: made._id, phrases: ["clanker"] });
+  const back = await t.mutation(api.trackers.update, { guildId: "g1", bot, trackerId: made._id, pattern: "" });
   expect(back).toMatchObject({ pattern: null, phrases: ["clanker"] });
 
   const notes = (await t.run((ctx) => ctx.db.query("auditLog").collect())).map((row) => row.details);
   expect(notes).toContain("Clanker: pattern → /\\bclank(a|er)s?\\b/");
+  expect(notes).toContain("Clanker: phrases removed");
   expect(notes).toContain('Clanker: phrase → "clanker"');
+  expect(notes).toContain("Clanker: pattern removed");
 });
 
 test("changing match case checks the pattern again", async () => {

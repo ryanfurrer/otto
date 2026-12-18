@@ -1,11 +1,13 @@
 /**
- * Pattern mode for phrase trackers: a regular expression instead of a list of
- * phrases, for things like "clanka, clanker and their plurals". Shared by the
+ * Patterns for phrase trackers: a regular expression to look for, beside or
+ * instead of a list of phrases, for things like "clanka, clanker and their
+ * plurals". Shared by the
  * backend (saving, backfills), the bot (live messages) and the dashboard (the
  * live tester), so all three agree on what counts. No server imports.
  *
  * Like phrases, a pattern counts once per message, however many times it
- * matches. Case is ignored unless the tracker's `matchCase` is set.
+ * matches. A message that says a phrase and matches the pattern still counts
+ * once. Case is ignored unless the tracker's `matchCase` is set.
  *
  * Safety. JavaScript regular expressions can't be stopped once they start, and
  * one slow pattern would freeze the bot for every server. So a pattern is
@@ -92,13 +94,16 @@ export function matchesPattern(text: string, pattern: string, matchCase = false)
   }
 }
 
-/** What a phrase tracker looks for: its phrases, or a pattern instead. */
+/** What a phrase tracker looks for: its phrases, a pattern, or both. */
 export type TrackerMatch = { phrases: string[]; pattern?: string | null; matchCase: boolean };
 
-/** Whether a message counts for a phrase tracker: once per message, whichever way it matches. */
+/**
+ * Whether a message counts for a phrase tracker: if it says any phrase or
+ * matches the pattern. Once per message, however many of them it matches.
+ */
 export function matchesTracker(text: string, tracker: TrackerMatch): boolean {
-  if (tracker.pattern) return matchesPattern(text, tracker.pattern, tracker.matchCase);
-  return tracker.phrases.some((phrase) => phraseRegex(phrase, tracker.matchCase).test(text));
+  if (tracker.phrases.some((phrase) => phraseRegex(phrase, tracker.matchCase).test(text))) return true;
+  return !!tracker.pattern && matchesPattern(text, tracker.pattern, tracker.matchCase);
 }
 
 // ------------------------------------------------------------ parsing
@@ -344,12 +349,15 @@ function givesNothingBack(seq: Seq, index: number, topLevel: boolean, matchCase:
 
 /**
  * A phrase tracker's rule in a sentence, after "messages that": `say "ayo wtf"
- * or "bruh"`, or `match /clank(a|er)s?/`. In Discord the pattern goes in code
- * formatting, so its symbols aren't read as markdown.
+ * or "bruh"`, `match /clank(a|er)s?/`, or both: `say "bruh", or match /…/`.
+ * In Discord the pattern goes in code formatting, so its symbols aren't read
+ * as markdown.
  */
 export function matchText(tracker: { phrases: string[]; pattern?: string | null }, discord = false): string {
+  const parts: string[] = [];
+  if (tracker.phrases.length > 0) parts.push(`say ${tracker.phrases.map((p) => `"${p}"`).join(" or ")}`);
   if (tracker.pattern) {
-    return discord ? `match \`${tracker.pattern.replace(/`/g, "'")}\`` : `match /${tracker.pattern}/`;
+    parts.push(discord ? `match \`${tracker.pattern.replace(/`/g, "'")}\`` : `match /${tracker.pattern}/`);
   }
-  return `say ${tracker.phrases.map((p) => `"${p}"`).join(" or ")}`;
+  return parts.join(", or ");
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { checkPattern, matchesPattern, matchesTracker, MATCH_TEXT_MAX } from "./pattern";
+import { checkPattern, matchesPattern, matchesTracker, matchText, MATCH_TEXT_MAX } from "./pattern";
 
 const ok = (pattern: string, matchCase = false) => {
   const result = checkPattern(pattern, matchCase);
@@ -97,9 +97,25 @@ describe("matching", () => {
     expect(said("clankerific")).toBe(false);
   });
 
-  test("a pattern replaces the phrases", () => {
-    expect(matchesTracker("ayo wtf", { phrases: ["ayo wtf"], pattern: "\\bbruh\\b", matchCase: false })).toBe(false);
+  test("a message counts if it says a phrase or matches the pattern", () => {
+    const both = { phrases: ["ayo wtf"], pattern: "\\bbru+h\\b", matchCase: false };
+    expect(matchesTracker("ayo wtf", both)).toBe(true);
+    expect(matchesTracker("bruuuh", both)).toBe(true);
+    // Both at once is still one message: a yes, not a count of two.
+    expect(matchesTracker("ayo wtf bruh", both)).toBe(true);
+    expect(matchesTracker("hello", both)).toBe(false);
+    // Only phrases, or only a pattern.
     expect(matchesTracker("ayo wtf", { phrases: ["ayo wtf"], pattern: null, matchCase: false })).toBe(true);
+    expect(matchesTracker("bruh", { phrases: ["ayo wtf"], pattern: null, matchCase: false })).toBe(false);
+    expect(matchesTracker("bruh", { phrases: [], pattern: "\\bbru+h\\b", matchCase: false })).toBe(true);
+    expect(matchesTracker("ayo wtf", { phrases: [], pattern: "\\bbru+h\\b", matchCase: false })).toBe(false);
+  });
+
+  test("matchText says the phrases, the pattern, or both", () => {
+    expect(matchText({ phrases: ["ayo wtf", "bruh"] })).toBe('say "ayo wtf" or "bruh"');
+    expect(matchText({ phrases: [], pattern: "bru+h" })).toBe("match /bru+h/");
+    expect(matchText({ phrases: ["ayo wtf"], pattern: "bru+h" })).toBe('say "ayo wtf", or match /bru+h/');
+    expect(matchText({ phrases: ["ayo wtf"], pattern: "bru+h" }, true)).toBe('say "ayo wtf", or match `bru+h`');
   });
 
   test("a broken pattern counts nothing instead of throwing", () => {
