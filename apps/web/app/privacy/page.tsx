@@ -136,8 +136,8 @@ export default function PrivacyPage() {
           <li>
             <Lead>Running records.</Lead>
             Who used an AI feature and when (for limits), how often each command is used across all servers (counts
-            only, no people or servers), AI costs per server (never the text), and channels where {SITE.name}
-            couldn&apos;t post.
+            only, no people or servers), AI costs per server (never the text), and channels where{" "}
+            {SITE.name} couldn&apos;t post.
           </li>
         </LegalList>
       </LegalSection>
