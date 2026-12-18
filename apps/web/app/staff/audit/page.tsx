@@ -22,6 +22,7 @@ const ACTIONS: Record<string, string> = {
   "staff.remove": "Removed staff",
   "staff.code": "Made a new setup code",
   "staff.setup": "Set up sign-in",
+  "linear.create": "Filed a Linear issue",
 }
 
 /** Everything changed in the staff area, newest first, 25 to a page. Same shape as a server's audit log. */
@@ -38,7 +39,7 @@ export default function StaffAuditPage() {
             <Icon icon={Clock01Icon} />
           </EmptyMedia>
           <EmptyTitle>Nothing yet</EmptyTitle>
-          <EmptyDescription>Changes to limits and staff show up here.</EmptyDescription>
+          <EmptyDescription>Changes to limits and staff, and issues filed from Issues, show up here.</EmptyDescription>
         </EmptyHeader>
       </Empty>
     )
