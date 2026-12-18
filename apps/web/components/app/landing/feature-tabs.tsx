@@ -244,6 +244,8 @@ const FEATURES: Feature[] = [
 /**
  * What Otto does, one tab per feature: a short pitch on one side and an
  * example of it in Discord on the other. On phones the tabs scroll sideways.
+ * The panel area keeps the height of the tallest panel, so switching tabs
+ * doesn't move the rest of the page.
  */
 export function FeatureTabs() {
   const [tab, setTab] = React.useState(FEATURES[0].value)
@@ -260,36 +262,43 @@ export function FeatureTabs() {
           ))}
         </TabsList>
       </ScrollRow>
-      {FEATURES.map((feature) => (
-        <TabsContent
-          key={feature.value}
-          value={feature.value}
-          className="grid items-start gap-8 text-base motion-safe:animate-in motion-safe:duration-300 motion-safe:fade-in md:grid-cols-2 md:gap-12"
-        >
-          <div className="flex flex-col gap-6">
-            <div className="flex flex-col gap-3">
-              <h3 className="text-xl font-semibold tracking-tight text-balance">{feature.title}</h3>
-              <p className="max-w-prose text-pretty text-muted-foreground">{feature.body}</p>
+      {/* Every panel stays mounted in the same grid cell, so the tallest one sets the height and the page
+          below doesn't jump when the tab changes. Inactive panels are inert (Base UI), so they're hidden from
+          screen readers and can't take focus, and invisible here. */}
+      <div className="grid grid-cols-1">
+        {FEATURES.map((feature) => (
+          <TabsContent
+            key={feature.value}
+            value={feature.value}
+            keepMounted
+            hidden={false}
+            className="col-start-1 row-start-1 grid min-w-0 items-start gap-8 text-base inert:invisible not-inert:motion-safe:animate-in not-inert:motion-safe:duration-300 not-inert:motion-safe:fade-in md:grid-cols-2 md:gap-12"
+          >
+            <div className="flex flex-col gap-6">
+              <div className="flex flex-col gap-3">
+                <h3 className="text-xl font-semibold tracking-tight text-balance">{feature.title}</h3>
+                <p className="max-w-prose text-pretty text-muted-foreground">{feature.body}</p>
+              </div>
+              <ul className="flex flex-col gap-3 text-sm">
+                {feature.points.map((point, index) => (
+                  <li key={index} className="flex gap-3">
+                    <span aria-hidden className="mt-2 size-1.5 shrink-0 bg-foreground/40" />
+                    <span className="text-pretty">{point}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="flex flex-wrap gap-2">
+                {feature.commands.map((command) => (
+                  <Badge key={command} variant="outline" className="font-mono">
+                    {command}
+                  </Badge>
+                ))}
+              </div>
             </div>
-            <ul className="flex flex-col gap-3 text-sm">
-              {feature.points.map((point, index) => (
-                <li key={index} className="flex gap-3">
-                  <span aria-hidden className="mt-2 size-1.5 shrink-0 bg-foreground/40" />
-                  <span className="text-pretty">{point}</span>
-                </li>
-              ))}
-            </ul>
-            <div className="flex flex-wrap gap-2">
-              {feature.commands.map((command) => (
-                <Badge key={command} variant="outline" className="font-mono">
-                  {command}
-                </Badge>
-              ))}
-            </div>
-          </div>
-          {feature.preview}
-        </TabsContent>
-      ))}
+            {feature.preview}
+          </TabsContent>
+        ))}
+      </div>
     </Tabs>
   )
 }
