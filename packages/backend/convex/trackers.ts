@@ -663,6 +663,16 @@ export function eachEmoji(emojis: string[], n: number): EmojiDeltas {
 
 type EmojiCount = { emoji: string; count: number };
 
+/** Changes to a row's per-sound counts, by sound id (or OTHER_SOUNDS). */
+export type SoundDeltas = Record<string, number>;
+
+/** Apply deltas to a row's per-sound counts, dropping any that reach zero. */
+function applySoundDeltas(current: { id: string; count: number }[], deltas: SoundDeltas) {
+  const counts = new Map(current.map((s) => [s.id, s.count]));
+  for (const [id, delta] of Object.entries(deltas)) counts.set(id, (counts.get(id) ?? 0) + delta);
+  return [...counts].filter(([, count]) => count > 0).map(([id, count]) => ({ id, count }));
+}
+
 /** Apply deltas to a row's per-emoji counts, dropping any that reach zero. */
 export function applyEmojiDeltas(current: EmojiCount[], deltas: EmojiDeltas): EmojiCount[] {
   const counts = new Map(current.map((e) => [e.emoji, e.count]));
@@ -671,9 +681,10 @@ export function applyEmojiDeltas(current: EmojiCount[], deltas: EmojiDeltas): Em
 }
 
 /**
- * Change someone's leaderboard rows: `delta` to the count, and `emojis` to the
- * per-emoji breakdown (reaction trackers). A delta of 0 changes just the
- * breakdown, for an emoji added to or taken off an already counted reaction.
+ * Change someone's leaderboard rows: `delta` to the count, `emojis` to the
+ * per-emoji breakdown (reaction trackers), and `sounds` to the per-sound one
+ * (soundboard trackers). A delta of 0 changes just the breakdown, for an
+ * emoji added to or taken off an already counted reaction.
  */
 export async function adjustTotals(
   ctx: MutationCtx,
@@ -683,8 +694,10 @@ export async function adjustTotals(
   buckets: Bucket[],
   delta: number,
   emojis: EmojiDeltas = {},
+  sounds: SoundDeltas = {},
 ) {
   const hasEmojis = Object.keys(emojis).length > 0;
+  const hasSounds = Object.keys(sounds).length > 0;
   for (const { period, bucket } of buckets) {
     const row = await ctx.db
       .query("trackerTotals")
@@ -703,6 +716,7 @@ export async function adjustTotals(
       // Rows from before breakdowns stay without one until fillEmojiBreakdowns
       // runs, rather than show a breakdown of only the newest reactions.
       if (hasEmojis && row.emojis) patch.emojis = applyEmojiDeltas(row.emojis, emojis);
+      if (hasSounds) patch.sounds = applySoundDeltas(row.sounds ?? [], sounds);
       if (Object.keys(patch).length > 0) await ctx.db.patch(row._id, patch);
     } else if (delta > 0) {
       await ctx.db.insert("trackerTotals", {
@@ -713,6 +727,7 @@ export async function adjustTotals(
         userId,
         count: delta,
         ...(hasEmojis ? { emojis: applyEmojiDeltas([], emojis) } : {}),
+        ...(hasSounds ? { sounds: applySoundDeltas([], sounds) } : {}),
       });
     }
   }
@@ -1075,6 +1090,31 @@ export const setPhraseMatches = botMutation({
 
 // ---------------------------------------------------------- soundboard
 
+/** Where sounds from other servers add up in per-sound breakdowns. */
+export const OTHER_SOUNDS = "other";
+
+/** The breakdown entry a soundboard event adds to: its sound, or OTHER_SOUNDS. */
+export function soundKey(event: Pick<Doc<"trackerEvents">, "soundId" | "otherSound">) {
+  return event.otherSound || !event.soundId ? OTHER_SOUNDS : event.soundId;
+}
+
+/** Remember a sound's name and emoji for leaderboards. Writes only when they're new or changed. */
+async function rememberSound(
+  ctx: MutationCtx,
+  guildId: string,
+  soundId: string,
+  sound: { name: string; emoji?: string },
+) {
+  const name = sound.name.trim().slice(0, 32) || "Sound";
+  const emoji = sound.emoji ? sound.emoji.slice(0, 64) : undefined;
+  const existing = await ctx.db
+    .query("soundboardSounds")
+    .withIndex("by_guild_sound", (q) => q.eq("guildId", guildId).eq("soundId", soundId))
+    .unique();
+  if (!existing) await ctx.db.insert("soundboardSounds", { guildId, soundId, name, emoji });
+  else if (existing.name !== name || existing.emoji !== emoji) await ctx.db.patch(existing._id, { name, emoji });
+}
+
 /**
  * Someone played a soundboard sound in a voice channel Otto is in (Discord
  * only tells bots about sounds in their own voice channel). Counts it toward
@@ -1090,6 +1130,11 @@ export const recordSound = botMutation({
     channelPath: v.optional(v.array(v.string())),
     /** The sound's id: a snowflake for server sounds, a small number for Discord's own. */
     soundId: v.string(),
+    /**
+     * The sound's name and emoji, when it's this server's or one of Discord's.
+     * Missing for sounds from other servers: those count, as "Other sounds".
+     */
+    sound: v.optional(v.object({ name: v.string(), emoji: v.optional(v.string()) })),
     player: vProfile,
   },
   handler: async (ctx, args) => {
@@ -1104,6 +1149,8 @@ export const recordSound = botMutation({
     );
     const at = Date.now();
     const counted: string[] = [];
+    const otherSound = args.sound === undefined;
+    const key = soundKey({ soundId: args.soundId, otherSound });
     for (const tracker of trackers) {
       const buckets = bucketsFor(at, guild.timezone, guild.weekStart);
       await ctx.db.insert("trackerEvents", {
@@ -1117,11 +1164,15 @@ export const recordSound = botMutation({
         at,
         buckets,
         soundId: args.soundId,
+        ...(otherSound ? { otherSound } : {}),
       });
-      await adjustTotals(ctx, args.guildId, tracker._id, args.player.userId, buckets, 1);
+      await adjustTotals(ctx, args.guildId, tracker._id, args.player.userId, buckets, 1, {}, { [key]: 1 });
       counted.push(tracker.name);
     }
-    if (counted.length > 0) await upsertProfile(ctx, args.player);
+    if (counted.length > 0) {
+      await upsertProfile(ctx, args.player);
+      if (args.sound) await rememberSound(ctx, args.guildId, args.soundId, args.sound);
+    }
     return { counted };
   },
 });
@@ -1198,11 +1249,13 @@ export const rebuildTracker = internalMutation({
       .withIndex("by_tracker", (q) => q.eq("trackerId", trackerId))
       .paginate({ cursor: cursor ?? null, numItems: PAGE });
     const hasEmojis = countsEmoji(trackerKind(tracker));
+    const isSound = trackerKind(tracker) === "soundboard";
     for (const event of page.page) {
       const buckets = bucketsFor(event.at, guild.timezone, guild.weekStart);
       const emojis = hasEmojis ? eventEmojis(event, tracker) : [];
       await ctx.db.patch(event._id, { buckets, ...(hasEmojis ? { emojis } : {}) });
-      await adjustTotals(ctx, tracker.guildId, trackerId, event.targetId, buckets, 1, eachEmoji(emojis, 1));
+      const sounds = isSound ? { [soundKey(event)]: 1 } : {};
+      await adjustTotals(ctx, tracker.guildId, trackerId, event.targetId, buckets, 1, eachEmoji(emojis, 1), sounds);
     }
     if (!page.isDone) {
       await ctx.scheduler.runAfter(0, internal.trackers.rebuildTracker, {

@@ -457,6 +457,11 @@ export default defineSchema({
     reacted: v.optional(v.boolean()),
     /** Soundboard events: the sound that was played. Their `messageId` is made up, so it's unique. */
     soundId: v.optional(v.string()),
+    /**
+     * Soundboard events: the sound came from another server, so it can't be
+     * named reliably. It counts, and shows as "Other sounds" in breakdowns.
+     */
+    otherSound: v.optional(v.boolean()),
   })
     .index("by_tracker_message_reactor", ["trackerId", "messageId", "reactorId"])
     .index("by_tracker", ["trackerId", "at"]),
@@ -528,10 +533,28 @@ export default defineSchema({
      * `trackers.fillEmojiBreakdowns`) and on phrase trackers.
      */
     emojis: v.optional(v.array(v.object({ emoji: v.string(), count: v.number() }))),
+    /**
+     * Soundboard trackers: how many of `count` were each sound, by sound id.
+     * Sounds from other servers add up under "other". Adds up to `count`.
+     */
+    sounds: v.optional(v.array(v.object({ id: v.string(), count: v.number() }))),
   })
     .index("by_board", ["trackerId", "period", "bucket", "count"])
     .index("by_board_user", ["trackerId", "period", "bucket", "userId"])
     .index("by_tracker", ["trackerId"]),
+
+  /**
+   * Soundboard sounds Otto has heard played in a server, by id: the server's
+   * own and Discord's built-in ones, with the name and emoji they had last.
+   * Names the per-sound breakdown on soundboard leaderboards.
+   */
+  soundboardSounds: defineTable({
+    guildId: v.string(),
+    soundId: v.string(),
+    name: v.string(),
+    /** A unicode emoji Discord shows with it. */
+    emoji: v.optional(v.string()),
+  }).index("by_guild_sound", ["guildId", "soundId"]),
 
   // ------------------------------------------------------------- streams
 

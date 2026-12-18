@@ -3,7 +3,7 @@
  * for whoever played it, when the tracker counts that sound and that channel.
  */
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { toSound } from "./soundboard";
 import { addGuild, newBackend } from "./test.setup";
@@ -19,6 +19,16 @@ const VOICE = "223456789012345678";
 const OTHER_VOICE = "323456789012345678";
 const AIRHORN = "1";
 const BRUH = "423456789012345678";
+const QUACK = "523456789012345678";
+/** A sound someone brought from another server. */
+const ELSEWHERE = "623456789012345678";
+
+/** Sounds this server and Discord have, as the bot names them. Anything else is from another server. */
+const KNOWN: Record<string, { name: string; emoji?: string }> = {
+  [AIRHORN]: { name: "airhorn", emoji: "📯" },
+  [BRUH]: { name: "bruh", emoji: "😐" },
+  [QUACK]: { name: "quack" },
+};
 
 const play = (t: Backend, guildId: string, soundId: string, userId = "sam", channelId = VOICE) =>
   t.mutation(api.trackers.recordSound, {
@@ -27,6 +37,7 @@ const play = (t: Backend, guildId: string, soundId: string, userId = "sam", chan
     channelId,
     channelPath: [channelId, "category-1"],
     soundId,
+    ...(KNOWN[soundId] ? { sound: KNOWN[soundId] } : {}),
     player: { userId, username: userId, displayName: userId },
   });
 
@@ -221,6 +232,74 @@ test("other kinds have no voice seat, and ignore one", async () => {
     voiceSeat: "busiest",
   });
   expect(updated.voiceSeat).toBeNull();
+});
+
+test("soundboard leaderboards break each person's plays down by sound", async () => {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  await t.mutation(api.trackers.create, { guildId, bot: admin, kind: "soundboard", name: "DJ", voiceSeat: "busiest" });
+  for (let i = 0; i < 3; i++) await play(t, guildId, AIRHORN);
+  await play(t, guildId, BRUH);
+  await play(t, guildId, QUACK);
+  await play(t, guildId, ELSEWHERE);
+  await play(t, guildId, ELSEWHERE);
+  await play(t, guildId, BRUH, "maya");
+  const board = await t.query(api.leaderboards.get, { botSecret: SECRET, guildId, tracker: "dj", period: "all" });
+  expect(board.entries.map((e) => [e.userId, e.count])).toEqual([
+    ["sam", 7],
+    ["maya", 1],
+  ]);
+  // Most played first, then other servers' sounds as one item, which still count in the total.
+  expect(board.entries[0].sounds).toEqual([
+    { id: AIRHORN, name: "airhorn", emoji: "📯", count: 3 },
+    { id: BRUH, name: "bruh", emoji: "😐", count: 1 },
+    { id: QUACK, name: "quack", count: 1 },
+    { id: "other", name: "Other sounds", count: 2 },
+  ]);
+  expect(board.entries[1].sounds).toEqual([{ id: BRUH, name: "bruh", emoji: "😐", count: 1 }]);
+  // Renamed sounds show their newest name.
+  await t.mutation(api.trackers.recordSound, {
+    secret: SECRET,
+    guildId,
+    channelId: VOICE,
+    soundId: BRUH,
+    sound: { name: "bruh moment", emoji: "😐" },
+    player: { userId: "maya", username: "maya", displayName: "maya" },
+  });
+  const renamed = await t.query(api.leaderboards.get, { botSecret: SECRET, guildId, tracker: "dj", period: "all" });
+  expect(renamed.entries.find((e) => e.userId === "maya")?.sounds).toEqual([
+    { id: BRUH, name: "bruh moment", emoji: "😐", count: 2 },
+  ]);
+  // Only one row per sound, however often it's played.
+  const names = await t.run((ctx) => ctx.db.query("soundboardSounds").collect());
+  expect(names.map((n) => n.soundId).sort()).toEqual([AIRHORN, BRUH, QUACK].sort());
+});
+
+test("recounting a soundboard tracker keeps the sound breakdown", async () => {
+  vi.useFakeTimers();
+  try {
+    const t = newBackend();
+    const guildId = await addGuild(t);
+    const board = await t.mutation(api.trackers.create, {
+      guildId,
+      bot: admin,
+      kind: "soundboard",
+      name: "DJ",
+      voiceSeat: "busiest",
+    });
+    await play(t, guildId, AIRHORN);
+    await play(t, guildId, ELSEWHERE);
+    await t.mutation(internal.trackers.rebuildGuild, { guildId });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const row = await allTime(t, board._id, "sam");
+    expect(row?.count).toBe(2);
+    expect(row?.sounds?.sort((a, b) => a.id.localeCompare(b.id))).toEqual([
+      { id: AIRHORN, count: 1 },
+      { id: "other", count: 1 },
+    ]);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("Discord's sounds become picker entries, keeping unicode emoji only", () => {

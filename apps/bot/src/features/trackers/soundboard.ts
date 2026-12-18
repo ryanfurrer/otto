@@ -15,7 +15,16 @@
  */
 import { getVoiceConnection, joinVoiceChannel } from "@discordjs/voice";
 import { countsInChannel } from "@repo/backend/convex/lib/channels";
-import { ChannelType, Events, type Client, type Guild, type VoiceChannel } from "discord.js";
+import {
+  ChannelType,
+  Events,
+  Routes,
+  type APISoundboardSound,
+  type Client,
+  type Guild,
+  type SoundboardSound,
+  type VoiceChannel,
+} from "discord.js";
 import { api, convex, secret } from "../../core/convex";
 import { on } from "../../core/types";
 import { soundboardTrackers, watchTrackers, type LiveTracker } from "./live";
@@ -24,6 +33,54 @@ import { soundboardTrackers, watchTrackers, type LiveTracker } from "./live";
 const stayOut = new Map<string, string>();
 /** Servers where Otto is leaving voice on purpose, so its own leaving isn't taken for a moderator's. */
 const leaving = new Set<string>();
+
+type NamedSound = { name: string; emoji?: string };
+
+const HOUR = 60 * 60 * 1000;
+/** Discord's built-in sounds by id, fetched on the first play and again after a day. */
+let builtIn: { at: number; sounds: Map<string, NamedSound> } | null = null;
+/** "guild:sound" ids a server doesn't have (sounds from other servers), until when, so they aren't fetched each play. */
+const notHere = new Map<string, number>();
+
+function namedSound(sound: SoundboardSound): NamedSound {
+  // Server emoji can't show outside Discord, so only unicode ones are kept.
+  const emoji = sound.emoji && !sound.emoji.id ? sound.emoji.name : null;
+  return { name: sound.name, ...(emoji ? { emoji } : {}) };
+}
+
+/** Discord's own sounds, which discord.js has no typed fetch for. */
+async function fetchBuiltIn(client: Client) {
+  const sounds = (await client.rest.get(Routes.soundboardDefaultSounds())) as APISoundboardSound[];
+  return new Map(
+    sounds.map((s): [string, NamedSound] => [
+      String(s.sound_id),
+      { name: s.name, ...(s.emoji_name && !s.emoji_id ? { emoji: s.emoji_name } : {}) },
+    ]),
+  );
+}
+
+/**
+ * A played sound's name and emoji, when it's one of Discord's or this
+ * server's. Undefined for sounds from other servers: they still count, as
+ * "Other sounds", since Otto can't name them reliably.
+ */
+async function nameSound(guild: Guild, soundId: string): Promise<NamedSound | undefined> {
+  if (!builtIn || Date.now() - builtIn.at > 24 * HOUR) {
+    const sounds = await fetchBuiltIn(guild.client).catch(() => null);
+    if (sounds) builtIn = { at: Date.now(), sounds };
+  }
+  const discords = builtIn?.sounds.get(soundId);
+  if (discords) return discords;
+  const cached = guild.soundboardSounds.cache.get(soundId);
+  if (cached) return namedSound(cached);
+  const key = `${guild.id}:${soundId}`;
+  if ((notHere.get(key) ?? 0) > Date.now()) return undefined;
+  const fetched = await guild.soundboardSounds.fetch(soundId).catch(() => null);
+  if (fetched) return namedSound(fetched);
+  if (notHere.size > 1000) notHere.clear();
+  notHere.set(key, Date.now() + HOUR);
+  return undefined;
+}
 
 /** The channel, then its category: what channel filters match on. */
 function pathOf(channel: VoiceChannel) {
@@ -139,12 +196,15 @@ const played = on(Events.VoiceChannelEffectSend, async (effect) => {
     effect.guild.members.cache.get(effect.userId) ??
     (await effect.guild.members.fetch(effect.userId).catch(() => null));
   if (!member || member.user.bot) return;
+  const soundId = String(effect.soundId);
+  const sound = await nameSound(effect.guild, soundId);
   const result = await convex().mutation(api.trackers.recordSound, {
     secret: secret(),
     guildId: effect.guild.id,
     channelId: channel.id,
     channelPath: pathOf(channel),
-    soundId: String(effect.soundId),
+    soundId,
+    ...(sound ? { sound } : {}),
     player: {
       userId: member.id,
       username: member.user.username,
