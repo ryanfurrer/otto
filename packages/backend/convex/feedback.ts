@@ -171,9 +171,9 @@ export const markSent = internalMutation({
 
 /**
  * May Claude write this one up? Counts it when yes.
- * - From a server (Discord): only when the server turned on Feedback write-ups
- *   (off by default), and staff's feedbackAiPerDay is above 0 (0 is the
- *   default). At most that many across every server in any 24 hours.
+ * - From a server (Discord): unless the server turned off Feedback write-ups
+ *   (on by default), and while staff's feedbackAiPerDay is above 0 (0 turns
+ *   it off). At most that many across every server in any 24 hours.
  * - From the dashboard: product support, so always, up to
  *   DASHBOARD_WRITE_UPS_PER_DAY per person. It doesn't use up feedbackAiPerDay.
  */
@@ -185,7 +185,7 @@ export const claimWriteUp = internalMutation({
     if (feedback.source === "dashboard") return await claimDashboardWriteUp(ctx, feedback);
     if (!feedback.guildId) return false;
     const guild = await getGuild(ctx, feedback.guildId);
-    if (!guild?.feedbackWriteUps) return false;
+    if (!guild || guild.feedbackWriteUps === false) return false;
     const perDay = await limit(ctx, "feedbackAiPerDay");
     if (perDay === 0) return false;
     if (feedback.writeUpAt) return true; // Claimed before, but the write-up didn't come back.

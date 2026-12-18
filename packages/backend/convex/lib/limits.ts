@@ -202,8 +202,8 @@ export const LIMITS = {
   feedbackAiPerDay: {
     group: "Feedback",
     label: "Feedback Claude writes up a day",
-    help: `Across every server, in any 24 hours. 0 turns it off. A server also has to turn on Feedback write-ups in its settings. Feedback from the dashboard doesn't count. Each person gets up to ${DASHBOARD_WRITE_UPS_PER_DAY} of those a day.`,
-    default: 0,
+    help: `Across every server, in any 24 hours. 0 turns it off. A server can also turn off Feedback write-ups in its settings. Feedback from the dashboard doesn't count. Each person gets up to ${DASHBOARD_WRITE_UPS_PER_DAY} of those a day.`,
+    default: 25,
     unit: "a day",
     perServer: false,
     min: 0,

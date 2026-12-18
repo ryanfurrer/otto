@@ -29,12 +29,12 @@ const quote = { authorName: "Sam", content: "the board is empty again", url: "ht
 
 async function sendFeedback(
   t: Backend,
-  fields: { messageId?: string; withQuote?: boolean; context?: number; botEvery?: number } = {},
+  fields: { messageId?: string; withQuote?: boolean; context?: number; botEvery?: number; userId?: string } = {},
 ) {
   await t.mutation(api.feedback.submitFromBot, {
     secret: SECRET,
     guildId: "g1",
-    userId: "42",
+    userId: fields.userId ?? "42",
     userName: "Ryan",
     kind: "bug",
     note: "leaderboard broke",
@@ -104,19 +104,32 @@ test("context leaves out messages by bots", async () => {
   expect(f.context!.map((m) => m.authorName)).toEqual(["P4", "P5", "P7", "P8"]);
 });
 
-test("write-ups are off until staff set a daily cap", async () => {
+test("write-ups are on by default, up to 25 a day", async () => {
   const t = newBackend();
   await addGuild(t);
-  await setSwitch(t, true);
+  // No switch saved and no staff override.
+  // Different people, since each person can send only 5 a day.
+  for (let i = 0; i < 25; i++) {
+    const f = await sendFeedback(t, { userId: `u${i}` });
+    expect(await t.mutation(internal.feedback.claimWriteUp, { id: f._id })).toBe(true);
+  }
+  const over = await sendFeedback(t, { userId: "u25" });
+  expect(await t.mutation(internal.feedback.claimWriteUp, { id: over._id })).toBe(false);
+});
+
+test("staff can turn write-ups off with a cap of 0", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await setCap(t, 0);
   const f = await sendFeedback(t);
   expect(await t.mutation(internal.feedback.claimWriteUp, { id: f._id })).toBe(false);
   expect((await t.run((ctx) => ctx.db.get(f._id)))!.writeUpAt).toBeUndefined();
 });
 
-test("write-ups are off until the server turns them on", async () => {
+test("a server can turn write-ups off", async () => {
   const t = newBackend();
   await addGuild(t);
-  await setCap(t, 5);
+  await setSwitch(t, false);
   const f = await sendFeedback(t);
   expect(await t.mutation(internal.feedback.claimWriteUp, { id: f._id })).toBe(false);
   await setSwitch(t, true);
@@ -232,10 +245,14 @@ test("the server switch shows in settings, saves and is audited", async () => {
       checkedAt: Date.now(),
     }),
   );
+  // On by default.
+  expect((await as.query(api.guilds.getSettings, { guildId: "g1" })).feedbackWriteUps).toBe(true);
+  await as.mutation(api.guilds.updateSettings, { guildId: "g1", feedbackWriteUps: false });
   expect((await as.query(api.guilds.getSettings, { guildId: "g1" })).feedbackWriteUps).toBe(false);
   await as.mutation(api.guilds.updateSettings, { guildId: "g1", feedbackWriteUps: true });
   expect((await as.query(api.guilds.getSettings, { guildId: "g1" })).feedbackWriteUps).toBe(true);
   const log = await t.run((ctx) => ctx.db.query("auditLog").collect());
+  expect(log.some((l) => l.details?.includes("feedback write-ups → off"))).toBe(true);
   expect(log.some((l) => l.details?.includes("feedback write-ups → on"))).toBe(true);
 });
 

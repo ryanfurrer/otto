@@ -134,7 +134,7 @@ export const getSettings = managerQuery({
       personalActions: guild.personalActions ?? true,
       aiAnswers: guild.aiAnswers ?? false,
       aiAnswersUseReplies: guild.aiAnswersUseReplies ?? false,
-      feedbackWriteUps: guild.feedbackWriteUps ?? false,
+      feedbackWriteUps: guild.feedbackWriteUps ?? true,
       viewer: { discordId: actor.discordId, isAdmin: actor.isAdmin },
     };
   },
@@ -210,7 +210,7 @@ export const updateSettings = managerMutation({
       patch.aiAnswersUseReplies = changes.aiAnswersUseReplies;
       notes.push(`AI answers use saved replies → ${changes.aiAnswersUseReplies ? "on" : "off"}`);
     }
-    if (changes.feedbackWriteUps !== undefined && changes.feedbackWriteUps !== (guild.feedbackWriteUps ?? false)) {
+    if (changes.feedbackWriteUps !== undefined && changes.feedbackWriteUps !== (guild.feedbackWriteUps ?? true)) {
       patch.feedbackWriteUps = changes.feedbackWriteUps;
       notes.push(`feedback write-ups → ${changes.feedbackWriteUps ? "on" : "off"}`);
     }
