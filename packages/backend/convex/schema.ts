@@ -1106,7 +1106,7 @@ export default defineSchema({
   })
     .index("by_user_last", ["userId", "lastAt"])
     .index("by_user_read", ["userId", "readAt"])
-    .index("by_user_key", ["userId", "key"])
+    .index("by_user_key", ["userId", "guildId", "key"])
     .index("by_guild_key", ["guildId", "key"])
     .index("by_last", ["lastAt"]),
 

@@ -154,7 +154,7 @@ export async function raiseNotice<K extends NoticeKind>(
   for (const userId of await managersOf(ctx, args.guildId, now)) {
     const existing = await ctx.db
       .query("notifications")
-      .withIndex("by_user_key", (q) => q.eq("userId", userId).eq("key", args.key))
+      .withIndex("by_user_key", (q) => q.eq("userId", userId).eq("guildId", args.guildId).eq("key", args.key))
       .unique();
     const fields = { title: text.title, body: text.body, href, count, lastAt: now, fixedAt: undefined };
     if (existing) {
