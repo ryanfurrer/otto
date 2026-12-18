@@ -193,6 +193,8 @@ owner on AI models):
   away instead of turning off.
 - The page's intro says it once, in words ("You're a viewer, so you can see them but not
   change them.").
+- One reason per place. A card that only some roles can change (AI models, owner only)
+  says so under its title, but not to someone the intro has already told.
 
 The backend checks the role on every change too; the UI only explains it.
 

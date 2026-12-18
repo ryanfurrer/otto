@@ -329,13 +329,17 @@ const usd = (value: number) =>
  */
 function AiCard() {
   const ai = useQuery(api.staff.aiSettingsView)
+  // Viewers already read why in the page's intro, so the owner-only line is for admins.
+  const { canChange } = useStaffRole()
   if (!ai) return <Skeleton className="h-64" />
   return (
     <Card variant="plain">
       <CardHeader>
         <CardTitle>AI models and budget</CardTitle>
         <CardDescription>Better models and more effort cost more for each call.</CardDescription>
-        {!ai.canEdit && <CardDescription className="text-xs">Only the owner can change these.</CardDescription>}
+        {!ai.canEdit && canChange && (
+          <CardDescription className="text-xs">Only the owner can change these.</CardDescription>
+        )}
       </CardHeader>
       <CardContent className="flex flex-col gap-12">
         {!ai.available && (
