@@ -246,6 +246,33 @@ test("rating reactions are on by default, and a server can turn them off", async
   expect(await reply(t, "m4")).not.toBeNull();
 });
 
+test("a server that never set the switch gets rating reactions", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  const guild = await t.run((ctx) => ctx.db.query("guilds").first());
+  expect(guild?.ratingReactions).toBeUndefined();
+
+  // The dashboard shows it on, the bot is told to react, and votes count.
+  expect(await t.query(api.guilds.getSettings, { guildId: "g1", bot: asAdmin })).toMatchObject({
+    ratingReactions: true,
+  });
+  expect(await register(t, "m1")).toEqual({ rate: true });
+  expect(
+    await t.mutation(internal.ratings.registerPosted, {
+      messageId: "m2",
+      guildId: "g1",
+      channelId: "c1",
+      feature: "scheduled summary",
+    }),
+  ).toEqual({ rate: true });
+  expect(await vote(t, "u1", "up")).toEqual({ counted: true });
+
+  // Saving "on" over the unset value is no change.
+  expect(
+    await t.mutation(api.guilds.updateSettings, { guildId: "g1", bot: asAdmin, ratingReactions: true }),
+  ).toEqual({ changed: false });
+});
+
 test("with rating reactions off, votes on older replies stop counting", async () => {
   const t = newBackend();
   await addGuild(t);
