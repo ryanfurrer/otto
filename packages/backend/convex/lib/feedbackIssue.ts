@@ -68,14 +68,20 @@ export const vFeedbackWriteUp = v.object({
 });
 export type FeedbackWriteUp = Infer<typeof vFeedbackWriteUp>;
 
-/** The most issues one feedback is split into. */
-export const MAX_ISSUES_PER_FEEDBACK = 6;
+/**
+ * A safety ceiling on how many issues one feedback can make, not a design number.
+ * How many issues a message becomes is up to what it says: Claude is told to give
+ * each distinct item its own issue and to combine small, similar ones. This only
+ * guards against a runaway answer (or a message built to flood the Linear team)
+ * costing a lot of Linear writes and a huge response.
+ */
+export const ISSUE_SAFETY_CEILING = 15;
 
 /**
  * At most `max` write-ups: the ones past it are folded into the last, as a
  * line in its details and their lines in its `covers`, so nothing is dropped.
  */
-export function capWriteUps(writeUps: FeedbackWriteUp[], max = MAX_ISSUES_PER_FEEDBACK): FeedbackWriteUp[] {
+export function capWriteUps(writeUps: FeedbackWriteUp[], max = ISSUE_SAFETY_CEILING): FeedbackWriteUp[] {
   if (writeUps.length <= max) return writeUps;
   const kept = writeUps.slice(0, max);
   const extra = writeUps.slice(max);

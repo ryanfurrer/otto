@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { capWriteUps, commentBody, issueBody, issueTitle, kindLabels, searchWords, type FeedbackKind, type FeedbackWriteUp } from "./lib/feedbackIssue";
+import { ISSUE_SAFETY_CEILING, capWriteUps, commentBody, issueBody, issueTitle, kindLabels, searchWords, type FeedbackKind, type FeedbackWriteUp } from "./lib/feedbackIssue";
 import { DASHBOARD_WRITE_UPS_PER_DAY } from "./lib/limits";
 import { addGuild, newBackend, signIn } from "./test.setup";
 
@@ -342,7 +342,7 @@ type FakeOptions = {
 function fakeApis(claude: "ok" | "error", options: FakeOptions = {}) {
   const created: { title: string; description: string; labelIds?: string[] }[] = [];
   const madeLabels: { teamId: string; name: string }[] = [];
-  const claudeRequests: { model: string; output_config: { effort: string } }[] = [];
+  const claudeRequests: { model: string; max_tokens: number; system: string; output_config: { effort: string } }[] = [];
   const matchRequests: { model: string; messages: { content: string }[] }[] = [];
   const searches: { filter: { project?: unknown; team?: unknown; state: unknown; or: { title: { containsIgnoreCase: string } }[] } }[] = [];
   const comments: { issueId: string; body: string }[] = [];
@@ -612,29 +612,95 @@ test("with write-ups off, a list is one issue and Claude isn't asked", async () 
   expect(apis.created).toHaveLength(1);
 });
 
-test("a list makes at most 6 issues; the rest are folded into the last", async () => {
+/** `n` distinct drafts, each covering its own line. */
+function distinctDrafts(n: number) {
+  return Array.from({ length: n }, (_, i) => ({ ...darkDraft, title: `Item ${i + 1}`, covers: [`line ${i + 1}`] }));
+}
+
+test("a list of 8 distinct items is filed as 8 issues: the number comes from the content", async () => {
   const t = newBackend();
   await addGuild(t);
   await turnOn(t, 5);
   linearEnv();
-  const drafts = Array.from({ length: 8 }, (_, i) => ({
-    ...darkDraft,
-    title: `Item ${i + 1}`,
-    covers: [`line ${i + 1}`],
-  }));
-  const apis = fakeApis("ok", { drafts });
+  const apis = fakeApis("ok", { drafts: distinctDrafts(8) });
   const id = await sendList(t);
   await t.action(internal.feedback.send, { id });
-  expect(apis.created).toHaveLength(6);
-  expect(apis.created.map((c) => c.title)).toEqual(["Item 1", "Item 2", "Item 3", "Item 4", "Item 5", "Item 6"]);
-  const last = apis.created[5].description;
-  expect(last).toContain("2 more items folded in: Item 7; Item 8");
-  expect(last).toContain("> line 7");
-  expect(last).toContain("> line 8");
-  expect(last).toContain("Part 6 of 6 from one message. Part of the same feedback as FB-101, FB-102, FB-103, FB-104, FB-105.");
-  expect(apis.relations).toHaveLength(5);
+  expect(apis.created.map((c) => c.title)).toEqual(Array.from({ length: 8 }, (_, i) => `Item ${i + 1}`));
+  expect(apis.created[7].description).toContain("Part 8 of 8 from one message.");
+  expect(apis.created[7].description).not.toContain("folded in");
+  expect(apis.relations).toHaveLength(7);
+  expect((await t.run((ctx) => ctx.db.get(id)))!.linearUrls).toHaveLength(8);
+});
+
+test("many tiny related items come back combined in one issue, with all their lines", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await turnOn(t, 5);
+  linearEnv();
+  // Claude put five small tweaks to the board together, and the other two apart.
+  const tweaks = { ...boardDraft, title: "Tidy up the leaderboard", covers: ["l1", "l2", "l3", "l4", "l5"] };
+  const apis = fakeApis("ok", { drafts: [tweaks, { ...darkDraft, covers: ["l6"] }, { ...darkDraft, title: "Export to CSV", covers: ["l7"] }] });
+  const id = await sendList(t, "1. l1\n2. l2\n3. l3\n4. l4\n5. l5\n6. l6\n7. l7");
+  await t.action(internal.feedback.send, { id });
+  expect(apis.created).toHaveLength(3);
+  for (const line of ["l1", "l2", "l3", "l4", "l5"]) expect(apis.created[0].description).toContain(`> ${line}`);
+  expect(apis.created[0].description).not.toContain("> l6");
+});
+
+test("Claude is told to size the list by content and combine small similar items, with no number", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await turnOn(t, 5);
+  linearEnv();
+  const apis = fakeApis("ok", { drafts: [boardDraft, darkDraft] });
+  const id = await sendList(t);
+  await t.action(internal.feedback.send, { id });
+  const { system, max_tokens } = apis.claudeRequests[0];
+  expect(system).toMatch(/similar/i);
+  expect(system).not.toMatch(/at most/i);
+  // Room for a full ceiling's worth of issues (about 450 tokens each).
+  expect(max_tokens).toBeGreaterThanOrEqual(ISSUE_SAFETY_CEILING * 450);
+});
+
+test("past the safety ceiling, the rest is folded into the last issue", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await turnOn(t, 5);
+  linearEnv();
+  const apis = fakeApis("ok", { drafts: distinctDrafts(ISSUE_SAFETY_CEILING + 2) });
+  const id = await sendList(t);
+  await t.action(internal.feedback.send, { id });
+  expect(apis.created).toHaveLength(ISSUE_SAFETY_CEILING);
+  const last = apis.created[ISSUE_SAFETY_CEILING - 1].description;
+  expect(last).toContain(`Item ${ISSUE_SAFETY_CEILING + 1}; Item ${ISSUE_SAFETY_CEILING + 2}`);
+  expect(last).toContain("2 more items folded in");
+  expect(last).toContain(`> line ${ISSUE_SAFETY_CEILING + 2}`);
+  expect(last).toContain(`Part ${ISSUE_SAFETY_CEILING} of ${ISSUE_SAFETY_CEILING} from one message.`);
+  expect(apis.relations).toHaveLength(ISSUE_SAFETY_CEILING - 1);
+  expect((await t.run((ctx) => ctx.db.get(id)))!.linearUrls).toHaveLength(ISSUE_SAFETY_CEILING);
+});
+
+test("a retry partway through a long list makes only the missing issues", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await turnOn(t, 5);
+  linearEnv();
+  const apis = fakeApis("ok", { drafts: distinctDrafts(10), failCreateAfter: 7 });
+  const id = await sendList(t);
+  await t.action(internal.feedback.send, { id });
+  expect(apis.created).toHaveLength(7);
+  const waiting = (await t.run((ctx) => ctx.db.get(id)))!;
+  expect(waiting.state).toBe("waiting");
+  expect(waiting.filedIssues).toHaveLength(7);
+  await t.action(internal.feedback.send, { id });
+  expect(apis.claudeRequests).toHaveLength(1);
+  expect(apis.created.map((c) => c.title)).toEqual(Array.from({ length: 10 }, (_, i) => `Item ${i + 1}`));
+  expect(apis.relations).toHaveLength(9);
   const after = (await t.run((ctx) => ctx.db.get(id)))!;
-  expect(after.linearUrls).toHaveLength(6);
+  expect(after.state).toBe("sent");
+  expect(after.linearUrls).toHaveLength(10);
+  // One write-up's spend, recorded from what the answer used.
+  expect(await t.run((ctx) => ctx.db.query("aiCalls").collect())).toHaveLength(1);
 });
 
 test("capWriteUps leaves a short list alone and folds a long one", () => {

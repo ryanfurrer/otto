@@ -1,8 +1,8 @@
 /**
  * Feedback for Otto's developer: ideas, bugs and anything else, from /feedback,
  * Apps → Send as feedback to Otto, or the dashboard. Each one is filed as a
- * Linear issue (a list of unrelated items becomes one issue per group, up to 6,
- * linked as related), or, when Claude wrote it up and finds an open issue in Otto's
+ * Linear issue (a list of unrelated items becomes one issue per distinct group, similar small items
+ * combined, linked as related), or, when Claude wrote it up and finds an open issue in Otto's
  * project (LINEAR_PROJECT_ID) that's the same request, added to that issue as a
  * comment. Until LINEAR_API_KEY and LINEAR_TEAM_ID are set, feedback waits here;
  * run `feedback:sendWaiting` once they are.
