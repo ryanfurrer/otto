@@ -212,15 +212,17 @@ export function PostChannelsPicker({
   )
 }
 
-/** Pick a text or announcement channel. Type to search. */
+/** Pick a text or announcement channel. Type to search. `clearable` adds a button to pick none. */
 export function ChannelSelect({
   value,
   onChange,
   id,
+  clearable = false,
 }: {
   value: string | null
   onChange: (value: string | null) => void
   id?: string
+  clearable?: boolean
 }) {
   const { resources, channelName } = useGuild()
   return (
@@ -231,7 +233,7 @@ export function ChannelSelect({
       onValueChange={(next) => onChange((next as string | null) ?? null)}
       itemToStringLabel={channelName}
     >
-      <ComboboxInput id={id} placeholder="Pick a channel" className="w-full" />
+      <ComboboxInput id={id} placeholder="Pick a channel" className="w-full" showClear={clearable && !!value} />
       <ComboboxContent>
         <ComboboxEmpty>{resources ? "No channels found." : "Loading channels…"}</ComboboxEmpty>
         <ComboboxList>

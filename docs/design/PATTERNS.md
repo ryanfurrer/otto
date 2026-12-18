@@ -127,6 +127,11 @@ A list page (Trackers is the reference):
    `api.guilds.listLimits`; turn the New button off with `atLimit`. The owner skips some
    limits, so the footer hides for them there.
 
+**A setting for the whole list** can sit at the top of the list page, between the intro
+row and the rows, when it only affects that page's items. Live alerts' default channel is
+the example: a `Field` with its picker, saved on pick, and any warning about it right
+under it. A setting that shapes other pages too goes on Settings, linked both ways.
+
 **Filters.** A long list people search through (staff Issues) gets a row under the intro:
 a search `InputGroup` with `Search01Icon` that takes the free width, then a `Select` per
 filter (`sm:w-40`). On phones the search takes its own line and the selects share the

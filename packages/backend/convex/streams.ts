@@ -352,6 +352,30 @@ export const remove = managerMutation({
   },
 });
 
+/** Point every alert in the server at one channel (Settings' "Move all alerts here"). */
+export const moveAll = managerMutation({
+  args: { channelId: v.string() },
+  handler: async (ctx, { guildId, channelId }) => {
+    if (!/^\d{17,20}$/.test(channelId)) fail("INVALID", "That isn't a channel.");
+    const subs = await ctx.db
+      .query("streamSubscriptions")
+      .withIndex("by_guild", (q) => q.eq("guildId", guildId))
+      .collect();
+    const moving = subs.filter((sub) => sub.channelId !== channelId);
+    for (const sub of moving) await ctx.db.patch(sub._id, { channelId });
+    if (moving.length > 0) {
+      await audit(
+        ctx,
+        guildId,
+        ctx.actor,
+        "stream.moveAll",
+        `${moving.length} ${moving.length === 1 ? "alert" : "alerts"} → <#${channelId}>`,
+      );
+    }
+    return { moved: moving.length };
+  },
+});
+
 /**
  * For the bot's /streams remove: find a guild's subscription. Autocomplete
  * sends "platform:login"; typed text is matched against either platform.
