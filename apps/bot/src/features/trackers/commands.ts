@@ -201,7 +201,7 @@ const tracker: SlashCommand = {
         .addChannelOption((o) =>
           o
             .setName("channel")
-            .setDescription("A channel or category to add to or remove from the list. Threads follow their channel.")
+            .setDescription("A channel or category to add or remove. Threads follow their channel. Soundboards: voice only.")
             .addChannelTypes(
               ChannelType.GuildText,
               ChannelType.GuildAnnouncement,
@@ -408,6 +408,15 @@ const tracker: SlashCommand = {
         let ids = t.channelIds;
         if (channel) {
           const removing = interaction.options.getString("action") === "remove";
+          // Soundboard sounds are only played in voice channels. Removing any channel is still fine.
+          if (
+            t.kind === "soundboard" &&
+            !removing &&
+            channel.type !== ChannelType.GuildVoice &&
+            channel.type !== ChannelType.GuildCategory
+          ) {
+            throw new UserError("Soundboard trackers count in voice channels. Pick a voice channel or a category.");
+          }
           ids = removing ? ids.filter((id) => id !== channel.id) : [...new Set([...ids, channel.id])];
         }
         let nextMode = mode ?? t.channelMode;
@@ -424,7 +433,9 @@ const tracker: SlashCommand = {
         });
         return reply(
           `${updated.emojiDisplay} **${updated.name}** now counts ${channelsText(updated, true)}.\n` +
-            "-# Counts made so far stay. To count past messages in newly included channels, use `/tracker backfill`.",
+            (updated.kind === "soundboard"
+              ? "-# Counts made so far stay. Otto needs View Channel and Connect in a voice channel to count sounds there."
+              : "-# Counts made so far stay. To count past messages in newly included channels, use `/tracker backfill`."),
         );
       }
       case "backfill": {
@@ -647,11 +658,17 @@ async function resolveSounds(base: { guildId: string; bot: ReturnType<typeof bot
 }
 
 /** Where a tracker counts: ", only in #a #b" for lists, or "in all channels" when `standalone`. */
-function channelsText(t: { channelMode: "all" | "only" | "except"; channelIds: string[] }, standalone = false) {
+function channelsText(
+  t: { channelMode: "all" | "only" | "except"; channelIds: string[]; kind?: string },
+  standalone = false,
+) {
+  const voice = t.kind === "soundboard";
   const list = t.channelIds.map((id) => `<#${id}>`).join(" ");
   if (t.channelMode === "only") return `${standalone ? "" : ", "}only in ${list}`;
-  if (t.channelMode === "except") return `${standalone ? "" : ", "}everywhere except ${list}`;
-  return standalone ? "in all channels" : "";
+  if (t.channelMode === "except") {
+    return `${standalone ? "" : ", "}${voice ? "in every voice channel" : "everywhere"} except ${list}`;
+  }
+  return standalone ? (voice ? "in all voice channels" : "in all channels") : "";
 }
 
 /** "#a, #b, #c and 4 more" */
