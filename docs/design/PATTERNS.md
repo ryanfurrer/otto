@@ -205,8 +205,8 @@ in ⋯.
 - **Badges wrap under a long name** instead of squeezing it: put `TITLE`
   (`flex-wrap gap-y-1.5`) on the `ItemTitle`. Names and one-line descriptions (an email)
   cut off; longer text wraps.
-- **Tall rows** (a summary with its last run, a saved message) put the end in the top
-  corner: `top` on `ListRowActions`. Short rows center it.
+- **The end sits on the row's first line**, in the top corner, short row or tall.
+  `ListRowActions` does this, so a row that grows on a phone keeps its buttons in place.
 
 Tables (staff Ratings, the audit logs) keep their own buttons.
 

@@ -82,8 +82,6 @@ type Row = {
   role?: Role
   buttons?: RowButton[]
   more?: RowAction[]
-  /** A tall row: the end sits in the top corner. */
-  top?: boolean
   /** A saved message: on phones its avatar moves into the name's line. */
   saved?: boolean
 }
@@ -148,7 +146,6 @@ const GENERAL: Row = {
   enabled: true,
   buttons: [edit],
   more: [postNow, remove],
-  top: true,
 }
 
 const ART: Row = {
@@ -160,7 +157,6 @@ const ART: Row = {
   enabled: false,
   buttons: [edit],
   more: [postNow, remove],
-  top: true,
 }
 
 const PIXELFOX: Row = {
@@ -267,7 +263,6 @@ const SAVED: Row = {
     },
   ],
   more: [remove],
-  top: true,
   saved: true,
 }
 
@@ -381,7 +376,7 @@ function DemoRow({ row, phone, end }: { row: Row; phone?: boolean; end?: React.R
         {row.footer}
       </ItemContent>
       {end ?? (
-        <ListRowActions name={row.name} buttons={row.buttons} more={row.more} top={row.top}>
+        <ListRowActions name={row.name} buttons={row.buttons} more={row.more}>
           {control}
         </ListRowActions>
       )}
@@ -436,7 +431,7 @@ function StateEnd({ row, state }: { row: Row; state: "hover" | "focus" | "menu" 
   const button = row.buttons?.[0] ?? edit
   const more = row.more ?? []
   return (
-    <ItemActions className="shrink-0 gap-1">
+    <ItemActions className="shrink-0 gap-1 self-start">
       <div className="me-1 flex items-center gap-2">
         <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={row.name} />
       </div>
@@ -518,7 +513,7 @@ function States() {
         <div className="flex flex-col gap-3 pb-24">
           <SpecimenLabel>⋯ open (a summary: Post one now, then Remove)</SpecimenLabel>
           <ItemGroup>
-            <DemoRow row={{ ...GENERAL, top: false }} end={<StateEnd row={GENERAL} state="menu" />} />
+            <DemoRow row={GENERAL} end={<StateEnd row={GENERAL} state="menu" />} />
           </ItemGroup>
         </div>
       </div>
@@ -531,7 +526,7 @@ function EveryList() {
     <BrandSection
       id="lists"
       title="Every list"
-      description="Each list in the pattern. Tall rows (a summary with its last run, a saved message) keep their buttons in the top corner; short rows center them."
+      description="Each list in the pattern. The switch and buttons sit in the top corner of every row, on its first line, short or tall."
     >
       <div className="flex flex-col gap-8">
         {LISTS.map((list) => (

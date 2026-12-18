@@ -108,7 +108,9 @@ The proposal recommended A. The pick was B, changed:
   `aria-label`, on every screen. The rest go in ⋯. Trackers' Manage becomes an icon Edit.
 - **Switches and pickers stay in the row**, before the buttons.
 - **Saved messages keep Open in Discord visible.**
-- **Tall rows put the end in the top corner.**
+- **Every row puts the end in the top corner**, on its first line. At first only tall rows
+  did and short rows centered it, but on phones short rows grow tall too, so the buttons
+  moved around from row to row.
 - **No line before destructive items** in ⋯. They stay last, in red.
 - **Tables are left out.** Staff Ratings keeps its own button.
 - **The preview page stays** as the design-system page for list rows.

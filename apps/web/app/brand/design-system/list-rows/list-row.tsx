@@ -105,14 +105,13 @@ export function menuOrder(actions: RowAction[]) {
 
 /**
  * A row's end: `children` (the on/off switch or a picker), then an icon button per main action, then ⋯ for the
- * rest. The same on every screen. Centered beside short rows; `top` pins it to the top corner of tall ones
- * (a summary, a saved message). Renders nothing when there's nothing to show.
+ * rest. The same on every screen: it sits in the top corner, on the row's first line, however tall the row grows.
+ * Renders nothing when there's nothing to show.
  */
 export function ListRowActions({
   name,
   buttons = [],
   more = [],
-  top,
   className,
   children,
 }: {
@@ -120,13 +119,12 @@ export function ListRowActions({
   name: string
   buttons?: RowButton[]
   more?: RowAction[]
-  top?: boolean
   className?: string
   children?: React.ReactNode
 }) {
   if (!children && buttons.length === 0 && more.length === 0) return null
   return (
-    <ItemActions className={cn("shrink-0 gap-1", top && "self-start", className)}>
+    <ItemActions className={cn("shrink-0 gap-1 self-start", className)}>
       {children && <div className="me-1 flex items-center gap-2">{children}</div>}
       {buttons.map((action) => (
         <RowIconButton key={action.label} name={name} action={action} />
