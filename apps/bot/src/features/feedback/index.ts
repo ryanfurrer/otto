@@ -19,9 +19,10 @@ import { env } from "../../core/env";
 import { authorName } from "../../core/members";
 import type { Feature, MentionCommand, MessageMenuCommand, SlashCommand } from "../../core/types";
 import { command } from "../help";
+import { ADDED_TO_EXISTING, followFiling } from "./follow";
 import { FEEDBACK_PATTERN, IDEA_VS_IMPROVEMENT, kindOf, SUGGESTION_PATTERN, guessKind, type Kind } from "./intent";
 import { offerFeedback } from "./offer";
-import { contextBefore, quotedText, sendFromMessage, sentText } from "./send";
+import { addedText, contextBefore, quotedText, sendFromMessage, sentText } from "./send";
 
 const NOTICE =
   "This goes to the people who make Otto, with your Discord name and this server's name. " +
@@ -89,7 +90,7 @@ async function askAndSend(
   try {
     // First, so it loads the server nicknames the quote uses too.
     const context = quoted && (await contextBefore(quoted));
-    await convex().mutation(api.feedback.submitFromBot, {
+    const id = await convex().mutation(api.feedback.submitFromBot, {
       secret: secret(),
       guildId: interaction.guildId,
       userId: interaction.user.id,
@@ -105,6 +106,7 @@ async function askAndSend(
       context,
     });
     await submitted.reply({ content: THANKS, flags: MessageFlags.Ephemeral });
+    followFiling(id, () => submitted.editReply({ content: ADDED_TO_EXISTING }));
   } catch (error) {
     await submitted.reply({ content: errorMessage(error), flags: MessageFlags.Ephemeral });
   }
@@ -163,8 +165,10 @@ const feedbackMention: MentionCommand = {
     // "file that as a feature" is only about the replied-to message, so it adds no note.
     const note = ask ? rest.trim() : !leadIn && separator ? rest.trim() : match[0];
     try {
-      await sendFromMessage(message, kind, note, replied);
-      return reply(sentText(kind, !!replied));
+      const id = await sendFromMessage(message, kind, note, replied);
+      const sent = await reply(sentText(kind, !!replied));
+      followFiling(id, () => sent.edit({ content: addedText(!!replied), allowedMentions: { parse: [] } }));
+      return sent;
     } catch (error) {
       return reply(errorMessage(error));
     }

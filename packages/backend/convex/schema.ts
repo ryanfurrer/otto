@@ -636,9 +636,17 @@ export default defineSchema({
     writeUpAt: v.optional(v.number()),
     /** Claude's write-up, kept until it's filed so a retry doesn't pay for another. */
     writeUp: v.optional(vFeedbackWriteUp),
+    /**
+     * The duplicate check's answer: the open Linear issue that's the same request,
+     * or "none". Kept until it's filed so a retry doesn't pay for another check.
+     */
+    duplicateOf: v.optional(v.union(v.literal("none"), v.object({ issueId: v.string(), url: v.string() }))),
     /** waiting: Linear isn't set up yet, or it failed and will be retried. */
     state: v.union(v.literal("waiting"), v.literal("sent")),
+    /** The issue it was filed as, or the existing issue it was added to. */
     linearUrl: v.optional(v.string()),
+    /** Added to an existing issue as a comment, instead of filed as a new one. */
+    addedToExisting: v.optional(v.boolean()),
     error: v.optional(v.string()),
     createdAt: v.number(),
   })
