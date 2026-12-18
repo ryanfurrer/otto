@@ -5,7 +5,14 @@ import Link from "next/link"
 import { useAction, useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import type { FunctionReturnType } from "convex/server"
-import { matchReply, normalizeForMatch, REPLY_LIMITS } from "@repo/backend/convex/lib/replies"
+import {
+  chanceLabel,
+  cooldownLabel,
+  matchReply,
+  MEMBER_REPLY,
+  normalizeForMatch,
+  REPLY_LIMITS,
+} from "@repo/backend/convex/lib/replies"
 import { Icon } from "@/components/ui/icon"
 import {
   Add01Icon,
@@ -15,11 +22,13 @@ import {
   Message01Icon,
   PencilEdit01Icon,
   Tick02Icon,
+  UserIcon,
 } from "@hugeicons/core-free-icons"
 
 import { DiscordReplyPreview } from "@/components/app/discord-preview"
 import { TEXT_LINK } from "@/components/app/links"
 import { useGuild } from "@/components/app/guild-context"
+import { MemberPicker, type PickedMember } from "@/components/app/pickers"
 import { RowActions } from "@/components/app/row-actions"
 import { ListLimitFooter } from "@/components/app/list-limit"
 import {
@@ -46,6 +55,8 @@ import {
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldTitle } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { SegmentedControl } from "@/components/ui/segmented-control"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
@@ -81,7 +92,7 @@ export default function SavedRepliesPage() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <p className="max-w-prose text-sm text-muted-foreground">
             When someone @mentions Otto, it checks your saved replies first. Each one listens for a few phrases and
-            always gives the same answer, with no AI.
+            always gives the same answer, with no AI. A reply can also be just for chosen members.
           </p>
           {data && data.replies.length > 0 && newButton}
         </div>
@@ -214,8 +225,15 @@ function plainText(text: string) {
     .replace(/\s+/g, " ")
 }
 
+/** "Every time, then waits 10 minutes." */
+function memberRule(reply: { chance?: number; cooldownMinutes?: number }) {
+  const wait = reply.cooldownMinutes ? `, then waits ${cooldownLabel(reply.cooldownMinutes)}` : ", with no wait"
+  return `${chanceLabel(reply.chance)}${wait}.`
+}
+
 function ReplyRow({ reply }: { reply: Reply }) {
   const { guildId } = useGuild()
+  const forMembers = reply.members.length > 0
   const setEnabled = useMutation(api.replies.setEnabled)
   const [editing, setEditing] = React.useState(false)
   const [removing, setRemoving] = React.useState(false)
@@ -230,7 +248,7 @@ function ReplyRow({ reply }: { reply: Reply }) {
   return (
     <Item variant="outline">
       <ItemMedia variant="icon">
-        <Icon icon={Message01Icon} />
+        <Icon icon={forMembers ? UserIcon : Message01Icon} />
       </ItemMedia>
       <ItemContent className="min-w-0 gap-2">
         <ItemTitle>
@@ -238,6 +256,12 @@ function ReplyRow({ reply }: { reply: Reply }) {
           {!reply.enabled && <Badge variant="outline">Off</Badge>}
         </ItemTitle>
         <div className="flex flex-wrap gap-1.5">
+          {reply.members.map((member) => (
+            <Badge key={member.userId} variant="outline" className="font-normal">
+              <Icon icon={UserIcon} data-icon="inline-start" />
+              {member.name}
+            </Badge>
+          ))}
           {reply.triggers.map((trigger) => (
             <Badge key={trigger} variant="secondary" className="font-normal">
               {trigger}
@@ -245,6 +269,7 @@ function ReplyRow({ reply }: { reply: Reply }) {
           ))}
         </div>
         <ItemDescription className="line-clamp-1">{plainText(reply.reply)}</ItemDescription>
+        {forMembers && <ItemDescription>{memberRule(reply)}</ItemDescription>}
       </ItemContent>
       <RowActions
         actions={[
@@ -368,7 +393,59 @@ function SuggestPhrases({
   )
 }
 
-const BLANK_DRAFT = { name: "", triggers: [] as string[], reply: "", enabled: true }
+type Who = "anyone" | "members"
+
+const BLANK_DRAFT = {
+  name: "",
+  triggers: [] as string[],
+  reply: "",
+  enabled: true,
+  who: "anyone" as Who,
+  members: [] as PickedMember[],
+  chance: MEMBER_REPLY.defaultChance as number,
+  cooldownMinutes: MEMBER_REPLY.defaultCooldownMinutes as number,
+}
+
+const WHO_OPTIONS = [
+  { value: "anyone", label: "Anyone" },
+  { value: "members", label: "Chosen members" },
+] as const
+
+const CHANCE_ITEMS = MEMBER_REPLY.chances.map((value) => ({ value, label: chanceLabel(value) }))
+const COOLDOWN_ITEMS = MEMBER_REPLY.cooldowns.map((value) => ({ value, label: cooldownLabel(value) }))
+
+/** A choice from a short list of numbers, with the saved value kept if it isn't one of them. */
+function NumberSelect({
+  id,
+  items,
+  value,
+  label,
+  onChange,
+}: {
+  id: string
+  items: { value: number; label: string }[]
+  value: number
+  label: (value: number) => string
+  onChange: (value: number) => void
+}) {
+  const all = items.some((i) => i.value === value) ? items : [...items, { value, label: label(value) }]
+  return (
+    <Select items={all} value={value} onValueChange={(v) => onChange(v as number)}>
+      <SelectTrigger id={id} className="w-full">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectGroup>
+          {all.map((item) => (
+            <SelectItem key={item.value} value={item.value}>
+              {item.label}
+            </SelectItem>
+          ))}
+        </SelectGroup>
+      </SelectContent>
+    </Select>
+  )
+}
 
 /** New and Edit for a saved reply: the form, with a Discord preview beside it on wider screens. */
 function ReplyDialog({
@@ -393,21 +470,47 @@ function ReplyDialog({
     setFilledFor(open)
     if (open) {
       setDraft(
-        reply ? { name: reply.name, triggers: reply.triggers, reply: reply.reply, enabled: reply.enabled } : BLANK_DRAFT
+        reply
+          ? {
+              name: reply.name,
+              triggers: reply.triggers,
+              reply: reply.reply,
+              enabled: reply.enabled,
+              who: reply.members.length > 0 ? "members" : "anyone",
+              members: reply.members,
+              chance: reply.chance ?? BLANK_DRAFT.chance,
+              cooldownMinutes: reply.cooldownMinutes ?? BLANK_DRAFT.cooldownMinutes,
+            }
+          : BLANK_DRAFT
       )
     }
   }
 
   const channelNames = React.useMemo(() => resources?.allChannels.map((c) => c.name) ?? [], [resources])
   const tooLong = draft.reply.length > REPLY_LIMITS.reply
-  const ready = draft.name.trim() && draft.triggers.length > 0 && draft.reply.trim() && !tooLong
+  const forMembers = draft.who === "members"
+  const ready =
+    draft.name.trim() &&
+    (forMembers ? draft.members.length > 0 : draft.triggers.length > 0) &&
+    draft.reply.trim() &&
+    !tooLong
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     if (!ready) return
     setPending(true)
     try {
-      await save({ guildId, replyId: reply?._id, ...draft })
+      const { name, triggers, enabled, members, chance, cooldownMinutes } = draft
+      await save({
+        guildId,
+        replyId: reply?._id,
+        name,
+        triggers,
+        reply: draft.reply,
+        enabled,
+        // Back to everyone: the server drops the member settings.
+        ...(forMembers ? { members, chance, cooldownMinutes } : { members: [] }),
+      })
       toast.add({ title: reply ? "Saved" : "Reply added", type: "success" })
       setOpen(false)
     } catch (error) {
@@ -426,7 +529,9 @@ function ReplyDialog({
           <DialogHeader>
             <DialogTitle>{reply ? `Edit ${reply.name}` : "New reply"}</DialogTitle>
             <DialogDescription>
-              Otto posts the reply when an @Otto message includes one of its phrases.
+              {forMembers
+                ? "Otto posts the reply when one of the chosen members @mentions it, before any other answer."
+                : "Otto posts the reply when an @Otto message includes one of its phrases."}
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-6 md:grid-cols-2">
@@ -443,6 +548,29 @@ function ReplyDialog({
                 <FieldDescription>For you. Members only see the reply.</FieldDescription>
               </Field>
               <Field>
+                <FieldTitle id={`reply-who-${id}`}>Who can set it off</FieldTitle>
+                <SegmentedControl
+                  aria-labelledby={`reply-who-${id}`}
+                  value={draft.who}
+                  onValueChange={(who) => setDraft({ ...draft, who })}
+                  options={WHO_OPTIONS}
+                />
+              </Field>
+              {forMembers && (
+                <Field>
+                  <FieldLabel htmlFor={`reply-members-${id}`}>Members</FieldLabel>
+                  <MemberPicker
+                    id={`reply-members-${id}`}
+                    value={draft.members}
+                    max={MEMBER_REPLY.members}
+                    onChange={(members) => setDraft({ ...draft, members })}
+                  />
+                  <FieldDescription>
+                    Only they set it off, when they @mention Otto. It goes before help, feedback and AI answers.
+                  </FieldDescription>
+                </Field>
+              )}
+              <Field>
                 <div className="flex items-center justify-between gap-2">
                   <FieldLabel htmlFor={`reply-phrases-${id}`}>Listen for</FieldLabel>
                   <SuggestPhrases
@@ -458,7 +586,9 @@ function ReplyDialog({
                   onChange={(triggers) => setDraft({ ...draft, triggers })}
                 />
                 <FieldDescription>
-                  Otto replies when an @Otto message includes one of these. Capitals and punctuation don&apos;t matter.
+                  {forMembers
+                    ? "Optional. Leave it empty to reply to anything they say to Otto."
+                    : "Otto replies when an @Otto message includes one of these. Capitals and punctuation don't matter."}
                 </FieldDescription>
               </Field>
               <Field>
@@ -477,6 +607,35 @@ function ReplyDialog({
                     : "Discord formatting works, like **bold** and links."}
                 </FieldDescription>
               </Field>
+              {forMembers && (
+                <Field>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field>
+                      <FieldLabel htmlFor={`reply-chance-${id}`}>How often</FieldLabel>
+                      <NumberSelect
+                        id={`reply-chance-${id}`}
+                        items={CHANCE_ITEMS}
+                        value={draft.chance}
+                        label={chanceLabel}
+                        onChange={(chance) => setDraft({ ...draft, chance })}
+                      />
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor={`reply-wait-${id}`}>Then wait</FieldLabel>
+                      <NumberSelect
+                        id={`reply-wait-${id}`}
+                        items={COOLDOWN_ITEMS}
+                        value={draft.cooldownMinutes}
+                        label={cooldownLabel}
+                        onChange={(cooldownMinutes) => setDraft({ ...draft, cooldownMinutes })}
+                      />
+                    </Field>
+                  </div>
+                  <FieldDescription>
+                    So it stays a surprise and can&apos;t be spammed. The rest of the time, Otto answers as usual.
+                  </FieldDescription>
+                </Field>
+              )}
               <Field orientation="horizontal">
                 <FieldContent>
                   <FieldLabel htmlFor={`reply-on-${id}`}>On</FieldLabel>
@@ -492,8 +651,8 @@ function ReplyDialog({
             <Field className="self-start">
               <FieldTitle>Preview</FieldTitle>
               <DiscordReplyPreview
-                asker="Sam"
-                question={draft.triggers[0] ?? "a question"}
+                asker={(forMembers && draft.members[0]?.name) || "Sam"}
+                question={draft.triggers[0] ?? (forMembers ? "hey" : "a question")}
                 reply={draft.reply}
                 channelNames={channelNames}
               />
@@ -528,7 +687,9 @@ function RemoveReply({
         <AlertDialogHeader>
           <AlertDialogTitle>Delete {reply.name}?</AlertDialogTitle>
           <AlertDialogDescription>
-            Otto stops answering its phrases. Replies it already sent stay in Discord.
+            {reply.members.length > 0
+              ? "Otto stops answering its members with it. Replies it already sent stay in Discord."
+              : "Otto stops answering its phrases. Replies it already sent stay in Discord."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
