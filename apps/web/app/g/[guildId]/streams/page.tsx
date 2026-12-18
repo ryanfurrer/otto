@@ -24,8 +24,8 @@ import {
 import { UserAvatar } from "@/components/app/guild-avatar"
 import { useGuild } from "@/components/app/guild-context"
 import { atLimit, ListLimitFooter } from "@/components/app/list-limit"
-import { ChannelSelect, PingRolesPicker } from "@/components/app/pickers"
 import { RowActions } from "@/components/app/row-actions"
+import { LiveAlertFields } from "@/components/app/streams/alert-fields"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -49,7 +49,6 @@ import {
 } from "@/components/ui/dialog"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
@@ -196,7 +195,6 @@ function StreamDialog({
   onOpenChange?: (open: boolean) => void
 }) {
   const { guildId } = useGuild()
-  const limits = useQuery(api.guilds.listLimits, { guildId })
   const add = useAction(api.streams.add)
   const update = useMutation(api.streams.update)
   const [open, setOpen] = useControlledOpen(control)
@@ -259,35 +257,15 @@ function StreamDialog({
             <DialogDescription>An alert is posted each time the channel goes live.</DialogDescription>
           </DialogHeader>
           <FieldGroup>
-            {!subscription && (
-              <Field>
-                <FieldLabel htmlFor="stream-url">Channel link</FieldLabel>
-                <Input
-                  id="stream-url"
-                  required
-                  value={url}
-                  onChange={(e) => setUrl(e.target.value)}
-                  placeholder="https://twitch.tv/name"
-                />
-                <FieldDescription>
-                  A Twitch link, or a YouTube link like https://www.youtube.com/@name.
-                </FieldDescription>
-              </Field>
-            )}
-            <Field>
-              <FieldLabel htmlFor="stream-channel">Post in</FieldLabel>
-              <ChannelSelect id="stream-channel" value={channelId} onChange={setChannelId} />
-              <FieldDescription>The bot needs Send Messages and Embed Links there.</FieldDescription>
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="stream-ping">Ping</FieldLabel>
-              <PingRolesPicker id="stream-ping" value={pingRoleIds} onChange={setPingRoleIds} />
-              {limits?.pingRoles != null && (
-                <FieldDescription>
-                  Up to {limits.pingRoles} {limits.pingRoles === 1 ? "role" : "roles"}.
-                </FieldDescription>
-              )}
-            </Field>
+            <LiveAlertFields
+              withUrl={!subscription}
+              value={{ url, channelId, pingRoleIds }}
+              onChange={(next) => {
+                setUrl(next.url)
+                setChannelId(next.channelId)
+                setPingRoleIds(next.pingRoleIds)
+              }}
+            />
             <Field>
               <FieldLabel htmlFor="stream-template">Message</FieldLabel>
               <Textarea
