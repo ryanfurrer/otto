@@ -711,6 +711,9 @@ export default defineSchema({
    * Fresh links to files on saved messages. Discord's links expire after
    * about a day, so the saved board asks Discord for a new one when someone
    * looks and the one it has is about to expire (saved.refreshMedia).
+   *
+   * One row, keyed `RATE_LIMIT_KEY` (saved.ts), isn't a file: its
+   * `retryAt` is when Discord's last 429 on the refresh endpoint ends.
    */
   mediaLinks: defineTable({
     /** The file's CDN path, the same for every link to it (`mediaKey`). */
@@ -719,8 +722,14 @@ export default defineSchema({
     url: v.string(),
     /** When `url` expires. */
     expiresAt: v.number(),
-    /** When Discord last wouldn't refresh it (deleted, say), so Otto waits before asking again. */
+    /** When refreshing it last failed, so the board shows the file's name instead of waiting. */
     failedAt: v.optional(v.number()),
+    /**
+     * When Otto may ask Discord about it again after that failure: an hour
+     * when Discord refused it, about a minute when the failure should pass.
+     * The board's "Try again" skips it.
+     */
+    retryAt: v.optional(v.number()),
   }).index("by_key", ["key"]),
 
   /** How many messages each person has saved, so saving doesn't read them all to check the limit. */

@@ -1,7 +1,9 @@
 /**
  * Images and embeds on saved messages: Discord's file links expire, so the
  * board refreshes them through Discord when someone looks, in batches, and
- * caches the fresh ones. Embeds are kept, trimmed.
+ * caches the fresh ones. A link Discord refused waits an hour, a failure that
+ * should pass waits about a minute, and "Try again" skips the wait. Embeds are
+ * kept, trimmed.
  */
 import type { FunctionArgs } from "convex/server";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -64,9 +66,18 @@ async function listFor(as: Awaited<ReturnType<typeof signIn>>["as"]) {
 
 /**
  * Fake Discord's refresh endpoint: every link comes back good for another day,
- * unless it's in `deleted`. Returns each call's links.
+ * unless it's in `deleted` (left out) or `unchanged` (the same link back).
+ * `status` answers with that error instead (a 429 says `retryAfter` seconds),
+ * and `network` throws like fetch does offline. Returns each call's links.
  */
-function fakeRefresh({ deleted = [] as string[], fail = false } = {}) {
+function fakeRefresh({
+  deleted = [] as string[],
+  unchanged = [] as string[],
+  fail = false,
+  status = fail ? 500 : 200,
+  retryAfter = 1.5,
+  network = false,
+} = {}) {
   const calls: string[][] = [];
   vi.stubGlobal(
     "fetch",
@@ -74,14 +85,24 @@ function fakeRefresh({ deleted = [] as string[], fail = false } = {}) {
       if (url !== "https://discord.com/api/v10/attachments/refresh-urls" || init.method !== "POST") {
         return new Response("not faked", { status: 500 });
       }
-      if (fail) return new Response("oops", { status: 500 });
       const { attachment_urls } = JSON.parse(String(init.body)) as { attachment_urls: string[] };
       calls.push(attachment_urls);
+      if (network) throw new TypeError("fetch failed");
+      if (status === 429) {
+        return new Response(JSON.stringify({ message: "You are being rate limited.", retry_after: retryAfter, global: false }), {
+          status: 429,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (status !== 200) return new Response("oops", { status });
+      const named = (original: string, names: string[]) => names.some((name) => original.includes(name));
       const refreshed_urls = attachment_urls
-        .filter((original) => !deleted.some((name) => original.includes(name)))
+        .filter((original) => !named(original, deleted))
         .map((original) => ({
           original,
-          refreshed: cdn(new URL(original).pathname.split("/").pop()!, Date.now() + 24 * HOUR),
+          refreshed: named(original, unchanged)
+            ? original
+            : cdn(new URL(original).pathname.split("/").pop()!, Date.now() + 24 * HOUR),
         }));
       return new Response(JSON.stringify({ refreshed_urls }), {
         status: 200,
@@ -144,7 +165,7 @@ describe("refreshMedia", () => {
     expect(before.files[0]).toMatchObject({ url: old, expiresAt: NOW + 10 * 60 * 1000, width: 400 });
     expect(before.mediaExpiresAt).toBe(NOW + 10 * 60 * 1000);
 
-    expect(await as.action(api.saved.refreshMedia, { ids: [before._id] })).toEqual({ refreshed: 1 });
+    expect(await as.action(api.saved.refreshMedia, { ids: [before._id] })).toMatchObject({ refreshed: 1 });
     expect(calls).toHaveLength(1);
 
     const [after] = await listFor(as);
@@ -161,7 +182,7 @@ describe("refreshMedia", () => {
     const [item] = await listFor(as);
 
     await as.action(api.saved.refreshMedia, { ids: [item._id] });
-    expect(await as.action(api.saved.refreshMedia, { ids: [item._id] })).toEqual({ refreshed: 0 });
+    expect(await as.action(api.saved.refreshMedia, { ids: [item._id] })).toMatchObject({ refreshed: 0 });
     expect(calls).toHaveLength(1);
 
     // A day later it's stale again, and gets one more call.
@@ -177,7 +198,7 @@ describe("refreshMedia", () => {
     await save(t, { attachments: 1, files: [{ name: "cat.png", kind: "image", url: cdn("cat.png", NOW + 20 * HOUR) }] });
     const calls = fakeRefresh();
     const [item] = await listFor(as);
-    expect(await as.action(api.saved.refreshMedia, { ids: [item._id] })).toEqual({ refreshed: 0 });
+    expect(await as.action(api.saved.refreshMedia, { ids: [item._id] })).toMatchObject({ refreshed: 0 });
     expect(calls).toHaveLength(0);
   });
 
@@ -200,7 +221,7 @@ describe("refreshMedia", () => {
     const calls = fakeRefresh();
     const ids = (await listFor(as)).map((item) => item._id);
 
-    expect(await as.action(api.saved.refreshMedia, { ids })).toEqual({ refreshed: 70 });
+    expect(await as.action(api.saved.refreshMedia, { ids })).toMatchObject({ refreshed: 70 });
     expect(calls.map((c) => c.length)).toEqual([50, 20]);
   });
 
@@ -226,7 +247,7 @@ describe("refreshMedia", () => {
     }
   });
 
-  test("a link Discord won't refresh waits six hours before it's asked about again", async () => {
+  test("a link Discord refused waits an hour, and the board shows its name", async () => {
     const t = newBackend();
     await addGuild(t);
     const { as } = await signIn(t, { discordId: "1000" });
@@ -234,29 +255,117 @@ describe("refreshMedia", () => {
     const calls = fakeRefresh({ deleted: ["gone.png"] });
     const [item] = await listFor(as);
 
-    expect(await as.action(api.saved.refreshMedia, { ids: [item._id] })).toEqual({ refreshed: 0 });
-    await as.action(api.saved.refreshMedia, { ids: [item._id] });
-    expect(calls).toHaveLength(1);
-    // The board shows its name instead of waiting for it.
+    expect(await as.action(api.saved.refreshMedia, { ids: [item._id] })).toMatchObject({ refreshed: 0, failed: 1 });
     expect((await listFor(as))[0].files[0].failed).toBe(true);
 
-    vi.setSystemTime(NOW + 7 * HOUR);
+    vi.setSystemTime(NOW + 59 * 60 * 1000);
+    await as.action(api.saved.refreshMedia, { ids: [item._id] });
+    expect(calls).toHaveLength(1);
+
+    vi.setSystemTime(NOW + HOUR + 1000);
     await as.action(api.saved.refreshMedia, { ids: [item._id] });
     expect(calls).toHaveLength(2);
   });
 
-  test("a Discord error doesn't fail the page, and waits before trying again", async () => {
+  test.each([
+    ["the same link comes back", { unchanged: ["cat.png"] }],
+    ["Discord answers 404", { status: 404 }],
+    ["Discord answers 400", { status: 400 }],
+  ])("waits an hour when %s", async (_, answer) => {
     const t = newBackend();
     await addGuild(t);
     const { as } = await signIn(t, { discordId: "1000" });
     await save(t, { attachments: 1, files: [{ name: "cat.png", kind: "image", url: cdn("cat.png", NOW - HOUR) }] });
-    fakeRefresh({ fail: true });
     vi.spyOn(console, "error").mockImplementation(() => {});
+    const calls = fakeRefresh(answer);
     const [item] = await listFor(as);
-    expect(await as.action(api.saved.refreshMedia, { ids: [item._id] })).toEqual({ refreshed: 0 });
+
+    await as.action(api.saved.refreshMedia, { ids: [item._id] });
+    vi.setSystemTime(NOW + 30 * 60 * 1000);
+    await as.action(api.saved.refreshMedia, { ids: [item._id] });
+    expect(calls).toHaveLength(1);
+    expect((await listFor(as))[0].files[0].failed).toBe(true);
+  });
+
+  test.each([
+    ["Discord answers 500", { status: 500 }],
+    ["Discord answers 503", { status: 503 }],
+    ["the network fails", { network: true }],
+  ])("tries again after a minute when %s", async (_, answer) => {
+    const t = newBackend();
+    await addGuild(t);
+    const { as } = await signIn(t, { discordId: "1000" });
+    await save(t, { attachments: 1, files: [{ name: "cat.png", kind: "image", url: cdn("cat.png", NOW - HOUR) }] });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const failing = fakeRefresh(answer);
+    const [item] = await listFor(as);
+
+    // It doesn't fail the page, and the board shows the name meanwhile.
+    expect(await as.action(api.saved.refreshMedia, { ids: [item._id] })).toMatchObject({ refreshed: 0, failed: 1 });
+    expect(failing).toHaveLength(1);
+    expect((await listFor(as))[0].files[0].failed).toBe(true);
+
     const calls = fakeRefresh();
     await as.action(api.saved.refreshMedia, { ids: [item._id] });
     expect(calls).toHaveLength(0);
+
+    vi.setSystemTime(NOW + 61 * 1000);
+    expect(await as.action(api.saved.refreshMedia, { ids: [item._id] })).toMatchObject({ refreshed: 1 });
+    expect(calls).toHaveLength(1);
+    expect((await listFor(as))[0].files[0].failed).toBeUndefined();
+  });
+
+  test("a 429 waits at least Discord's retry_after, for every link", async () => {
+    const t = newBackend();
+    await addGuild(t);
+    const { as } = await signIn(t, { discordId: "1000" });
+    const a = cdn("a.png", NOW - HOUR);
+    await save(t, { messageId: "m1", attachments: 1, files: [{ name: "a.png", kind: "image", url: a }] });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const limited = fakeRefresh({ status: 429, retryAfter: 150 });
+    const [first] = await listFor(as);
+
+    // No waiting it out inside the call: one request, then it's noted.
+    expect(await as.action(api.saved.refreshMedia, { ids: [first._id] })).toMatchObject({
+      refreshed: 0,
+      failed: 1,
+      rateLimitedUntil: NOW + 150_000,
+    });
+    expect(limited).toHaveLength(1);
+
+    // 90 seconds on is past the usual minute but inside retry_after, and a file that never failed waits too.
+    const b = cdn("b.png", NOW - HOUR);
+    await save(t, { messageId: "m2", attachments: 1, files: [{ name: "b.png", kind: "image", url: b }] });
+    const ids = (await listFor(as)).map((item) => item._id);
+    const calls = fakeRefresh();
+    vi.setSystemTime(NOW + 90 * 1000);
+    expect(await as.action(api.saved.refreshMedia, { ids })).toMatchObject({ refreshed: 0, failed: 1 });
+    expect(calls).toHaveLength(0);
+    expect((await listFor(as)).every((item) => item.files[0].failed)).toBe(true);
+
+    vi.setSystemTime(NOW + 151 * 1000);
+    expect(await as.action(api.saved.refreshMedia, { ids })).toMatchObject({ refreshed: 2 });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toEqual(expect.arrayContaining([refreshableForm(a), refreshableForm(b)]));
+  });
+
+  test("a short retry_after still waits a minute", async () => {
+    const t = newBackend();
+    await addGuild(t);
+    const { as } = await signIn(t, { discordId: "1000" });
+    await save(t, { attachments: 1, files: [{ name: "a.png", kind: "image", url: cdn("a.png", NOW - HOUR) }] });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fakeRefresh({ status: 429, retryAfter: 2 });
+    const [item] = await listFor(as);
+    await as.action(api.saved.refreshMedia, { ids: [item._id] });
+
+    const calls = fakeRefresh();
+    vi.setSystemTime(NOW + 30 * 1000);
+    await as.action(api.saved.refreshMedia, { ids: [item._id] });
+    expect(calls).toHaveLength(0);
+    vi.setSystemTime(NOW + 61 * 1000);
+    await as.action(api.saved.refreshMedia, { ids: [item._id] });
+    expect(calls).toHaveLength(1);
   });
 
   test("external links aren't sent to Discord", async () => {
@@ -274,6 +383,94 @@ describe("refreshMedia", () => {
     expect(calls).toHaveLength(0);
   });
 
+  test("Try again skips the wait for that file only", async () => {
+    const t = newBackend();
+    await addGuild(t);
+    const { as } = await signIn(t, { discordId: "1000" });
+    const gone = cdn("gone.png", NOW - HOUR);
+    const other = cdn("other.png", NOW - HOUR);
+    await save(t, {
+      attachments: 2,
+      files: [
+        { name: "gone.png", kind: "image", url: gone },
+        { name: "other.png", kind: "image", url: other },
+      ],
+    });
+    fakeRefresh({ deleted: ["gone.png", "other.png"] });
+    const [item] = await listFor(as);
+    await as.action(api.saved.refreshMedia, { ids: [item._id] });
+
+    // Discord has the file again: Try again on it asks right away, without the hour's wait.
+    const calls = fakeRefresh();
+    await as.action(api.saved.refreshMedia, { ids: [item._id] });
+    expect(calls).toHaveLength(0);
+    expect(await as.action(api.saved.refreshMedia, { ids: [item._id], retry: [gone] })).toMatchObject({ refreshed: 1 });
+    expect(calls).toEqual([[refreshableForm(gone)]]);
+
+    const [after] = await listFor(as);
+    expect(after.files[0].url).toBe(cdn("gone.png", NOW + 24 * HOUR));
+    expect(after.files[0].failed).toBeUndefined();
+    expect(after.files[1].failed).toBe(true);
+  });
+
+  test("Try again still waits out a 429", async () => {
+    const t = newBackend();
+    await addGuild(t);
+    const { as } = await signIn(t, { discordId: "1000" });
+    const url = cdn("a.png", NOW - HOUR);
+    await save(t, { attachments: 1, files: [{ name: "a.png", kind: "image", url }] });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fakeRefresh({ status: 429, retryAfter: 120 });
+    const [item] = await listFor(as);
+    await as.action(api.saved.refreshMedia, { ids: [item._id] });
+
+    const calls = fakeRefresh();
+    expect(await as.action(api.saved.refreshMedia, { ids: [item._id], retry: [url] })).toMatchObject({
+      refreshed: 0,
+      rateLimitedUntil: NOW + 120_000,
+    });
+    expect(calls).toHaveLength(0);
+
+    vi.setSystemTime(NOW + 121 * 1000);
+    expect(await as.action(api.saved.refreshMedia, { ids: [item._id], retry: [url] })).toMatchObject({ refreshed: 1 });
+  });
+
+  test("Try again still goes at most 50 links to a call", async () => {
+    const t = newBackend();
+    await addGuild(t);
+    const { as } = await signIn(t, { discordId: "1000" });
+    const urls = Array.from({ length: 60 }, (_, j) => cdn(`f${j}.png`, NOW - HOUR));
+    await save(t, {
+      attachments: 60,
+      files: urls.map((url, j) => ({ name: `f${j}.png`, kind: "image" as const, url })),
+    });
+    fakeRefresh({ deleted: [".png"] });
+    const [item] = await listFor(as);
+    await as.action(api.saved.refreshMedia, { ids: [item._id] });
+
+    const calls = fakeRefresh();
+    await expect(as.action(api.saved.refreshMedia, { ids: [item._id], retry: urls })).rejects.toThrow(/At most 50/);
+    expect(await as.action(api.saved.refreshMedia, { ids: [item._id], retry: urls.slice(0, 50) })).toMatchObject({
+      refreshed: 50,
+    });
+    expect(calls.map((c) => c.length)).toEqual([50]);
+  });
+
+  test("Try again can't refresh someone else's saves", async () => {
+    const t = newBackend();
+    await addGuild(t);
+    const url = cdn("cat.png", NOW - HOUR);
+    await save(t, { attachments: 1, files: [{ name: "cat.png", kind: "image", url }] });
+    const owner = await signIn(t, { discordId: "1000" });
+    const [item] = await listFor(owner.as);
+    const other = await signIn(t, { discordId: "4000" });
+    const calls = fakeRefresh();
+    expect(await other.as.action(api.saved.refreshMedia, { ids: [item._id], retry: [url] })).toMatchObject({
+      refreshed: 0,
+    });
+    expect(calls).toHaveLength(0);
+  });
+
   test("only refreshes your own saves", async () => {
     const t = newBackend();
     await addGuild(t);
@@ -283,7 +480,7 @@ describe("refreshMedia", () => {
     const other = await signIn(t, { discordId: "4000" });
     const calls = fakeRefresh();
 
-    expect(await other.as.action(api.saved.refreshMedia, { ids: [item._id] })).toEqual({ refreshed: 0 });
+    expect(await other.as.action(api.saved.refreshMedia, { ids: [item._id] })).toMatchObject({ refreshed: 0 });
     expect(calls).toHaveLength(0);
     await expect(t.action(api.saved.refreshMedia, { ids: [item._id] })).rejects.toThrow();
   });
@@ -360,7 +557,7 @@ describe("embeds", () => {
     expect(item.embeds).toEqual([]);
     expect(item.files).toEqual([{ name: "cat.png", kind: "image" }]);
     expect(item.mediaExpiresAt).toBeUndefined();
-    expect(await as.action(api.saved.refreshMedia, { ids: [item._id] })).toEqual({ refreshed: 0 });
+    expect(await as.action(api.saved.refreshMedia, { ids: [item._id] })).toMatchObject({ refreshed: 0 });
     expect(calls).toHaveLength(0);
   });
 });

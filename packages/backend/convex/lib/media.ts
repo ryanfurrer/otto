@@ -15,8 +15,18 @@
 export const REFRESH_WITHIN_MS = 60 * 60 * 1000;
 /** Most links Discord refreshes in one call. */
 export const REFRESH_BATCH = 50;
-/** After Discord wouldn't refresh a link (the file was deleted, say), wait this long before asking again. */
-export const RETRY_FAILED_AFTER_MS = 6 * 60 * 60 * 1000;
+/**
+ * After Discord answered but wouldn't refresh a link (the file was deleted,
+ * say), wait this long before asking again. The board shows the file's name
+ * meanwhile, with a button to try again sooner.
+ */
+export const RETRY_REFUSED_AFTER_MS = 60 * 60 * 1000;
+/**
+ * After a failure that should pass (a network error, Discord's 5xx, a 429),
+ * wait this long before asking again, so the next look tries again. A 429
+ * waits at least as long as Discord's `retry_after`.
+ */
+export const RETRY_TEMPORARY_AFTER_MS = 60 * 1000;
 
 /** Most embeds kept from one message. */
 export const EMBEDS_MAX = 5;
