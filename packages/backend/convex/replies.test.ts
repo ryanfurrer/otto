@@ -10,7 +10,11 @@ import { chanceLabel, cooldownLabel, matchReply, memberReplyCandidates } from ".
 import { addGuild, newBackend } from "./test.setup";
 
 const SECRET = "test-bot-secret";
-beforeEach(() => vi.stubEnv("BOT_SECRET", SECRET));
+beforeEach(() => {
+  vi.stubEnv("BOT_SECRET", SECRET);
+  // Every chance roll hits unless a test says otherwise.
+  vi.spyOn(Math, "random").mockReturnValue(0);
+});
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.useRealTimers();
@@ -64,13 +68,13 @@ test("a member reply fires only for its members", async () => {
   expect(await fire(t, guildId, OTHER)).toBeNull();
 });
 
-test("new member replies wait 10 minutes by default, and fire again after", async () => {
+test("new member replies fire 1 in 3 times and wait 10 minutes by default", async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-12-17T12:00:00Z"));
   const { t, guildId } = await setup();
   const replyId = await save(t, guildId);
   const saved = await t.run((ctx) => ctx.db.get(replyId));
-  expect(saved).toMatchObject({ chance: 1, cooldownMinutes: 10, forMembers: true });
+  expect(saved).toMatchObject({ chance: 3, cooldownMinutes: 10, forMembers: true });
 
   expect(await fire(t, guildId, MEMBER)).not.toBeNull();
   vi.setSystemTime(new Date("2026-12-17T12:09:00Z"));
@@ -89,7 +93,7 @@ test("no wait means every mention fires", async () => {
 test("chance: a missed roll lets the message through and starts no cooldown", async () => {
   const { t, guildId } = await setup();
   await save(t, guildId, { chance: 3 });
-  const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
+  const random = vi.mocked(Math.random).mockReturnValue(0.5);
   expect(await fire(t, guildId, MEMBER)).toBeNull();
   random.mockReturnValue(0.2);
   expect(await fire(t, guildId, MEMBER)).not.toBeNull();

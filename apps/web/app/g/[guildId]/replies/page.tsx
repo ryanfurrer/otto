@@ -225,7 +225,7 @@ function plainText(text: string) {
     .replace(/\s+/g, " ")
 }
 
-/** "Every time, then waits 10 minutes." */
+/** "1 in 3 times, then waits 10 minutes." */
 function memberRule(reply: { chance?: number; cooldownMinutes?: number }) {
   const wait = reply.cooldownMinutes ? `, then waits ${cooldownLabel(reply.cooldownMinutes)}` : ", with no wait"
   return `${chanceLabel(reply.chance)}${wait}.`

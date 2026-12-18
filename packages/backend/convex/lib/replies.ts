@@ -74,8 +74,8 @@ export const MEMBER_REPLY = {
   chances: [1, 2, 3, 5, 10],
   /** Minutes before it can fire again, server-wide. 0 = no wait. */
   cooldowns: [0, 1, 10, 60, 1440],
-  /** For a new member reply: every time, then a 10 minute rest. */
-  defaultChance: 1,
+  /** For a new member reply: 1 in 3 times, then a 10 minute rest. */
+  defaultChance: 3,
   defaultCooldownMinutes: 10,
   maxChance: 100,
   maxCooldownMinutes: 7 * 24 * 60,
