@@ -272,7 +272,7 @@ export function FeatureTabs() {
             value={feature.value}
             keepMounted
             hidden={false}
-            className="col-start-1 row-start-1 grid min-w-0 items-start gap-8 text-base inert:invisible not-inert:motion-safe:animate-in not-inert:motion-safe:duration-300 not-inert:motion-safe:fade-in md:grid-cols-2 md:gap-12"
+            className="col-start-1 row-start-1 grid min-w-0 grid-cols-1 items-start gap-8 text-base inert:invisible not-inert:motion-safe:animate-in not-inert:motion-safe:duration-300 not-inert:motion-safe:fade-in md:grid-cols-2 md:gap-12"
           >
             <div className="flex flex-col gap-6">
               <div className="flex flex-col gap-3">
