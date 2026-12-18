@@ -321,19 +321,32 @@ test("People shows roles, and who can manage each row", async () => {
   expect(asEditor.people.every((p) => !p.canManage)).toBe(true);
 });
 
-test("viewers see their own email, not other staff members'", async () => {
+test("editors and viewers see their own email, not other staff members'", async () => {
   const t = newBackend();
-  const { owner, viewer } = await team(t);
+  const { owner, admin, editor, viewer } = await team(t);
   await owner.as.mutation(api.staff.add, { who: "pending", email: "pending@example.com", role: "viewer" });
 
-  const { people } = await viewer.as.query(api.staff.people, {});
-  expect(people.find((p) => p.isMe)?.email).toBe("3000@example.com");
-  expect(people.filter((p) => !p.isMe).map((p) => p.email)).toEqual(people.filter((p) => !p.isMe).map(() => null));
+  for (const [person, own] of [
+    [editor, "6000@example.com"],
+    [viewer, "3000@example.com"],
+  ] as const) {
+    const { people } = await person.as.query(api.staff.people, {});
+    expect(people.find((p) => p.isMe)?.email).toBe(own);
+    expect(people.filter((p) => !p.isMe).every((p) => p.email === null)).toBe(true);
+  }
+  for (const person of [admin, owner]) {
+    const { people } = await person.as.query(api.staff.people, {});
+    expect(people.every((p) => p.email !== null)).toBe(true);
+  }
 
-  // The audit log hides emails from viewers, and shows them to admins and the owner.
+  // The audit log hides emails from editors and viewers, and shows them to admins and the owner.
   const page = { paginationOpts: { numItems: 10, cursor: null } };
-  const forViewer = await viewer.as.query(api.staff.auditLog, page);
-  expect(forViewer.page.map((r) => r.details)).toEqual(["pending (email hidden) as viewer"]);
-  const forOwner = await owner.as.query(api.staff.auditLog, page);
-  expect(forOwner.page.map((r) => r.details)).toEqual(["pending (pending@example.com) as viewer"]);
+  for (const person of [editor, viewer]) {
+    const log = await person.as.query(api.staff.auditLog, page);
+    expect(log.page.map((r) => r.details)).toEqual(["pending (email hidden) as viewer"]);
+  }
+  for (const person of [admin, owner]) {
+    const log = await person.as.query(api.staff.auditLog, page);
+    expect(log.page.map((r) => r.details)).toEqual(["pending (pending@example.com) as viewer"]);
+  }
 });

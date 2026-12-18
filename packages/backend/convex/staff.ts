@@ -130,8 +130,8 @@ const staffManagerMutation = customMutation(mutation, {
 });
 
 /**
- * Viewers see other staff members' names but not their emails: an email is a
- * sign-in, and nothing a viewer does needs one. Their own shows.
+ * Editors and viewers see other staff members' names but not their emails: an
+ * email is half a sign-in, and only staff managers need them. Their own shows.
  */
 const EMAIL = /[^\s@()]+@[^\s@()]+\.[^\s@()]+/g;
 const hideEmails = (text: string) => text.replace(EMAIL, "email hidden");
@@ -313,14 +313,15 @@ export const people = staffQuery({
   handler: async (ctx) => {
     const rows = await ctx.db.query("staff").take(200);
     const manages = atLeast(ctx.role, MANAGES_STAFF);
+    const seesEmails = atLeast(ctx.role, SEES_EMAILS);
     const list = await Promise.all(
       rows.map(async (row) => {
         const isMe = row.userId === ctx.me._id;
         const role = roleOf(row);
         return {
           staffId: row._id,
-          /** `null` for a viewer looking at someone else. */
-          email: ctx.role === "viewer" && !isMe ? null : row.email,
+          /** `null` for an editor or viewer looking at someone else. */
+          email: seesEmails || isMe ? row.email : null,
           role,
           isMe,
           /** Their role, setup codes and removal. Never your own row, and never the owner's. */
@@ -569,7 +570,7 @@ export const auditLog = staffQuery({
       page: result.page.map((r) => ({
         id: r._id,
         action: r.action,
-        details: r.details && ctx.role === "viewer" ? hideEmails(r.details) : r.details,
+        details: r.details && !atLeast(ctx.role, SEES_EMAILS) ? hideEmails(r.details) : r.details,
         at: r.at,
         actor: actors.get(r.actorId)!,
       })),
@@ -636,7 +637,7 @@ export const home = staffQuery({
           staffId: row._id,
           name: row.discordId
             ? (await profileFor(ctx, row.discordId)).name
-            : (row.invite ?? (ctx.role === "viewer" ? "Someone invited" : row.email)),
+            : (row.invite ?? (atLeast(ctx.role, SEES_EMAILS) ? row.email : "Someone invited")),
           codeExpiresAt: row.setupCodeHash && row.setupExpiresAt ? row.setupExpiresAt : null,
         })),
     );
