@@ -13,8 +13,10 @@ import {
   TextItalicIcon,
   TextUnderlineIcon,
 } from "@hugeicons/core-free-icons"
+import Link from "next/link"
 import { cn } from "cn"
 
+import { TEXT_LINK } from "@/components/app/links"
 import { RowActions } from "@/components/app/row-actions"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -615,6 +617,14 @@ function Lists() {
       title="Lists"
       description="A list page's rows, and what it shows when there's nothing yet. Turned-off items keep their place and say Off. On phones the actions move under the text, into one menu."
     >
+      <p className="max-w-prose text-sm text-pretty text-muted-foreground">
+        Lists are moving to one row pattern: icon buttons for the main actions and ⋯ for the rest, the same on every
+        screen. See every list and its states in{" "}
+        <Link href="/brand/design-system/list-rows" className={TEXT_LINK}>
+          List rows
+        </Link>
+        .
+      </p>
       <ItemGroup>
         <ListRow name="Kudos" emoji="🙌" description="Anyone can react" on />
         <ListRow name="Bans" emoji="🔨" description="Bot managers only" on={false} />
