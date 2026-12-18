@@ -24,6 +24,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { toast } from "@/components/ui/toast"
+import { track } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
 import { cn } from "@/lib/utils"
 
@@ -82,6 +83,7 @@ function useSetLimit(limit: Limit) {
   return async (value: number | null, guildId?: string, serverName?: string) => {
     try {
       await setLimit({ key: limit.key, guildId, value })
+      track("staff_limit_changed", { limit: limit.key, scope: guildId ? "server" : "all", reset: value === null })
       const where = serverName ?? "every server"
       toast.add({
         title: value === null ? `${limit.label} reset for ${where}` : `${limit.label} set to ${value} for ${where}`,
@@ -358,6 +360,7 @@ function AiChoiceRow({
     if (model === feature.model && effort === feature.effort) return
     try {
       await setChoice({ feature: feature.feature, model, effort })
+      track("staff_ai_model_changed", { feature: feature.feature, model, effort })
       toast.add({ title: `${feature.label} use ${MODEL_LABELS[model]} at ${effort} effort`, type: "success" })
     } catch (error) {
       toast.add({ title: "Couldn't save", description: errorMessage(error), type: "error" })
@@ -436,6 +439,7 @@ function BudgetRow({ budget, spent, canEdit }: { budget: number | null; spent: n
     if (next === budget) return
     try {
       await setBudget({ monthlyBudget: next })
+      track("staff_ai_budget_changed", { removed: next === null })
       toast.add({
         title: next === null ? "Monthly AI budget removed" : `Monthly AI budget set to ${usd(next)}`,
         type: "success",

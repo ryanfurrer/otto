@@ -4,6 +4,7 @@ import * as React from "react"
 import { useMutation, useQuery } from "convex/react"
 import { useTheme } from "next-themes"
 import { api } from "@repo/backend/convex/_generated/api"
+import { track } from "@/lib/analytics"
 
 type Theme = "system" | "light" | "dark"
 
@@ -44,6 +45,7 @@ export function ThemeSync() {
       // Changed here.
       synced.current = theme
       void save({ theme })
+      track("theme_changed", { theme })
     }
   }, [account, theme, setTheme, save])
 

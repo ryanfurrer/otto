@@ -15,6 +15,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
+import { track } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
 import { shortDay, timeAgo } from "@/lib/time"
 
@@ -89,6 +90,7 @@ function NeedsALook({ home }: { home: Home }) {
                     setRetrying(true)
                     try {
                       await retry()
+                      track("staff_feedback_retried")
                       toast.add({ title: "Sending it to Linear", type: "success" })
                     } catch (error) {
                       toast.add({ title: "Couldn't retry", description: errorMessage(error), type: "error" })

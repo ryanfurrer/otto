@@ -37,6 +37,7 @@ import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } f
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
+import { track } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
 
 type Person = FunctionReturnType<typeof api.staff.people>["people"][number]
@@ -89,6 +90,7 @@ function PersonRow({
   const makeCode = async () => {
     try {
       const { code } = await newCode({ staffId: person.staffId })
+      track("staff_setup_code_created")
       onCode({ code, name: person.name })
     } catch (error) {
       toast.add({ title: "Couldn't make a code", description: errorMessage(error), type: "error" })
@@ -138,6 +140,7 @@ function PersonRow({
                   onClick={async () => {
                     try {
                       await remove({ staffId: person.staffId })
+                      track("staff_member_removed")
                       toast.add({ title: `Removed ${person.name}`, type: "success" })
                     } catch (error) {
                       toast.add({ title: "Couldn't remove", description: errorMessage(error), type: "error" })
@@ -176,6 +179,7 @@ function AddStaff({ onCode }: { onCode: (code: { code: string; name: string }) =
             setPending(true)
             try {
               const { code } = await add({ who, email })
+              track("staff_member_added")
               onCode({ code, name: who.trim().replace(/^@/, "") })
               setWho("")
               setEmail("")
@@ -244,6 +248,7 @@ function CodeDialog({ code, onClose }: { code: { code: string; name: string } | 
             onClick={async () => {
               if (!code) return
               await navigator.clipboard.writeText(code.code)
+              track("staff_setup_code_copied")
               toast.add({ title: "Code copied", type: "success" })
             }}
           >

@@ -13,6 +13,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Skeleton } from "@/components/ui/skeleton"
 import { toast } from "@/components/ui/toast"
+import { trackSettings } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
 import { useDraft } from "@/lib/use-draft"
 
@@ -43,6 +44,7 @@ function ManagersCard({ settings }: { settings: Settings }) {
           setPending(true)
           try {
             await update({ guildId, managerRoleIds: roleIds })
+            trackSettings("server", { managerRoleIds: roleIds })
             toast.add({ title: "Saved", type: "success" })
           } catch (error) {
             toast.add({ title: "Couldn't save", description: errorMessage(error), type: "error" })

@@ -31,6 +31,7 @@ import { Switch } from "@/components/ui/switch"
 import { ChoiceCards } from "@/components/ui/choice-cards"
 import { toast } from "@/components/ui/toast"
 import { SegmentedControl } from "@/components/ui/segmented-control"
+import { trackSettings } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
 import { useScrollToHash } from "@/lib/use-scroll-to-hash"
 
@@ -94,6 +95,7 @@ export default function SettingsPage() {
   const save = async (changes: Omit<Parameters<typeof update>[0], "guildId">, message: string) => {
     try {
       await update({ guildId, ...changes })
+      trackSettings("server", changes)
       toast.add({ title: message, type: "success" })
     } catch (error) {
       toast.add({ title: "Couldn't save", description: errorMessage(error), type: "error" })

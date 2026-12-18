@@ -57,6 +57,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
+import { track } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
 import { useDraft } from "@/lib/use-draft"
 import { SaveFooter } from "@/components/app/save-footer"
@@ -101,6 +102,7 @@ function WriteWithAI({
             phrases: isPhrase ? draft.phrases : [],
             current: draft.description || undefined,
           })
+          track("tracker_description_generated")
           onWritten(description)
         } catch (error) {
           toast.add({ title: "Couldn't write one", description: errorMessage(error), type: "error" })
@@ -199,6 +201,7 @@ function TrackerHeader({ tracker, running }: { tracker: Tracker; running: boolea
   const toggle = async (enabled: boolean) => {
     try {
       await update({ guildId, trackerId: tracker._id, enabled })
+      track("tracker_toggled", { on: enabled })
     } catch (error) {
       toast.add({ title: "Couldn't update", description: errorMessage(error), type: "error" })
     }
@@ -259,6 +262,7 @@ function useSave(tracker: Tracker) {
     setPending(true)
     try {
       await update({ guildId, trackerId: tracker._id, ...changes })
+      track("tracker_edited", { fields: Object.keys(changes).sort().join(",") })
       toast.add({ title: "Saved", type: "success" })
     } catch (error) {
       toast.add({ title: "Couldn't save", description: errorMessage(error), type: "error" })
@@ -677,6 +681,7 @@ function DangerCard({ tracker }: { tracker: Tracker }) {
                 onClick={async () => {
                   try {
                     await remove({ guildId, trackerId: tracker._id })
+                    track("tracker_deleted")
                     toast.add({ title: `Deleted ${trackerLabel(tracker)}`, type: "success" })
                     router.push(`/g/${guildId}/trackers`)
                   } catch (error) {

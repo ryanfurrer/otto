@@ -5,6 +5,7 @@ import { Icon } from "@/components/ui/icon"
 import { Add01Icon } from "@hugeicons/core-free-icons"
 
 import { Button } from "@/components/ui/button"
+import { track } from "@/lib/analytics"
 import { DISCORD_CALLBACK_PATH, inviteUrl } from "@/lib/site"
 
 /**
@@ -14,7 +15,9 @@ import { DISCORD_CALLBACK_PATH, inviteUrl } from "@/lib/site"
  */
 export function addOtto(guildId?: string) {
   const url = inviteUrl({ guildId, redirectUri: `${window.location.origin}${DISCORD_CALLBACK_PATH}` })
-  if (url) window.location.href = url
+  if (!url) return
+  track("add_otto_clicked", { for_server: guildId !== undefined })
+  window.location.href = url
 }
 
 type ButtonProps = React.ComponentProps<typeof Button>

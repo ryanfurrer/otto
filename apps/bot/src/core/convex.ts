@@ -1,6 +1,7 @@
 import { ConvexClient, ConvexHttpClient } from "convex/browser";
 import { ConvexError } from "convex/values";
 import { PermissionFlagsBits, type GuildMember, type Interaction } from "discord.js";
+import { trackCommand } from "./analytics";
 import { env } from "./env";
 import { UserError } from "./errors";
 
@@ -25,9 +26,11 @@ export const secret = () => env.botSecret;
 
 /**
  * Count one use for the staff Usage page, like "command:/remind set". Only the
- * count is kept. Fire and forget: a failure never gets in the way.
+ * count is kept. Fire and forget: a failure never gets in the way. Commands
+ * also go to PostHog as `command_used` when bot analytics is on.
  */
 export function recordUse(feature: string) {
+  trackCommand(feature);
   convex()
     .mutation(api.staff.recordUse, { secret: env.botSecret, feature })
     .catch((error) => console.warn(`Recording use of ${feature} failed`, error));

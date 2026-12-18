@@ -31,6 +31,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input"
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar"
 import { Spinner } from "@/components/ui/spinner"
+import { track } from "@/lib/analytics"
 import { useLastPlace } from "@/lib/last-place"
 import { BRAND, SITE } from "@/lib/site"
 
@@ -205,7 +206,7 @@ function StaffSignIn() {
             event.preventDefault()
             setError(null)
             const result = await signIn({ username: email.trim().toLowerCase(), password })
-            if (result.status === "complete") return
+            if (result.status === "complete") return track("sign_in_completed", { method: "password" })
             const userError = result.userError
             setError(signInError(userError.error, "retryAfterMs" in userError ? userError.retryAfterMs : undefined))
           }}
