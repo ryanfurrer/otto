@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 
-import { Lead, LegalLink, LegalList, LegalPage, LegalSection } from "@/components/app/legal-page"
+import { ContactEmail, Lead, LegalLink, LegalList, LegalPage, LegalSection } from "@/components/app/legal-page"
 import { SITE } from "@/lib/site"
 
 export const metadata: Metadata = {
@@ -264,8 +264,9 @@ export default function PrivacyPage() {
           <li>Channels where {SITE.name} couldn&apos;t post: forgotten a week after the last failure.</li>
           <li>Saved messages: until you remove them.</li>
           <li>
-            A server&apos;s data: while {SITE.name} is in the server, and after it leaves, so adding it back picks up
-            where you left off. A manager can delete it at any time (see below).
+            A server&apos;s data: while {SITE.name} is in the server, and for 30 days after it&apos;s removed. If{" "}
+            {SITE.name} is added back within those 30 days, the data is still there and the 30 days start over. A manager
+            can delete it sooner (see below).
           </li>
           <li>Your account and settings: until you ask us to delete them.</li>
         </LegalList>
@@ -293,7 +294,7 @@ export default function PrivacyPage() {
           <li>
             <Lead>Everything about you.</Lead>
             Ask us (see <LegalLink href="#contact">Contact</LegalLink>) to delete your account, or to see or delete the
-            data {SITE.name} has about you. We&apos;ll reply within 30 days.
+            data {SITE.name} has about you. Email <ContactEmail /> or send feedback. We&apos;ll reply within 30 days.
           </li>
           <li>
             <Lead>Turn off AI.</Lead>
@@ -314,7 +315,7 @@ export default function PrivacyPage() {
       <LegalSection id="children" title="Children">
         <p>
           {SITE.name} is for people old enough to use Discord where they live, and never under 13. We don&apos;t
-          knowingly collect data from anyone younger. If you think we have, contact us and we&apos;ll delete it.
+          knowingly collect data from anyone younger. If you think we have, email <ContactEmail /> and we&apos;ll delete it.
         </p>
       </LegalSection>
 
@@ -328,8 +329,9 @@ export default function PrivacyPage() {
       <LegalSection id="contact" title="Contact">
         <p>
           Use /feedback in any server with {SITE.name}, or Send feedback in the dashboard&apos;s account menu. It goes
-          straight to the people who make {SITE.name}. You can also read{" "}
-          <LegalLink href={SITE.github}>{SITE.name}&apos;s code on GitHub</LegalLink>.
+          straight to the people who make {SITE.name}. You can also email <ContactEmail />, including to ask us to
+          delete your data. You can read <LegalLink href={SITE.github}>{SITE.name}&apos;s code on GitHub</LegalLink>{" "}
+          too.
         </p>
         <p>
           See also the <LegalLink href="/terms">Terms of Service</LegalLink>.

@@ -103,7 +103,12 @@ export function Lead({ children }: { children: React.ReactNode }) {
 /** A link inside legal text. */
 export function LegalLink({ href, children }: { href: string; children: React.ReactNode }) {
   const external = href.startsWith("http")
-  return external ? (
+  const mail = href.startsWith("mailto:")
+  return mail ? (
+    <a href={href} className={TEXT_LINK}>
+      {children}
+    </a>
+  ) : external ? (
     <a href={href} target="_blank" rel="noreferrer" className={TEXT_LINK}>
       {children}
     </a>
@@ -112,4 +117,9 @@ export function LegalLink({ href, children }: { href: string; children: React.Re
       {children}
     </Link>
   )
+}
+
+/** A mailto link to the address people can write to, for questions and deletion requests. */
+export function ContactEmail() {
+  return <LegalLink href="mailto:ryandotfurrer@gmail.com">ryandotfurrer@gmail.com</LegalLink>
 }

@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 
-import { LegalLink, LegalList, LegalPage, LegalSection } from "@/components/app/legal-page"
+import { ContactEmail, LegalLink, LegalList, LegalPage, LegalSection } from "@/components/app/legal-page"
 import { SITE } from "@/lib/site"
 
 export const metadata: Metadata = {
@@ -147,7 +147,8 @@ export default function TermsPage() {
       <LegalSection id="contact" title="Contact">
         <p>
           Questions about these terms? Use /feedback in any server with {SITE.name}, or Send feedback in the
-          dashboard&apos;s account menu. It goes straight to the people who make {SITE.name}.
+          dashboard&apos;s account menu. It goes straight to the people who make {SITE.name}. You can also email{" "}
+          <ContactEmail />.
         </p>
         <p>
           See also the <LegalLink href="/privacy">Privacy Policy</LegalLink>.
