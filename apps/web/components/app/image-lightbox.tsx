@@ -66,7 +66,7 @@ export function ImageLightbox({
   return (
     <Dialog open={open && !!item} onOpenChange={onOpenChange}>
       <DialogPortal>
-        <DialogOverlay className="bg-black/90 supports-backdrop-filter:backdrop-blur-none" />
+        <DialogOverlay className="bg-black/95 supports-backdrop-filter:backdrop-blur-none" />
         <DialogPrimitive.Popup
           data-slot="image-lightbox"
           aria-roledescription="Image viewer"
