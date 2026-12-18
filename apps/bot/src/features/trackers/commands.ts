@@ -121,6 +121,9 @@ const tracker: SlashCommand = {
         .addBooleanOption((o) => o.setName("match-case").setDescription("Phrase trackers: only count exact capitalization"))
         .addBooleanOption((o) => o.setName("restricted").setDescription("Reaction trackers: only managers and chosen roles can use it"))
         .addBooleanOption((o) => o.setName("allow-self").setDescription("Reaction trackers: count reactions to your own messages"))
+        .addBooleanOption((o) =>
+          o.setName("show-givers").setDescription("Reaction trackers: add a leaderboard of who gives them the most"),
+        )
         .addBooleanOption((o) => o.setName("enabled").setDescription("Turn counting on or off")),
     )
     .addSubcommand((s) =>
@@ -259,7 +262,8 @@ const tracker: SlashCommand = {
           (t.access === "everyone"
             ? "anyone can react"
             : `managers${t.roleIds.length ? " + " + t.roleIds.map((r) => `<@&${r}>`).join(" ") : " only"}`) +
-          (t.allowSelf ? ", self-reactions count" : "")) +
+          (t.allowSelf ? ", self-reactions count" : "") +
+          (t.showGivers ? ", shows who gives them" : "")) +
       channelsText(t) +
       (t.announce ? `, announces in <#${t.announce.channelId}>` : "") +
       (t.description ? `\n-# ${t.description}` : "");
@@ -306,6 +310,7 @@ const tracker: SlashCommand = {
           matchCase: interaction.options.getBoolean("match-case") ?? undefined,
           access: restricted === null ? undefined : restricted ? "roles" : "everyone",
           allowSelf: interaction.options.getBoolean("allow-self") ?? undefined,
+          showGivers: interaction.options.getBoolean("show-givers") ?? undefined,
           enabled: interaction.options.getBoolean("enabled") ?? undefined,
         });
         return reply(`Updated ${describe(updated)}`);
