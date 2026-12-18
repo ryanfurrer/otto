@@ -76,11 +76,12 @@ export type Feature = {
    */
   mentionFallback?: (message: Message<true>, text: string, how: "mention" | "reply") => Promise<unknown>;
   /**
-   * Runs on every "@Otto" message, anywhere in it, before the mention commands.
-   * Return true when it answered, and nothing else runs. One feature sets this
-   * (help, for member replies).
+   * Runs on "@Otto" messages (the mention can be anywhere in it) that no
+   * mention command matched, before the fallback. Return true when it
+   * answered, and the fallback doesn't run. One feature sets this (help, for
+   * member replies).
    */
-  mentionFirst?: (message: Message<true>, text: string) => Promise<boolean>;
+  mentionMemberReply?: (message: Message<true>, text: string) => Promise<boolean>;
   events?: EventHandler<any>[];
 };
 

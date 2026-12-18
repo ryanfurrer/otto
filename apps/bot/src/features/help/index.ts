@@ -142,7 +142,8 @@ const helpMention: MentionCommand = {
  * when there is one. When there isn't: an offer to send it as feedback if it
  * might be a suggestion ("can you add …"), else help. Replies to Otto without
  * the @ get an answer or the offer, never help, so chatting under Otto's
- * messages stays quiet. Member replies get first say on every @Otto message.
+ * messages stays quiet. Before the fallback, a member reply may answer any
+ * @Otto message no command matched, even one with the mention mid-message.
  */
 export const help: Feature = {
   name: "help",
@@ -167,7 +168,7 @@ export const help: Feature = {
     },
   ],
   mentions: [helpMention],
-  mentionFirst: memberReply,
+  mentionMemberReply: memberReply,
   events: [on(Events.ClientReady, () => watchMemberReplies(), true)],
   async mentionFallback(message, text, how) {
     if (!text) return replyToMention(message);

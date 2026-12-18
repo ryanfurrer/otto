@@ -543,7 +543,7 @@ function ReplyDialog({
             <DialogTitle>{reply ? `Edit ${reply.name}` : "New reply"}</DialogTitle>
             <DialogDescription>
               {forMembers
-                ? "Otto posts the reply when one of the chosen members @mentions it, before any other answer."
+                ? "Otto posts the reply when one of the chosen members @mentions it. Commands, like a reminder, still come first."
                 : "Otto posts the reply when an @Otto message includes one of its phrases."}
             </DialogDescription>
           </DialogHeader>

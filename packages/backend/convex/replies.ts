@@ -1,9 +1,9 @@
 /**
  * Talk to Otto: what "@Otto …" questions get when no built-in command matches.
  *
- * 0. Member replies: saved replies only chosen members set off. The bot checks
- *    them before any @Otto command, and they win when they fire (see
- *    `fireMemberReply`). Otherwise the message is handled as below.
+ * 0. Member replies: saved replies only chosen members set off. The bot tries
+ *    them on @Otto messages no command matched, and they win when they fire
+ *    (see `fireMemberReply`). Otherwise the message is handled as below.
  * 1. Saved replies: answers a server wrote, matched by phrase with no AI.
  * 2. AI answers, if the server turned them on: Claude answers with the last
  *    few messages in the channel for context, and the server's saved replies
@@ -422,7 +422,8 @@ export const memberRepliesForBot = botQuery({
 });
 
 /**
- * Someone @mentioned Otto: send a member reply if one of theirs is ready.
+ * Someone @mentioned Otto and no command matched: send a member reply if one
+ * of theirs is ready.
  * Checks it's theirs, its phrases, its cooldown, then rolls its chance, best
  * match first. Returns the reply to post, or null to handle the message as
  * usual (help, feedback, a saved reply, an AI answer).

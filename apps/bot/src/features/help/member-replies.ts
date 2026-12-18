@@ -28,9 +28,10 @@ function start() {
 }
 
 /**
- * Runs before any @Otto command. Posts a member reply and returns true when
- * one fires; returns false (cooling down, missed its chance, or none for this
- * person) so the message is handled as usual.
+ * Runs on @Otto messages no command matched, before the fallback. Posts a
+ * member reply and returns true when one fires; returns false (cooling down,
+ * missed its chance, or none for this person) so the message is handled as
+ * usual.
  */
 export async function memberReply(message: Message<true>, text: string): Promise<boolean> {
   start();
