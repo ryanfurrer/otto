@@ -119,7 +119,13 @@ export default function Landing() {
             <div className="flex flex-col gap-6">
               <div className="flex items-center gap-4">
                 <Image src={BRAND.logo} alt={`${SITE.name}, the mascot`} width={80} height={80} priority />
-                <Badge variant="secondary">Discord bot</Badge>
+                {/* Raised like a picked tab in light mode, so it stands out from the glow. */}
+                <Badge
+                  variant="secondary"
+                  className="border-border bg-background shadow-xs dark:border-transparent dark:bg-secondary dark:shadow-none"
+                >
+                  Discord bot
+                </Badge>
               </div>
               <h1 className="text-4xl font-semibold tracking-tight text-balance md:text-5xl">
                 The friendly bot that celebrates your community.
