@@ -386,7 +386,7 @@ export const create = managerMutation({
       description: args.description === undefined ? undefined : checkDescription(args.description),
       kind,
       ...(kind === "phrase" ? { ...phraseFields(phrases), matchCase: args.matchCase ?? false } : {}),
-      ...(kind === "emojiUse" ? { countReactions: args.countReactions ?? false } : {}),
+      ...(kind === "emojiUse" ? { countReactions: args.countReactions ?? true } : {}),
       ...(kind === "soundboard" && sounds.length > 0 ? { sounds } : {}),
       ...emojiFields(emojis),
       // Phrase and emoji use trackers count whoever says or uses it.

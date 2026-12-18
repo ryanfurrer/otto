@@ -107,7 +107,7 @@ test("creating one: its emoji list, and reactions off by default", async () => {
   const t = newBackend();
   const guildId = await addGuild(t);
   const skull = await createSkull(t, guildId);
-  expect(skull).toMatchObject({ kind: "emojiUse", countReactions: false, access: "everyone" });
+  expect(skull).toMatchObject({ kind: "emojiUse", countReactions: true, access: "everyone" });
   expect(skull.emojis.map((e) => e.emoji)).toEqual(["💀", SKULL_ID]);
 });
 
@@ -177,10 +177,10 @@ test("an older bot that doesn't send emoji leaves emoji use trackers alone", asy
   expect((await allTime(t, skull._id, "sam"))?.count).toBe(1);
 });
 
-test("reactions don't count unless the tracker counts them", async () => {
+test("reactions don't count when the tracker turns them off", async () => {
   const t = newBackend();
   const guildId = await addGuild(t);
-  const skull = await createSkull(t, guildId);
+  const skull = await createSkull(t, guildId, { countReactions: false });
   await react(t, guildId, "💀", "maya");
   expect(await allTime(t, skull._id, "maya")).toBeNull();
 });
