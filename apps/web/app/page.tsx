@@ -225,6 +225,12 @@ export default function Landing() {
             <Link href="/brand" className={FOOTER_LINK}>
               Brand
             </Link>
+            <Link href="/terms" className={FOOTER_LINK}>
+              Terms
+            </Link>
+            <Link href="/privacy" className={FOOTER_LINK}>
+              Privacy
+            </Link>
             <a
               href={SITE.github}
               target="_blank"
