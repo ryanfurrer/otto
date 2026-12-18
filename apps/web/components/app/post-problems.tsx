@@ -13,6 +13,7 @@ import { MenuPath } from "@/components/app/menu-path"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Icon } from "@/components/ui/icon"
 import { timeAgo } from "@/lib/time"
+import { cn } from "@/lib/utils"
 
 /**
  * Where Otto tried to post on its own (live alerts, summaries, tracker
@@ -46,7 +47,7 @@ export function PostProblems({ feature, className }: { feature?: PostFeature; cl
               {!feature && p.fix && (
                 <>
                   {" "}
-                  <Link href={`/g/${guildId}/${p.fix.path}`} className={TEXT_LINK}>
+                  <Link href={`/g/${guildId}/${p.fix.path}`} className={cn(TEXT_LINK, "whitespace-nowrap")}>
                     Open {p.fix.tracker ? trackerLabel(p.fix.tracker) : p.fix.label}
                   </Link>
                 </>
