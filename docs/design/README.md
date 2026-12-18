@@ -17,3 +17,9 @@ browser. Nothing here is used by the app.
   logo bottom-left (picture only), the switcher's Manage and Member groups with Server Hub
   links, and the mode colors (Server Hubs in Tailwind neutral, manager pages as today, staff
   teal) in dark and light.
+
+## Proposals
+
+- [notifications.md](notifications.md): the notification center (FB-73). The bell, popover,
+  list page and DM settings, the data model and its cost, and a phased plan. Screenshots in
+  [mockups/notifications](mockups/notifications/screenshots).
