@@ -231,7 +231,9 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
           )}
           {overlaps && (
             <p className="mt-3 text-xs text-muted-foreground">
-              Someone reacting with more than one of these on a message counts once in the total.
+              {tracker.kind === "emojiUse"
+                ? "A message using more than one of these counts once in the total."
+                : "Someone reacting with more than one of these on a message counts once in the total."}
             </p>
           )}
         </CardContent>
