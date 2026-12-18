@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
+import { ANALYTICS_ENABLED } from "@/lib/analytics"
 import { BRAND, SITE } from "@/lib/site"
 
 const FEATURES = [
@@ -281,6 +282,12 @@ export default function Landing() {
           </Link>
         </span>
         <span>Not affiliated with Discord, Twitch or YouTube.</span>
+        {ANALYTICS_ENABLED && (
+          <p className="basis-full text-pretty">
+            We count page visits and a few actions (like creating a tracker) to make {SITE.name} better. No names,
+            messages or server details, and we skip browsers that ask not to be tracked.
+          </p>
+        )}
       </footer>
     </div>
   )

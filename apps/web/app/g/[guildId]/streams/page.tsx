@@ -55,6 +55,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
+import { track } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
 import { useNewFromUrl } from "@/lib/open-from-url"
 import { useControlledOpen } from "@/lib/use-controlled-open"
@@ -239,6 +240,7 @@ function StreamDialog({
           pingRoleIds,
           template: template || undefined,
         })
+        track("live_alert_added", { platform: result.platform, ping_roles: pingRoleIds.length })
         toast.add({ title: `Following ${result.displayName} on ${PLATFORM_NAMES[result.platform]}`, type: "success" })
       }
       setOpen(false)

@@ -52,6 +52,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "@/components/ui/toast"
 import { SegmentedControl } from "@/components/ui/segmented-control"
+import { track } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
 import { timeAgo } from "@/lib/time"
 import { useNewFromUrl } from "@/lib/open-from-url"
@@ -331,6 +332,9 @@ function ScheduleDialog({
         weekday: form.frequency === "weekly" ? form.weekday : undefined,
         minMessages,
       })
+      if (!schedule) {
+        track("summary_scheduled", { frequency: form.frequency, post_channels: form.postChannelIds.length })
+      }
       toast.add({ title: schedule ? "Saved" : "Summary added", type: "success" })
       setOpen(false)
     } catch (error) {

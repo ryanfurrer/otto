@@ -37,6 +37,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "@/components/ui/toast"
+import { track } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
 import { useNewFromUrl } from "@/lib/open-from-url"
 import { useControlledOpen } from "@/lib/use-controlled-open"
@@ -227,6 +228,7 @@ function NewTrackerDialog({
         emoji: form.emoji,
         ...(isPhrase ? { phrase: form.phrase } : {}),
       })
+      track("tracker_created", { kind: form.kind })
       toast.add({ title: `Created ${trackerLabel(created)}`, type: "success" })
       setOpen(false)
       router.push(`/g/${guildId}/trackers/${encodeURIComponent(created.key)}`)

@@ -113,6 +113,13 @@ message text is sent to Anthropic to write them. Scheduled summaries (the Summar
 or `/auto-summary`) are started by a Convex cron every 5 minutes and posted by Convex. The model is set in
 `packages/backend/convex/lib/claude.ts` (`SUMMARY_MODEL`).
 
+### 8. Analytics (optional)
+
+The dashboard can send product analytics to PostHog. It's off unless
+`NEXT_PUBLIC_POSTHOG_KEY` and `NEXT_PUBLIC_POSTHOG_HOST` are set on the dashboard
+(Vercel). See [docs/analytics.md](docs/analytics.md) for how to turn it on and what's
+collected.
+
 ## Adding a feature
 
 1. **Backend:** add `packages/backend/convex/<feature>.ts`. Use `managerQuery` /

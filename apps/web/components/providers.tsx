@@ -5,11 +5,13 @@ import { ConvexReactClient } from "convex/react"
 import { ConvexAuthProvider } from "@convex-dev/auth/react"
 import { api } from "@repo/backend/convex/_generated/api"
 
+import { Analytics } from "@/components/analytics"
 import { SubmitShortcut } from "@/components/submit-shortcut"
 import { ThemeProvider } from "@/components/theme-provider"
 import { ThemeSync } from "@/components/theme-sync"
 import { Toaster } from "@/components/ui/toast"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { ANALYTICS_ENABLED } from "@/lib/analytics"
 
 const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL
 if (!convexUrl) {
@@ -32,6 +34,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
         <TooltipProvider>
           <Toaster>{children}</Toaster>
           <SubmitShortcut />
+          {ANALYTICS_ENABLED && <Analytics />}
         </TooltipProvider>
       </ThemeProvider>
     </ConvexAuthProvider>

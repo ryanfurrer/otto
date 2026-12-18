@@ -64,6 +64,8 @@ export const me = query({
     const user = await ctx.db.get(userId);
     if (!user) return null;
     return {
+      /** Otto's own id for them. The dashboard's analytics knows people by this alone. */
+      id: user._id,
       discordId: user.discordId,
       username: user.username,
       name: user.name,
