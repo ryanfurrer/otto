@@ -84,10 +84,41 @@ export const vBackfillAlert = v.union(
   v.object({ type: v.literal("channel"), channelId: v.string() }),
 );
 
-/** A file on a saved message: its name and what it is. The URL isn't kept, since Discord's expire. */
+/** A file on a saved message: its name and what it is. */
 export const vSavedFile = v.object({
   name: v.string(),
   kind: v.union(v.literal("image"), v.literal("video"), v.literal("audio"), v.literal("file")),
+  /**
+   * Discord's link to it, as Discord gave it when saved. It expires, so the
+   * board shows a fresh one from `mediaLinks` (lib/media.ts). Saves before
+   * 2026-12-17 don't have it.
+   */
+  url: v.optional(v.string()),
+  /** Images and videos only, so the board can save room for them. */
+  width: v.optional(v.number()),
+  height: v.optional(v.number()),
+});
+
+/** An image or video on a saved embed. */
+const vSavedMedia = v.object({
+  url: v.string(),
+  width: v.optional(v.number()),
+  height: v.optional(v.number()),
+});
+
+/** What the saved board keeps of an embed (link preview, video, bot embed). Trimmed by `trimEmbeds`. */
+export const vSavedEmbed = v.object({
+  type: v.optional(v.string()),
+  url: v.optional(v.string()),
+  title: v.optional(v.string()),
+  description: v.optional(v.string()),
+  color: v.optional(v.number()),
+  authorName: v.optional(v.string()),
+  providerName: v.optional(v.string()),
+  image: v.optional(vSavedMedia),
+  thumbnail: v.optional(vSavedMedia),
+  video: v.optional(vSavedMedia),
+  footerText: v.optional(v.string()),
 });
 
 /** Names for what a saved message mentions. */
@@ -656,7 +687,7 @@ export default defineSchema({
     authorName: v.string(),
     authorAvatarUrl: v.optional(v.string()),
     content: v.string(),
-    /** Files and images on the message, which the board doesn't copy. */
+    /** How many files and images the message had. */
     attachments: v.number(),
     /** Their names and kinds, so the board can list them (saves before 2026-12-17 only have the count). */
     files: v.optional(v.array(vSavedFile)),
@@ -665,6 +696,8 @@ export default defineSchema({
      * `<#id>` and `<@&id>`, as they were when it was saved.
      */
     mentions: v.optional(vSavedMentions),
+    /** Its embeds, trimmed (saves before 2026-12-17 don't have them). */
+    embeds: v.optional(v.array(vSavedEmbed)),
     /** When the message was posted. */
     postedAt: v.number(),
     savedAt: v.number(),
@@ -673,6 +706,22 @@ export default defineSchema({
     .index("by_user_guild", ["userId", "guildId", "savedAt"])
     .index("by_user_message", ["userId", "messageId"])
     .index("by_guild", ["guildId"]),
+
+  /**
+   * Fresh links to files on saved messages. Discord's links expire after
+   * about a day, so the saved board asks Discord for a new one when someone
+   * looks and the one it has is about to expire (saved.refreshMedia).
+   */
+  mediaLinks: defineTable({
+    /** The file's CDN path, the same for every link to it (`mediaKey`). */
+    key: v.string(),
+    /** The freshest link Discord gave. */
+    url: v.string(),
+    /** When `url` expires. */
+    expiresAt: v.number(),
+    /** When Discord last wouldn't refresh it (deleted, say), so Otto waits before asking again. */
+    failedAt: v.optional(v.number()),
+  }).index("by_key", ["key"]),
 
   /** How many messages each person has saved, so saving doesn't read them all to check the limit. */
   savedCounts: defineTable({

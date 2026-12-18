@@ -10,11 +10,35 @@
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { mutation, query, type MutationCtx } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
+import {
+  action,
+  internalMutation,
+  internalQuery,
+  mutation,
+  query,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server";
+import { discordRequest } from "./lib/discord";
 import { botMutation, fail, getDashboardDiscordId, getGuild } from "./lib/functions";
+import {
+  chunks,
+  embedMediaUrls,
+  isRefreshable,
+  mediaExpiry,
+  mediaKey,
+  needsRefresh,
+  REFRESH_BATCH,
+  refreshableForm,
+  RETRY_FAILED_AFTER_MS,
+  trimEmbeds,
+  type SavedEmbed,
+  type SavedMedia,
+} from "./lib/media";
 import { countUse } from "./lib/usage";
 import { optionalEnv } from "./lib/env";
-import { vSavedFile, vSavedMentions } from "./schema";
+import { vSavedEmbed, vSavedFile, vSavedMentions } from "./schema";
 
 /** The emoji that saves a message. */
 export const SAVE_EMOJI = "🔖";
@@ -27,6 +51,10 @@ const LIST_MAX = 50;
 /** Longest file, user, channel or role name kept. */
 const NAME_MAX = 100;
 const NUDGE_EVERY_MS = 24 * 60 * 60 * 1000;
+/** Longest file link kept. */
+const URL_MAX = 2000;
+/** Most saved messages one refreshMedia call looks at (a page of the board is 20). */
+const REFRESH_IDS_MAX = 50;
 
 /** Keep the per-person count in step with inserts and deletes. */
 async function adjustCount(ctx: MutationCtx, userId: string, delta: number) {
@@ -57,6 +85,7 @@ export const saveFromBot = botMutation({
     attachments: v.number(),
     files: v.optional(v.array(vSavedFile)),
     mentions: v.optional(vSavedMentions),
+    embeds: v.optional(v.array(vSavedEmbed)),
     postedAt: v.number(),
   },
   handler: async (ctx, args): Promise<{ status: "saved" | "already" | "off" | "full" }> => {
@@ -86,7 +115,12 @@ export const saveFromBot = botMutation({
       authorAvatarUrl: args.author.avatarUrl,
       content: args.content.slice(0, CONTENT_MAX),
       attachments: args.attachments,
-      files: args.files?.slice(0, LIST_MAX).map((file) => ({ ...file, name: file.name.slice(0, NAME_MAX) })),
+      files: args.files?.slice(0, LIST_MAX).map((file) => ({
+        ...file,
+        name: file.name.slice(0, NAME_MAX),
+        url: file.url && file.url.length <= URL_MAX ? file.url : undefined,
+      })),
+      embeds: args.embeds && trimEmbeds(args.embeds),
       mentions: args.mentions && {
         users: trimNames(args.mentions.users),
         channels: trimNames(args.mentions.channels),
@@ -159,10 +193,12 @@ export const list = query({
         .filter((g) => g !== null)
         .map((g) => [g!.guildId, g!]),
     );
+    const links = await cachedLinks(ctx, page.page);
     return {
       ...page,
       page: page.page.map((row) => {
         const guild = guilds.get(row.guildId);
+        const media = showMedia(row, links);
         return {
           _id: row._id,
           guildId: row.guildId,
@@ -176,7 +212,13 @@ export const list = query({
           authorAvatarUrl: row.authorAvatarUrl,
           content: row.content,
           attachments: row.attachments,
-          files: row.files ?? [],
+          files: media.files,
+          embeds: media.embeds,
+          /**
+           * When its first Discord file link expires, if it has any. The
+           * dashboard calls refreshMedia when that's soon.
+           */
+          mediaExpiresAt: media.expiresAt,
           mentions: row.mentions ?? { users: [], channels: [], roles: [] },
           postedAt: row.postedAt,
           savedAt: row.savedAt,
@@ -195,5 +237,175 @@ export const remove = mutation({
     if (!row || row.userId !== discordId) return;
     await ctx.db.delete(id);
     await adjustCount(ctx, discordId, -1);
+  },
+});
+
+// ------------------------------------------------------------ fresh links
+//
+// Discord's file links expire about a day after Discord hands them out. The
+// board keeps the link it was given, and `mediaLinks` keeps the freshest link
+// for each file. `list` shows whichever expires later, with when that is, and
+// stays a plain query. When the dashboard sees a link that expires within an
+// hour, it calls `refreshMedia` with those messages' ids. That asks Discord
+// for fresh links, 50 at a time, and stores them, which updates `list`. So a
+// file costs at most about one Discord call a day, and only when someone looks.
+
+/**
+ * A link to show. `failed` says Discord last wouldn't refresh it, so once it
+ * expires the dashboard shows the file's name instead of waiting for it.
+ */
+type Link = { url: string; expiresAt?: number; failed?: true };
+
+/** Every Discord file link on a saved message. */
+function refreshableUrls(row: Doc<"savedMessages">) {
+  const urls = [
+    ...(row.files ?? []).flatMap((file) => (file.url ? [file.url] : [])),
+    ...(row.embeds ?? []).flatMap(embedMediaUrls),
+  ];
+  return urls.filter(isRefreshable);
+}
+
+/** The cached fresh links for every Discord file on these messages, by `mediaKey`. */
+async function cachedLinks(ctx: QueryCtx, rows: Doc<"savedMessages">[]) {
+  const keys = [...new Set(rows.flatMap(refreshableUrls).map(mediaKey))];
+  const found = await Promise.all(
+    keys.map((key) =>
+      ctx.db
+        .query("mediaLinks")
+        .withIndex("by_key", (q) => q.eq("key", key))
+        .unique(),
+    ),
+  );
+  return new Map(found.flatMap((row) => (row ? [[row.key, row] as const] : [])));
+}
+
+type CachedLinks = Awaited<ReturnType<typeof cachedLinks>>;
+
+/** The link to show for a file: the saved one, or the cached one if that lasts longer. */
+function bestLink(url: string, links: CachedLinks): Link {
+  if (!isRefreshable(url)) return { url };
+  const saved = { url, expiresAt: mediaExpiry(url)! };
+  const cached = links.get(mediaKey(url));
+  const best = cached && cached.expiresAt > saved.expiresAt ? { url: cached.url, expiresAt: cached.expiresAt } : saved;
+  return cached?.failedAt !== undefined ? { ...best, failed: true } : best;
+}
+
+/** A saved message's files and embeds, with the freshest links we have. */
+function showMedia(row: Doc<"savedMessages">, links: CachedLinks) {
+  const expiries: number[] = [];
+  const fresh = (url: string) => {
+    const link = bestLink(url, links);
+    if (link.expiresAt !== undefined) expiries.push(link.expiresAt);
+    return link;
+  };
+  const freshMedia = (m: SavedMedia | undefined) => m && { ...m, ...fresh(m.url) };
+
+  const files = (row.files ?? []).map((file) => (file.url ? { ...file, ...fresh(file.url) } : file));
+  const embeds = (row.embeds ?? []).map((embed: SavedEmbed) => ({
+    ...embed,
+    image: freshMedia(embed.image),
+    thumbnail: freshMedia(embed.thumbnail),
+    video: freshMedia(embed.video),
+  }));
+  return { files, embeds, expiresAt: expiries.length > 0 ? Math.min(...expiries) : undefined };
+}
+
+/** The Discord file links on these saved messages (the signed-in member's own), with what's cached for each. */
+export const mediaToRefresh = internalQuery({
+  args: { ids: v.array(v.id("savedMessages")) },
+  handler: async (ctx, { ids }) => {
+    const discordId = await getDashboardDiscordId(ctx);
+    if (!discordId) fail("UNAUTHENTICATED", "Sign in first.");
+    const rows = (await Promise.all(ids.map((id) => ctx.db.get(id)))).filter(
+      (row): row is Doc<"savedMessages"> => row !== null && row.userId === discordId,
+    );
+    const links = await cachedLinks(ctx, rows);
+    const byKey = new Map<string, { url: string; expiresAt: number; failedAt?: number }>();
+    for (const url of rows.flatMap(refreshableUrls)) {
+      const key = mediaKey(url);
+      const best = bestLink(url, links);
+      const known = byKey.get(key);
+      if (!known || best.expiresAt! > known.expiresAt) {
+        byKey.set(key, { url: best.url, expiresAt: best.expiresAt!, failedAt: links.get(key)?.failedAt });
+      }
+    }
+    return [...byKey.values()];
+  },
+});
+
+/** Keep the fresh links Discord gave, and note the ones it wouldn't refresh. */
+export const storeMediaLinks = internalMutation({
+  args: {
+    refreshed: v.array(v.object({ url: v.string(), expiresAt: v.number() })),
+    failed: v.array(v.object({ url: v.string(), expiresAt: v.number() })),
+  },
+  handler: async (ctx, { refreshed, failed }) => {
+    const now = Date.now();
+    const find = (key: string) =>
+      ctx.db
+        .query("mediaLinks")
+        .withIndex("by_key", (q) => q.eq("key", key))
+        .unique();
+    for (const link of refreshed) {
+      const key = mediaKey(link.url);
+      const row = await find(key);
+      if (!row) await ctx.db.insert("mediaLinks", { key, url: link.url, expiresAt: link.expiresAt });
+      else if (link.expiresAt >= row.expiresAt) {
+        await ctx.db.patch(row._id, { url: link.url, expiresAt: link.expiresAt, failedAt: undefined });
+      }
+    }
+    for (const link of failed) {
+      const key = mediaKey(link.url);
+      const row = await find(key);
+      if (row) await ctx.db.patch(row._id, { failedAt: now });
+      else await ctx.db.insert("mediaLinks", { key, url: link.url, expiresAt: link.expiresAt, failedAt: now });
+    }
+  },
+});
+
+type RefreshResponse = { refreshed_urls?: { original: string; refreshed: string }[] };
+
+/**
+ * Fresh links for the Discord files on these saved messages, for the ones
+ * that expire within an hour. The dashboard calls it when it shows them.
+ * Links Discord wouldn't refresh aren't asked about again for six hours.
+ */
+export const refreshMedia = action({
+  args: { ids: v.array(v.id("savedMessages")) },
+  handler: async (ctx, { ids }): Promise<{ refreshed: number }> => {
+    if (ids.length > REFRESH_IDS_MAX) fail("TOO_MANY", `At most ${REFRESH_IDS_MAX} at a time.`);
+    const links = await ctx.runQuery(internal.saved.mediaToRefresh, { ids });
+    const now = Date.now();
+    const stale = links.filter(
+      (link) =>
+        needsRefresh(link.url, now, link.expiresAt) &&
+        (link.failedAt === undefined || now - link.failedAt > RETRY_FAILED_AFTER_MS),
+    );
+    if (stale.length === 0) return { refreshed: 0 };
+
+    const refreshed: { url: string; expiresAt: number }[] = [];
+    const failed: { url: string; expiresAt: number }[] = [];
+    for (const batch of chunks(stale, REFRESH_BATCH)) {
+      try {
+        const response = await discordRequest<RefreshResponse>("/attachments/refresh-urls", {
+          method: "POST",
+          body: { attachment_urls: batch.map((link) => refreshableForm(link.url)) },
+        });
+        const fresh = new Map(
+          (response.refreshed_urls ?? []).map((entry) => [mediaKey(entry.original), entry.refreshed]),
+        );
+        for (const link of batch) {
+          const url = fresh.get(mediaKey(link.url));
+          const expiresAt = url ? mediaExpiry(url) : undefined;
+          if (url && expiresAt !== undefined && expiresAt > link.expiresAt) refreshed.push({ url, expiresAt });
+          else failed.push({ url: link.url, expiresAt: link.expiresAt });
+        }
+      } catch (error) {
+        console.error("Couldn't refresh saved media links", error);
+        failed.push(...batch.map(({ url, expiresAt }) => ({ url, expiresAt })));
+      }
+    }
+    await ctx.runMutation(internal.saved.storeMediaLinks, { refreshed, failed });
+    return { refreshed: refreshed.length };
   },
 });

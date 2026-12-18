@@ -1,0 +1,190 @@
+/**
+ * Images, videos and embeds on saved messages.
+ *
+ * Discord's links to uploaded files are signed and expire about a day after
+ * Discord hands them out (the `ex` query param, hex unix seconds). Discord
+ * swaps an old link for a fresh one through `POST /attachments/refresh-urls`,
+ * so the saved board keeps the link it was given and asks for a fresh one when
+ * someone looks at it and it's close to expiring. Other links (an image on
+ * imgur, a YouTube video) don't expire and are shown as they are.
+ *
+ * No Convex imports here, so the dashboard and the bot can use it too.
+ */
+
+/** Ask for a fresh link when the one we have expires within this long. */
+export const REFRESH_WITHIN_MS = 60 * 60 * 1000;
+/** Most links Discord refreshes in one call. */
+export const REFRESH_BATCH = 50;
+/** After Discord wouldn't refresh a link (the file was deleted, say), wait this long before asking again. */
+export const RETRY_FAILED_AFTER_MS = 6 * 60 * 60 * 1000;
+
+/** Most embeds kept from one message. */
+export const EMBEDS_MAX = 5;
+const TITLE_MAX = 256;
+const DESCRIPTION_MAX = 1000;
+const NAME_MAX = 100;
+const FOOTER_MAX = 200;
+const URL_MAX = 2000;
+const TYPE_MAX = 20;
+
+const ATTACHMENT_HOSTS = ["cdn.discordapp.com", "media.discordapp.net"];
+const ATTACHMENT_PATH = /^\/(ephemeral-)?attachments\//;
+
+function parse(url: string) {
+  try {
+    return new URL(url);
+  } catch {
+    return null;
+  }
+}
+
+/** When a Discord file link expires (ms), from its `ex` param. Undefined for links that don't. */
+export function mediaExpiry(url: string): number | undefined {
+  const ex = parse(url)?.searchParams.get("ex");
+  if (!ex || !/^[0-9a-f]{1,12}$/i.test(ex)) return undefined;
+  return parseInt(ex, 16) * 1000;
+}
+
+/** A signed link to a file uploaded to Discord, which Discord can refresh. */
+export function isRefreshable(url: string) {
+  const parsed = parse(url);
+  return (
+    parsed !== null &&
+    ATTACHMENT_HOSTS.includes(parsed.hostname) &&
+    ATTACHMENT_PATH.test(parsed.pathname) &&
+    mediaExpiry(url) !== undefined
+  );
+}
+
+/**
+ * What identifies a file however Discord links to it: the CDN path, without
+ * the signature. `media.discordapp.net` and `cdn.discordapp.com` serve the
+ * same file at the same path.
+ */
+export function mediaKey(url: string) {
+  const parsed = parse(url);
+  return parsed ? `cdn.discordapp.com${parsed.pathname}` : url;
+}
+
+/**
+ * The link to send Discord's refresh endpoint: always the CDN host, keeping
+ * the signature (`ex`, `is`, `hm`) and dropping media-proxy sizing params.
+ */
+export function refreshableForm(url: string) {
+  const parsed = parse(url);
+  if (!parsed) return url;
+  const out = new URL(`https://cdn.discordapp.com${parsed.pathname}`);
+  for (const name of ["ex", "is", "hm"]) {
+    const value = parsed.searchParams.get(name);
+    if (value !== null) out.searchParams.set(name, value);
+  }
+  return out.toString();
+}
+
+/** Whether a link needs refreshing now: it's Discord's, and it's expired or about to. */
+export function needsRefresh(url: string, now: number, expiresAt = mediaExpiry(url)) {
+  return isRefreshable(url) && expiresAt !== undefined && expiresAt - now < REFRESH_WITHIN_MS;
+}
+
+/** Split a list into chunks of at most `size`. */
+export function chunks<T>(list: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
+
+// ------------------------------------------------------------------ embeds
+
+export type SavedMedia = { url: string; width?: number; height?: number };
+
+/** What the saved board keeps of an embed. */
+export type SavedEmbed = {
+  type?: string;
+  url?: string;
+  title?: string;
+  description?: string;
+  color?: number;
+  authorName?: string;
+  providerName?: string;
+  image?: SavedMedia;
+  thumbnail?: SavedMedia;
+  video?: SavedMedia;
+  footerText?: string;
+};
+
+/** An embed as Discord's API (and discord.js's `embed.data`) has it. Only the parts we keep. */
+export type ApiEmbed = {
+  type?: string;
+  url?: string;
+  title?: string;
+  description?: string;
+  color?: number;
+  author?: { name?: string };
+  provider?: { name?: string };
+  image?: { url?: string; width?: number; height?: number };
+  thumbnail?: { url?: string; width?: number; height?: number };
+  video?: { url?: string; width?: number; height?: number };
+  footer?: { text?: string };
+};
+
+function cut(text: string | undefined, max: number) {
+  if (!text) return undefined;
+  const trimmed = text.trim();
+  if (!trimmed) return undefined;
+  return trimmed.length > max ? `${trimmed.slice(0, max - 1).trimEnd()}…` : trimmed;
+}
+
+function link(url: string | undefined) {
+  return url && url.length <= URL_MAX && /^https?:\/\//.test(url) ? url : undefined;
+}
+
+function size(n: number | undefined) {
+  return typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.round(n) : undefined;
+}
+
+function media(m: { url?: string; width?: number; height?: number } | undefined): SavedMedia | undefined {
+  const url = link(m?.url);
+  if (!url) return undefined;
+  return dropEmpty({ url, width: size(m?.width), height: size(m?.height) });
+}
+
+function dropEmpty<T extends object>(value: T): T {
+  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T;
+}
+
+/** One embed, trimmed to what the board shows. Null when nothing's left to show. */
+function trimEmbed(embed: ApiEmbed | SavedEmbed): SavedEmbed | null {
+  const api = embed as ApiEmbed & SavedEmbed;
+  const saved = dropEmpty<SavedEmbed>({
+    type: cut(api.type, TYPE_MAX),
+    url: link(api.url),
+    title: cut(api.title, TITLE_MAX),
+    description: cut(api.description, DESCRIPTION_MAX),
+    color: typeof api.color === "number" && api.color >= 0 && api.color <= 0xffffff ? api.color : undefined,
+    authorName: cut(api.authorName ?? api.author?.name, NAME_MAX),
+    providerName: cut(api.providerName ?? api.provider?.name, NAME_MAX),
+    image: media(api.image),
+    thumbnail: media(api.thumbnail),
+    video: media(api.video),
+    footerText: cut(api.footerText ?? api.footer?.text, FOOTER_MAX),
+  });
+  const { type: _type, color: _color, ...shown } = saved;
+  return Object.keys(shown).length > 0 ? saved : null;
+}
+
+/**
+ * A message's embeds, trimmed so a saved message stays small: at most
+ * EMBEDS_MAX, text cut short, links that aren't http(s) dropped, and embeds
+ * with nothing to show left out. Takes Discord's shape or our own.
+ */
+export function trimEmbeds(embeds: (ApiEmbed | SavedEmbed)[] | undefined): SavedEmbed[] {
+  return (embeds ?? [])
+    .map(trimEmbed)
+    .filter((e): e is SavedEmbed => e !== null)
+    .slice(0, EMBEDS_MAX);
+}
+
+/** Every image and video link on an embed. */
+export function embedMediaUrls(embed: SavedEmbed) {
+  return [embed.image?.url, embed.thumbnail?.url, embed.video?.url].filter((u): u is string => !!u);
+}

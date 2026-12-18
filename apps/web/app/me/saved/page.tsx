@@ -1,24 +1,17 @@
 "use client"
 
 import * as React from "react"
-import { useMutation, usePaginatedQuery, useQuery } from "convex/react"
+import { useAction, useMutation, usePaginatedQuery, useQuery } from "convex/react"
+import type { FunctionReturnType } from "convex/server"
 import { api } from "@repo/backend/convex/_generated/api"
-import type { Id } from "@repo/backend/convex/_generated/dataModel"
+import { REFRESH_WITHIN_MS } from "@repo/backend/convex/lib/media"
 import { Icon } from "@/components/ui/icon"
-import {
-  Attachment01Icon,
-  Bookmark02Icon,
-  Delete02Icon,
-  File01Icon,
-  Image01Icon,
-  LinkSquare02Icon,
-  MusicNote01Icon,
-  Video01Icon,
-} from "@hugeicons/core-free-icons"
+import { Bookmark02Icon, Delete02Icon, LinkSquare02Icon } from "@hugeicons/core-free-icons"
 
-import { DiscordMarkdown, type MentionNames } from "@/components/app/discord-markdown"
+import { DiscordMarkdown } from "@/components/app/discord-markdown"
 import { GuildAvatar, UserAvatar } from "@/components/app/guild-avatar"
 import { RowActions } from "@/components/app/row-actions"
+import { SavedEmbeds, SavedFiles, type MediaContext } from "@/components/app/saved-media"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -42,6 +35,36 @@ import { cn } from "@/lib/utils"
 
 const PAGE_SIZE = 20
 const ALL = "all"
+/** Most saved messages to ask fresh links for at once (refreshMedia's limit). */
+const REFRESH_IDS_MAX = 50
+
+/**
+ * Discord's links to files expire after about a day. When the board shows
+ * messages whose links expire within the hour, it asks for fresh ones, once
+ * per message per visit. Until they come, expired images show a gray box.
+ */
+function useFreshMedia(results: Saved[]): MediaContext {
+  const refresh = useAction(api.saved.refreshMedia)
+  const [now] = React.useState(() => Date.now())
+  const asked = React.useRef(new Set<string>())
+  const [refreshFailed, setRefreshFailed] = React.useState(false)
+
+  React.useEffect(() => {
+    const soon = Date.now() + REFRESH_WITHIN_MS
+    const ids = results
+      .filter((item) => item.mediaExpiresAt !== undefined && item.mediaExpiresAt < soon && !asked.current.has(item._id))
+      .map((item) => item._id)
+    for (const id of ids) asked.current.add(id)
+    for (let i = 0; i < ids.length; i += REFRESH_IDS_MAX) {
+      refresh({ ids: ids.slice(i, i + REFRESH_IDS_MAX) }).catch((error) => {
+        console.error("Couldn't refresh saved images", error)
+        setRefreshFailed(true)
+      })
+    }
+  }, [results, refresh])
+
+  return React.useMemo(() => ({ now, refreshFailed }), [now, refreshFailed])
+}
 
 /**
  * Your saved board: messages you saved by reacting 🔖, newest first, from
@@ -56,6 +79,7 @@ export default function SavedPage() {
     { guildId: guildId === ALL ? undefined : guildId },
     { initialNumItems: PAGE_SIZE }
   )
+  const media = useFreshMedia(results)
   const items = [
     { value: ALL, label: "All servers" },
     ...(servers ?? []).map((s) => ({ value: s.guildId, label: s.name })),
@@ -106,7 +130,7 @@ export default function SavedPage() {
         <div className="flex flex-col gap-6">
           <ItemGroup>
             {results.map((item) => (
-              <SavedItem key={item._id} item={item} showServer={guildId === ALL} />
+              <SavedItem key={item._id} item={item} showServer={guildId === ALL} media={media} />
             ))}
           </ItemGroup>
           {status !== "Exhausted" && (
@@ -126,26 +150,10 @@ export default function SavedPage() {
   )
 }
 
-type SavedFile = { name: string; kind: "image" | "video" | "audio" | "file" }
-
-type Saved = {
-  _id: Id<"savedMessages">
-  guildName: string
-  guildIconUrl?: string
-  channelName?: string
-  url: string
-  authorName: string
-  authorAvatarUrl?: string
-  content: string
-  attachments: number
-  files: SavedFile[]
-  mentions: MentionNames
-  postedAt: number
-  savedAt: number
-}
+type Saved = FunctionReturnType<typeof api.saved.list>["page"][number]
 
 /** A saved message, laid out like a message in Discord: who wrote it, when, and what it said. */
-function SavedItem({ item, showServer }: { item: Saved; showServer: boolean }) {
+function SavedItem({ item, showServer, media }: { item: Saved; showServer: boolean; media: MediaContext }) {
   const [removing, setRemoving] = React.useState(false)
   const where = item.channelName ? `#${item.channelName}` : "a channel"
 
@@ -171,10 +179,11 @@ function SavedItem({ item, showServer }: { item: Saved; showServer: boolean }) {
           <Clamped>
             <DiscordMarkdown text={item.content} mentions={item.mentions} />
           </Clamped>
-        ) : item.attachments === 0 ? (
+        ) : item.attachments === 0 && item.embeds.length === 0 ? (
           <p className="text-sm text-muted-foreground">No text.</p>
         ) : null}
-        {item.attachments > 0 && <Files item={item} />}
+        <SavedFiles item={item} ctx={media} />
+        <SavedEmbeds item={item} ctx={media} />
         <ItemDescription className="mt-1 flex items-center gap-1.5 text-xs">
           {showServer ? (
             <>
@@ -245,39 +254,6 @@ function Clamped({ children }: { children: React.ReactNode }) {
         </Button>
       )}
     </div>
-  )
-}
-
-const FILE_ICONS = { image: Image01Icon, video: Video01Icon, audio: MusicNote01Icon, file: File01Icon }
-
-/**
- * The message's files, by name. Otto doesn't keep copies (Discord's links to
- * them expire), so each one opens the message in Discord.
- */
-function Files({ item }: { item: Saved }) {
-  const chip =
-    "inline-flex h-7 max-w-full items-center gap-1.5 border px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-  // Saves from before file names were kept only have a count.
-  const unnamed = item.attachments - item.files.length
-  return (
-    <ul className="flex flex-wrap gap-2" aria-label="Files">
-      {item.files.map((file, i) => (
-        <li key={i} className="max-w-full">
-          <a href={item.url} target="_blank" rel="noreferrer" title="Open the message to see it" className={chip}>
-            <Icon icon={FILE_ICONS[file.kind]} className="size-3.5 shrink-0" />
-            <span className="truncate">{file.name}</span>
-          </a>
-        </li>
-      ))}
-      {unnamed > 0 && (
-        <li>
-          <a href={item.url} target="_blank" rel="noreferrer" title="Open the message to see them" className={chip}>
-            <Icon icon={Attachment01Icon} className="size-3.5 shrink-0" />
-            {item.files.length > 0 ? `${unnamed} more` : unnamed === 1 ? "1 file" : `${unnamed} files`}
-          </a>
-        </li>
-      )}
-    </ul>
   )
 }
 

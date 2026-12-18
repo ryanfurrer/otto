@@ -12,6 +12,7 @@ import {
   type PartialUser,
   type User,
 } from "discord.js";
+import { trimEmbeds } from "@repo/backend/convex/lib/media";
 import { voteFor } from "@repo/backend/convex/lib/ratings";
 import { api, convex, memberAuth, secret } from "../../core/convex";
 import { inOrder } from "../../core/in-order";
@@ -35,11 +36,9 @@ function profile(user: User, member: GuildMember | null) {
 /** The emoji that saves a message to your saved board (saved.ts). */
 const SAVE_EMOJI = "🔖";
 
-/** What a message says, for the saved board: its text, or an embed's if it has none (bot posts). */
-function messageText(message: Message) {
-  if (message.content) return message.content;
-  const embed = message.embeds[0];
-  return [embed?.title, embed?.description].filter(Boolean).join("\n");
+/** An embed's own text, which can mention people too. */
+function embedText(embed: { title?: string; description?: string }) {
+  return [embed.title, embed.description].filter(Boolean).join("\n");
 }
 
 /** Each id the text mentions with `<@id>` (or `<@!id>`), `<#id>` or `<@&id>`, once. */
@@ -82,7 +81,11 @@ function fileKind(contentType: string | null): "image" | "video" | "audio" | "fi
 async function save(message: Message<true>, user: User) {
   const author = message.member ?? (await message.guild.members.fetch(message.author.id).catch(() => null));
   const channel = message.channel;
-  const text = messageText(message);
+  const embeds = trimEmbeds(message.embeds.map((embed) => embed.data));
+  // The board shows embeds itself. Without any it can show, the first embed's
+  // text stands in for the message's (bot posts often have no text of their own).
+  const fallback = message.embeds[0] ? embedText(message.embeds[0].data) : "";
+  const text = message.content || (embeds.length > 0 ? "" : fallback);
   const result = await convex().mutation(api.saved.saveFromBot, {
     secret: secret(),
     guildId: message.guildId,
@@ -97,8 +100,15 @@ async function save(message: Message<true>, user: User) {
     },
     content: text,
     attachments: message.attachments.size,
-    files: message.attachments.map((file) => ({ name: file.name, kind: fileKind(file.contentType) })),
-    mentions: mentionNames(message, text),
+    files: message.attachments.map((file) => ({
+      name: file.name,
+      kind: fileKind(file.contentType),
+      url: file.url,
+      width: file.width ?? undefined,
+      height: file.height ?? undefined,
+    })),
+    mentions: mentionNames(message, [text, ...embeds.map(embedText)].join("\n")),
+    embeds,
     postedAt: message.createdTimestamp,
   });
   if (result.status === "saved") console.log(`${user.username} saved a message`);
