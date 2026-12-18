@@ -635,12 +635,12 @@ function VoiceCard({ tracker }: { tracker: Tracker }) {
                 </FieldDescription>
               )}
             </Field>
-            <p className="max-w-prose text-sm text-pretty text-muted-foreground">
+            <FieldDescription>
               Otto joins muted and deafened while people are there, stays while anyone is, and leaves when everyone
               has. It can only be in one voice channel at a time, so sounds played in other voice channels, or while
               Otto is offline, aren&apos;t counted. Discord keeps no history of past ones. Otto needs View Channel and
               Connect in the channel.
-            </p>
+            </FieldDescription>
           </FieldGroup>
         </CardContent>
         <SaveFooter dirty={dirty} pending={pending} onReset={reset} disabled={!seat} />
