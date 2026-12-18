@@ -9,6 +9,8 @@ import type { FunctionReturnType } from "convex/server";
 import { api, convex, isAdmin, secret } from "../../core/convex";
 import { env } from "../../core/env";
 import type { Feature, MentionCommand } from "../../core/types";
+import { suggestionOf } from "../feedback/intent";
+import { offerFeedback } from "../feedback/offer";
 import { answerMention } from "./answer";
 
 type HelpInfo = NonNullable<FunctionReturnType<typeof api.help.forGuild>>;
@@ -91,7 +93,9 @@ export function helpEmbed(guild: Guild, info: HelpInfo, { managers }: { managers
 
   embed.addFields({
     name: "Feedback",
-    value: `Found a bug or have an idea? Say \`@Otto bug: …\` or \`@Otto idea: …\`, or use ${command(guild, "feedback")}.`,
+    value:
+      "Found a bug, or have an idea or an improvement? " +
+      `Say \`@Otto bug: …\`, \`@Otto idea: …\` or \`@Otto improvement: …\`, or use ${command(guild, "feedback")}.`,
   });
 
   const links = [`${command(guild, "dashboard")} links to this server's pages.`];
@@ -137,7 +141,10 @@ const helpMention: MentionCommand = {
 
 /**
  * /help, "@Otto help", and "@Otto <anything else>": a saved reply or AI answer
- * when there is one, or help when there isn't.
+ * when there is one. When there isn't: an offer to send it as feedback if it
+ * might be a suggestion ("can you add …"), else help. Replies to Otto without
+ * the @ get an answer or the offer, never help, so chatting under Otto's
+ * messages stays quiet.
  */
 export const help: Feature = {
   name: "help",
@@ -162,9 +169,12 @@ export const help: Feature = {
     },
   ],
   mentions: [helpMention],
-  async mentionFallback(message, text) {
+  async mentionFallback(message, text, how) {
     if (!text) return replyToMention(message);
     if (await answerMention(message, text)) return;
+    const suggestion = suggestionOf(text);
+    if (suggestion) return offerFeedback(message, text, suggestion.kind);
+    if (how === "reply") return;
     await replyToMention(message, "I don't know how to do that yet. Here's what I can do:");
   },
 };
