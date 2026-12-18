@@ -96,6 +96,7 @@ export function publicTracker(t: Doc<"trackers">) {
     access: t.access,
     roleIds: t.roleIds,
     allowSelf: t.allowSelf,
+    pileOns: t.pileOns ?? false,
     channelMode: t.channelMode ?? "all",
     channelIds: t.channelIds ?? [],
     announce: t.announce ?? null,
@@ -113,6 +114,8 @@ function checkAnnounce(announce: {
   channelId: string
   template: string
   rescindTemplate?: string
+  pileOnTemplate?: string
+  pileOnRescindTemplate?: string
   ping: boolean
   quote?: boolean
 }) {
@@ -125,10 +128,24 @@ function checkAnnounce(announce: {
     if (!checked.ok) fail("INVALID", checked.error.replace("announcement message", "take-back message"));
     rescindTemplate = checked.template;
   }
+  let pileOnTemplate: string | undefined;
+  if (announce.pileOnTemplate !== undefined) {
+    const checked = checkAnnounceTemplate(announce.pileOnTemplate);
+    if (!checked.ok) fail("INVALID", checked.error.replace("announcement message", "pile-on message"));
+    pileOnTemplate = checked.template;
+  }
+  let pileOnRescindTemplate: string | undefined;
+  if (announce.pileOnRescindTemplate !== undefined) {
+    const checked = checkAnnounceTemplate(announce.pileOnRescindTemplate);
+    if (!checked.ok) fail("INVALID", checked.error.replace("announcement message", "pile-on take-back message"));
+    pileOnRescindTemplate = checked.template;
+  }
   return {
     channelId: announce.channelId,
     template: template.template,
     ...(rescindTemplate !== undefined ? { rescindTemplate } : {}),
+    ...(pileOnTemplate !== undefined ? { pileOnTemplate } : {}),
+    ...(pileOnRescindTemplate !== undefined ? { pileOnRescindTemplate } : {}),
     ping: announce.ping,
     ...(announce.quote ? { quote: true } : {}),
   };
@@ -432,6 +449,8 @@ export const update = managerMutation({
     access: v.optional(vTrackerAccess),
     roleIds: v.optional(v.array(v.string())),
     allowSelf: v.optional(v.boolean()),
+    /** Reaction trackers: count pile-ons against whoever piles on. */
+    pileOns: v.optional(v.boolean()),
     channelMode: v.optional(vChannelMode),
     channelIds: v.optional(v.array(v.string())),
     /** Reaction and emoji use trackers: announce each one counted. `null` turns it off. */
@@ -511,6 +530,7 @@ export const update = managerMutation({
       delete changes.access;
       delete changes.roleIds;
       delete changes.allowSelf;
+      delete changes.pileOns;
       delete changes.showTopReactors;
     }
     if (changes.access !== undefined && changes.access !== tracker.access) {
@@ -524,6 +544,10 @@ export const update = managerMutation({
     if (changes.allowSelf !== undefined && changes.allowSelf !== tracker.allowSelf) {
       patch.allowSelf = changes.allowSelf;
       notes.push(`self reactions → ${changes.allowSelf ? "count" : "ignored"}`);
+    }
+    if (changes.pileOns !== undefined && changes.pileOns !== (tracker.pileOns ?? false)) {
+      patch.pileOns = changes.pileOns;
+      notes.push(`pile-ons → ${changes.pileOns ? "count against the reactor" : "count for the author"}`);
     }
     if (changes.channelMode !== undefined || changes.channelIds !== undefined) {
       const channels = checkChannels(
@@ -779,8 +803,9 @@ async function dropEmoji(
 /**
  * A reaction was added. Counts it toward every enabled tracker using that
  * emoji, if the reactor is allowed to. One person counts once per message,
- * whichever (and however many) of the tracker's emoji they use. Returns what
- * was counted.
+ * whichever (and however many) of the tracker's emoji they use. With
+ * `pileOns`, only the first counted reaction counts for the author; later
+ * ones count against their reactor. Returns what was counted.
  */
 export const recordReaction = botMutation({
   args: {
@@ -840,6 +865,19 @@ export const recordReaction = botMutation({
         continue;
       }
 
+      // A pile-on: the message already counted for someone else's reaction,
+      // so this one counts against whoever added it. One indexed read, and
+      // only on trackers that use it.
+      const pileOn =
+        tracker.pileOns === true &&
+        (await ctx.db
+          .query("trackerEvents")
+          .withIndex("by_tracker_message_reactor", (q) =>
+            q.eq("trackerId", tracker._id).eq("messageId", args.messageId),
+          )
+          .first()) !== null;
+      const targetId = pileOn ? args.reactor.userId : args.targetId;
+
       const at = Date.now();
       const buckets = bucketsFor(at, guild.timezone, guild.weekStart);
       const reactorRun = liveReactorRun(tracker) ?? undefined;
@@ -849,15 +887,17 @@ export const recordReaction = botMutation({
         messageId: args.messageId,
         channelId: args.channelId,
         reactorId: args.reactor.userId,
-        targetId: args.targetId,
+        targetId,
         at,
         emojis: [key],
         buckets,
+        ...(pileOn ? { pileOn: true as const } : {}),
         reactorRun,
       });
-      await adjustTotals(ctx, tracker, args.targetId, buckets, 1, { [key]: 1 });
+      await adjustTotals(ctx, tracker, targetId, buckets, 1, { [key]: 1 });
+      // A pile-on reactor still gave the reaction, so it counts toward their Top reactors total too.
       await adjustReactorTotals(ctx, tracker, { reactorId: args.reactor.userId, buckets, reactorRun }, 1, { [key]: 1 });
-      counted.push(tracker.name);
+      counted.push(pileOn ? `${tracker.name} (pile-on)` : tracker.name);
       if (tracker.announce) {
         await ctx.scheduler.runAfter(0, internal.announcements.send, {
           trackerId: tracker._id,
@@ -865,7 +905,8 @@ export const recordReaction = botMutation({
           channelId: args.channelId,
           messageId: args.messageId,
           reactorId: args.reactor.userId,
-          targetId: args.targetId,
+          targetId,
+          kind: pileOn ? "pileOn" : "count",
         });
       }
     }
@@ -955,7 +996,7 @@ export const removeReaction = botMutation({
           messageId: args.messageId,
           reactorId: args.reactorId,
           targetId: event.targetId,
-          kind: "rescind",
+          kind: event.pileOn ? "pileOnRescind" : "rescind",
         });
       }
     }

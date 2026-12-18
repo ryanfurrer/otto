@@ -5,7 +5,12 @@ import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { useAction, useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
-import { DEFAULT_RESCIND_TEMPLATE, defaultAnnounceTemplate } from "@repo/backend/convex/lib/announce"
+import {
+  DEFAULT_PILE_ON_RESCIND_TEMPLATE,
+  DEFAULT_PILE_ON_TEMPLATE,
+  DEFAULT_RESCIND_TEMPLATE,
+  defaultAnnounceTemplate,
+} from "@repo/backend/convex/lib/announce"
 import { DESCRIPTION_MAX, MAX_EMOJIS, MAX_PHRASES } from "@repo/backend/convex/lib/trackerLists"
 import { Icon } from "@/components/ui/icon"
 import {
@@ -501,6 +506,7 @@ function AccessCard({ tracker }: { tracker: Tracker }) {
     access: tracker.access,
     roleIds: tracker.roleIds,
     allowSelf: tracker.allowSelf,
+    pileOns: tracker.pileOns,
   })
   const { save, pending } = useSave(tracker)
 
@@ -556,6 +562,20 @@ function AccessCard({ tracker }: { tracker: Tracker }) {
                 onCheckedChange={(allowSelf) => setDraft({ ...draft, allowSelf })}
               />
             </Field>
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel htmlFor="tracker-pile-ons">Count pile-ons against the reactor</FieldLabel>
+                <FieldDescription>
+                  The first reaction on a message counts for its author. Anyone who adds it after that gets the
+                  point instead.
+                </FieldDescription>
+              </FieldContent>
+              <Switch
+                id="tracker-pile-ons"
+                checked={draft.pileOns}
+                onCheckedChange={(pileOns) => setDraft({ ...draft, pileOns })}
+              />
+            </Field>
           </FieldGroup>
         </CardContent>
         <SaveFooter dirty={dirty} pending={pending} onReset={reset} />
@@ -602,12 +622,19 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
     channelId: tracker.announce?.channelId ?? null,
     template: tracker.announce?.template ?? defaultAnnounceTemplate(tracker.kind),
     rescindTemplate: tracker.announce?.rescindTemplate ?? DEFAULT_RESCIND_TEMPLATE,
+    pileOnTemplate: tracker.announce?.pileOnTemplate ?? DEFAULT_PILE_ON_TEMPLATE,
+    pileOnRescindTemplate: tracker.announce?.pileOnRescindTemplate ?? DEFAULT_PILE_ON_RESCIND_TEMPLATE,
     ping: tracker.announce?.ping ?? false,
     quote: tracker.announce?.quote ?? false,
   }
   const { draft, setDraft, dirty, reset } = useDraft(saved)
   const { save, pending } = useSave(tracker)
-  const invalid = draft.on && (!draft.channelId || !draft.template.trim() || !draft.rescindTemplate.trim())
+  const invalid =
+    draft.on &&
+    (!draft.channelId ||
+      !draft.template.trim() ||
+      !draft.rescindTemplate.trim() ||
+      (tracker.pileOns && (!draft.pileOnTemplate.trim() || !draft.pileOnRescindTemplate.trim())))
   // What Otto is missing in the channel, in the same words as the dashboard's post problems.
   const problem = usePostProblemText("announcements")(tracker.announce?.channelId)
 
@@ -623,6 +650,8 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
                     channelId: draft.channelId,
                     template: draft.template,
                     rescindTemplate: draft.rescindTemplate,
+                    pileOnTemplate: draft.pileOnTemplate,
+                    pileOnRescindTemplate: draft.pileOnRescindTemplate,
                     ping: draft.ping,
                     quote: draft.quote,
                   }
@@ -669,6 +698,7 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
                   onChange={setDraft}
                   emoji={tracker.emojiDisplay}
                   name={tracker.name}
+                  pileOns={tracker.pileOns}
                   kind={tracker.kind}
                 />
               )}

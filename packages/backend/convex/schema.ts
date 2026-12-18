@@ -86,6 +86,10 @@ export const vAnnounce = v.object({
   template: v.string(),
   /** Posted when someone removes their reaction. Missing = DEFAULT_RESCIND_TEMPLATE. */
   rescindTemplate: v.optional(v.string()),
+  /** Posted for a pile-on (see `trackers.pileOns`). Missing = DEFAULT_PILE_ON_TEMPLATE. */
+  pileOnTemplate: v.optional(v.string()),
+  /** Posted when someone takes back a pile-on. Missing = DEFAULT_PILE_ON_RESCIND_TEMPLATE. */
+  pileOnRescindTemplate: v.optional(v.string()),
   /** Ping the person who got the point. Default: show their name without pinging. */
   ping: v.boolean(),
   /** Quote the message that got the reaction under the announcement (skipped for private channels). */
@@ -447,6 +451,11 @@ export default defineSchema({
     access: vTrackerAccess,
     roleIds: v.array(v.string()),
     allowSelf: v.boolean(),
+    /**
+     * Reaction trackers: once a message has counted for its author, anyone
+     * else who adds the emoji is counted themselves (a pile-on). Missing = off.
+     */
+    pileOns: v.optional(v.boolean()),
     /** Missing = "all". See lib/channels.ts. */
     channelMode: v.optional(vChannelMode),
     /** Channels or categories for "only" / "except". */
@@ -500,6 +509,8 @@ export default defineSchema({
     emojis: v.optional(v.array(v.string())),
     /** The buckets this event was counted into, so removal undoes exactly that. */
     buckets: v.array(vBucket),
+    /** A pile-on, counted against its reactor (see `trackers.pileOns`), so taking it back says so. */
+    pileOn: v.optional(v.literal(true)),
     /**
      * Reaction events: the `trackers.topReactors.run` that counted it toward its
      * reactor's "Top reactors" total. Removal only uncounts it there if it matches.

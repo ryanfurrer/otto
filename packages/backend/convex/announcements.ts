@@ -8,7 +8,7 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
-import { DEFAULT_RESCIND_TEMPLATE, ordinal, renderAnnouncement } from "./lib/announce";
+import { announceTemplate, ordinal, renderAnnouncement } from "./lib/announce";
 import { DiscordApiError, discordRequest, everyoneCanView, postMessage, userAvatarUrl } from "./lib/discord";
 import { failingChannels, notePostFailure, notePostSuccess } from "./lib/postFailures";
 import { SUMMARY_COLOR } from "./lib/summaryEmbed";
@@ -46,8 +46,14 @@ export const send = internalAction({
     messageId: v.string(),
     reactorId: v.string(),
     targetId: v.string(),
-    /** "rescind": the reactor took their reaction back. Default: it counted. */
-    kind: v.optional(v.union(v.literal("count"), v.literal("rescind"))),
+    /**
+     * "pileOn": it counted against the reactor for piling on. "rescind": the
+     * reactor took their reaction back. "pileOnRescind": they took back a
+     * pile-on. Default: it counted.
+     */
+    kind: v.optional(
+      v.union(v.literal("count"), v.literal("pileOn"), v.literal("rescind"), v.literal("pileOnRescind")),
+    ),
   },
   handler: async (ctx, args) => {
     const data = await ctx.runQuery(internal.announcements.context, {
@@ -58,8 +64,7 @@ export const send = internalAction({
     const { tracker, count, failing } = data;
     const announce = tracker.announce!;
 
-    const template =
-      args.kind === "rescind" ? (announce.rescindTemplate ?? DEFAULT_RESCIND_TEMPLATE) : announce.template;
+    const template = announceTemplate(announce, args.kind);
     const messageUrl = `https://discord.com/channels/${args.guildId}/${args.channelId}/${args.messageId}`;
     const content = renderAnnouncement(template, {
       emoji: tracker.emojiDisplay,

@@ -288,6 +288,7 @@ const tracker: SlashCommand = {
             ? "anyone can react"
             : `managers${t.roleIds.length ? " + " + t.roleIds.map((r) => `<@&${r}>`).join(" ") : " only"}`) +
           (t.allowSelf ? ", self-reactions count" : "") +
+          (t.pileOns ? ", pile-ons count against the reactor" : "") +
           (t.showTopReactors ? ", shows top reactors" : "")) +
       channelsText(t) +
       (t.announce ? `, announces in <#${t.announce.channelId}>` : "") +
@@ -447,6 +448,9 @@ const tracker: SlashCommand = {
             channelId,
             template: message ?? t.announce?.template ?? defaultAnnounceTemplate(t.kind),
             rescindTemplate: rescind ?? t.announce?.rescindTemplate ?? DEFAULT_RESCIND_TEMPLATE,
+            // Dashboard only; keep whatever is set there.
+            pileOnTemplate: t.announce?.pileOnTemplate,
+            pileOnRescindTemplate: t.announce?.pileOnRescindTemplate,
             ping: ping ?? t.announce?.ping ?? false,
             quote: quote ?? t.announce?.quote ?? false,
           },
