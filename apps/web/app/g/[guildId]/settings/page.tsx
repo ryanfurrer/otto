@@ -232,7 +232,7 @@ export default function SettingsPage() {
       <Card variant="plain">
         <CardHeader>
           <CardTitle>Rating reactions</CardTitle>
-          <CardDescription>
+          <CardDescription className="text-pretty">
             Otto adds 👍 and 👎 to its AI summaries and answers, so members can say whether they helped.
           </CardDescription>
           <CardAction>
