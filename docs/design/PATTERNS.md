@@ -10,7 +10,8 @@ classes.
 ## Pages
 
 **Widths.** Pages are left-aligned in the admin area and centered in the member and
-staff areas.
+staff areas. Ask Otto is the one admin page that's centered: it's a chat, so its column
+and empty state sit in the middle of the page.
 
 | Page type | Width | Examples |
 | --- | --- | --- |
@@ -19,6 +20,7 @@ staff areas.
 | One thing's settings | `max-w-4xl` | A tracker |
 | Tables and logs | `max-w-4xl` | Audit log, staff audit |
 | Overview grids | `max-w-5xl` | Overview |
+| A chat | `max-w-3xl`, or `max-w-6xl` with a draft beside it | Ask Otto |
 
 **Header.** The shell shows the page title (h1). Pages don't repeat it, in any area
 (admin, member or staff). A page starts with an intro paragraph:
@@ -373,17 +375,52 @@ Ghost, `size="xs"`, `AiMagicIcon`:
 - **"Write with AI"**, then **"Try another"**, fills in a text field.
 - **"Suggest with AI"** adds items to a list (like trigger phrases).
 
-**Chat (Ask Otto, not built yet).** Build it from shadcn's
-[AI Elements](https://ui.shadcn.com/docs/ai-elements), in their Base UI versions, added
-with the shadcn CLI so the code lives in the app:
+**Chat (Ask Otto).** Built from shadcn's [AI Elements](https://ui.shadcn.com/docs/ai-elements),
+in their Base UI versions. They're patterns over shadcn's chat primitives, added with the
+shadcn CLI so the code lives in the app, and they take plain props, so Convex queries drive
+them without the Vercel AI SDK:
 
-- Chat and Message for the conversation.
-- Prompt Input for typing.
-- Suggestion for Otto's clickable choices.
-- Spinner or `shimmer` while Otto thinks.
+- Chat: `MessageScroller` for the thread (it follows new messages), `Message` for each turn,
+  and a muted `Bubble` for the person's messages. Otto's messages are plain text beside its
+  logo, with no bubble.
+- Prompt Input: an `InputGroup` with an `InputGroupTextarea` (Enter sends, Shift+Enter adds
+  a line) and a round send button at the end of its bottom row.
+  While a conversation is going, "Start over" is a ghost button at the start of that row.
+  It's the only one: the draft card's footer keeps just its own actions (Save, Change
+  something), so it isn't repeated there.
+- The day's count ("2 of 20 conversations today.") is a muted `ListLimitFooter` line under
+  the message box. It shows on the start screen, and during a conversation only once 3 or
+  fewer are left.
+- Suggestion (`components/ui/suggestion.tsx`) for Otto's clickable choices. Earlier
+  questions keep theirs, turned off, with the one picked in `secondary`.
+- `shimmer` on "Otto is thinking" while it works.
 
-They take plain props, so they work with Convex queries and don't need the Vercel AI SDK.
-The draft Otto proposes is the feature's normal form, filled in, not a chat bubble.
+**Chat with a draft.** The draft Otto proposes is the feature's normal form, filled in, in
+a bordered `Card` with a "Draft *thing*" badge, never a chat bubble. It reuses the
+feature's own field components (`trackers/fields.tsx`, `streams/alert-fields.tsx`,
+`summaries/schedule-fields.tsx`), so a field changed in one place changes in both. Save
+calls the feature's normal create function, then links to what it made.
+
+- At `lg` and wider: the chat on the left and the draft on the right, under a "Draft"
+  label, so each answer visibly fills in the form. Before there's a draft, a dashed
+  `Empty` holds its place.
+- Narrower: one column, and the draft is Otto's last message.
+- The two layouts mount the draft card in different places, so its edits live in the page
+  (`useDraftForm`), above the switch. Crossing `lg` (rotating a tablet) keeps them; a new
+  draft from Otto starts them over.
+- The page fills the window under the top bar, so the thread scrolls and the message box
+  stays at the bottom.
+- On wide screens the draft column scrolls on its own, so Save is reachable at any height.
+  A scrolling column clips what's outside its children, like a card's ring and shadow, so
+  it gets `px-1 pb-1` to keep the card's usual edge, in light mode especially.
+
+**Floating link.** One quiet button for a page people may want from anywhere: an outline
+`size="sm"` button with an icon and a label, fixed at the bottom right (`end-4 bottom-4`,
+`md:end-6 md:bottom-6`). On phones (under `sm`) it's just the icon, in a `size-9` square
+that's easy to tap, with an `aria-label`, and a tooltip with the label when there's a
+mouse. It only links to the page; no panel or popover. It hides on the
+page it opens, and it adds a spacer after the page's content so it never covers the end of
+the page, on phones too. Only Ask Otto has one (`AskOttoLink`); don't add a second.
 
 ## Links and icons
 

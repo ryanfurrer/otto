@@ -11,13 +11,11 @@ import {
   DEFAULT_RESCIND_TEMPLATE,
   defaultAnnounceTemplate,
 } from "@repo/backend/convex/lib/announce"
-import { DESCRIPTION_MAX, MAX_EMOJIS, MAX_PHRASES } from "@repo/backend/convex/lib/trackerLists"
+import { DESCRIPTION_MAX, MAX_EMOJIS } from "@repo/backend/convex/lib/trackerLists"
 import { Icon } from "@/components/ui/icon"
 import {
-  Add01Icon,
   AiMagicIcon,
   Alert02Icon,
-  Cancel01Icon,
   Delete02Icon,
   TallyFiveIcon,
 } from "@hugeicons/core-free-icons"
@@ -31,11 +29,12 @@ import { DangerZone } from "@/components/app/danger-zone"
 import { useGuild } from "@/components/app/guild-context"
 import { countedText, EmojiBreakdown, reactionsText, trackerLabel } from "@/components/app/leaderboard-view"
 import { PostProblemHint, usePostProblemText } from "@/components/app/post-problems"
-import { RolePicker } from "@/components/app/pickers"
 import { BackfillDialog, JobStatus, type Tracker } from "@/components/app/trackers/backfill"
 import {
   AnnounceEditor,
   ChannelFilterField,
+  PhraseListField,
+  TrackerAccessField,
   UnreadableChannels,
   type AnnounceDraft,
 } from "@/components/app/trackers/fields"
@@ -53,7 +52,6 @@ import {
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { ChoiceCards } from "@/components/ui/choice-cards"
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
@@ -320,8 +318,6 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
     (isPhrase
       ? !draft.emoji.trim() || phrases.length === 0 || phrases.some((p) => p.length < 2)
       : draft.emojis.length === 0)
-  const setPhrase = (i: number, phrase: string) =>
-    setDraft({ ...draft, phrases: draft.phrases.map((p, j) => (j === i ? phrase : p)) })
 
   return (
     <Card variant="plain" id="basics" className={SECTION_SCROLL_MARGIN}>
@@ -438,48 +434,7 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
             )}
             {isPhrase && (
               <>
-                <Field>
-                  <FieldLabel htmlFor="tracker-phrase-0">{draft.phrases.length > 1 ? "Phrases" : "Phrase"}</FieldLabel>
-                  <div className="flex flex-col gap-2">
-                    {draft.phrases.map((phrase, i) => (
-                      <div key={i} className="flex gap-2">
-                        <Input
-                          id={`tracker-phrase-${i}`}
-                          aria-label={`Phrase ${i + 1}`}
-                          maxLength={100}
-                          value={phrase}
-                          onChange={(e) => setPhrase(i, e.target.value)}
-                        />
-                        {draft.phrases.length > 1 && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            aria-label={`Remove "${phrase}"`}
-                            onClick={() => setDraft({ ...draft, phrases: draft.phrases.filter((_, j) => j !== i) })}
-                          >
-                            <Icon icon={Cancel01Icon} />
-                          </Button>
-                        )}
-                      </div>
-                    ))}
-                    {draft.phrases.length < MAX_PHRASES && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="w-fit"
-                        onClick={() => setDraft({ ...draft, phrases: [...draft.phrases, ""] })}
-                      >
-                        <Icon icon={Add01Icon} data-icon="inline-start" />
-                        Add phrase
-                      </Button>
-                    )}
-                  </div>
-                  <FieldDescription>
-                    Matches whole words anywhere in a message, once per message, even if it says several of them.
-                    &quot;ayo wtf&quot; matches &quot;bro ayo wtf?!&quot; but not &quot;kayo wtf&quot;.
-                  </FieldDescription>
-                </Field>
+                <PhraseListField phrases={draft.phrases} onChange={(phrases) => setDraft({ ...draft, phrases })} />
                 <Field orientation="horizontal">
                   <FieldContent>
                     <FieldLabel htmlFor="tracker-case">Match case</FieldLabel>
@@ -525,32 +480,11 @@ function AccessCard({ tracker }: { tracker: Tracker }) {
         </CardHeader>
         <CardContent>
           <FieldGroup>
-            <Field>
-              <ChoiceCards
-                aria-label="Who can react"
-                value={draft.access}
-                onValueChange={(access) => setDraft({ ...draft, access })}
-                options={[
-                  { value: "everyone", label: "Everyone", description: "Anyone in the server." },
-                  {
-                    value: "roles",
-                    label: "Managers + roles",
-                    description: "Bot managers, plus the roles you pick.",
-                    reveal: (
-                      <>
-                        <RolePicker
-                          id="tracker-roles"
-                          aria-label="Allowed roles"
-                          value={draft.roleIds}
-                          onChange={(roleIds) => setDraft({ ...draft, roleIds })}
-                        />
-                        <FieldDescription>Leave it empty for bot managers only.</FieldDescription>
-                      </>
-                    ),
-                  },
-                ]}
-              />
-            </Field>
+            <TrackerAccessField
+              access={draft.access}
+              roleIds={draft.roleIds}
+              onChange={(access, roleIds) => setDraft({ ...draft, access, roleIds })}
+            />
             <Field orientation="horizontal">
               <FieldContent>
                 <FieldLabel htmlFor="tracker-self">Count self-reactions</FieldLabel>

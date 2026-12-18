@@ -1,19 +1,11 @@
-import * as React from "react"
+import { useMediaQuery } from "@/lib/use-media-query"
 
 const MOBILE_BREAKPOINT = 768
-const QUERY = `(max-width: ${MOBILE_BREAKPOINT - 1}px)`
 
-function subscribe(onChange: () => void) {
-  const mql = window.matchMedia(QUERY)
-  mql.addEventListener("change", onChange)
-  return () => mql.removeEventListener("change", onChange)
-}
-
-/** Whether the window is narrower than `md`. False on the server and while hydrating. */
+/**
+ * Whether the window is phone-sized (under 768px), kept up to date. False on
+ * the server and while hydrating, then the real value, as before.
+ */
 export function useIsMobile() {
-  return React.useSyncExternalStore(
-    subscribe,
-    () => window.matchMedia(QUERY).matches,
-    () => false
-  )
+  return useMediaQuery(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`)
 }
