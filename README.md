@@ -11,6 +11,11 @@ packages/backend   Convex: database, all logic, Discord login, Twitch and YouTub
 
 See [PLAN.md](./PLAN.md) for the design and roadmap.
 
+## Demo mode and screenshots
+
+`pnpm demo` runs the dashboard on made-up data with no sign-in or Convex, and `pnpm shots` takes
+and publishes dark and light screenshots of it. See [docs/demo-mode.md](./docs/demo-mode.md).
+
 ## One-time setup
 
 ### 1. Discord application

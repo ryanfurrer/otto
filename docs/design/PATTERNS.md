@@ -515,7 +515,11 @@ notification. Don't make a new alert on the page, and don't DM from the feature.
 
 ## Checking a design
 
-Before a page ships, look at it at 1280px and at 390px, in dark and light mode. On
+Before a page ships, look at it at 1280px and at 390px, in dark and light mode. Every design
+PR uses `pnpm shots` for this, on demo data (`docs/demo-mode.md`): it takes the four shots of
+each page, and `pnpm shots --publish <pr>` puts them in the PR. A new backend query a page uses
+gets a fixture in `apps/web/lib/demo/fixtures.ts` in the same PR, and a state a design needs
+(empty, an error) becomes a demo scenario. On
 phones, row actions, field actions and card actions move under the content
 (`ROW_ACTIONS_BELOW_ON_PHONES`, `FIELD_ACTION_BELOW_ON_PHONES`,
 `CARD_ACTION_BELOW_ON_PHONES`, all in `components/app/row-actions.tsx`).
