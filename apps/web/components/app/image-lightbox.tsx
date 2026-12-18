@@ -36,7 +36,8 @@ export type LightboxMedia = {
  * attachments: a dark scrim, the picture fit to the screen, arrows (and the
  * arrow keys) to move between them, and links to the original file and, when
  * there is one, the message in Discord. Esc, the close button or a click
- * outside the picture closes it.
+ * outside the picture closes it. On a phone, swipe sideways to step and down
+ * to close.
  *
  * It's always dark, in light mode too, so pictures stand out.
  */
@@ -60,6 +61,7 @@ export function ImageLightbox({
   const item = items[current]
   const many = items.length > 1
   const go = (step: number) => onIndexChange((current + step + items.length) % items.length)
+  const swipe = useSwipe({ onStep: many ? go : undefined, onClose: () => onOpenChange(false) })
   // Keep the area's palette (member pages are neutral) in the dark version. It only renders while open.
   const mode = open && typeof document !== "undefined" ? document.documentElement.dataset.mode : undefined
 
@@ -104,8 +106,10 @@ export function ImageLightbox({
               <div className="relative min-h-0 flex-1">
                 {/* A click on the space around the picture closes the viewer, like a click on the scrim. */}
                 <div
-                  className="absolute inset-0 flex items-center justify-center p-2 sm:px-16 sm:py-4"
+                  {...swipe.handlers}
+                  className="absolute inset-0 flex touch-pinch-zoom items-center justify-center p-2 sm:px-16 sm:py-4"
                   onClick={(event) => {
+                    if (swipe.justSwiped()) return
                     if (event.target === event.currentTarget) onOpenChange(false)
                   }}
                 >
@@ -137,6 +141,94 @@ export function ImageLightbox({
       </DialogPortal>
     </Dialog>
   )
+}
+
+/** How far a finger has to travel, in pixels, to step (sideways) or close (down). */
+const SWIPE_STEP = 50
+const SWIPE_CLOSE = 80
+/** The bottom of a video with controls is its controls bar. Swipes that start there scrub the video. */
+const CONTROLS_BAR = 64
+
+/**
+ * Swipe on a phone: left or right to step, down to close. Touch and pen only;
+ * a mouse has the arrows. The picture follows the finger, unless the system
+ * asks for reduced motion. A second finger (a pinch) cancels the swipe.
+ */
+function useSwipe({ onStep, onClose }: { onStep?: (step: number) => void; onClose: () => void }) {
+  const area = React.useRef<HTMLDivElement | null>(null)
+  const start = React.useRef<{ id: number; x: number; y: number; follow: boolean } | null>(null)
+  const swiped = React.useRef(false)
+
+  const shift = (x: number, y: number, animate = false) => {
+    const el = area.current
+    if (!el) return
+    el.style.transition = animate ? "transform 150ms ease-out" : ""
+    el.style.transform = x || y ? `translate(${x}px, ${y}px)` : ""
+  }
+  // Which way the finger has gone: sideways (when there's somewhere to step) or down.
+  const travel = (event: React.PointerEvent) => {
+    const from = start.current!
+    const dx = event.clientX - from.x
+    const dy = event.clientY - from.y
+    return Math.abs(dx) > Math.abs(dy) ? { dx: onStep ? dx : 0, dy: 0 } : { dx: 0, dy: Math.max(dy, 0) }
+  }
+  const tracking = (event: React.PointerEvent) => start.current?.id === event.pointerId
+
+  const handlers = {
+    ref: area,
+    onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => {
+      swiped.current = false
+      if (!event.isPrimary) {
+        start.current = null
+        shift(0, 0)
+        return
+      }
+      if (event.pointerType === "mouse") return
+      const target = event.target
+      if (target instanceof HTMLVideoElement && target.controls) {
+        if (event.clientY > target.getBoundingClientRect().bottom - CONTROLS_BAR) return
+      }
+      const follow = !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      start.current = { id: event.pointerId, x: event.clientX, y: event.clientY, follow }
+    },
+    onPointerMove: (event: React.PointerEvent<HTMLDivElement>) => {
+      if (!tracking(event) || !start.current!.follow) return
+      const { dx, dy } = travel(event)
+      shift(dx, dy)
+    },
+    onPointerUp: (event: React.PointerEvent<HTMLDivElement>) => {
+      if (!tracking(event)) return
+      const { dx, dy } = travel(event)
+      const follow = start.current!.follow
+      start.current = null
+      if (onStep && Math.abs(dx) > SWIPE_STEP) {
+        swiped.current = true
+        shift(0, 0)
+        onStep(dx < 0 ? 1 : -1)
+      } else if (dy > SWIPE_CLOSE) {
+        // Leave the picture where the finger left it while the viewer fades out.
+        swiped.current = true
+        onClose()
+      } else if (follow) {
+        shift(0, 0, true)
+      }
+    },
+    onPointerCancel: (event: React.PointerEvent<HTMLDivElement>) => {
+      if (!tracking(event)) return
+      start.current = null
+      shift(0, 0, true)
+    },
+  }
+
+  return {
+    handlers,
+    /** Whether the click that ends a swipe is on its way, so it doesn't count as a click. */
+    justSwiped: () => {
+      const was = swiped.current
+      swiped.current = false
+      return was
+    },
+  }
 }
 
 function StepButton({
