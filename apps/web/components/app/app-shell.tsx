@@ -12,7 +12,7 @@ import { ArrowUpRight01Icon } from "@hugeicons/core-free-icons"
 
 import { BrandMenu } from "@/components/app/brand-menu"
 import { CommandPalette, SearchButton } from "@/components/app/command-palette"
-import { useMode, type Mode } from "@/components/app/mode"
+import { useMode, type Area } from "@/components/app/mode"
 import { ModeTabs } from "@/components/app/mode-tabs"
 import { SignInMenu } from "@/components/app/sign-in-menu"
 import { UserMenu } from "@/components/app/user-menu"
@@ -75,8 +75,8 @@ export function AppShell({
   actions,
   children,
 }: {
-  /** "staff" is the Otto staff area: member grays, and no Admin / Member tabs. */
-  mode: Mode | "staff"
+  /** "staff" and "account" are areas off to the side of the modes: member grays, and no Admin / Member tabs. */
+  mode: Area
   guildId?: string
   switcher: React.ReactNode
   groups: NavGroup[]
@@ -100,20 +100,22 @@ export function AppShell({
   const home =
     mode === "staff"
       ? "/staff"
-      : mode === "manage"
-        ? guildId
-          ? `/g/${guildId}`
-          : "/servers"
-        : isAuthenticated
-          ? "/me"
-          : "/"
+      : mode === "account"
+        ? "/account"
+        : mode === "manage"
+          ? guildId
+            ? `/g/${guildId}`
+            : "/servers"
+          : isAuthenticated
+            ? "/me"
+            : "/"
 
   return (
     <div data-mode={mode === "manage" ? undefined : "member"} className="contents">
       <CommandPalette mode={mode} guildId={guildId} groups={groups}>
         <SidebarProvider>
           <AppSidebar
-            tabs={mode === "staff" ? undefined : <ModeTabs mode={mode} guildId={guildId} />}
+            tabs={mode === "manage" || mode === "member" ? <ModeTabs mode={mode} guildId={guildId} /> : undefined}
             switcher={switcher}
             groups={groups}
             active={active}

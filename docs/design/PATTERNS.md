@@ -69,6 +69,18 @@ Add these whenever a feature's controls and its content live on different pages.
 (`components/app/app-shell.tsx`): a full-width slot under the top bar that sticks as the
 page scrolls. `SectionNavLayout`'s tabs on phones use it.
 
+**Where a setting goes.** A setting about one server goes on that server's Settings page
+(`/g/[guildId]/settings`). A setting about the person, the same in every server and every
+mode, goes in Account settings (`/account`): appearance, timezone, reminders, leaderboard
+privacy, favorite servers and their Discord account. Bot replies that point people to a
+personal setting link to its card there (`/account#timezone`).
+
+**Areas off to the side.** The Otto staff area and Account settings aren't modes. They
+open from the account menu in any mode, use the member grays, have no Admin / Member tabs,
+and don't change the mode people land in next time. Their sidebar has `AreaBrand` on top
+and `BackToLastPlace` at the bottom (`components/app/side-area.tsx`), and their
+`AppShell` mode is `"staff"` or `"account"`.
+
 **Spacing.**
 
 | Space between | Gap |

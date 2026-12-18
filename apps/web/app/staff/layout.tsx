@@ -1,16 +1,13 @@
 "use client"
 
 import * as React from "react"
-import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useConvexAuth, useQuery } from "convex/react"
 import { useSignInWithUsernamePassword } from "@convex-dev/auth/methods/username-password/react"
 import { api } from "@repo/backend/convex/_generated/api"
-import { Icon } from "@/components/ui/icon"
 import {
   Analytics01Icon,
-  ArrowLeft01Icon,
   Clock01Icon,
   Home01Icon,
   SlidersHorizontalIcon,
@@ -21,6 +18,7 @@ import {
 import { AppShell, type NavGroup } from "@/components/app/app-shell"
 import { useMode } from "@/components/app/mode"
 import { SignInCard } from "@/components/app/sign-in-card"
+import { AreaBrand, BackToLastPlace } from "@/components/app/side-area"
 import { StaffSetUpCard } from "@/components/app/staff-setup"
 import { UserMenu } from "@/components/app/user-menu"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -29,10 +27,7 @@ import { Card, CardContent, CardFooter } from "@/components/ui/card"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar"
 import { Spinner } from "@/components/ui/spinner"
-import { useLastPlace } from "@/lib/last-place"
-import { BRAND, SITE } from "@/lib/site"
 
 const TITLES: Record<string, string> = {
   "/staff": "Home",
@@ -90,8 +85,8 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
     <AppShell
       mode="staff"
       place={PLACE}
-      switcher={<StaffBrand />}
-      footer={<BackToLastPlace />}
+      switcher={<AreaBrand href="/staff" label="Staff" />}
+      footer={<BackToLastPlace place={PLACE} />}
       groups={GROUPS}
       active={pathname}
       title={title}
@@ -99,46 +94,6 @@ export default function StaffLayout({ children }: { children: React.ReactNode })
       <title>{`${title} (Otto staff)`}</title>
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">{children}</div>
     </AppShell>
-  )
-}
-
-/**
- * The top of the sidebar: Otto's logo and name, linking to the staff Home, with "Staff" after it as a plain
- * label. It's one line of text so "Staff", which is smaller, sits on Otto's baseline; the logo is lifted so
- * its middle is on the middle of Otto's capitals.
- */
-function StaffBrand() {
-  return (
-    <div className="flex h-12 items-center px-2">
-      <p className="text-sm leading-none">
-        <Link href="/staff" aria-label={`${SITE.name} staff home`} className="font-medium">
-          <Image
-            src={BRAND.logo}
-            alt=""
-            width={28}
-            height={28}
-            className="me-2.5 inline-block [vertical-align:calc(0.5cap-14px)]"
-          />
-          {SITE.name}
-        </Link>
-        <span className="ms-2 text-xs text-muted-foreground">Staff</span>
-      </p>
-    </div>
-  )
-}
-
-/** The way out, at the bottom of the sidebar: wherever you came from, or your servers. */
-function BackToLastPlace() {
-  const last = useLastPlace(PLACE)
-  return (
-    <SidebarMenu>
-      <SidebarMenuItem>
-        <SidebarMenuButton className="text-muted-foreground" render={<Link href={last?.href ?? "/servers"} />}>
-          <Icon icon={ArrowLeft01Icon} />
-          <span className="truncate">{last ? `Back to ${last.label}` : "Your servers"}</span>
-        </SidebarMenuButton>
-      </SidebarMenuItem>
-    </SidebarMenu>
   )
 }
 

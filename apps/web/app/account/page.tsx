@@ -1,10 +1,19 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useMutation, useQuery } from "convex/react"
+import { useAuthActions } from "@convex-dev/auth/react"
 import { useTheme } from "next-themes"
 import { api } from "@repo/backend/convex/_generated/api"
+import { Logout01Icon } from "@hugeicons/core-free-icons"
 
+import { FavoriteButton } from "@/components/app/favorite"
+import { GuildAvatar, UserAvatar } from "@/components/app/guild-avatar"
+import { TEXT_LINK } from "@/components/app/links"
+import { CARD_ACTION_BELOW_ON_PHONES } from "@/components/app/row-actions"
+import { SECTION_SCROLL_MARGIN, SectionNavLayout, type Section } from "@/components/app/section-nav"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -16,18 +25,34 @@ import {
   ComboboxList,
 } from "@/components/ui/combobox"
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Icon } from "@/components/ui/icon"
+import { Item, ItemActions, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "@/components/ui/toast"
 import { errorMessage } from "@/lib/errors"
+import { useScrollToHash } from "@/lib/use-scroll-to-hash"
 
 const TIMEZONES = Intl.supportedValuesOf("timeZone")
 
-/** Settings that follow you into every server. */
-export default function MemberSettingsPage() {
+const SECTIONS: Section[] = [
+  { id: "discord", label: "Discord account" },
+  { id: "appearance", label: "Appearance" },
+  { id: "timezone", label: "Timezone" },
+  { id: "reminders", label: "Reminders" },
+  { id: "leaderboards", label: "Leaderboards" },
+  { id: "favorites", label: "Favorites" },
+]
+
+/**
+ * Settings that follow you into every server and every mode (Admin, Member and the staff area). Opened
+ * from the account menu. Server settings stay on each server's Settings page.
+ */
+export default function AccountSettingsPage() {
   const settings = useQuery(api.member.settings)
   const update = useMutation(api.member.updateSettings)
+  useScrollToHash(!!settings)
   const browserZone = React.useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, [])
 
   const save = async (changes: Parameters<typeof update>[0], message: string) => {
@@ -39,15 +64,22 @@ export default function MemberSettingsPage() {
     }
   }
 
-  if (!settings) return <Skeleton className="h-80" />
+  if (!settings) return <Skeleton className="h-80 max-w-4xl" />
   // A reply for everyone already showed the note, so it isn't hidden when it goes off either.
   const replyForEveryone = settings.reminderConfirm === "everyone"
 
   return (
-    <div className="flex flex-col gap-10">
-      <p className="max-w-prose text-sm text-muted-foreground">These apply in every server.</p>
+    <SectionNavLayout sections={SECTIONS} className="max-w-4xl">
+      <p className="max-w-prose text-sm text-pretty text-muted-foreground">
+        These follow you into every server, whether you&apos;re managing it or a member. Each server&apos;s own settings
+        are on its Settings page.
+      </p>
 
-      <Card variant="plain">
+      <DiscordAccountCard />
+
+      <AppearanceCard />
+
+      <Card variant="plain" id="timezone" className={SECTION_SCROLL_MARGIN}>
         <CardHeader>
           <CardTitle>Your timezone</CardTitle>
           <CardDescription>
@@ -102,29 +134,7 @@ export default function MemberSettingsPage() {
         </CardContent>
       </Card>
 
-      <Card variant="plain">
-        <CardHeader>
-          <CardTitle>Hide me from leaderboards</CardTitle>
-          <CardDescription>
-            Leave you off every leaderboard in every server, on the web and in Discord. Your counts keep going, and you
-            still see your own stats and ranks.
-          </CardDescription>
-          <CardAction>
-            <Switch
-              aria-label="Hide me from leaderboards"
-              checked={settings.hideFromLeaderboards}
-              onCheckedChange={(on) =>
-                void save(
-                  { hideFromLeaderboards: on },
-                  on ? "You're hidden from leaderboards" : "You're back on leaderboards"
-                )
-              }
-            />
-          </CardAction>
-        </CardHeader>
-      </Card>
-
-      <Card variant="plain">
+      <Card variant="plain" id="reminders" className={SECTION_SCROLL_MARGIN}>
         <CardHeader>
           <CardTitle>Reminders</CardTitle>
           <CardDescription>
@@ -206,8 +216,34 @@ export default function MemberSettingsPage() {
         </CardContent>
       </Card>
 
-      <AppearanceCard />
-    </div>
+      <Card variant="plain" id="leaderboards" className={SECTION_SCROLL_MARGIN}>
+        <CardHeader>
+          <CardTitle>Hide me from leaderboards</CardTitle>
+          <CardDescription>
+            Leave you off every leaderboard in every server, on the web and in Discord. Your counts keep going, and you
+            still see your own stats and ranks on{" "}
+            <Link href="/me" className={TEXT_LINK}>
+              Home
+            </Link>
+            .
+          </CardDescription>
+          <CardAction>
+            <Switch
+              aria-label="Hide me from leaderboards"
+              checked={settings.hideFromLeaderboards}
+              onCheckedChange={(on) =>
+                void save(
+                  { hideFromLeaderboards: on },
+                  on ? "You're hidden from leaderboards" : "You're back on leaderboards"
+                )
+              }
+            />
+          </CardAction>
+        </CardHeader>
+      </Card>
+
+      <FavoritesCard />
+    </SectionNavLayout>
   )
 }
 
@@ -233,7 +269,7 @@ function AppearanceCard() {
   const value: ThemeChoice = theme === "light" || theme === "dark" ? theme : "system"
 
   return (
-    <Card variant="plain">
+    <Card variant="plain" id="appearance" className={SECTION_SCROLL_MARGIN}>
       <CardHeader>
         <CardTitle>Appearance</CardTitle>
         <CardDescription>
@@ -249,6 +285,117 @@ function AppearanceCard() {
           <SegmentedControl aria-label="Theme" value={value} onValueChange={setTheme} options={THEMES} />
         ) : (
           <Skeleton className="h-8 w-48" />
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+/**
+ * Who they're signed in as. The name and picture come from Discord, so they can't be changed here. Staff
+ * see the email they also sign in to the staff area with (their own, already shown on the Staff page).
+ */
+function DiscordAccountCard() {
+  const me = useQuery(api.users.me)
+  const staff = useQuery(api.staff.status, me ? {} : "skip")
+  const { signOut } = useAuthActions()
+  const router = useRouter()
+
+  return (
+    <Card variant="plain" id="discord" className={SECTION_SCROLL_MARGIN}>
+      <CardHeader className={CARD_ACTION_BELOW_ON_PHONES.header}>
+        <CardTitle>Discord account</CardTitle>
+        <CardDescription>
+          You sign in to Otto with Discord. Your name and picture come from Discord, and update each time you sign in.
+        </CardDescription>
+        <CardAction className={CARD_ACTION_BELOW_ON_PHONES.action}>
+          <Button
+            variant="outline"
+            onClick={async () => {
+              await signOut()
+              router.push("/")
+            }}
+          >
+            <Icon icon={Logout01Icon} data-icon="inline-start" />
+            Sign out
+          </Button>
+        </CardAction>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-6">
+        {me ? (
+          <div className="flex items-center gap-3">
+            <UserAvatar name={me.name} avatarUrl={me.avatarUrl} className="size-10" />
+            <div className="flex min-w-0 flex-col gap-1">
+              <p className="trim-y truncate text-sm font-medium">{me.name}</p>
+              {me.username && me.username !== me.name && (
+                <p className="trim-y truncate text-sm text-muted-foreground">@{me.username}</p>
+              )}
+            </div>
+          </div>
+        ) : (
+          <Skeleton className="h-10 w-48" />
+        )}
+        {staff?.email && (
+          <p className="max-w-prose text-sm text-pretty text-muted-foreground">
+            You can also sign in to the staff area with {staff.email} and your password. Change them on{" "}
+            <Link href="/staff/people" className={TEXT_LINK}>
+              Staff
+            </Link>
+            .
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+/**
+ * The servers they starred, which come first on Home, Your servers and in the server switcher. Starring
+ * happens on those pages; this lists them in one place to unstar.
+ */
+function FavoritesCard() {
+  const servers = useQuery(api.access.myServers)
+  const favoriteIds = useQuery(api.member.favorites)
+  const favorites =
+    servers && favoriteIds ? servers.filter((server) => favoriteIds.includes(server.guildId)) : undefined
+
+  return (
+    <Card variant="plain" id="favorites" className={SECTION_SCROLL_MARGIN}>
+      <CardHeader>
+        <CardTitle>Favorite servers</CardTitle>
+        <CardDescription>
+          They come first on{" "}
+          <Link href="/me" className={TEXT_LINK}>
+            Home
+          </Link>
+          ,{" "}
+          <Link href="/servers" className={TEXT_LINK}>
+            Your servers
+          </Link>{" "}
+          and in the server switcher. Star a server on either page to add it.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {favorites === undefined ? (
+          <Skeleton className="h-16" />
+        ) : favorites.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No favorites yet.</p>
+        ) : (
+          <ItemGroup>
+            {favorites.map((server) => (
+              <Item key={server.guildId} variant="outline">
+                <ItemMedia>
+                  <GuildAvatar name={server.name} iconUrl={server.iconUrl} className="size-8" />
+                </ItemMedia>
+                <ItemContent className="min-w-0">
+                  <ItemTitle className="truncate">{server.name}</ItemTitle>
+                </ItemContent>
+                <ItemActions>
+                  <FavoriteButton guildId={server.guildId} favorite />
+                </ItemActions>
+              </Item>
+            ))}
+          </ItemGroup>
         )}
       </CardContent>
     </Card>
