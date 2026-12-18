@@ -3,6 +3,7 @@ import { askOtto } from "./askOtto";
 import { feedback } from "./feedback";
 import { general } from "./general";
 import { help } from "./help";
+import { ratings } from "./ratings";
 import { reminders } from "./reminders";
 import { serverSettings } from "./settings";
 import { streamAlerts } from "./streams";
@@ -19,4 +20,15 @@ import { trackers } from "./trackers";
 // set up a tracker" and "@Otto set up a daily summary" start a conversation instead of showing help or
 // summarizing the channel. Its pattern only matches messages that start with "set up", or with "make",
 // "create" or "add" and a tracker, live alert or scheduled summary (see askOtto/trigger.ts and routing.test.ts).
-export const features: Feature[] = [general, askOtto, help, feedback, trackers, streamAlerts, summaries, reminders, serverSettings];
+export const features: Feature[] = [
+  general,
+  askOtto,
+  help,
+  feedback,
+  trackers,
+  streamAlerts,
+  summaries,
+  reminders,
+  serverSettings,
+  ratings,
+];
