@@ -29,6 +29,8 @@ function SegmentedControl<T extends string>({
       onValueChange={(next) => onValueChange(next as T)}
       className={cn(
         "inline-flex h-8 w-fit max-w-full items-center rounded-2xl bg-muted p-[3px] text-muted-foreground dark:bg-background dark:inset-ring dark:inset-ring-border",
+        // In a dialog, popover or sheet the page color would look like a hole, so the track takes the surface's color.
+        "dark:in-data-[slot=alert-dialog-content]:bg-transparent dark:in-data-[slot=dialog-content]:bg-transparent dark:in-data-[slot=popover-content]:bg-transparent dark:in-data-[slot=sheet-content]:bg-transparent",
         className
       )}
       {...props}

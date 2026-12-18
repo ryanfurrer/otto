@@ -21,7 +21,9 @@ const tabsListVariants = cva(
     variants: {
       variant: {
         // Dark mode: the track is the page color with a border, so on a card or in the sidebar it looks pressed in.
-        default: "bg-muted dark:bg-background dark:inset-ring dark:inset-ring-border",
+        // In a dialog, popover or sheet the page color would look like a hole, so the track takes the surface's color.
+        default:
+          "bg-muted dark:bg-background dark:inset-ring dark:inset-ring-border dark:in-data-[slot=alert-dialog-content]:bg-transparent dark:in-data-[slot=dialog-content]:bg-transparent dark:in-data-[slot=popover-content]:bg-transparent dark:in-data-[slot=sheet-content]:bg-transparent",
         line: "gap-1 bg-transparent",
       },
     },
