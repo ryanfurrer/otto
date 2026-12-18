@@ -6,6 +6,7 @@ import { useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import { Icon } from "@/components/ui/icon"
 import { TEXT_LINK } from "@/components/app/links"
+import { MenuPath } from "@/components/app/menu-path"
 import { LinkSquare02Icon } from "@hugeicons/core-free-icons"
 
 import { CopyLeaderboardLink, type LeaderboardVisibility } from "@/components/app/copy-leaderboard-link"
@@ -202,7 +203,7 @@ export default function SettingsPage() {
         <CardContent className="flex flex-col gap-3 text-sm text-muted-foreground">
           <p>
             Members can run <code className="text-foreground">/summarize</code>, pick{" "}
-            <span className="text-foreground">Apps → Summarize from here</span> on a message, or mention{" "}
+            <MenuPath steps={["Apps", "Summarize from here"]} /> on a message, or mention{" "}
             <span className="text-foreground">@Otto summarize</span>. Summaries are posted in the channel;{" "}
             <code className="text-foreground">/summarize private:True</code> keeps one to yourself.
           </p>
@@ -218,8 +219,8 @@ export default function SettingsPage() {
             store the messages or the summaries. {summaryLimits(limits)}
           </p>
           <p>
-            To limit who can use <code className="text-foreground">/summarize</code>, use Discord&apos;s Server Settings
-            → Integrations → Otto.
+            To limit who can use <code className="text-foreground">/summarize</code>, use Discord&apos;s{" "}
+            <MenuPath steps={["Server Settings", "Integrations", "Otto"]} />.
           </p>
         </CardContent>
       </Card>

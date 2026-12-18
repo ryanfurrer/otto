@@ -165,6 +165,9 @@ The draft Otto proposes is the feature's normal form, filled in, not a chat bubb
 - "All *things* ›" at the end of a heading row uses `MoreLink`. "‹ *Page*" above a
   heading uses `BackLink`.
 - Icons are Hugeicons through `Icon`, with a 2px stroke. Add buttons use `Add01Icon`.
+- A path through a menu ("Apps, then Summarize from here") uses `MenuPath`
+  (`components/app/menu-path.tsx`), with an arrow icon between the steps. Never type
+  "→". Discord bot text keeps plain words, since Discord can't show icons.
 
 ## Writing
 
