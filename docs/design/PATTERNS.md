@@ -75,6 +75,19 @@ use it, and slide to the top while the top bar is away. Anything a link jumps to
 scroll margin that clears both bars, like `SECTION_SCROLL_MARGIN`, since the top bar can
 come back.
 
+**Where a setting goes.** A setting about one server goes on that server's Settings page
+(`/g/[guildId]/settings`). A setting about the person, the same in every server and every
+mode, goes in Account settings (`/account`): appearance, timezone, reminders, leaderboard
+privacy, favorite servers and their Discord account. Bot replies that point people to a
+personal setting link to its card there (`/account#timezone`).
+
+**Areas off to the side.** The Otto staff area and Account settings aren't modes. They
+open from the account menu in any mode, use the member grays, have no Admin / Member tabs,
+and don't change the mode people land in next time. Their sidebar has `AreaBrand` on top
+and `BackToLastPlace` at the bottom (`components/app/side-area.tsx`), and their
+`AppShell` mode is `"staff"` or `"account"`. Account settings is also linked at the bottom
+of every other sidebar, above Otto's logo or the "Back to" link (`AppShell` adds it).
+
 **Spacing.**
 
 | Space between | Gap |

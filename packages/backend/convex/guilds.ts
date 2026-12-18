@@ -120,7 +120,10 @@ export const leaveFromBot = botMutation({
       .query("guilds")
       .withIndex("by_guildId", (q) => q.eq("guildId", guildId))
       .unique();
-    if (existing) await ctx.db.patch(existing._id, { active: false });
+    if (!existing) return;
+    await ctx.db.patch(existing._id, { active: false });
+    // Nobody can open a server Otto isn't in, so it comes off everyone's favorites.
+    await ctx.scheduler.runAfter(0, internal.member.dropLeftFavorites, { guildId });
   },
 });
 
