@@ -36,6 +36,8 @@ import { claudeConfigured } from "./lib/claude";
 import { optionalEnv } from "./lib/env";
 import { botMutation, fail, getGuild } from "./lib/functions";
 import { isLimitKey, isOwner, LIMIT_KEYS, LIMITS, limit } from "./lib/limits";
+import { bucketForDate, localDate, parseDate } from "./lib/periods";
+import { FEATURE_AREAS, RATING_AREAS, type RatingArea } from "./lib/ratings";
 import { countUse, usageDay } from "./lib/usage";
 
 /** Same as Convex Auth's default for its password methods. */
@@ -908,6 +910,84 @@ export const ratings = staffQuery({
         up: reply.up,
         down: reply.down,
       })),
+    };
+  },
+});
+
+/** How many weeks the ratings trend shows: 12 unless asked, and never more than 26. */
+export const TREND_WEEKS = { standard: 12, max: 26 };
+const TREND_TIMEZONE = "America/Chicago";
+
+/** The Monday of each of the last `count` weeks in America/Chicago, oldest first, ending with this week. */
+export function trendWeeks(now: number, count: number) {
+  const thisWeek = Date.parse(`${bucketForDate("week", localDate(now, TREND_TIMEZONE), "monday")}T00:00:00Z`);
+  return Array.from({ length: count }, (_, i) =>
+    new Date(thisWeek - (count - 1 - i) * 7 * DAY_MS).toISOString().slice(0, 10),
+  );
+}
+
+/**
+ * The ratings trend: votes per area (summaries, AI answers) for each of the
+ * last weeks, Monday to Sunday, so a drop after a prompt or model change
+ * shows. A reply's votes count toward the week it was posted, like the day
+ * rows they come from. Those rows are UTC days, so a reply posted late on a
+ * Sunday evening in Chicago can land in the next week.
+ *
+ * `changes` are the first day each new prompt version or model shows up in
+ * an area, after the first one in range: the version already running when
+ * the range starts isn't a change.
+ */
+export const ratingTrend = staffQuery({
+  args: { weeks: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const count = Math.min(TREND_WEEKS.max, Math.max(1, Math.floor(args.weeks ?? TREND_WEEKS.standard)));
+    const weeks = trendWeeks(Date.now(), count);
+    const weekIndex = new Map(weeks.map((week, i) => [week, i]));
+    const rows = await ctx.db
+      .query("ratingDaily")
+      .withIndex("by_day_feature_prompt", (q) => q.gte("day", weeks[0]))
+      .take(5000);
+
+    const tallies = new Map<RatingArea, Tally[]>();
+    const versions = new Map<string, { area: RatingArea; prompt: string; model: string; day: string }>();
+    for (const row of rows) {
+      const date = parseDate(row.day);
+      const i = date ? weekIndex.get(bucketForDate("week", date, "monday")) : undefined;
+      if (i === undefined) continue;
+      const area = FEATURE_AREAS[row.feature];
+      const list = tallies.get(area) ?? weeks.map(emptyTally);
+      addTally(list[i], row);
+      tallies.set(area, list);
+      const key = `${area}\u0000${row.prompt}\u0000${row.model}`;
+      const seen = versions.get(key);
+      if (!seen || row.day < seen.day) versions.set(key, { area, prompt: row.prompt, model: row.model, day: row.day });
+    }
+
+    const changes: { area: RatingArea; day: string; week: string; prompt: string; model: string; kind: "model" | "prompt" }[] = [];
+    for (const { key } of RATING_AREAS) {
+      const list = [...versions.values()].filter((version) => version.area === key).sort((a, b) => a.day.localeCompare(b.day));
+      for (let i = 1; i < list.length; i++) {
+        const next = list[i];
+        if (next.day === list[0].day) continue;
+        changes.push({
+          area: key,
+          day: next.day,
+          week: bucketForDate("week", parseDate(next.day)!, "monday"),
+          prompt: next.prompt,
+          model: next.model,
+          kind: next.model === list[i - 1].model ? "prompt" : "model",
+        });
+      }
+    }
+
+    return {
+      weeks,
+      areas: RATING_AREAS.filter(({ key }) => tallies.has(key)).map(({ key, label }) => ({
+        key,
+        label,
+        weeks: tallies.get(key)!,
+      })),
+      changes: changes.sort((a, b) => a.day.localeCompare(b.day)),
     };
   },
 });

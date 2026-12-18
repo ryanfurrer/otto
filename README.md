@@ -17,7 +17,8 @@ See [PLAN.md](./PLAN.md) for the design and roadmap.
 
 In the [Discord Developer Portal](https://discord.com/developers/applications), create an application. Then:
 
-- **Bot** tab: reset and copy the **token**. No privileged intents are needed.
+- **Bot** tab: reset and copy the **token**. Under **Privileged Gateway Intents**, turn on
+  **Server Members Intent** and **Message Content Intent**. Without them the bot can't log in.
 - **OAuth2** tab: copy the **Client ID** and **Client Secret**. Add the redirect
   `<CONVEX_SITE_URL>/oauth/discord/callback`. Step 2 prints `CONVEX_SITE_URL`.
 
