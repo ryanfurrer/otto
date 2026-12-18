@@ -204,7 +204,9 @@ export function DraftCard({
         : `${form.frequency === "weekly" ? "Weekly" : "Daily"} summary${form.channelId ? ` of ${channelName(form.channelId)}` : ""}`
 
   return (
-    <Card className={cn("transition-opacity", busy && "opacity-60")} aria-busy={busy}>
+    // shrink-0: in the wide layout's scrolling column, the card's overflow-hidden would
+    // otherwise let it shrink to fit and cut off its footer.
+    <Card className={cn("shrink-0 transition-opacity", busy && "opacity-60")} aria-busy={busy}>
       <form onSubmit={save} className="flex flex-col gap-(--card-spacing)">
         <CardHeader>
           <CardTitle>{title}</CardTitle>
