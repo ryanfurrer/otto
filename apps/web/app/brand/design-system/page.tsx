@@ -643,6 +643,10 @@ function Lists() {
         <Link href="/brand/design-system/list-rows" className={TEXT_LINK}>
           List rows
         </Link>
+        . The bell, its popover and the notifications list are in{" "}
+        <Link href="/brand/design-system/notifications" className={TEXT_LINK}>
+          Notifications
+        </Link>
         .
       </p>
       <ItemGroup>

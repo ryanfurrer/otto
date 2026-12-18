@@ -6,6 +6,7 @@ import { Alert02Icon } from "@hugeicons/core-free-icons"
 
 import { AddOttoButton } from "@/components/app/add-otto"
 import { useGuild } from "@/components/app/guild-context"
+import { NoticesChannelLine } from "@/components/app/notices-channel"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Icon } from "@/components/ui/icon"
 
@@ -43,6 +44,7 @@ export function PermissionNotice({ context, className }: { context?: "askOtto"; 
           </AddOttoButton>
           <p>Someone with Manage Server in Discord has to approve it.</p>
         </div>
+        <NoticesChannelLine />
       </AlertDescription>
     </Alert>
   )

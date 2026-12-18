@@ -10,6 +10,7 @@ import { useGuild } from "@/components/app/guild-context"
 import { trackerLabel } from "@/components/app/leaderboard-view"
 import { TEXT_LINK } from "@/components/app/links"
 import { MenuPath } from "@/components/app/menu-path"
+import { NoticesChannelLine } from "@/components/app/notices-channel"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Icon } from "@/components/ui/icon"
 import { timeAgo } from "@/lib/time"
@@ -56,6 +57,7 @@ export function PostProblems({ feature, className }: { feature?: PostFeature; cl
           ))}
         </ul>
         <PostProblemHint />
+        <NoticesChannelLine />
       </AlertDescription>
     </Alert>
   )
