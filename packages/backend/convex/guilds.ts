@@ -8,6 +8,7 @@ import { botMutation, fail, getGuild, managerMutation, managerQuery } from "./li
 import { bucketForDate, bucketLabel, isValidTimezone, localDate, vWeekStart } from "./lib/periods";
 import { sourceUrl } from "./lib/streams";
 import { leaderboardVisibility, type LeaderboardVisibility } from "./lib/visibility";
+import { startRemovingReactions } from "./ratings";
 import { publicTracker } from "./trackers";
 import { vLeaderboardVisibility } from "./schema";
 
@@ -134,6 +135,8 @@ export const getSettings = managerQuery({
       personalActions: guild.personalActions ?? true,
       aiAnswers: guild.aiAnswers ?? false,
       aiAnswersUseReplies: guild.aiAnswersUseReplies ?? false,
+      ratingReactions: guild.ratingReactions ?? true,
+      feedbackWriteUps: guild.feedbackWriteUps ?? true,
       viewer: { discordId: actor.discordId, isAdmin: actor.isAdmin },
     };
   },
@@ -155,6 +158,10 @@ export const updateSettings = managerMutation({
     aiAnswers: v.optional(v.boolean()),
     /** Whether AI answers may read the server's saved replies. */
     aiAnswersUseReplies: v.optional(v.boolean()),
+    /** 👍 and 👎 on Otto's AI replies so people can rate them. */
+    ratingReactions: v.optional(v.boolean()),
+    /** Claude writes up this server's feedback before it's filed. */
+    feedbackWriteUps: v.optional(v.boolean()),
   },
   handler: async (ctx, { guildId, ...changes }) => {
     const { guild, actor } = ctx;
@@ -207,6 +214,14 @@ export const updateSettings = managerMutation({
       patch.aiAnswersUseReplies = changes.aiAnswersUseReplies;
       notes.push(`AI answers use saved replies → ${changes.aiAnswersUseReplies ? "on" : "off"}`);
     }
+    if (changes.ratingReactions !== undefined && changes.ratingReactions !== (guild.ratingReactions ?? true)) {
+      patch.ratingReactions = changes.ratingReactions;
+      notes.push(`rating reactions → ${changes.ratingReactions ? "on" : "off"}`);
+    }
+    if (changes.feedbackWriteUps !== undefined && changes.feedbackWriteUps !== (guild.feedbackWriteUps ?? true)) {
+      patch.feedbackWriteUps = changes.feedbackWriteUps;
+      notes.push(`feedback write-ups → ${changes.feedbackWriteUps ? "on" : "off"}`);
+    }
     if (notes.length === 0) return { changed: false };
 
     await ctx.db.patch(guild._id, patch);
@@ -216,6 +231,8 @@ export const updateSettings = managerMutation({
     if (patch.timezone !== undefined || patch.weekStart !== undefined) {
       await ctx.scheduler.runAfter(0, internal.trackers.rebuildGuild, { guildId });
     }
+    // Rating reactions off: Otto takes its own 👍 and 👎 off recent replies.
+    if (patch.ratingReactions === false) await startRemovingReactions(ctx, guildId);
     return { changed: true };
   },
 });

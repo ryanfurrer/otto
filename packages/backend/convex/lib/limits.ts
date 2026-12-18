@@ -7,6 +7,13 @@
 import type { QueryCtx } from "../_generated/server";
 import { optionalEnv } from "./env";
 
+/**
+ * Write-ups one person can get a day for feedback from the dashboard. That's
+ * product support, so no server switch or staff cap applies; this keeps spam
+ * from running up the AI bill. Not a staff limit, so not in LIMITS.
+ */
+export const DASHBOARD_WRITE_UPS_PER_DAY = 10;
+
 export type LimitDef = {
   group: string;
   label: string;
@@ -195,8 +202,8 @@ export const LIMITS = {
   feedbackAiPerDay: {
     group: "Feedback",
     label: "Feedback Claude writes up a day",
-    help: "Across every server, in any 24 hours. 0 turns it off.",
-    default: 0,
+    help: `Across every server, in any 24 hours. 0 turns it off. A server can also turn off Feedback write-ups in its settings. Feedback from the dashboard doesn't count. Each person gets up to ${DASHBOARD_WRITE_UPS_PER_DAY} of those a day.`,
+    default: 25,
     unit: "a day",
     perServer: false,
     min: 0,

@@ -16,6 +16,7 @@ import { trimEmbeds } from "@repo/backend/convex/lib/media";
 import { voteFor } from "@repo/backend/convex/lib/ratings";
 import { api, convex, memberAuth, secret } from "../../core/convex";
 import { inOrder } from "../../core/in-order";
+import { removeReplacedReaction } from "../../core/ratings";
 import { on } from "../../core/types";
 import { channelPath } from "./shared";
 
@@ -145,8 +146,10 @@ async function countReaction(
   // reactions never get here: bots are skipped above.
   const vote = voteFor(emojiKey(reaction.emoji));
   if (vote && message.author.id === message.client.user.id) {
+    // One reaction per person: if this replaced their other vote, take that reaction off when allowed.
     await convex()
       .mutation(api.ratings.vote, { secret: secret(), messageId: message.id, userId: user.id, vote })
+      .then((result) => result.replaced && removeReplacedReaction(message, user.id, result.replaced))
       .catch((error) => console.error("Couldn't count a rating", error));
   }
   if (message.author.bot) return;

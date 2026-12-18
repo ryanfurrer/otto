@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { vAiChoice, vAiFeature } from "./lib/aiCost";
 import { vFeedbackWriteUp } from "./lib/feedbackIssue";
 import { vBucket, vPeriod, vWeekStart } from "./lib/periods";
 import { vRatedFeature, vVote } from "./lib/ratings";
@@ -16,6 +17,8 @@ export const vFrequency = v.union(v.literal("daily"), v.literal("weekly"));
 export const vMode = v.union(v.literal("manage"), v.literal("member"));
 /** Where a reminder goes off: by DM, or in the channel it was set in. */
 export const vReminderDeliver = v.union(v.literal("dm"), v.literal("channel"));
+/** Who sees Otto's "Okay! I'll remind you" reply to /remind and Remind me about this. */
+export const vReminderConfirm = v.union(v.literal("me"), v.literal("everyone"));
 /** Light, dark, or whatever their device uses. */
 export const vTheme = v.union(v.literal("system"), v.literal("light"), v.literal("dark"));
 
@@ -153,7 +156,7 @@ export default defineSchema({
     timezoneSource: v.optional(v.union(v.literal("device"), v.literal("chosen"), v.literal("servers"))),
     /** Left off every leaderboard, in every server. */
     hideFromLeaderboards: v.optional(v.boolean()),
-    /** Where reminders go when they don't say. Missing = by DM. */
+    /** Old home of reminder settings, read until they save new ones (see reminderPrefs). */
     reminderDeliver: v.optional(vReminderDeliver),
     /**
      * In a channel, a reminder only says "You have a reminder" with a button
@@ -191,6 +194,10 @@ export default defineSchema({
     aiAnswers: v.optional(v.boolean()),
     /** AI answers may read the server's saved replies. Off until a manager agrees. */
     aiAnswersUseReplies: v.optional(v.boolean()),
+    /** Otto adds 👍 and 👎 to its AI replies so people can rate them. Missing = on. */
+    ratingReactions: v.optional(v.boolean()),
+    /** Claude writes up this server's feedback for Otto's developer. Missing = on. */
+    feedbackWriteUps: v.optional(v.boolean()),
     joinedAt: v.number(),
   }).index("by_guildId", ["guildId"]),
 
@@ -218,6 +225,8 @@ export default defineSchema({
       personalActions: v.optional(v.boolean()),
       aiAnswers: v.optional(v.boolean()),
       aiAnswersUseReplies: v.optional(v.boolean()),
+      ratingReactions: v.optional(v.boolean()),
+      feedbackWriteUps: v.optional(v.boolean()),
     }),
   }).index("by_guild", ["guildId", "requestedAt"]),
 
@@ -623,7 +632,7 @@ export default defineSchema({
     quote: v.optional(v.object({ authorName: v.string(), content: v.string(), url: v.string() })),
     /** A few messages before the quoted one, so Claude can tell what it's about. Cleared once filed. */
     context: v.optional(v.array(v.object({ authorName: v.string(), content: v.string() }))),
-    /** When Claude was asked to write it up, for the daily cap (feedbackAiPerDay). */
+    /** When Claude was asked to write it up, for the daily caps (feedbackAiPerDay, or per person from the dashboard). */
     writeUpAt: v.optional(v.number()),
     /** Claude's write-up, kept until it's filed so a retry doesn't pay for another. */
     writeUp: v.optional(vFeedbackWriteUp),
@@ -638,6 +647,14 @@ export default defineSchema({
     .index("by_state", ["state"])
     .index("by_write_up", ["writeUpAt"]),
 
+  /** Linear labels Otto made or found for feedback areas, so each is looked up or made once per team. */
+  linearLabels: defineTable({
+    teamId: v.string(),
+    /** Lowercase, like "trackers and leaderboards". */
+    name: v.string(),
+    labelId: v.string(),
+  }).index("by_team_name", ["teamId", "name"]),
+
   /**
    * A reminder waiting to be sent (/remind, "@Otto remind me"). Deleted once
    * it's sent or cancelled.
@@ -651,6 +668,8 @@ export default defineSchema({
     /** A message to link back to, e.g. the one they replied to. */
     linkUrl: v.optional(v.string()),
     deliver: vReminderDeliver,
+    /** Who saw Otto's reply. "everyone" means the note is never hidden when it goes off. Missing = set before this was kept. */
+    confirm: v.optional(vReminderConfirm),
     dueAt: v.number(),
     createdAt: v.number(),
     scheduledId: v.optional(v.id("_scheduled_functions")),
@@ -661,7 +680,7 @@ export default defineSchema({
   /**
    * A private reminder that went off in a channel. The channel message only
    * pings them, and the Show button reads it from here, for them alone.
-   * Deleted a week after it went off.
+   * Deleted 3 days after it went off, along with the ping.
    */
   heldReminders: defineTable({
     userId: v.string(),
@@ -670,7 +689,25 @@ export default defineSchema({
     /** When they set it. */
     setAt: v.number(),
     expiresAt: v.number(),
+    /** The ping in the channel, deleted when this expires. */
+    channelId: v.optional(v.string()),
+    messageId: v.optional(v.string()),
   }),
+
+  /**
+   * Someone's reminder settings, by Discord id, so people who never sign in
+   * to the dashboard can set them with /remind settings too. Missing fields
+   * fall back to the old ones on their account, then to the defaults.
+   */
+  reminderPrefs: defineTable({
+    userId: v.string(),
+    /** Where reminders go when they don't say. Default: by DM. */
+    deliver: v.optional(vReminderDeliver),
+    /** Who sees Otto's reply when they set one. Default: only them. */
+    confirm: v.optional(vReminderConfirm),
+    /** In a channel, only ping them, with a Show button for the note. Default: off. */
+    private: v.optional(v.boolean()),
+  }).index("by_user", ["userId"]),
 
   // -------------------------------------------------------- member area
 
@@ -860,11 +897,21 @@ export default defineSchema({
     down: v.number(),
     /** When someone last voted it not useful, for the staff list of recent ones. */
     lastDownAt: v.optional(v.number()),
+    /**
+     * When its voters were cleared, VOTER_DAYS after it was posted. From then
+     * on only the counts are kept, and new votes don't count.
+     */
+    votersClearedAt: v.optional(v.number()),
   })
     .index("by_message", ["messageId"])
-    .index("by_last_down", ["lastDownAt"]),
+    .index("by_last_down", ["lastDownAt"])
+    .index("by_guild", ["guildId", "postedAt"])
+    .index("by_voters_cleared", ["votersClearedAt", "postedAt"]),
 
-  /** One person's vote on one rated reply. Kept so a vote can change or come off. */
+  /**
+   * One person's vote on one rated reply. Kept so a vote can change or come
+   * off, and deleted VOTER_DAYS after the reply was posted.
+   */
   replyVotes: defineTable({
     messageId: v.string(),
     userId: v.string(),
@@ -882,4 +929,47 @@ export default defineSchema({
     up: v.number(),
     down: v.number(),
   }).index("by_day_feature_prompt", ["day", "feature", "prompt", "model"]),
+
+  // ----------------------------------------------------------- AI spend
+
+  /**
+   * One row per Claude API call: tokens, model and cost, for the monthly
+   * budget. Never the text. Pruned after 90 days; `aiSpendMonthly` keeps the totals.
+   */
+  aiCalls: defineTable({
+    at: v.number(),
+    feature: vAiFeature,
+    model: v.string(),
+    guildId: v.optional(v.string()),
+    inputTokens: v.number(),
+    outputTokens: v.number(),
+    cacheReadTokens: v.number(),
+    cacheWriteTokens: v.number(),
+    /** US dollars. */
+    cost: v.number(),
+  }).index("by_at", ["at"]),
+
+  /** Totals per calendar month (America/Chicago), feature and model, for the staff Usage page. */
+  aiSpendMonthly: defineTable({
+    /** YYYY-MM. */
+    month: v.string(),
+    feature: vAiFeature,
+    model: v.string(),
+    calls: v.number(),
+    inputTokens: v.number(),
+    outputTokens: v.number(),
+    cacheReadTokens: v.number(),
+    cacheWriteTokens: v.number(),
+    cost: v.number(),
+  }).index("by_month_feature_model", ["month", "feature", "model"]),
+
+  /** Staff's AI choices: one row at most. Missing fields use the defaults in lib/aiCost.ts. */
+  aiSettings: defineTable({
+    feedbackWriteUp: v.optional(vAiChoice),
+    aiAnswer: v.optional(vAiChoice),
+    /** US dollars a month. Missing = no budget alert. */
+    monthlyBudget: v.optional(v.number()),
+    /** The month (YYYY-MM) the owner was last told spend passed 70% of the budget. */
+    budgetAlertMonth: v.optional(v.string()),
+  }),
 });

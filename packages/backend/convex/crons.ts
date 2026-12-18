@@ -63,6 +63,12 @@ crons.daily(
   internal.replies.pruneUsage,
 );
 
+crons.daily(
+  "clear voters on old ratings",
+  { hourUTC: 11, minuteUTC: 5 },
+  internal.ratings.clearOldVoters,
+);
+
 crons.hourly(
   "file waiting feedback in linear",
   { minuteUTC: 15 },
@@ -83,8 +89,14 @@ crons.daily(
 
 crons.daily(
   "clear saved media links expired over a week",
-  { hourUTC: 11, minuteUTC: 30 },
+  { hourUTC: 11, minuteUTC: 45 },
   internal.saved.pruneMediaLinks,
+);
+
+crons.daily(
+  "prune old ai call records",
+  { hourUTC: 11, minuteUTC: 30 },
+  internal.aiUsage.prune,
 );
 
 export default crons;
