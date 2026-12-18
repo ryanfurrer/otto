@@ -10,7 +10,8 @@ classes.
 ## Pages
 
 **Widths.** Pages are left-aligned in the admin area and centered in the member and
-staff areas.
+staff areas. Ask Otto is the one admin page that's centered: it's a chat, so its column
+and empty state sit in the middle of the page.
 
 | Page type | Width | Examples |
 | --- | --- | --- |
@@ -19,6 +20,7 @@ staff areas.
 | One thing's settings | `max-w-4xl` | A tracker |
 | Tables and logs | `max-w-4xl` | Audit log, staff audit |
 | Overview grids | `max-w-5xl` | Overview |
+| A chat | `max-w-3xl`, or `max-w-6xl` with a draft beside it | Ask Otto |
 
 **Header.** The shell shows the page title (h1). Pages don't repeat it, in any area
 (admin, member or staff). A page starts with an intro paragraph:

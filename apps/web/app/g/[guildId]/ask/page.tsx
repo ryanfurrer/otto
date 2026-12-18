@@ -53,6 +53,12 @@ const STARTERS = ["Count 🙌 reactions as kudos", "Alert when a streamer goes l
  */
 const FILL_WINDOW = "h-[calc(100svh-5.5rem)] md:h-[calc(100svh-6.5rem)] min-h-96"
 
+/**
+ * Unlike other admin pages, Ask Otto is centered: it's a chat, and its empty
+ * state sits in the middle. The draft layout is wider, so it fills the page.
+ */
+const COLUMN = "mx-auto w-full max-w-3xl"
+
 const KIND_PAGES: Record<AgentDraft["kind"], [path: string, name: string]> = {
   tracker: ["trackers", "Trackers"],
   alert: ["streams", "Live alerts"],
@@ -87,7 +93,7 @@ export default function AskOttoPage() {
   const close = useMutation(api.agent.close)
 
   if (current === undefined || conversationId === undefined) {
-    return <Skeleton className={cn("max-w-3xl", FILL_WINDOW)} />
+    return <Skeleton className={cn(COLUMN, FILL_WINDOW)} />
   }
   if (!current.available || current.perDay === 0) return <Unavailable off={current.available} />
 
@@ -138,7 +144,7 @@ export default function AskOttoPage() {
   // Nothing started yet (or the last one is done): what Otto can do, and the day's count.
   if (conversationId === null || conversation === null) {
     return (
-      <div className={cn("flex max-w-3xl flex-col gap-4", FILL_WINDOW)}>
+      <div className={cn("flex flex-col gap-4", COLUMN, FILL_WINDOW)}>
         <Empty className="min-h-0 flex-1">
           <EmptyHeader>
             <EmptyMedia>
@@ -164,7 +170,7 @@ export default function AskOttoPage() {
     )
   }
 
-  if (conversation === undefined) return <Skeleton className={cn("max-w-3xl", FILL_WINDOW)} />
+  if (conversation === undefined) return <Skeleton className={cn(COLUMN, FILL_WINDOW)} />
 
   const draft = conversation.draft
   const draftCard = draft && (
@@ -194,7 +200,7 @@ export default function AskOttoPage() {
 
   if (!wide) {
     return (
-      <div className={cn("flex max-w-3xl flex-col gap-4", FILL_WINDOW)}>
+      <div className={cn("flex flex-col gap-4", COLUMN, FILL_WINDOW)}>
         {thread}
         {box}
       </div>
@@ -202,7 +208,7 @@ export default function AskOttoPage() {
   }
 
   return (
-    <div className={cn("grid max-w-6xl grid-cols-2 grid-rows-[minmax(0,1fr)] gap-6", FILL_WINDOW)}>
+    <div className={cn("mx-auto grid w-full max-w-6xl grid-cols-2 grid-rows-[minmax(0,1fr)] gap-6", FILL_WINDOW)}>
       <div className="flex min-h-0 flex-col gap-4">
         {thread}
         {box}
@@ -495,7 +501,7 @@ function Unavailable({ off }: { off: boolean }) {
     </Link>
   )
   return (
-    <Empty className="max-w-3xl border">
+    <Empty className={cn("border", COLUMN)}>
       <EmptyHeader>
         <EmptyMedia>
           <Image src={BRAND.logo} alt="" width={48} height={48} />
