@@ -191,6 +191,52 @@ Both ask first with an AlertDialog titled "Delete *name*?" or "Remove *name*?", 
 The description says what happens and what stays ("Replies it already sent stay in
 Discord.").
 
+## List rows
+
+The row pattern every list is moving to (FB-85). Until the follow-up PR switches them
+over, lists keep `RowActions` as described under Lists. The live page, with every list
+and its states, is `/brand/design-system/list-rows`. The components are in
+`app/brand/design-system/list-rows/list-row.tsx` and move to `components/app/` then.
+
+A row: the icon or emoji, the name (a link to the item's page when it has one), badges,
+a muted description. At the end, in order (`ListRowActions`):
+
+1. **The on/off switch, or a picker** (#51's role picker on staff People). It stays in
+   the row, so its state can be read and changed in one tap. Labelled with the item's name.
+2. **An icon button for each main action** (`RowIconButton`): ghost, `size="icon"`, a
+   tooltip with the action ("Edit") and an `aria-label` with the item's name
+   ("Edit Kudos"). No text labels.
+3. **⋯ for the rest** (`RowMoreMenu`), labelled "More for *name*": Duplicate, Post one
+   now, Copy link and the like, then Remove or Delete last, in red
+   (`variant="destructive"`), with no line before it. A row with nothing to put in it
+   has no ⋯.
+
+**What's on the row.** Edit, and Open in Discord on saved messages. Everything else goes
+in ⋯.
+
+| List | On the row | In ⋯ |
+| --- | --- | --- |
+| Trackers | Switch, Edit (opens its page) | Copy leaderboard link |
+| Scheduled summaries | Switch, Edit | Post one now, Remove |
+| Live alerts | Edit | Remove |
+| Saved replies and member replies | Switch, Edit | Delete |
+| Reminders (no list yet) | Edit, once reminders can be edited | Open in Discord, Cancel |
+| Saved messages | Open in Discord | Remove |
+| Staff People | Role picker | New setup code, Remove |
+
+**Layout.**
+- **The same on every screen.** The end has no breakpoints; the buttons stay icon buttons
+  on phones. The one change is a saved message's avatar, which moves into the name's line
+  below `sm`, as on the Saved page today.
+- **The end never wraps** under the text: put `ROW` (`flex-nowrap`) on the `Item`.
+- **Badges wrap under a long name** instead of squeezing it: put `TITLE`
+  (`flex-wrap gap-y-1.5`) on the `ItemTitle`. Names and one-line descriptions (an email)
+  cut off; longer text wraps.
+- **The end sits on the row's first line**, in the top corner, short row or tall.
+  `ListRowActions` does this, so a row that grows on a phone keeps its buttons in place.
+
+Tables (staff Ratings, the audit logs) keep their own buttons.
+
 ## Feedback
 
 Toasts (`toast.add`):
