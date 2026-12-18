@@ -5,7 +5,11 @@ import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { useAction, useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
-import { DEFAULT_ANNOUNCE_TEMPLATE, DEFAULT_RESCIND_TEMPLATE } from "@repo/backend/convex/lib/announce"
+import {
+  DEFAULT_ANNOUNCE_TEMPLATE,
+  DEFAULT_PILE_ON_TEMPLATE,
+  DEFAULT_RESCIND_TEMPLATE,
+} from "@repo/backend/convex/lib/announce"
 import { DESCRIPTION_MAX, MAX_EMOJIS, MAX_PHRASES } from "@repo/backend/convex/lib/trackerLists"
 import { Icon } from "@/components/ui/icon"
 import {
@@ -561,12 +565,18 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
     channelId: tracker.announce?.channelId ?? null,
     template: tracker.announce?.template ?? DEFAULT_ANNOUNCE_TEMPLATE,
     rescindTemplate: tracker.announce?.rescindTemplate ?? DEFAULT_RESCIND_TEMPLATE,
+    pileOnTemplate: tracker.announce?.pileOnTemplate ?? DEFAULT_PILE_ON_TEMPLATE,
     ping: tracker.announce?.ping ?? false,
     quote: tracker.announce?.quote ?? false,
   }
   const { draft, setDraft, dirty, reset } = useDraft(saved)
   const { save, pending } = useSave(tracker)
-  const invalid = draft.on && (!draft.channelId || !draft.template.trim() || !draft.rescindTemplate.trim())
+  const invalid =
+    draft.on &&
+    (!draft.channelId ||
+      !draft.template.trim() ||
+      !draft.rescindTemplate.trim() ||
+      (tracker.pileOns && !draft.pileOnTemplate.trim()))
 
   return (
     <Card variant="plain" id="announcements" className={SECTION_SCROLL_MARGIN}>
@@ -580,6 +590,7 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
                     channelId: draft.channelId,
                     template: draft.template,
                     rescindTemplate: draft.rescindTemplate,
+                    pileOnTemplate: draft.pileOnTemplate,
                     ping: draft.ping,
                     quote: draft.quote,
                   }
@@ -612,7 +623,13 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
                 </Alert>
               )}
               {draft.on && (
-                <AnnounceEditor value={draft} onChange={setDraft} emoji={tracker.emojiDisplay} name={tracker.name} />
+                <AnnounceEditor
+                  value={draft}
+                  onChange={setDraft}
+                  emoji={tracker.emojiDisplay}
+                  name={tracker.name}
+                  pileOns={tracker.pileOns}
+                />
               )}
             </FieldGroup>
           </CardContent>

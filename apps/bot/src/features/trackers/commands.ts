@@ -406,6 +406,8 @@ const tracker: SlashCommand = {
             channelId,
             template: message ?? t.announce?.template ?? DEFAULT_ANNOUNCE_TEMPLATE,
             rescindTemplate: rescind ?? t.announce?.rescindTemplate ?? DEFAULT_RESCIND_TEMPLATE,
+            // Dashboard only; keep whatever is set there.
+            pileOnTemplate: t.announce?.pileOnTemplate,
             ping: ping ?? t.announce?.ping ?? false,
             quote: quote ?? t.announce?.quote ?? false,
           },

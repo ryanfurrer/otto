@@ -89,6 +89,7 @@ function checkAnnounce(announce: {
   channelId: string
   template: string
   rescindTemplate?: string
+  pileOnTemplate?: string
   ping: boolean
   quote?: boolean
 }) {
@@ -101,10 +102,17 @@ function checkAnnounce(announce: {
     if (!checked.ok) fail("INVALID", checked.error.replace("announcement message", "take-back message"));
     rescindTemplate = checked.template;
   }
+  let pileOnTemplate: string | undefined;
+  if (announce.pileOnTemplate !== undefined) {
+    const checked = checkAnnounceTemplate(announce.pileOnTemplate);
+    if (!checked.ok) fail("INVALID", checked.error.replace("announcement message", "pile-on message"));
+    pileOnTemplate = checked.template;
+  }
   return {
     channelId: announce.channelId,
     template: template.template,
     ...(rescindTemplate !== undefined ? { rescindTemplate } : {}),
+    ...(pileOnTemplate !== undefined ? { pileOnTemplate } : {}),
     ping: announce.ping,
     ...(announce.quote ? { quote: true } : {}),
   };
@@ -752,6 +760,7 @@ export const recordReaction = botMutation({
           messageId: args.messageId,
           reactorId: args.reactor.userId,
           targetId,
+          kind: pileOn ? "pileOn" : "count",
         });
       }
     }

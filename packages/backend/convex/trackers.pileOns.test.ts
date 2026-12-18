@@ -6,16 +6,32 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import {
+  announceTemplate,
+  DEFAULT_ANNOUNCE_TEMPLATE,
+  DEFAULT_PILE_ON_TEMPLATE,
+  DEFAULT_RESCIND_TEMPLATE,
+} from "./lib/announce";
 import { addGuild, newBackend, signIn } from "./test.setup";
 
 const SECRET = "test-bot-secret";
 beforeEach(() => vi.stubEnv("BOT_SECRET", SECRET));
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 type Backend = ReturnType<typeof newBackend>;
 
+const ANNOUNCE_CHANNEL = "announce-channel";
+
 /** 🚩 Flags, counting 🚩 and ⛳. */
-async function addFlags(t: Backend, guildId: string, fields: { pileOns?: boolean; allowSelf?: boolean } = {}) {
+async function addFlags(
+  t: Backend,
+  guildId: string,
+  fields: { pileOns?: boolean; allowSelf?: boolean; announce?: { template: string; pileOnTemplate?: string } } = {},
+) {
   return await t.run((ctx) =>
     ctx.db.insert("trackers", {
       guildId,
@@ -29,6 +45,7 @@ async function addFlags(t: Backend, guildId: string, fields: { pileOns?: boolean
       roleIds: [],
       allowSelf: fields.allowSelf ?? false,
       ...(fields.pileOns === undefined ? {} : { pileOns: fields.pileOns }),
+      ...(fields.announce ? { announce: { channelId: ANNOUNCE_CHANNEL, ping: false, ...fields.announce } } : {}),
       enabled: true,
       createdAt: 0,
     }),
@@ -184,4 +201,115 @@ test("managers turn it on from the dashboard, and it's audited", async () => {
   expect(after.pileOns).toBe(true);
   const log = await t.run((ctx) => ctx.db.query("auditLog").collect());
   expect(log.at(-1)?.details).toContain("pile-ons → count against the reactor");
+});
+
+test("each kind of announcement picks its own template, with defaults for ones never set", () => {
+  const announce = { template: "counted", rescindTemplate: "taken back", pileOnTemplate: "piled on" };
+  expect(announceTemplate(announce)).toBe("counted");
+  expect(announceTemplate(announce, "count")).toBe("counted");
+  expect(announceTemplate(announce, "pileOn")).toBe("piled on");
+  expect(announceTemplate(announce, "rescind")).toBe("taken back");
+
+  const bare = { template: DEFAULT_ANNOUNCE_TEMPLATE };
+  expect(announceTemplate(bare, "pileOn")).toBe(DEFAULT_PILE_ON_TEMPLATE);
+  expect(announceTemplate(bare, "rescind")).toBe(DEFAULT_RESCIND_TEMPLATE);
+});
+
+/** Fake Discord. Returns the messages posted in the announcement channel. */
+function fakeDiscord(guildId: string) {
+  vi.stubEnv("DISCORD_BOT_TOKEN", "test-token");
+  const posted: string[] = [];
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    const path = String(input instanceof Request ? input.url : input).replace("https://discord.com/api/v10", "");
+    const json = (data: unknown) =>
+      new Response(JSON.stringify(data), { status: 200, headers: { "Content-Type": "application/json" } });
+    if (path === `/channels/${ANNOUNCE_CHANNEL}`) return json({ guild_id: guildId });
+    if (path === `/channels/${ANNOUNCE_CHANNEL}/messages` && init.method === "POST") {
+      posted.push(JSON.parse(String(init.body)).content);
+      return json({ id: `posted-${posted.length}` });
+    }
+    return new Response("not faked", { status: 500 });
+  });
+  return posted;
+}
+
+test("a pile-on posts the pile-on message, and the first reaction the normal one", async () => {
+  vi.useFakeTimers();
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const posted = fakeDiscord(guildId);
+  await addFlags(t, guildId, { pileOns: true, announce: { template: DEFAULT_ANNOUNCE_TEMPLATE } });
+  await react(t, guildId, "first");
+  await react(t, guildId, "second");
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(posted).toEqual([
+    "🚩 <@author> has received their 1st Flags from <@first>!",
+    "🚩 <@second> piled on and got a Flags (1st)",
+  ]);
+});
+
+test("a pile-on uses the tracker's own pile-on message when it has one", async () => {
+  vi.useFakeTimers();
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const posted = fakeDiscord(guildId);
+  await addFlags(t, guildId, {
+    pileOns: true,
+    announce: { template: DEFAULT_ANNOUNCE_TEMPLATE, pileOnTemplate: "{reactor} joined in on {link} ({count})" },
+  });
+  await react(t, guildId, "first");
+  await react(t, guildId, "second");
+  await react(t, guildId, "second", { messageId: "m2" });
+  await react(t, guildId, "third", { messageId: "m2" });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(posted.filter((p) => p.includes("joined in"))).toEqual([
+    `<@second> joined in on https://discord.com/channels/${guildId}/c1/m1 (1st)`,
+    `<@third> joined in on https://discord.com/channels/${guildId}/c1/m2 (1st)`,
+  ]);
+});
+
+test("with pile-ons off, every reaction posts the normal message", async () => {
+  vi.useFakeTimers();
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const posted = fakeDiscord(guildId);
+  await addFlags(t, guildId, { announce: { template: DEFAULT_ANNOUNCE_TEMPLATE, pileOnTemplate: "piled on" } });
+  // The count is read when the announcement posts, so post each before the next reaction.
+  await react(t, guildId, "first");
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  await react(t, guildId, "second");
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(posted).toEqual([
+    "🚩 <@author> has received their 1st Flags from <@first>!",
+    "🚩 <@author> has received their 2nd Flags from <@second>!",
+  ]);
+});
+
+test("managers set the pile-on message from the dashboard, and an empty one is refused", async () => {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const flags = await addFlags(t, guildId, { pileOns: true });
+  const { as, discordId } = await signIn(t);
+  await t.run((ctx) =>
+    ctx.db.insert("permissionCache", {
+      guildId,
+      discordId,
+      isMember: true,
+      canManage: true,
+      isAdmin: false,
+      checkedAt: Date.now(),
+    }),
+  );
+  const announce = {
+    channelId: "123456789012345678",
+    template: DEFAULT_ANNOUNCE_TEMPLATE,
+    ping: false,
+    pileOnTemplate: "  {target} piled on  ",
+  };
+  const saved = await as.mutation(api.trackers.update, { guildId, trackerId: flags, announce });
+  expect(saved.announce?.pileOnTemplate).toBe("{target} piled on");
+
+  await expect(
+    as.mutation(api.trackers.update, { guildId, trackerId: flags, announce: { ...announce, pileOnTemplate: " " } }),
+  ).rejects.toThrow("The pile-on message can't be empty.");
 });

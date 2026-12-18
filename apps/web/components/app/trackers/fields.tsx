@@ -74,6 +74,8 @@ export type AnnounceDraft = {
   channelId: string | null
   template: string
   rescindTemplate: string
+  /** Only shown, and only used, while the tracker counts pile-ons against the reactor. */
+  pileOnTemplate: string
   ping: boolean
   quote: boolean
 }
@@ -84,11 +86,14 @@ export function AnnounceEditor({
   onChange,
   emoji,
   name,
+  pileOns,
 }: {
   value: AnnounceDraft
   onChange: (value: AnnounceDraft) => void
   emoji: string
   name: string
+  /** The tracker counts pile-ons against the reactor, so it gets a pile-on message too. */
+  pileOns: boolean
 }) {
   const { channelName } = useGuild()
   const sample = {
@@ -116,6 +121,15 @@ export function AnnounceEditor({
         onChange={(template) => onChange({ ...value, template })}
         sample={sample}
       />
+      {pileOns && (
+        <TemplateField
+          id="tracker-announce-pile-on"
+          label="When someone piles on"
+          value={value.pileOnTemplate}
+          onChange={(pileOnTemplate) => onChange({ ...value, pileOnTemplate })}
+          sample={{ ...sample, target: sample.reactor, count: ordinal(3) }}
+        />
+      )}
       <TemplateField
         id="tracker-announce-rescind"
         label="When someone takes theirs back"

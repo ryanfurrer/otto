@@ -11,6 +11,25 @@ export const DEFAULT_ANNOUNCE_TEMPLATE = "{emoji} {target} has received their {c
 /** Posted when someone takes their reaction back: "@Maya has rescinded one 🔨 Bans from @Sam." */
 export const DEFAULT_RESCIND_TEMPLATE = "{reactor} has rescinded one {emoji} {name} from {target}.";
 
+/**
+ * Posted for a pile-on, when the tracker counts pile-ons against the reactor:
+ * "🚩 @B piled on and got a Flags (3rd)". Target and reactor are the same person.
+ */
+export const DEFAULT_PILE_ON_TEMPLATE = "{emoji} {target} piled on and got a {name} ({count})";
+
+/** Which announcement to post: a reaction counted, a pile-on counted, or one was taken back. */
+export type AnnounceKind = "count" | "pileOn" | "rescind";
+
+/** The template a tracker's announcement uses for this kind, with defaults for ones never set. */
+export function announceTemplate(
+  announce: { template: string; rescindTemplate?: string; pileOnTemplate?: string },
+  kind: AnnounceKind = "count",
+): string {
+  if (kind === "rescind") return announce.rescindTemplate ?? DEFAULT_RESCIND_TEMPLATE;
+  if (kind === "pileOn") return announce.pileOnTemplate ?? DEFAULT_PILE_ON_TEMPLATE;
+  return announce.template;
+}
+
 /** Placeholders a template can use, with what each turns into. */
 export const ANNOUNCE_PLACEHOLDERS = [
   { key: "emoji", description: "the tracker's emoji" },

@@ -70,6 +70,8 @@ export const vAnnounce = v.object({
   template: v.string(),
   /** Posted when someone removes their reaction. Missing = DEFAULT_RESCIND_TEMPLATE. */
   rescindTemplate: v.optional(v.string()),
+  /** Posted for a pile-on (see `trackers.pileOns`). Missing = DEFAULT_PILE_ON_TEMPLATE. */
+  pileOnTemplate: v.optional(v.string()),
   /** Ping the person who got the point. Default: show their name without pinging. */
   ping: v.boolean(),
   /** Quote the message that got the reaction under the announcement (skipped for private channels). */
