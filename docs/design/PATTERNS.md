@@ -200,6 +200,9 @@ them without the Vercel AI SDK:
   logo, with no bubble.
 - Prompt Input: an `InputGroup` with an `InputGroupTextarea` (Enter sends, Shift+Enter adds
   a line) and a round send button at the end of its bottom row.
+  While a conversation is going, "Start over" is a ghost button at the start of that row.
+  It's the only one: the draft card's footer keeps just its own actions (Save, Change
+  something), so it isn't repeated there.
 - Suggestion (`components/ui/suggestion.tsx`) for Otto's clickable choices. Earlier
   questions keep theirs, turned off, with the one picked in `secondary`.
 - `shimmer` on "Otto is thinking" while it works.

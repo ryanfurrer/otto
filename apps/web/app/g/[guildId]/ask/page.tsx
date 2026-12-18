@@ -176,7 +176,6 @@ export default function AskOttoPage() {
       busy={thinking}
       onSaved={setSaved}
       onChangeSomething={() => composer.current?.focus()}
-      onStartOver={startOver}
     />
   )
   const done = conversation.status === "saved" && (

@@ -118,7 +118,6 @@ export function DraftCard({
   busy,
   onSaved,
   onChangeSomething,
-  onStartOver,
 }: {
   conversationId: Id<"agentConversations">
   draft: AgentDraft
@@ -126,7 +125,6 @@ export function DraftCard({
   busy: boolean
   onSaved: (saved: Saved) => void
   onChangeSomething: () => void
-  onStartOver: () => void
 }) {
   const { guildId, channelName } = useGuild()
   const settings = useQuery(api.guilds.getSettings, { guildId })
@@ -239,9 +237,6 @@ export function DraftCard({
           </Button>
           <Button type="button" variant="outline" disabled={busy} onClick={onChangeSomething}>
             Change something
-          </Button>
-          <Button type="button" variant="ghost" className="ms-auto text-muted-foreground" onClick={onStartOver}>
-            Start over
           </Button>
         </CardFooter>
       </form>
