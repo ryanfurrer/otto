@@ -1,7 +1,8 @@
 /**
  * Feedback for Otto's developer: ideas, bugs and anything else, from /feedback,
  * Apps → Send as feedback to Otto, or the dashboard. Each one is filed as a
- * Linear issue, or, when Claude wrote it up and finds an open issue in Otto's
+ * Linear issue (a list of unrelated items becomes one issue per group, up to 6,
+ * linked as related), or, when Claude wrote it up and finds an open issue in Otto's
  * project (LINEAR_PROJECT_ID) that's the same request, added to that issue as a
  * comment. Until LINEAR_API_KEY and LINEAR_TEAM_ID are set, feedback waits here;
  * run `feedback:sendWaiting` once they are.
@@ -199,19 +200,37 @@ export const get = internalQuery({
 
 /** Filed: keep only what the limits need, not the text. */
 export const markSent = internalMutation({
-  args: { id: v.id("feedback"), linearUrl: v.string(), addedToExisting: v.optional(v.boolean()) },
-  handler: async (ctx, { id, linearUrl, addedToExisting }) => {
+  args: {
+    id: v.id("feedback"),
+    linearUrl: v.string(),
+    /** Every issue, when the feedback was split into several. */
+    linearUrls: v.optional(v.array(v.string())),
+    addedToExisting: v.optional(v.boolean()),
+  },
+  handler: async (ctx, { id, linearUrl, linearUrls, addedToExisting }) => {
     await ctx.db.patch(id, {
       state: "sent",
       linearUrl,
+      linearUrls,
       addedToExisting: addedToExisting || undefined,
       duplicateOf: undefined,
       note: "",
       quote: undefined,
       context: undefined,
       writeUp: undefined,
+      writeUps: undefined,
+      filedIssues: undefined,
       error: undefined,
     });
+  },
+});
+
+/** One of several issues is made: remember it, so a retry doesn't make it again. */
+export const markIssueFiled = internalMutation({
+  args: { id: v.id("feedback"), issue: v.object({ id: v.string(), identifier: v.string(), url: v.string() }) },
+  handler: async (ctx, { id, issue }) => {
+    const feedback = await ctx.db.get(id);
+    if (feedback) await ctx.db.patch(id, { filedIssues: [...(feedback.filedIssues ?? []), issue] });
   },
 });
 
@@ -227,7 +246,7 @@ export const claimWriteUp = internalMutation({
   args: { id: v.id("feedback") },
   handler: async (ctx, { id }) => {
     const feedback = await ctx.db.get(id);
-    if (!feedback || feedback.writeUp) return false;
+    if (!feedback || feedback.writeUp || feedback.writeUps) return false;
     if (feedback.source === "dashboard") return await claimDashboardWriteUp(ctx, feedback);
     if (!feedback.guildId) return false;
     const guild = await getGuild(ctx, feedback.guildId);
@@ -262,9 +281,9 @@ async function claimDashboardWriteUp(ctx: MutationCtx, feedback: Doc<"feedback">
 }
 
 export const saveWriteUp = internalMutation({
-  args: { id: v.id("feedback"), writeUp: vFeedbackWriteUp },
-  handler: async (ctx, { id, writeUp }) => {
-    if (await ctx.db.get(id)) await ctx.db.patch(id, { writeUp });
+  args: { id: v.id("feedback"), writeUps: v.array(vFeedbackWriteUp) },
+  handler: async (ctx, { id, writeUps }) => {
+    if (await ctx.db.get(id)) await ctx.db.patch(id, { writeUps });
   },
 });
 
@@ -346,14 +365,34 @@ async function areaLabel(
   }
 }
 
-async function createIssue(apiKey: string, input: Record<string, unknown>) {
-  const data = await linear<{ issueCreate: { success: boolean; issue: { url: string } | null } }>(
+type FiledIssue = { id: string; identifier: string; url: string };
+
+async function createIssue(apiKey: string, input: Record<string, unknown>): Promise<FiledIssue> {
+  const data = await linear<{ issueCreate: { success: boolean; issue: FiledIssue | null } }>(
     apiKey,
-    `mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { url } } }`,
+    `mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { id identifier url } } }`,
     { input },
   );
   if (!data.issueCreate.success || !data.issueCreate.issue) throw new Error("Linear didn't create the issue");
-  return data.issueCreate.issue.url;
+  return data.issueCreate.issue;
+}
+
+/**
+ * Link the issues made from one feedback as related, each to the first (Linear shows
+ * the link on both). A link that fails is skipped: the issues say they're related anyway.
+ */
+async function relateIssues(apiKey: string, issues: FiledIssue[]) {
+  for (const issue of issues.slice(1)) {
+    try {
+      await linear(
+        apiKey,
+        `mutation($input: IssueRelationCreateInput!) { issueRelationCreate(input: $input) { success } }`,
+        { input: { issueId: issue.id, relatedIssueId: issues[0].id, type: "related" } },
+      );
+    } catch (error) {
+      console.warn(`Couldn't link ${issue.identifier} to ${issues[0].identifier}`, error);
+    }
+  }
 }
 
 type OpenIssue = MatchCandidate & { id: string; url: string };
@@ -420,16 +459,19 @@ async function addComment(apiKey: string, issueId: string, body: string) {
   if (!data.commentCreate.success) throw new Error("Linear didn't add the comment");
 }
 
-/** Claude's write-up, if it's allowed (see claimWriteUp). Never stops the filing: null on any failure. */
+/**
+ * Claude's write-up, if it's allowed (see claimWriteUp): one issue's, or several when the
+ * feedback is a list of unrelated items. Never stops the filing: null on any failure.
+ */
 async function writeUp_(
   ctx: ActionCtx,
   id: Id<"feedback">,
   feedback: Doc<"feedback">,
   guildName: string | undefined,
-) {
+): Promise<FeedbackWriteUp[] | null> {
   if (!claudeConfigured() || !(await ctx.runMutation(internal.feedback.claimWriteUp, { id }))) return null;
   try {
-    const writeUp = await writeUpFeedback({
+    const writeUps = await writeUpFeedback({
       kind: feedback.kind,
       note: feedback.note,
       quote: feedback.quote,
@@ -441,8 +483,8 @@ async function writeUp_(
       // Dashboard feedback is product support, not the server's use, even from its pages.
       guildId: feedback.source === "dashboard" ? undefined : feedback.guildId,
     });
-    await ctx.runMutation(internal.feedback.saveWriteUp, { id, writeUp });
-    return writeUp;
+    await ctx.runMutation(internal.feedback.saveWriteUp, { id, writeUps });
+    return writeUps;
   } catch (error) {
     console.warn(`Claude couldn't write up feedback ${id}; filing it as sent`, error);
     return null;
@@ -464,7 +506,11 @@ export const send = internalAction({
     const found = await ctx.runQuery(internal.feedback.get, { id });
     if (!found || found.feedback.state === "sent") return;
     const { feedback, guildName } = found;
-    const writeUp = feedback.writeUp ?? (await writeUp_(ctx, id, feedback, guildName));
+    const writeUps =
+      feedback.writeUps ?? (feedback.writeUp ? [feedback.writeUp] : await writeUp_(ctx, id, feedback, guildName)) ?? [];
+    // Only a single issue is checked against open ones: a list split into several
+    // is always filed as new issues (each would need its own search and check).
+    const writeUp = writeUps.length === 1 ? writeUps[0] : null;
     // Only Otto's project is searched, so issues filed by hand elsewhere in the
     // team never match. Without LINEAR_PROJECT_ID there's no check: it's filed
     // as a new issue, as before.
@@ -472,7 +518,7 @@ export const send = internalAction({
       writeUp && projectId
         ? (feedback.duplicateOf ?? (await findMatch(ctx, id, feedback, writeUp, { apiKey, projectId })))
         : null;
-    if (match && match !== "none") {
+    if (writeUp && match && match !== "none") {
       try {
         await addComment(apiKey, match.issueId, commentBody(feedback, guildName, writeUp));
         await ctx.runMutation(internal.feedback.markSent, { id, linearUrl: match.url, addedToExisting: true });
@@ -484,26 +530,43 @@ export const send = internalAction({
     }
     try {
       const labels = await teamLabels(apiKey, teamId).catch(() => []);
-      const labelIds = kindLabels(labels, feedback.kind, optionalEnv("LINEAR_EXTRA_LABEL"));
-      const areaId = writeUp ? await areaLabel(ctx, apiKey, teamId, writeUp.area, labels) : undefined;
-      const input = {
-        teamId,
-        ...(projectId ? { projectId } : {}),
-        title: issueTitle(feedback, writeUp),
-        description: issueBody(feedback, guildName, writeUp),
-      };
-      const withLabels = (ids: string[]) => (ids.length ? { ...input, labelIds: ids } : input);
-      let url: string;
-      try {
-        url = await createIssue(apiKey, withLabels(areaId ? [...labelIds, areaId] : labelIds));
-      } catch (error) {
-        if (!areaId) throw error;
-        // The cached area label may be gone from Linear: forget it and file without it.
-        console.warn(`Filing feedback ${id} with its area label failed; trying without it`, error);
-        await ctx.runMutation(internal.feedback.cacheLabel, { teamId, name: writeUp!.area.toLowerCase(), labelId: null });
-        url = await createIssue(apiKey, withLabels(labelIds));
+      // One issue per write-up, or one without a write-up. With several, the ones already
+      // made (an earlier try got partway) are kept and filing carries on after them.
+      const drafts: (FeedbackWriteUp | null)[] = writeUps.length ? writeUps : [null];
+      const many = drafts.length > 1;
+      const filed: FiledIssue[] = many ? [...(feedback.filedIssues ?? [])] : [];
+      for (let i = filed.length; i < drafts.length; i++) {
+        const draft = drafts[i];
+        const kind = draft?.kind ?? feedback.kind;
+        const labelIds = kindLabels(labels, kind, optionalEnv("LINEAR_EXTRA_LABEL"));
+        const areaId = draft ? await areaLabel(ctx, apiKey, teamId, draft.area, labels) : undefined;
+        const part = many ? { index: i, total: drafts.length, earlier: filed.map((f) => f.identifier) } : undefined;
+        const input = {
+          teamId,
+          ...(projectId ? { projectId } : {}),
+          title: issueTitle(feedback, draft),
+          description: issueBody(feedback, guildName, draft, part),
+        };
+        const withLabels = (ids: string[]) => (ids.length ? { ...input, labelIds: ids } : input);
+        let issue: FiledIssue;
+        try {
+          issue = await createIssue(apiKey, withLabels(areaId ? [...labelIds, areaId] : labelIds));
+        } catch (error) {
+          if (!areaId) throw error;
+          // The cached area label may be gone from Linear: forget it and file without it.
+          console.warn(`Filing feedback ${id} with its area label failed; trying without it`, error);
+          await ctx.runMutation(internal.feedback.cacheLabel, { teamId, name: draft!.area.toLowerCase(), labelId: null });
+          issue = await createIssue(apiKey, withLabels(labelIds));
+        }
+        filed.push(issue);
+        if (many) await ctx.runMutation(internal.feedback.markIssueFiled, { id, issue });
       }
-      await ctx.runMutation(internal.feedback.markSent, { id, linearUrl: url });
+      if (many) await relateIssues(apiKey, filed);
+      await ctx.runMutation(internal.feedback.markSent, {
+        id,
+        linearUrl: filed[0].url,
+        ...(many ? { linearUrls: filed.map((f) => f.url) } : {}),
+      });
     } catch (error) {
       console.error(`Filing feedback ${id} in Linear failed`, error);
       await ctx.runMutation(internal.feedback.markFailed, { id, error: String(error) });

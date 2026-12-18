@@ -5,7 +5,8 @@
  */
 import { v, type Infer } from "convex/values";
 
-export type FeedbackKind = "idea" | "improvement" | "bug" | "other";
+export const vFeedbackKind = v.union(v.literal("idea"), v.literal("improvement"), v.literal("bug"), v.literal("other"));
+export type FeedbackKind = Infer<typeof vFeedbackKind>;
 
 export const KIND_LABEL: Record<FeedbackKind, string> = {
   idea: "Idea",
@@ -51,14 +52,48 @@ export const FEEDBACK_AREAS = [
   "Other",
 ] as const;
 
+/**
+ * One issue's write-up. A feedback with a list of unrelated items has several:
+ * `kind` (when it differs from what the person picked) and `covers` (the lines of
+ * their message it's about) are set only then.
+ */
 export const vFeedbackWriteUp = v.object({
   title: v.string(),
   summary: v.string(),
   area: v.string(),
   details: v.array(v.string()),
   questions: v.array(v.string()),
+  kind: v.optional(vFeedbackKind),
+  covers: v.optional(v.array(v.string())),
 });
 export type FeedbackWriteUp = Infer<typeof vFeedbackWriteUp>;
+
+/** The most issues one feedback is split into. */
+export const MAX_ISSUES_PER_FEEDBACK = 6;
+
+/**
+ * At most `max` write-ups: the ones past it are folded into the last, as a
+ * line in its details and their lines in its `covers`, so nothing is dropped.
+ */
+export function capWriteUps(writeUps: FeedbackWriteUp[], max = MAX_ISSUES_PER_FEEDBACK): FeedbackWriteUp[] {
+  if (writeUps.length <= max) return writeUps;
+  const kept = writeUps.slice(0, max);
+  const extra = writeUps.slice(max);
+  const last = kept[max - 1];
+  const covers = [...(last.covers ?? []), ...extra.flatMap((w) => w.covers ?? [])];
+  kept[max - 1] = {
+    ...last,
+    details: [
+      ...last.details,
+      `${extra.length} more ${extra.length === 1 ? "item" : "items"} folded in: ${extra.map((w) => w.title).join("; ")}`,
+    ],
+    ...(covers.length ? { covers } : {}),
+  };
+  return kept;
+}
+
+/** Where one issue sits among those filed from one feedback. */
+export type IssuePart = { index: number; total: number; earlier: string[] };
 
 /** Caps on what the bot sends along for context. Messages by bots are left out. */
 export const CONTEXT_LIMITS = { messages: 4, contentMax: 400, nameMax: 100 };
@@ -79,15 +114,27 @@ export function issueTitle(f: { kind: FeedbackKind; note: string; quote?: { cont
 }
 
 /** The issue description. Their own words are always kept, under Claude's write-up. */
-export function issueBody(f: FeedbackForIssue, guildName: string | undefined, writeUp?: FeedbackWriteUp | null) {
+export function issueBody(
+  f: FeedbackForIssue,
+  guildName: string | undefined,
+  writeUp?: FeedbackWriteUp | null,
+  part?: IssuePart,
+) {
   const where = guildName ? ` in **${guildName}**` : "";
   const via = f.source === "dashboard" ? "the dashboard" : "Discord";
-  const lines = [`**${KIND_LABEL[f.kind]}** from ${f.userName} (Discord id ${f.userId})${where}, sent from ${via}.`, ""];
+  const lines = [`**${KIND_LABEL[writeUp?.kind ?? f.kind]}** from ${f.userName} (Discord id ${f.userId})${where}, sent from ${via}.`, ""];
+  if (part) {
+    const same = part.earlier.length ? ` Part of the same feedback as ${part.earlier.join(", ")}.` : "";
+    lines.push(`Part ${part.index + 1} of ${part.total} from one message.${same}`, "");
+  }
 
   if (writeUp) {
     lines.push(writeUp.summary, "", `**Area:** ${writeUp.area}`, "");
     if (writeUp.details.length) lines.push("**Details**", ...writeUp.details.map((d) => `- ${d}`), "");
     if (writeUp.questions.length) lines.push("**Open questions**", ...writeUp.questions.map((q) => `- ${q}`), "");
+    if (part && writeUp.covers?.length) {
+      lines.push("**The part of their message this covers**", ...writeUp.covers.map((c) => `> ${c.replace(/\s*\n+\s*/g, " ")}`), "");
+    }
     lines.push("**What they sent**", "");
   }
   if (f.note) lines.push(f.note, "");
