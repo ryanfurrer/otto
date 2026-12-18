@@ -463,6 +463,41 @@ the page, on phones too. Only Ask Otto has one (`AskOttoLink`); don't add a seco
 - A tracker's name always starts with its emoji (`trackerLabel`).
 - Say what something does for the person, in plain words.
 
+## Notifications
+
+When something should tell a server's managers (Otto can't do something a person would
+want to know about and act on, and it didn't happen while they were looking), it's a
+notification. Don't make a new alert on the page, and don't DM from the feature.
+
+- **The list is one file.** `convex/lib/notifications.ts` has `NOTICE_KINDS`. A new event
+  type is one entry: a label and how often it can come (shown on the DM switch), whether
+  the notices channel and DMs can carry it, and `build`, which turns the event's data
+  into `{ title, body, path }`. Add the kind to `vNoticeKind` in `schema.ts` too.
+- **Raise it from the write.** In the mutation where the thing happens, call
+  `raiseNotice(ctx, { guildId, kind, key, data })` (`convex/lib/noticeCenter.ts`). `key`
+  is one problem ("postFailure:liveAlerts:<channel>"), so a problem that keeps happening
+  is one row. The same key inside a day does nothing; after a day it alerts again and
+  shows "(2 times)". If the problem fixes itself, call `resolveNotice` and its rows get
+  a Fixed badge and drop out of the count. Pass `signature` when a change to the notice
+  should alert at once (a new missing permission).
+- **Limits** call `noteLimitReached` right after the use that reaches the cap, never on a
+  refusal: a refusal throws, which would undo the notice.
+- **It reaches** the server's managers who've used the dashboard recently (at most 25),
+  one row each, kept in step with their unread count. It never reaches anyone else, and
+  people drop out when Discord says they've lost Manage Server.
+- **Delivery is opt-in and throttled.** The notices channel (a manager's choice, off until
+  picked) gets one short message per problem, at most five an hour. A DM only goes to
+  someone who turned that kind on, at most one an hour, and Otto checks with Discord that
+  they still manage the server first. A failed post in the notices channel makes no
+  notification, so it can't loop.
+- **Wording.** The title is a sentence saying what happened ("Otto can't post live
+  alerts"). The body says what to do. No names in the title (a channel has no name in
+  the backend); Discord's version can mention the channel (`discord`).
+- **Where it shows.** Under the bell (`NotificationBell`, in `AppShell`, every area) and
+  on `/account/notifications`. The pages a notice is about keep their own alert, and add
+  `NoticesChannelLine`: one muted line saying where Otto also posts it, linking to the
+  Notices channel card in Settings, which links back to Notifications.
+
 ## Checking a design
 
 Before a page ships, look at it at 1280px and at 390px, in dark and light mode. On

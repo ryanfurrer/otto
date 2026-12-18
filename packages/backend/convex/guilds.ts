@@ -9,7 +9,8 @@ import { botMutation, fail, getGuild, managerMutation, managerQuery } from "./li
 import { bucketForDate, bucketLabel, isValidTimezone, localDate, vWeekStart } from "./lib/periods";
 import { sourceUrl } from "./lib/streams";
 import { isOwner, limit, type LimitKey } from "./lib/limits";
-import { missingPermissions, type PermissionRule } from "./lib/permissions";
+import { raiseNotice, resolveNotice } from "./lib/noticeCenter";
+import { missingPermissions, type OttoPermission, type PermissionRule } from "./lib/permissions";
 import { leaderboardVisibility, type LeaderboardVisibility } from "./lib/visibility";
 import { startRemovingReactions } from "./ratings";
 import { MAX_TRACKERS, publicTracker } from "./trackers";
@@ -149,6 +150,7 @@ export const getSettings = managerQuery({
       ratingReactions: guild.ratingReactions ?? true,
       feedbackWriteUps: guild.feedbackWriteUps ?? true,
       liveAlertChannelId: guild.liveAlertChannelId ?? null,
+      noticesChannelId: guild.noticesChannelId ?? null,
       viewer: { discordId: actor.discordId, isAdmin: actor.isAdmin },
     };
   },
@@ -176,6 +178,8 @@ export const updateSettings = managerMutation({
     feedbackWriteUps: v.optional(v.boolean()),
     /** Where new live alerts post by default; null clears it. */
     liveAlertChannelId: v.optional(v.union(v.string(), v.null())),
+    /** Where Otto posts about things it can't do here; null turns it off. */
+    noticesChannelId: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, { guildId, ...changes }) => {
     const { guild, actor } = ctx;
@@ -244,6 +248,12 @@ export const updateSettings = managerMutation({
       if (channelId !== undefined && !/^\d{17,20}$/.test(channelId)) fail("INVALID", "That isn't a channel.");
       patch.liveAlertChannelId = channelId;
       notes.push(`live alert channel → ${channelId ? `<#${channelId}>` : "none"}`);
+    }
+    if (changes.noticesChannelId !== undefined && (changes.noticesChannelId ?? undefined) !== guild.noticesChannelId) {
+      const channelId = changes.noticesChannelId ?? undefined;
+      if (channelId !== undefined && !/^\d{17,20}$/.test(channelId)) fail("INVALID", "That isn't a channel.");
+      patch.noticesChannelId = channelId;
+      notes.push(`notices channel → ${channelId ? `<#${channelId}>` : "off"}`);
     }
     if (notes.length === 0) return { changed: false };
 
@@ -430,9 +440,27 @@ export const reportBotPermissions = botMutation({
   handler: async (ctx, { guildId, permissions }) => {
     if (!/^\d{1,20}$/.test(permissions)) fail("INVALID", "Permissions should be Discord's number as a string.");
     const guild = await getGuild(ctx, guildId);
-    if (guild && guild.botPermissions !== permissions) await ctx.db.patch(guild._id, { botPermissions: permissions });
+    if (!guild || guild.botPermissions === permissions) return;
+    await ctx.db.patch(guild._id, { botPermissions: permissions });
+    // Managers hear about missing permissions, and about them coming back.
+    const missing = await relevantMissing(ctx, { ...guild, botPermissions: permissions }, undefined);
+    if (missing.length === 0) {
+      await resolveNotice(ctx, guildId, PERMISSIONS_KEY);
+      return;
+    }
+    const labels = missing.map((p) => p.label);
+    await raiseNotice(ctx, {
+      guildId,
+      kind: "missingPermissions",
+      key: PERMISSIONS_KEY,
+      data: { labels },
+      signature: labels.join(","),
+    });
   },
 });
+
+/** The one notification for a server's missing permissions. */
+const PERMISSIONS_KEY = "permissions";
 
 /** Whether a server needs the permissions that belong to `rule` (see lib/permissions.ts). */
 async function ruleApplies(
@@ -467,13 +495,22 @@ async function ruleApplies(
 export const permissionNotices = managerQuery({
   args: { context: v.optional(v.literal("askOtto")) },
   handler: async (ctx, { context }) => {
-    const missing = missingPermissions(ctx.guild.botPermissions);
-    const applies = new Map<PermissionRule, boolean>();
-    const notices = [];
-    for (const p of missing) {
-      if (!applies.has(p.relevant)) applies.set(p.relevant, await ruleApplies(ctx, ctx.guild, p.relevant, context));
-      if (applies.get(p.relevant)) notices.push({ key: p.key, label: p.label, feature: p.feature });
-    }
-    return notices;
+    const missing = await relevantMissing(ctx, ctx.guild, context);
+    return missing.map((p) => ({ key: p.key, label: p.label, feature: p.feature }));
   },
 });
+
+/** What Otto's role is missing that this server needs (see `permissionNotices`). */
+async function relevantMissing(
+  ctx: QueryCtx,
+  guild: Doc<"guilds">,
+  context: "askOtto" | undefined,
+): Promise<OttoPermission[]> {
+  const applies = new Map<PermissionRule, boolean>();
+  const needed: OttoPermission[] = [];
+  for (const p of missingPermissions(guild.botPermissions)) {
+    if (!applies.has(p.relevant)) applies.set(p.relevant, await ruleApplies(ctx, guild, p.relevant, context));
+    if (applies.get(p.relevant)) needed.push(p);
+  }
+  return needed;
+}

@@ -8,6 +8,7 @@ import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, type QueryCtx } from "./_generated/server";
 import { getGuild, managerQuery } from "./lib/functions";
+import { raiseNotice, resolveNotice, updateNotice } from "./lib/noticeCenter";
 import { FEATURE_NEEDS, type PostFeature } from "./lib/postProblems";
 import { vPostFeature, vPostProblemReason } from "./schema";
 
@@ -19,6 +20,11 @@ export const POST_FAILURE_TTL_MS = 7 * DAY_MS;
 export const RECHECK_MS = HOUR_MS;
 
 const vWhere = { guildId: v.string(), feature: vPostFeature, channelId: v.string() };
+
+/** The notification for a problem: one per server, feature and channel, like the row itself. */
+function noticeKey(where: { feature: PostFeature; channelId: string }) {
+  return `postFailure:${where.feature}:${where.channelId}`;
+}
 
 async function find(
   ctx: Pick<QueryCtx, "db">,
@@ -48,6 +54,12 @@ export const record = internalMutation({
     const canCheck = reason !== "unknownChannel";
     if (!row) {
       await ctx.db.insert("postFailures", { ...where, reason, firstSeen: now, lastSeen: now, count: 1 });
+      await raiseNotice(ctx, {
+        guildId: where.guildId,
+        kind: "postFailure",
+        key: noticeKey(where),
+        data: { feature: where.feature, reason, missing: [], channelId: where.channelId },
+      });
       return { check: canCheck };
     }
     // A different reason means the old list of missing permissions may be wrong.
@@ -57,6 +69,13 @@ export const record = internalMutation({
       lastSeen: now,
       count: row.count + 1,
       ...(changed ? { missing: undefined, checkedAt: undefined } : {}),
+    });
+    // Still failing: this only alerts again once a day (or if it was fixed in between).
+    await raiseNotice(ctx, {
+      guildId: where.guildId,
+      kind: "postFailure",
+      key: noticeKey(where),
+      data: { feature: where.feature, reason, missing: changed ? [] : (row.missing ?? []), channelId: where.channelId },
     });
     const stale = changed || row.checkedAt === undefined || now - row.checkedAt >= RECHECK_MS;
     return { check: canCheck && stale };
@@ -68,7 +87,15 @@ export const setMissing = internalMutation({
   args: { ...vWhere, missing: v.array(v.string()) },
   handler: async (ctx, { missing, ...where }) => {
     const row = await find(ctx, where);
-    if (row) await ctx.db.patch(row._id, { missing, checkedAt: Date.now() });
+    if (!row) return;
+    await ctx.db.patch(row._id, { missing, checkedAt: Date.now() });
+    // Now the notification can say which permissions.
+    await updateNotice(ctx, {
+      guildId: where.guildId,
+      kind: "postFailure",
+      key: noticeKey(where),
+      data: { feature: where.feature, reason: row.reason, missing, channelId: where.channelId },
+    });
   },
 });
 
@@ -77,7 +104,9 @@ export const clear = internalMutation({
   args: vWhere,
   handler: async (ctx, where) => {
     const row = await find(ctx, where);
-    if (row) await ctx.db.delete(row._id);
+    if (!row) return;
+    await ctx.db.delete(row._id);
+    await resolveNotice(ctx, where.guildId, noticeKey(where));
   },
 });
 

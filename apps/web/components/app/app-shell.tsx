@@ -15,6 +15,7 @@ import { CommandPalette, SearchButton } from "@/components/app/command-palette"
 import { useMode, type Area } from "@/components/app/mode"
 import { ModeTabs } from "@/components/app/mode-tabs"
 import { SignInMenu } from "@/components/app/sign-in-menu"
+import { NotificationBell } from "@/components/app/notifications"
 import { UserMenu } from "@/components/app/user-menu"
 import { useHideOnScroll } from "@/hooks/use-hide-on-scroll"
 import { useIsMobile } from "@/hooks/use-mobile"
@@ -147,6 +148,7 @@ export function AppShell({
                 <div className="ms-auto flex items-center gap-2">
                   {actions}
                   <HeaderSearch />
+                  {isAuthenticated && <NotificationBell />}
                   {isAuthenticated ? <UserMenu /> : !isLoading && <SignInMenu here />}
                 </div>
               </header>

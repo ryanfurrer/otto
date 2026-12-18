@@ -12,6 +12,7 @@ import { DiscordApiError, discordRequest } from "./lib/discord";
 import { botAction, fail, getGuild } from "./lib/functions";
 import { allowOttoText } from "./lib/postProblems";
 import { isOwner, limit } from "./lib/limits";
+import { noteLimitReached } from "./lib/noticeCenter";
 import { countUse } from "./lib/usage";
 
 export const SUMMARY_LIMITS = {
@@ -94,6 +95,7 @@ export const reserve = internalMutation({
       );
     }
     const usageId = await ctx.db.insert("summaryUsage", { guildId, userId, at: now });
+    await noteLimitReached(ctx, guildId, "summariesPerDay", perDay, today.length + 1);
     return { usageId, guildName: guild.name };
   },
 });

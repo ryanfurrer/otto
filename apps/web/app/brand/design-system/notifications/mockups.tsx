@@ -90,7 +90,7 @@ export const SAMPLE: Notice[] = [
     area: "manage",
     server: "Pixel Club",
     title: "Otto can't post live alerts in #live",
-    body: "It needs Send Messages and Embed Links there.",
+    body: "Open #live's settings, go to Permissions, and allow Otto's role to Send Messages and Embed Links.",
     at: "5m",
     unread: true,
     times: 3,
@@ -410,7 +410,7 @@ export function NotificationListPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex max-w-prose flex-col gap-3">
           <p className="trim-y text-sm text-pretty text-muted-foreground">
-            What Otto told you, from every server you&apos;re in or manage. Otto keeps them for 30 days.
+            What Otto told you, from every server you&apos;re in or manage. Problems stay here until they&apos;re fixed, and the rest for 30 days.
           </p>
           <p className="trim-y text-sm text-pretty text-muted-foreground">
             Some also come by DM.{" "}

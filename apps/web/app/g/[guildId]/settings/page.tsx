@@ -12,6 +12,7 @@ import { LinkSquare02Icon } from "@hugeicons/core-free-icons"
 
 import { CopyLeaderboardLink, type LeaderboardVisibility } from "@/components/app/copy-leaderboard-link"
 import { useGuild } from "@/components/app/guild-context"
+import { NoticesChannelCard } from "@/components/app/notices-channel"
 import { PageSection } from "@/components/app/page-section"
 import { SECTION_SCROLL_MARGIN, SectionNavLayout, type Section } from "@/components/app/section-nav"
 import { DangerZone, RestoreDataNotice } from "@/components/app/server-data"
@@ -55,6 +56,7 @@ const SECTIONS: Section[] = [
   { id: "leaderboard-periods", label: "Leaderboard periods" },
   { id: "server-hub", label: "Server Hub" },
   { id: "personal-actions", label: "Personal actions" },
+  { id: "notices", label: "Notices channel" },
   { id: "ai", label: "AI" },
   { id: "danger", label: "Danger zone" },
 ]
@@ -221,6 +223,8 @@ export default function SettingsPage() {
           <p>Turning this off stops new saves. Messages members already saved stay on their boards.</p>
         </CardContent>
       </Card>
+
+      <NoticesChannelCard />
 
       <PageSection id="ai" title="AI">
         <Card variant="plain" id="ai-answers" className={SECTION_SCROLL_MARGIN}>
