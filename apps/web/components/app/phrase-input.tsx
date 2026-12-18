@@ -55,7 +55,12 @@ export function PhraseInput({
       }}
     >
       {value.map((phrase) => (
-        <Badge key={phrase} variant="secondary" className="h-6 gap-0.5 pe-0.5 text-sm font-normal">
+        // Secondary matches the box's fill in light mode, so use the role and channel chips' fill there.
+        <Badge
+          key={phrase}
+          variant="secondary"
+          className="h-6 gap-0.5 bg-input pe-0.5 text-sm font-normal dark:bg-secondary"
+        >
           {phrase}
           <button
             type="button"
