@@ -406,13 +406,17 @@ function TooltipPicture({ children }: { children: React.ReactNode }) {
   )
 }
 
-/** Same classes as DropdownMenuContent and DropdownMenuItem. The first item is drawn highlighted. */
+/**
+ * Same classes as DropdownMenuContent and DropdownMenuItem. The first item is drawn highlighted. On wide screens
+ * it hangs from ⋯; below md the row's text reaches under ⋯, so it hangs under the whole row (from the nearest
+ * `relative` parent, the ItemGroup) instead of covering it.
+ */
 function MenuPicture({ actions }: { actions: RowAction[] }) {
   const item = "flex min-h-7 items-center gap-2 rounded-xl px-2 py-1.5 text-sm [&_svg]:size-4 [&_svg]:shrink-0"
   return (
     <div
       aria-hidden="true"
-      className="absolute end-0 top-full z-20 mt-1 w-max min-w-44 rounded-2xl bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/5 dark:ring-foreground/10"
+      className="absolute end-0 top-full z-20 mt-1 w-max min-w-44 max-md:end-4 rounded-2xl bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/5 dark:ring-foreground/10"
     >
       {menuOrder(actions).map((action, index) => (
         <div
@@ -447,7 +451,7 @@ function StateEnd({ row, state }: { row: Row; state: "hover" | "focus" | "menu" 
         />
         {state === "hover" && <TooltipPicture>{button.label}</TooltipPicture>}
       </div>
-      <div className="relative">
+      <div className="md:relative">
         <RowMoreMenu name={row.name} actions={more} className={cn(state === "menu" && HOVER)} />
         {state === "menu" && <MenuPicture actions={more} />}
       </div>
@@ -516,7 +520,7 @@ function States() {
         {/* Room under the row for the menu. */}
         <div className="flex flex-col gap-3 pb-24">
           <SpecimenLabel>⋯ open (a summary: Post one now, then Remove)</SpecimenLabel>
-          <ItemGroup>
+          <ItemGroup className="relative">
             <DemoRow row={GENERAL} end={<StateEnd row={GENERAL} state="menu" />} />
           </ItemGroup>
         </div>
