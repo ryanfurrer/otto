@@ -28,6 +28,7 @@
     --color-chart-1: var(--chart-1);
     --color-ring: var(--ring);
     --color-input: var(--input);
+    --color-field-border: var(--field-border);
     --color-border: var(--border);
     --color-destructive: var(--destructive);
     --color-info: var(--info);
@@ -80,6 +81,9 @@
     --warning: oklch(0.52 0.13 58);
     --border: oklch(0.922 0.005 325.62);
     --input: oklch(0.922 0.005 325.62);
+    /* The resting edge of a filled field (inputs, selects, pickers), in both modes. The fill alone barely
+       shows on white, or on a dialog or card in dark mode. */
+    --field-border: var(--input);
     --ring: oklch(0.711 0.019 323.02);
     --chart-1: oklch(0.865 0.012 325.68);
     --chart-2: oklch(0.542 0.034 322.5);
@@ -118,6 +122,7 @@
     --warning: oklch(0.83 0.12 72);
     --border: oklch(1 0 0 / 10%);
     --input: oklch(1 0 0 / 15%);
+    --field-border: var(--input);
     --ring: oklch(0.542 0.034 322.5);
     --chart-1: oklch(0.865 0.012 325.68);
     --chart-2: oklch(0.542 0.034 322.5);
@@ -158,6 +163,7 @@
     --accent-foreground: oklch(0.205 0 0);
     --border: oklch(0.922 0 0);
     --input: oklch(0.922 0 0);
+    --field-border: var(--input);
     --ring: oklch(0.708 0 0);
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
