@@ -12,7 +12,7 @@ Without it, no PostHog code loads and nothing is sent.
      cookieless events while this is off.
    - **Discard client IP data**: on. Otto doesn't need locations.
    - **Session replay**, **Heatmaps** and **Surveys**: leave off. The dashboard turns
-     them off in code too.
+     them off in code too, and a test (`options.test.ts`) keeps replay off.
 2. On Vercel (the `apps/web` project), add for Production and Preview:
 
    | Variable | Value |
