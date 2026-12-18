@@ -5,8 +5,8 @@ import {
   Add01Icon,
   Alert02Icon,
   CheckmarkCircle02Icon,
-  Delete02Icon,
   InformationCircleIcon,
+  Link04Icon,
   PencilEdit01Icon,
   TallyFiveIcon,
   TextBoldIcon,
@@ -17,7 +17,6 @@ import Link from "next/link"
 import { cn } from "cn"
 
 import { TEXT_LINK } from "@/components/app/links"
-import { RowActions } from "@/components/app/row-actions"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -39,6 +38,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { SITE } from "@/lib/site"
 
 import { BrandSection, SpecimenLabel } from "../parts"
+import { ListRowActions, ROW, TITLE } from "./list-rows/list-row"
 
 /* Colors */
 
@@ -587,25 +587,24 @@ function Alerts() {
 function ListRow({ name, emoji, description, on }: { name: string; emoji: string; description: string; on: boolean }) {
   const [enabled, setEnabled] = React.useState(on)
   return (
-    <Item variant="outline">
+    <Item variant="outline" className={ROW}>
       <ItemMedia>
         <span className="text-xl leading-none">{emoji}</span>
       </ItemMedia>
-      <ItemContent>
-        <ItemTitle>
+      <ItemContent className="min-w-0">
+        <ItemTitle className={TITLE}>
           {name}
           {!enabled && <Badge variant="outline">Off</Badge>}
         </ItemTitle>
         <ItemDescription>{description}</ItemDescription>
       </ItemContent>
-      <RowActions
-        actions={[
-          { label: "Edit", icon: PencilEdit01Icon, onSelect: () => {} },
-          { label: "Delete", icon: Delete02Icon, onSelect: () => {}, destructive: true },
-        ]}
+      <ListRowActions
+        name={name}
+        buttons={[{ label: "Edit", icon: PencilEdit01Icon, onSelect: () => {} }]}
+        more={[{ label: "Copy leaderboard link", icon: Link04Icon, onSelect: () => {} }]}
       >
-        <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={`${name} enabled`} className="ms-2" />
-      </RowActions>
+        <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={`${name} enabled`} />
+      </ListRowActions>
     </Item>
   )
 }
@@ -615,11 +614,11 @@ function Lists() {
     <BrandSection
       id="lists"
       title="Lists"
-      description="A list page's rows, and what it shows when there's nothing yet. Turned-off items keep their place and say Off. On phones the actions move under the text, into one menu."
+      description="A list page's rows, and what it shows when there's nothing yet. Turned-off items keep their place and say Off."
     >
       <p className="max-w-prose text-sm text-pretty text-muted-foreground">
-        Lists are moving to one row pattern: icon buttons for the main actions and ⋯ for the rest, the same on every
-        screen. See every list and its states in{" "}
+        A row ends with its switch, an icon button for each main action, then ⋯ for the rest. They stay on the
+        row&apos;s first line at every size. See every list and its states in{" "}
         <Link href="/brand/design-system/list-rows" className={TEXT_LINK}>
           List rows
         </Link>
