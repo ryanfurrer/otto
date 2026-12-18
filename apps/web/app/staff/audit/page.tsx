@@ -22,6 +22,9 @@ const ACTIONS: Record<string, string> = {
   "staff.remove": "Removed staff",
   "staff.code": "Made a new setup code",
   "staff.setup": "Set up sign-in",
+  "staff.role": "Changed a role",
+  "ai.model": "Changed an AI model",
+  "ai.budget": "Changed the AI budget",
   "linear.create": "Filed a Linear issue",
 }
 

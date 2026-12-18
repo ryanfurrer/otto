@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Balance leaderboard</title>
+<style>
+  /* Static mockup for FB-64. Server Hub (member mode) tokens copied from apps/web/app/globals.css.
+     Each screen is drawn four times: dark and light, at 1280px and 390px. */
+  .frame.dark {
+    --background: oklch(0.145 0 0); --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0); --primary: oklch(0.922 0 0); --primary-foreground: oklch(0.205 0 0);
+    --secondary: oklch(0.269 0 0); --muted: oklch(0.269 0 0); --muted-foreground: oklch(0.708 0 0);
+    --destructive: oklch(0.71 0.17 18); --success: oklch(0.8 0.11 162);
+    --border: oklch(1 0 0 / 10%); --input: oklch(1 0 0 / 15%);
+  }
+  .frame.light {
+    --background: oklch(1 0 0); --foreground: oklch(0.145 0 0);
+    --card: oklch(1 0 0); --primary: oklch(0.205 0 0); --primary-foreground: oklch(0.985 0 0);
+    --secondary: oklch(0.97 0 0); --muted: oklch(0.97 0 0); --muted-foreground: oklch(0.556 0 0);
+    --destructive: oklch(0.53 0.2 20); --success: oklch(0.5 0.11 158);
+    --border: oklch(0.922 0 0); --input: oklch(0.922 0 0);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0b0b0c; color: #eee; font: 14px/1.45 Geist, "Segoe UI", ui-sans-serif, system-ui, sans-serif; padding: 32px; }
+  .doc-h { font-size: 22px; font-weight: 600; margin: 0 0 6px; }
+  .doc-p { color: #a9a9b0; max-width: 820px; margin-bottom: 24px; }
+  .screen-h { font-size: 17px; font-weight: 600; margin: 48px 0 4px; }
+  .screen-p { color: #a9a9b0; max-width: 820px; margin-bottom: 16px; }
+  .frames-wide { display: flex; flex-direction: column; gap: 24px; }
+  .frames-narrow { display: flex; gap: 24px; margin-top: 24px; flex-wrap: wrap; align-items: flex-start; }
+  .label { font-size: 12px; color: #8b8b93; margin-bottom: 6px; }
+
+  .frame { container-type: inline-size; position: relative; background: var(--background); color: var(--foreground); border: 1px solid #333; overflow: hidden; }
+  .frame.w1280 { width: 1280px; }
+  .frame.w390 { width: 390px; }
+
+  .topbar { height: 56px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 24px; font-weight: 500; font-size: 16px; }
+  .topbar .me { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 400; color: var(--muted-foreground); }
+  .page { max-width: 768px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 24px; }
+  .guild { display: flex; align-items: center; gap: 12px; }
+  .gicon { width: 48px; height: 48px; border-radius: 999px; background: linear-gradient(135deg, oklch(0.6 0.12 290), oklch(0.6 0.12 200)); flex: none; }
+  .guild h1 { font-size: 20px; font-weight: 500; }
+  .guild p { font-size: 14px; color: var(--muted-foreground); }
+  .stack { display: flex; flex-direction: column; gap: 16px; }
+  .tabs { display: inline-flex; background: var(--muted); padding: 3px; gap: 2px; max-width: 100%; overflow: hidden; align-self: flex-start; }
+  .tabs span { padding: 4px 10px; font-size: 14px; font-weight: 500; color: var(--muted-foreground); white-space: nowrap; }
+  .tabs span.on { background: var(--background); color: var(--foreground); box-shadow: 0 1px 2px oklch(0 0 0 / 15%); }
+
+  .card { border: 1px solid var(--border); background: var(--card); display: flex; flex-direction: column; gap: 24px; padding: 24px 0; }
+  .card-h { padding: 0 24px; display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; }
+  .card-title { font-size: 16px; font-weight: 500; display: flex; gap: 8px; align-items: center; }
+  .card-desc { grid-column: 1; display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--muted-foreground); }
+  .card-desc .fg { color: var(--foreground); }
+  .card-action { grid-row: 1 / span 2; grid-column: 2; display: flex; gap: 4px; }
+  .ibtn { width: 32px; height: 32px; border: 1px solid var(--border); display: inline-flex; align-items: center; justify-content: center; color: var(--foreground); }
+  .ibtn.off { color: var(--muted-foreground); opacity: .6; }
+  .card-c { padding: 0 24px; display: flex; flex-direction: column; gap: 24px; }
+
+  /* Spectrum strip */
+  .spectrum { display: flex; flex-direction: column; gap: 8px; }
+  .ends { display: flex; justify-content: space-between; font-size: 12px; font-weight: 500; color: var(--muted-foreground); }
+  .track { position: relative; height: 44px; }
+  .bar { position: absolute; left: 0; right: 0; top: 26px; height: 6px;
+    background: linear-gradient(90deg, color-mix(in oklch, var(--success) 70%, transparent), color-mix(in oklch, var(--success) 10%, transparent) 50%, color-mix(in oklch, var(--destructive) 10%, transparent) 50%, color-mix(in oklch, var(--destructive) 70%, transparent)); }
+  .bar.one-end { background: linear-gradient(90deg, color-mix(in oklch, var(--success) 70%, transparent), color-mix(in oklch, var(--success) 10%, transparent) 50%, var(--muted) 50%); }
+  .zero { position: absolute; left: 50%; top: 20px; height: 18px; border-left: 1px solid var(--muted-foreground); }
+  .zero-l { position: absolute; left: 50%; top: 40px; transform: translateX(-50%); font-size: 11px; color: var(--muted-foreground); }
+  .dot { position: absolute; width: 8px; height: 8px; border-radius: 999px; background: var(--foreground); opacity: .55; transform: translateX(-50%); }
+  .you { position: absolute; top: 0; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .you b { font-size: 11px; font-weight: 600; background: var(--primary); color: var(--primary-foreground); padding: 0 5px; white-space: nowrap; }
+  .you i { width: 12px; height: 12px; border-radius: 999px; border: 2px solid var(--primary); background: var(--card); margin-top: 4px; }
+  .yourline { font-size: 14px; color: var(--muted-foreground); text-wrap: pretty; }
+  .yourline strong { color: var(--foreground); font-weight: 500; }
+
+  /* Two ends */
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .cols.single { grid-template-columns: 1fr; }
+  .end h3 { font-size: 14px; font-weight: 500; padding-bottom: 8px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; }
+  .end h3 span:last-child { color: var(--muted-foreground); font-weight: 400; }
+  .row { display: grid; grid-template-columns: 28px 28px 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .row.me { background: color-mix(in oklch, var(--foreground) 5%, transparent); }
+  .rank { font-variant-numeric: tabular-nums; font-weight: 500; text-align: center; }
+  .av { width: 28px; height: 28px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: #fff; }
+  .who { display: flex; flex-direction: column; min-width: 0; }
+  .who .n { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .who .n small { font-weight: 400; color: var(--muted-foreground); font-size: 12px; margin-left: 4px; }
+  .who .b { font-size: 12px; color: var(--muted-foreground); }
+  .net { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .plus { color: var(--success); }
+  .minus { color: var(--destructive); }
+  .note { font-size: 14px; color: var(--muted-foreground); text-wrap: pretty; }
+  .link { color: var(--foreground); text-decoration: underline; text-underline-offset: 4px; }
+
+  @container (max-width: 500px) {
+    .topbar { padding: 0 16px; }
+    .page { padding: 16px; }
+    .card { padding: 16px 0; }
+    .card-h, .card-c { padding: 0 16px; }
+    .cols { grid-template-columns: 1fr; }
+    .tabs { overflow: hidden; }
+  }
+</style>
+</head>
+<body>
+<h1 class="doc-h">Opposing trackers: the balance leaderboard</h1>
+<p class="doc-p">The Server Hub with ⚖️ Karma (🙌 Kudos minus 🔨 Bans). The same view shows on the dashboard's Leaderboards page. Mockups only; names and counts are made up.</p>
+<div id="out"></div>
+
+<script>
+  const colors = ["oklch(0.55 0.12 30)", "oklch(0.55 0.12 150)", "oklch(0.55 0.12 260)", "oklch(0.55 0.12 320)", "oklch(0.55 0.12 90)", "oklch(0.55 0.12 200)"];
+  const av = (name, i) => `<span class="av" style="background:${colors[i % colors.length]}">${name[0]}</span>`;
+  const ord = (n) => n + ([,"st","nd","rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || "th");
+  const sign = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
+  const parts = (k, b) => [k ? `🙌 ${k}` : "", b ? `🔨 ${b}` : ""].filter(Boolean).join("  ");
+
+  // A week on ⚖️ Karma. net = kudos − bans.
+  const people = [
+    { name: "Sam", k: 14, b: 3 }, { name: "Maya", k: 8, b: 0 }, { name: "Priya", k: 7, b: 1 },
+    { name: "Theo", k: 5, b: 0 }, { name: "Lena", k: 4, b: 1 }, { name: "Ade", k: 3, b: 0 },
+    { name: "Noor", k: 2, b: 1 }, { name: "Rui", k: 1, b: 1 }, { name: "Bea", k: 2, b: 2 },
+    { name: "Cal", k: 0, b: 0, zero: true }, { name: "Dee", k: 3, b: 3 },
+    { name: "Max", k: 2, b: 3 }, { name: "Kit", k: 0, b: 2 }, { name: "Jo", k: 1, b: 5 },
+  ].map((p, i) => ({ ...p, net: p.k - p.b, i }));
+
+  function rankRows(list, me) {
+    let rank = 0, prev = null;
+    return list.map((p, idx) => {
+      if (p.net !== prev) rank = idx + 1;
+      prev = p.net;
+      const medal = rank <= 3 && p.net > 0 ? ["🥇", "🥈", "🥉"][rank - 1] : rank;
+      return `<div class="row${p.name === me ? " me" : ""}">
+        <span class="rank">${medal}</span>${av(p.name, p.i)}
+        <span class="who"><span class="n">${p.name}${p.name === me ? "<small>(you)</small>" : ""}</span><span class="b">${parts(p.k, p.b)}</span></span>
+        <span class="net ${p.net > 0 ? "plus" : "minus"}">${sign(p.net)}</span></div>`;
+    }).join("");
+  }
+
+  function board({ me, showMinus }) {
+    const max = Math.max(...people.map((p) => Math.abs(p.net)));
+    const x = (net) => 50 - (net / max) * 46; // kudos end on the left
+    const seen = {};
+    const dots = people.filter((p) => p.name !== me && (showMinus || p.net >= 0)).map((p) => {
+      const n = (seen[p.net] = (seen[p.net] ?? 0) + 1);
+      return `<span class="dot" style="left:${x(p.net)}%;top:${25 - (n - 1) * 9}px"></span>`;
+    }).join("");
+    const mine = people.find((p) => p.name === me);
+    const pos = [...people].sort((a, b) => b.net - a.net);
+    const plusEnd = pos.filter((p) => p.net > 0);
+    const minusEnd = pos.filter((p) => p.net < 0).reverse();
+    const zeros = pos.filter((p) => p.net === 0).length;
+    const myRank = mine.net > 0
+      ? `${ord(plusEnd.findIndex((p) => p.net === mine.net) + 1)} on the 🙌 Kudos end`
+      : `${ord(minusEnd.findIndex((p) => p.net === mine.net) + 1)} on the 🔨 Bans end`;
+    const yourLine = showMinus || mine.net >= 0
+      ? `<p class="yourline">You're at <strong>${sign(mine.net)}</strong> this week (${parts(mine.k, mine.b)}), ${myRank}.</p>`
+      : `<p class="yourline">You're at <strong>${sign(mine.net)}</strong> this week (${parts(mine.k, mine.b)}). This server doesn't list the 🔨 Bans end, so only you see this.</p>`;
+    return `
+      <div class="topbar"><span>Server Hub</span><span class="me">${av(me, mine.i)}</span></div>
+      <div class="page">
+        <div class="guild"><span class="gicon"></span><div><h1>Night Owls</h1><p>Late-night game nights and bad puns.</p></div></div>
+        <div class="stack">
+          <div class="tabs"><span class="on">⚖️ Karma</span><span>🙌 Kudos</span><span>🔨 Bans</span><span>💬 Ayo WTF</span></div>
+          <div class="tabs"><span>Day</span><span class="on">Week</span><span>Month</span><span>Year</span><span>All time</span></div>
+          <div class="card">
+            <div class="card-h">
+              <div class="card-title">⚖️ Karma</div>
+              <div class="card-desc">
+                <span class="fg">Kudos lift you up, bans pull you down.</span>
+                <span>🙌 Kudos minus 🔨 Bans</span>
+                <span>Week of Dec 14, 2026</span>
+              </div>
+              <div class="card-action"><span class="ibtn">‹</span><span class="ibtn off">›</span></div>
+            </div>
+            <div class="card-c">
+              <div class="spectrum">
+                <div class="ends"><span>🙌 Kudos end</span><span>${showMinus ? "🔨 Bans end" : ""}</span></div>
+                <div class="track">
+                  <span class="bar${showMinus ? "" : " one-end"}"></span><span class="zero"></span><span class="zero-l">0</span>
+                  ${dots}
+                  <span class="you" style="left:${x(mine.net)}%"><b>You ${sign(mine.net)}</b><i></i></span>
+                </div>
+              </div>
+              ${yourLine}
+              <div class="cols${showMinus ? "" : " single"}">
+                <div class="end"><h3><span>🙌 Kudos end</span><span>${plusEnd.length} members</span></h3>${rankRows(plusEnd, me)}</div>
+                ${showMinus ? `<div class="end"><h3><span>🔨 Bans end</span><span>${minusEnd.length} members</span></h3>${rankRows(minusEnd, me)}</div>` : ""}
+              </div>
+              <p class="note">${zeros} members are at 0 this week. A member's number is their 🙌 Kudos minus their 🔨 Bans. See each on its own tab.</p>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  const screens = [
+    { id: "both", title: "1. Both ends", note: "The strip shows where everyone sits, with you marked. Under it, the 🙌 Kudos end (highest first) and the 🔨 Bans end (lowest first). Ties share a rank. People at 0 are counted, not listed.", html: () => board({ me: "Lena", showMinus: true }) },
+    { id: "oneend", title: "2. Bans end turned off", note: "A manager turned off \"Show the 🔨 Bans end\". Only the 🙌 Kudos end is listed. Kit, below zero, still sees their own number, and nobody else does.", html: () => board({ me: "Kit", showMinus: false }) },
+  ];
+
+  const out = document.getElementById("out");
+  const only = new URLSearchParams(location.search).get("frame");
+  const frame = (s, theme, width) => {
+    const f = document.createElement("div"); f.className = `frame ${theme} w${width}`; f.innerHTML = s.html(); return f;
+  };
+  if (only) {
+    const [id, theme, width] = only.split("-");
+    document.querySelectorAll(".doc-h, .doc-p").forEach((n) => n.remove());
+    document.body.style.padding = "0";
+    const f = frame(screens.find((x) => x.id === id), theme, width); f.style.border = "0"; document.body.style.background = theme === "dark" ? "oklch(0.145 0 0)" : "#fff"; out.append(f); document.body.dataset.h = f.offsetHeight;
+  }
+  for (const s of only ? [] : screens) {
+    const h = document.createElement("h2"); h.className = "screen-h"; h.textContent = s.title; out.append(h);
+    const p = document.createElement("p"); p.className = "screen-p"; p.textContent = s.note; out.append(p);
+    const make = (theme, width) => {
+      const wrap = document.createElement("div");
+      const l = document.createElement("div"); l.className = "label"; l.textContent = `${theme}, ${width}px`;
+      wrap.append(l, frame(s, theme, width)); return wrap;
+    };
+    const wide = document.createElement("div"); wide.className = "frames-wide";
+    wide.append(make("dark", 1280), make("light", 1280));
+    const narrow = document.createElement("div"); narrow.className = "frames-narrow";
+    narrow.append(make("dark", 390), make("light", 390));
+    out.append(wide, narrow);
+  }
+</script>
+</body>
+</html>

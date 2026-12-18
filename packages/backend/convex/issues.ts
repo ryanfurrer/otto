@@ -18,21 +18,11 @@ import {
   teamLabels,
   type CachedIssue,
 } from "./lib/linear";
-import { requireStaff, staffLog, staffQuery } from "./staff";
+import { requireStaff, staffLog, staffQuery, type StaffRole } from "./staff";
 
-type StaffRole = Awaited<ReturnType<typeof requireStaff>>["role"];
-
-/**
- * Who can file issues: Editors and up, once staff roles land. Until then every
- * staff member can (roles here are only "owner" and "staff").
- *
- * TODO(#51): staff roles add Viewer, Editor, Admin and Owner. Whichever of #50
- * and #51 merges second makes this `return role !== "viewer"`. The "staff"
- * check below stops type-checking once "staff" isn't a role, so it can't be
- * missed. `list`, `create` and the page's New issue button all go through here.
- */
+/** Who can file issues: Editors and up. Viewers can see them but not file. `list`, `create` and the page's New issue button all go through here. */
 export function canFileIssues(role: StaffRole) {
-  return role === "owner" || role === "staff";
+  return role !== "viewer";
 }
 
 /** Why someone can't file, for the API. The page says it in its intro. */

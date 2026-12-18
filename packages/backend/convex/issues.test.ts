@@ -267,26 +267,41 @@ test("a new issue gets its kind's label, priority and a footer, and lands in the
   expect(other.description).toBe("_Filed by User owner from Otto's staff area._");
 });
 
-test("every staff member can file issues until staff roles land", async () => {
+test("editors and up can file issues, viewers can only see them", async () => {
   const t = newBackend();
   const owner = await signInOwner(t);
-  const member = await signIn(t, { discordId: "staff-1" });
-  await t.run((ctx) =>
-    ctx.db.insert("staff", {
-      userId: member.userId,
+  const editor = await signIn(t, { discordId: "staff-1" });
+  const viewer = await signIn(t, { discordId: "staff-2" });
+  await t.run(async (ctx) => {
+    // No role reads as Editor.
+    await ctx.db.insert("staff", {
+      userId: editor.userId,
       discordId: "staff-1",
       email: "staff@example.com",
       passwordSet: true,
       addedBy: "owner",
       addedAt: 0,
-    }),
-  );
+    });
+    await ctx.db.insert("staff", {
+      userId: viewer.userId,
+      discordId: "staff-2",
+      email: "viewer@example.com",
+      passwordSet: true,
+      addedBy: "owner",
+      addedAt: 0,
+      role: "viewer",
+    });
+  });
   linearEnv();
   const calls = fakeLinear();
 
   expect((await owner.as.query(api.issues.list, {})).canFile).toBe(true);
-  expect((await member.as.query(api.issues.list, {})).canFile).toBe(true);
-  await member.as.action(api.issues.create, { title: "From staff", description: "", kind: "bug", priority: 0 });
+  expect((await editor.as.query(api.issues.list, {})).canFile).toBe(true);
+  expect((await viewer.as.query(api.issues.list, {})).canFile).toBe(false);
+  await editor.as.action(api.issues.create, { title: "From staff", description: "", kind: "bug", priority: 0 });
+  await expect(
+    viewer.as.action(api.issues.create, { title: "From a viewer", description: "", kind: "bug", priority: 0 }),
+  ).rejects.toThrow(/Viewers can't file issues/);
   expect(calls.filter((c) => c.query.includes("issueCreate"))).toHaveLength(1);
 });
 
