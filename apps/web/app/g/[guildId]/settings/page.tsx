@@ -4,6 +4,7 @@ import * as React from "react"
 import Link from "next/link"
 import { useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
+import { KEPT_DAYS } from "@repo/backend/convex/lib/keptAnswers"
 import { VOTER_DAYS } from "@repo/backend/convex/lib/ratings"
 import { Icon } from "@/components/ui/icon"
 import { TEXT_LINK } from "@/components/app/links"
@@ -318,7 +319,7 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
 
-        <Card variant="plain">
+        <Card variant="plain" id="rating-buttons" className={SECTION_SCROLL_MARGIN}>
           <CardHeader>
             <CardTitle>Rating buttons</CardTitle>
             <CardDescription className="text-pretty">
@@ -336,9 +337,20 @@ export default function SettingsPage() {
             </CardAction>
           </CardHeader>
           <CardContent className="flex flex-col gap-3 text-sm text-muted-foreground">
-            <p>
+            <p className="text-pretty">
               Votes help Otto&apos;s developer make the AI replies better. They only see how many people voted each way,
               never who. Otto forgets who voted after {VOTER_DAYS} days and keeps only the counts.
+            </p>
+            <p className="text-pretty">
+              <span className="text-foreground">When someone marks an AI answer Not useful, Otto keeps the question and
+              its answer for {KEPT_DAYS} days to help make Otto better.</span> Names and mentions are taken out of the
+              question, and nothing else from the channel is kept. It goes no further than Otto&apos;s staff, and it&apos;s
+              deleted once they&apos;ve looked at it. Summaries and drafts aren&apos;t kept. Turn this switch off and
+              nothing is kept. See the{" "}
+              <Link href="/privacy#ai" className={TEXT_LINK}>
+                Privacy Policy
+              </Link>{" "}
+              for the details.
             </p>
             <p>
               Each member has one vote per reply. Pressing the other button switches it, and pressing the same one again

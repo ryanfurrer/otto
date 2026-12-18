@@ -21,7 +21,7 @@ export const ROLE_LABELS: Record<StaffRole, string> = {
 /** What each role can do, in a few words, for the role picker and the People page. */
 export const ROLE_HELP: Record<GivenRole, string> = {
   viewer: "Sees everything in the staff area and changes nothing.",
-  editor: "Sees everything in the staff area, changes limits and retries feedback.",
+  editor: "Sees everything in the staff area, changes limits, retries feedback and reviews Not-useful answers.",
   admin: "Does what editors do, and adds and removes staff and changes their roles.",
 }
 

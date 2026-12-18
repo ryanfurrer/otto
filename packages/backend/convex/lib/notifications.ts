@@ -11,6 +11,7 @@
  *
  * Plain functions only (no Convex imports), so the dashboard can use it.
  */
+import { KEPT_DAYS } from "./keptAnswers";
 import { allowOttoText, describePostProblem, FEATURE_POSTS, listWords, type PostFeature, type PostProblemReason } from "./postProblems";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -227,6 +228,22 @@ export const NOTICE_KINDS = {
       body: "Your saved messages from it are safe.",
       path: "",
       href: "/me/saved",
+    }),
+  }),
+  notUsefulKept: kind<{ days: number }>({
+    severity: "normal",
+    audience: "managers",
+    label: "Otto keeps Not-useful AI answers",
+    frequency: "Once, when this started",
+    channel: false,
+    dm: false,
+    dmDefault: false,
+    build: ({ days }) => ({
+      title: "Otto now keeps AI answers members mark Not useful",
+      body:
+        `Otto keeps the question (names and mentions removed) and its answer for up to ${days} days, so Otto's developer can improve it. ` +
+        "It goes no further than Otto's staff. To stop this, turn off Rating buttons in Settings.",
+      path: "settings#rating-buttons",
     }),
   }),
 } satisfies Record<string, NoticeKindDef<never>>;
