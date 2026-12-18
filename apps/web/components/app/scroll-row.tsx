@@ -3,13 +3,11 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 
-/** Room left beside the active child when the row scrolls to it. */
-const EDGE = 24
-
 /**
  * A row that scrolls sideways when its content doesn't fit, with no scrollbar.
  * The edges fade where there's more to scroll to. Whenever `activeKey`
- * changes, the child marked `data-active` or `aria-current` scrolls into view.
+ * changes (a tap, or the page's scroll moving the highlight), the child marked
+ * `data-active` or `aria-current` scrolls into view if it's under a fade or cut off.
  */
 export function ScrollRow({
   activeKey,
@@ -45,24 +43,26 @@ export function ScrollRow({
     const el = scroller.current
     const active = el?.querySelector<HTMLElement>("[data-active], [aria-current]")
     if (!el || !active) return
-    // Scroll only this row (scrollIntoView would also scroll the page), and only when the active child is cut
-    // off. Measured on screen: offsetLeft can already include the row's scroll, so it mixes up the two.
+    // The row's scroll padding is the fade's width, so the child lands clear of the fade, and near either end
+    // the row goes all the way there. Nothing moves when it's already in the clear.
     const row = el.getBoundingClientRect()
+    if (row.top >= 0 && row.bottom <= window.innerHeight) {
+      // On screen, so block "nearest" leaves the page where it is and only the row scrolls. "container" makes
+      // that explicit where browsers support it.
+      const options: ScrollIntoViewOptions & { container?: "all" | "nearest" } = {
+        inline: "nearest",
+        block: "nearest",
+        container: "nearest",
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      }
+      active.scrollIntoView(options)
+      return
+    }
+    // Off screen, scrollIntoView would scroll the page too. Measure on screen instead and scroll just the row.
+    const pad = parseFloat(getComputedStyle(el).scrollPaddingInlineStart) || 0
     const item = active.getBoundingClientRect()
-    if (item.left >= row.left - 1 && item.right <= row.right + 1) return
-    // Where the child sits in the row's content. Near either end, go all the way there, so the first child
-    // isn't left half hidden.
-    const start = item.left - row.left + el.scrollLeft
-    const end = start + item.width
-    const left =
-      start < EDGE
-        ? 0
-        : end > el.scrollWidth - EDGE
-          ? el.scrollWidth - el.clientWidth
-          : item.left < row.left
-            ? start - EDGE
-            : end - el.clientWidth + EDGE
-    el.scrollTo({ left, behavior: "smooth" })
+    if (item.left < row.left + pad) el.scrollBy({ left: item.left - row.left - pad })
+    else if (item.right > row.right - pad) el.scrollBy({ left: item.right - row.right + pad })
   }, [activeKey])
 
   const fade =
@@ -78,7 +78,8 @@ export function ScrollRow({
     <div
       ref={scroller}
       onScroll={measure}
-      className={cn("[scrollbar-width:none] overflow-x-auto [&::-webkit-scrollbar]:hidden", className)}
+      // The scroll padding matches the fade, so a child scrolled into view isn't left under it.
+      className={cn("scroll-px-8 [scrollbar-width:none] overflow-x-auto [&::-webkit-scrollbar]:hidden", className)}
       style={{ maskImage: fade, WebkitMaskImage: fade }}
     >
       {children}
