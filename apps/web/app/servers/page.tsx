@@ -57,7 +57,7 @@ export default function ServersPage() {
       <SiteHeader>
         {isAuthenticated && (
           <CommandPalette mode="manage" groups={[]}>
-            <SearchButton variant="bar" />
+            <SearchButton variant="icon" />
             <UserMenu />
           </CommandPalette>
         )}

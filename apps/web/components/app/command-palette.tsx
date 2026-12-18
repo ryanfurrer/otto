@@ -274,68 +274,35 @@ function useIsMac() {
 
 /**
  * Opens the palette from inside a CommandPalette. "sidebar" sits under the
- * server switcher; "bar" is for top bars on pages without a sidebar, and
- * shrinks to an icon on phones; "icon" is the app shell's top-bar button for
- * when the sidebar is out of view.
+ * server switcher; "icon" is for top bars (pages without a sidebar, and the
+ * app shell when its sidebar is out of view).
  */
-export function SearchButton({
-  variant,
-  className,
-}: {
-  variant: "sidebar" | "bar" | "icon"
-  className?: string
-}) {
+export function SearchButton({ variant, className }: { variant: "sidebar" | "icon"; className?: string }) {
   const open = React.useContext(OpenPalette)
   const mac = useIsMac()
   if (!open) return null
-  const keys = (
-    <KbdGroup className={cn("ms-auto", variant === "bar" && "ms-2 max-sm:hidden")}>
-      <Kbd>{mac ? "⌘" : "Ctrl"}</Kbd>
-      <Kbd>K</Kbd>
-    </KbdGroup>
-  )
 
   if (variant === "sidebar") {
     return (
       <SidebarMenuButton variant="outline" onClick={open} className={cn("text-muted-foreground", className)}>
         <Icon icon={SearchIcon} />
         <span>Search</span>
-        {keys}
+        <KbdGroup className="ms-auto">
+          <Kbd>{mac ? "⌘" : "Ctrl"}</Kbd>
+          <Kbd>K</Kbd>
+        </KbdGroup>
       </SidebarMenuButton>
-    )
-  }
-
-  if (variant === "icon") {
-    return (
-      <Tooltip>
-        <TooltipTrigger
-          render={<Button variant="ghost" size="icon" aria-label="Search" className={className} onClick={open} />}
-        >
-          <Icon icon={SearchIcon} />
-        </TooltipTrigger>
-        <TooltipContent>Search</TooltipContent>
-      </Tooltip>
     )
   }
 
   return (
     <Tooltip>
       <TooltipTrigger
-        render={
-          <Button
-            variant="outline"
-            size="sm"
-            aria-label="Search"
-            className={cn("max-sm:size-8 max-sm:border-transparent max-sm:px-0", className)}
-            onClick={open}
-          />
-        }
+        render={<Button variant="ghost" size="icon" aria-label="Search" className={className} onClick={open} />}
       >
-        <Icon icon={SearchIcon} data-icon="inline-start" className="max-sm:m-0" />
-        <span className="max-sm:hidden">Search</span>
-        {keys}
+        <Icon icon={SearchIcon} />
       </TooltipTrigger>
-      <TooltipContent className="sm:hidden">Search</TooltipContent>
+      <TooltipContent>Search</TooltipContent>
     </Tooltip>
   )
 }
