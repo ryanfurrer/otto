@@ -15,7 +15,7 @@ import { internalAction, internalMutation, internalQuery } from "./_generated/se
 import { agentStep, MAX_QUESTIONS, type AgentStep } from "./lib/agent";
 import { claudeConfigured } from "./lib/claude";
 import { fetchGuildResources, type GuildResources } from "./lib/discord";
-import { botQuery, fail, getGuild, managerMutation, managerQuery } from "./lib/functions";
+import { botMutation, botQuery, fail, getGuild, managerMutation, managerQuery } from "./lib/functions";
 import { isOwner, limit } from "./lib/limits";
 import { countUse } from "./lib/usage";
 import { vAgentDraft } from "./schema";
@@ -26,6 +26,9 @@ const KEEP_MS = 7 * DAY;
 const MAX_TEXT = 1000;
 /** Most turns in one conversation, so a long back-and-forth can't run up costs. */
 const MAX_TURNS = 12;
+/** When the bot starts, it posts Otto's replies it missed from this far back at most. */
+const RESUME_MS = 30 * 60 * 1000;
+const RESUME_MAX = 10;
 
 type Draft = typeof vAgentDraft.type;
 type Conversation = Doc<"agentConversations">;
@@ -105,6 +108,7 @@ export const start = managerMutation({
       source: ctx.actor.source === "discord" ? "discord" : "dashboard",
       threadId,
       status: "thinking",
+      ...(threadId ? { waitingSince: now } : {}),
       messages: [{ role: "user", text: clean }],
       questions: 0,
       createdAt: now,
@@ -125,11 +129,13 @@ export const reply = managerMutation({
     if (c.messages.length >= MAX_TURNS) {
       fail("LIMIT", "This conversation is long enough. Save the draft, or start a new conversation.");
     }
+    const now = Date.now();
     await ctx.db.patch(c._id, {
       status: "thinking",
       error: undefined,
       messages: [...c.messages, { role: "user", text: cleanText(text) }],
-      updatedAt: Date.now(),
+      ...(c.threadId ? { waitingSince: now } : {}),
+      updatedAt: now,
     });
     await ctx.scheduler.runAfter(0, internal.agent.step, { conversationId });
   },
@@ -183,7 +189,7 @@ export const markSaved = managerMutation({
   args: { conversationId: v.id("agentConversations") },
   handler: async (ctx, { guildId, conversationId }) => {
     const c = await mine(ctx, guildId, ctx.actor.discordId, conversationId);
-    await ctx.db.patch(c._id, { status: "saved", updatedAt: Date.now() });
+    await ctx.db.patch(c._id, { status: "saved", waitingSince: undefined, updatedAt: Date.now() });
   },
 });
 
@@ -192,7 +198,9 @@ export const close = managerMutation({
   args: { conversationId: v.id("agentConversations") },
   handler: async (ctx, { guildId, conversationId }) => {
     const c = await mine(ctx, guildId, ctx.actor.discordId, conversationId);
-    if (c.status !== "saved") await ctx.db.patch(c._id, { status: "closed", updatedAt: Date.now() });
+    if (c.status !== "saved") {
+      await ctx.db.patch(c._id, { status: "closed", waitingSince: undefined, updatedAt: Date.now() });
+    }
   },
 });
 
@@ -211,6 +219,44 @@ export const forThread = botQuery({
       .first();
     if (!c || c.guildId !== guildId) return null;
     return { _id: c._id, userId: c.userId, status: c.status };
+  },
+});
+
+/**
+ * For the bot: take Otto's reply to post in the thread. True once per reply, so
+ * the bot posts it only if this says so: a restart, or two things watching the
+ * same conversation, can't post it twice. `updatedAt` is the version of the
+ * conversation the bot is about to post; an older one gets false.
+ */
+export const claimReply = botMutation({
+  args: { guildId: v.string(), conversationId: v.id("agentConversations"), updatedAt: v.number() },
+  handler: async (ctx, { guildId, conversationId, updatedAt }) => {
+    const c = await ctx.db.get(conversationId);
+    if (!c || c.guildId !== guildId || c.waitingSince === undefined) return false;
+    if (c.status === "thinking" || c.updatedAt !== updatedAt) return false;
+    await ctx.db.patch(c._id, { waitingSince: undefined });
+    return c.status !== "saved" && c.status !== "closed";
+  },
+});
+
+/**
+ * For the bot, when it starts: Discord conversations whose latest reply from
+ * Otto hasn't been posted yet, from the last half hour. Otto may still be
+ * thinking on some; the bot waits for those.
+ */
+export const waitingThreads = botQuery({
+  args: {},
+  handler: async (ctx) => {
+    const waiting = await ctx.db
+      .query("agentConversations")
+      .withIndex("by_waiting", (q) => q.gte("waitingSince", Date.now() - RESUME_MS))
+      .order("desc")
+      .take(RESUME_MAX);
+    return waiting.flatMap((c) =>
+      c.threadId && c.status !== "saved" && c.status !== "closed"
+        ? [{ _id: c._id, guildId: c.guildId, threadId: c.threadId, userId: c.userId }]
+        : [],
+    );
   },
 });
 

@@ -259,8 +259,23 @@ function follow(thread: AnyThreadChannel, auth: Auth, conversationId: Conversati
   if (done) unsubscribe();
 }
 
+/**
+ * Take Otto's reply to post. True once per reply, so a restart (see
+ * resumeWaiting) or a second watcher can't post it twice. A post that fails
+ * after this isn't retried: better a missing reply than a doubled one.
+ */
+async function claimReply(guildId: string, c: Conversation) {
+  return await convex().mutation(api.agent.claimReply, {
+    secret: secret(),
+    guildId,
+    conversationId: c._id,
+    updatedAt: c.updatedAt,
+  });
+}
+
 /** Post Otto's latest message: a question with choices, a draft, or a problem. */
 async function show(thread: AnyThreadChannel, c: Conversation) {
+  if (!(await claimReply(thread.guildId, c))) return;
   await retirePrompt(c._id);
   const index = c.messages.length - 1;
   const last = c.messages[index];
@@ -294,6 +309,32 @@ async function show(thread: AnyThreadChannel, c: Conversation) {
   });
   if (sent.components.length) prompts.set(c._id, sent);
 }
+
+/**
+ * When the bot starts: post the replies Otto finished (or is still working on)
+ * while the bot was down. Only recent ones; see agent.waitingThreads.
+ */
+const resumeWaiting = on(
+  Events.ClientReady,
+  async (client) => {
+    const waiting = await convex().query(api.agent.waitingThreads, { secret: secret() });
+    for (const w of waiting) {
+      const guild = client.guilds.cache.get(w.guildId);
+      if (!guild) continue;
+      try {
+        const thread = await guild.channels.fetch(w.threadId);
+        const member = await memberOf(guild, w.userId);
+        if (!thread?.isThread() || !member) continue;
+        follow(thread, memberAuth(member), w._id);
+      } catch (error) {
+        if (isGone(error)) await closeQuietly(guild, w.userId, w._id);
+        else console.error("Picking up an Ask Otto conversation failed", error);
+      }
+    }
+    if (waiting.length) console.log(`Picked up ${waiting.length} Ask Otto conversation(s) from before the restart.`);
+  },
+  true,
+);
 
 // ------------------------------------------------------------ starting
 
@@ -621,5 +662,5 @@ export const askOtto: Feature = {
   commands: [setupCommand],
   mentions: [setupMention],
   claimMessage: threadMessage,
-  events: [pressButton, threadDeleted],
+  events: [pressButton, threadDeleted, resumeWaiting],
 };
