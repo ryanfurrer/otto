@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
@@ -15,6 +16,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { TEXT_LINK } from "@/components/app/links"
 import { ScrollRow } from "@/components/app/scroll-row"
 import { PERIODS, shiftBucket, type Period } from "@/lib/periods"
 
@@ -29,7 +31,12 @@ type Tracker = {
   kind?: string
   /** Every emoji a reaction or emoji use tracker counts. */
   emojis?: TrackerEmoji[]
+  /** Reaction trackers: there's also a "Top reactors" view, ranking who reacts the most. */
+  showTopReactors?: boolean
 }
+
+/** Who got the most ("Top"), or (reaction trackers that show it) who reacted the most ("Top reactors"). */
+type View = "top" | "reactors"
 
 const MEDALS = ["🥇", "🥈", "🥉"]
 
@@ -64,10 +71,17 @@ export function countedText(t: { kind: string; phrases: string[]; emojis: { emoj
 
 /**
  * Tracker picker + period tabs + ranked table. Used by the dashboard and the public page.
- * The tracker and period live in the URL (`?tracker=kudos&period=week`), so links
- * from Discord open the right board and the page can be shared as-is.
+ * The tracker, period and view live in the URL (`?tracker=kudos&period=week&view=reactors`),
+ * so links from Discord open the right board and the page can be shared as-is.
+ *
+ * `settingsHref` (the dashboard) links a reaction tracker's board to its settings
+ * while "Show top reactors" is off there.
  */
-export function LeaderboardView(props: { guildId: string; trackers: Tracker[] }) {
+export function LeaderboardView(props: {
+  guildId: string
+  trackers: Tracker[]
+  settingsHref?: (trackerKey: string) => string
+}) {
   return (
     <React.Suspense fallback={<Skeleton className="h-96" />}>
       <LeaderboardViewInner {...props} />
@@ -75,7 +89,15 @@ export function LeaderboardView(props: { guildId: string; trackers: Tracker[] })
   )
 }
 
-function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers: Tracker[] }) {
+function LeaderboardViewInner({
+  guildId,
+  trackers,
+  settingsHref,
+}: {
+  guildId: string
+  trackers: Tracker[]
+  settingsHref?: (trackerKey: string) => string
+}) {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -85,7 +107,7 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
   /** undefined = the current period; otherwise any date inside the shown period. */
   const [date, setDate] = React.useState<string | undefined>(undefined)
 
-  const setParams = (changes: { tracker?: string; period?: Period }) => {
+  const setParams = (changes: { tracker?: string; period?: Period; view?: View }) => {
     const params = new URLSearchParams(searchParams.toString())
     for (const [key, value] of Object.entries(changes)) params.set(key, value)
     router.replace(`${pathname}?${params.toString()}`, { scroll: false })
@@ -93,9 +115,11 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
   }
 
   const tracker = trackers.find((t) => t.key === trackerKey) ?? trackers[0]
+  // An old link can ask for "reactors" after it's turned off: show the usual board then.
+  const view: View = tracker?.showTopReactors && searchParams.get("view") === "reactors" ? "reactors" : "top"
   const board = useQuery(
     api.leaderboards.get,
-    tracker ? { guildId, tracker: tracker.key, period, date, limit: 25 } : "skip"
+    tracker ? { guildId, tracker: tracker.key, period, date, limit: 25, view } : "skip"
   )
 
   // Trackers that count more than one emoji show which, and each row's breakdown.
@@ -125,15 +149,25 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
       {trackers.length > 1 && (
         <TrackerTabs trackers={trackers} value={tracker.key} onChange={(key) => setParams({ tracker: key })} />
       )}
-      <Tabs value={period} onValueChange={(v) => setParams({ period: v as Period })}>
-        <TabsList>
-          {PERIODS.map((p) => (
-            <TabsTrigger key={p.value} value={p.value}>
-              {p.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Tabs value={period} onValueChange={(v) => setParams({ period: v as Period })}>
+          <TabsList aria-label="Period">
+            {PERIODS.map((p) => (
+              <TabsTrigger key={p.value} value={p.value}>
+                {p.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+        {tracker.showTopReactors && (
+          <Tabs value={view} onValueChange={(v) => setParams({ view: v as View })}>
+            <TabsList aria-label="Ranking">
+              <TabsTrigger value="top">Top</TabsTrigger>
+              <TabsTrigger value="reactors">Top reactors</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        )}
+      </div>
 
       <Card>
         <CardHeader>
@@ -143,6 +177,7 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
           </CardTitle>
           <CardDescription className="flex flex-col gap-1">
             {tracker.description && <span className="text-foreground">{tracker.description}</span>}
+            {view === "reactors" && <span>Who reacted the most.</span>}
             {breakdown && (
               <span className="flex flex-wrap items-center gap-1.5">
                 Counts
@@ -196,7 +231,9 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
                 <TableRow>
                   <TableHead className="w-12">#</TableHead>
                   <TableHead>Member</TableHead>
-                  <TableHead className="text-end">{breakdown ? "Total" : "Count"}</TableHead>
+                  <TableHead className="text-end">
+                    {breakdown ? "Total" : view === "reactors" ? "Reactions" : "Count"}
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -231,6 +268,11 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
               </TableBody>
             </Table>
           )}
+          {board?.catchingUp && (
+            <p className="mt-3 text-xs text-pretty text-muted-foreground">
+              Still counting reactions from before this was turned on, so these may be low for now.
+            </p>
+          )}
           {overlaps && (
             <p className="mt-3 text-xs text-muted-foreground">
               {(board?.tracker.kind ?? tracker.kind) === "emojiUse"
@@ -240,6 +282,15 @@ function LeaderboardViewInner({ guildId, trackers }: { guildId: string; trackers
           )}
         </CardContent>
       </Card>
+      {settingsHref && tracker.kind === "reaction" && !tracker.showTopReactors && (
+        <p className="max-w-prose text-sm text-pretty text-muted-foreground">
+          {trackerLabel(tracker)} doesn&apos;t show top reactors.{" "}
+          <Link href={settingsHref(tracker.key)} className={TEXT_LINK}>
+            Turn it on in its settings
+          </Link>
+          .
+        </p>
+      )}
     </div>
   )
 }

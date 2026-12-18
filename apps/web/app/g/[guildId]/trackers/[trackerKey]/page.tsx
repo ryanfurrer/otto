@@ -21,7 +21,7 @@ import { CopyLeaderboardLink } from "@/components/app/copy-leaderboard-link"
 import { SECTION_SCROLL_MARGIN, SectionNavLayout } from "@/components/app/section-nav"
 import { FIELD_ACTION_BELOW_ON_PHONES } from "@/components/app/row-actions"
 import { EmojiField, EmojiGlyph, EmojiListField } from "@/components/app/emoji"
-import { BackLink } from "@/components/app/links"
+import { BackLink, TEXT_LINK } from "@/components/app/links"
 import { DangerZone } from "@/components/app/danger-zone"
 import { useGuild } from "@/components/app/guild-context"
 import { countedText, reactionsText, trackerLabel } from "@/components/app/leaderboard-view"
@@ -59,6 +59,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import { errorMessage } from "@/lib/errors"
 import { useDraft } from "@/lib/use-draft"
+import { useScrollToHash } from "@/lib/use-scroll-to-hash"
 import { SaveFooter } from "@/components/app/save-footer"
 import { cn } from "@/lib/utils"
 
@@ -133,6 +134,8 @@ export default function TrackerPage() {
   React.useEffect(() => {
     if (renamedTo) router.replace(`${base}/${encodeURIComponent(renamedTo)}`, { scroll: false })
   }, [renamedTo, base, router])
+  // Leaderboards links to #top-reactors.
+  useScrollToHash(trackers !== undefined)
 
   if (trackers === undefined) {
     return (
@@ -169,6 +172,7 @@ export default function TrackerPage() {
     ...(isReaction ? [{ id: "access", label: "Who can react" }] : []),
     { id: "channels", label: "Channels" },
     ...(isPhrase ? [] : [{ id: "announcements", label: "Announcements" }]),
+    ...(isPhrase ? [] : [{ id: "top-reactors", label: "Top reactors" }]),
     { id: "past-messages", label: "Past messages" },
     { id: "danger", label: "Danger zone" },
   ]
@@ -184,6 +188,7 @@ export default function TrackerPage() {
         {isReaction && <AccessCard tracker={tracker} />}
         <ChannelsCard tracker={tracker} />
         {!isPhrase && <AnnounceCard tracker={tracker} />}
+        {!isPhrase && <TopReactorsCard tracker={tracker} />}
         <PastMessagesCard tracker={tracker} running={running} job={job} />
         <DangerCard tracker={tracker} />
       </SectionNavLayout>
@@ -649,6 +654,63 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
         )}
         <SaveFooter dirty={dirty} pending={pending} onReset={reset} disabled={invalid} />
       </form>
+    </Card>
+  )
+}
+
+/** "Show top reactors": a Top reactors tab on its leaderboard. Saves the moment it's switched. */
+function TopReactorsCard({ tracker }: { tracker: Tracker }) {
+  const { guildId } = useGuild()
+  const update = useMutation(api.trackers.update)
+  const toggle = async (showTopReactors: boolean) => {
+    try {
+      await update({ guildId, trackerId: tracker._id, showTopReactors })
+      toast.add({ title: showTopReactors ? "Showing top reactors" : "Not showing top reactors", type: "success" })
+    } catch (error) {
+      toast.add({ title: "Couldn't update", description: errorMessage(error), type: "error" })
+    }
+  }
+  const leaderboard = `/g/${guildId}/leaderboards?tracker=${encodeURIComponent(tracker.key)}&view=reactors`
+
+  return (
+    <Card variant="plain" id="top-reactors" className={SECTION_SCROLL_MARGIN}>
+      <CardHeader>
+        <CardTitle>Show top reactors</CardTitle>
+        <CardDescription>
+          Add a Top reactors tab to its leaderboard. It ranks who reacts with {reactionsText(tracker)} the most.
+        </CardDescription>
+        <CardAction>
+          <Switch
+            aria-label="Show top reactors"
+            checked={tracker.showTopReactors}
+            onCheckedChange={(on) => void toggle(on)}
+          />
+        </CardAction>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3 text-sm text-pretty text-muted-foreground">
+        <p className={tracker.showTopReactors ? "trim-t" : "trim-y"}>
+          Everyone who can see the leaderboard sees it, here, on the Server Hub and with /{tracker.key} in Discord.
+          Members who hide themselves from leaderboards stay hidden. Turning it on counts past reactions too.
+        </p>
+        {tracker.showTopReactors && (
+          <p className="trim-b">
+            {tracker.topReactorsCatchingUp ? (
+              <span className="inline-flex items-center gap-2">
+                <Spinner />
+                Counting past reactions. The Top reactors tab fills in as it goes.
+              </span>
+            ) : (
+              <>
+                See it on{" "}
+                <Link href={leaderboard} className={TEXT_LINK}>
+                  Leaderboards
+                </Link>
+                .
+              </>
+            )}
+          </p>
+        )}
+      </CardContent>
     </Card>
   )
 }

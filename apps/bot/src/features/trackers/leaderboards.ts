@@ -10,21 +10,32 @@ import type { GuildCommandSource, SlashCommand } from "../../core/types";
 import { watchTrackers, type LiveTracker } from "./live";
 import { PERIOD_CHOICES, medal, trackerLabel, type PeriodValue } from "./shared";
 
-/** One leaderboard command per enabled tracker: /kudos, /bans, ... */
+type View = "top" | "reactors";
+
+/**
+ * One leaderboard command per enabled tracker: /kudos, /bans, ... Reaction
+ * trackers that show top reactors get a `view` option too.
+ */
 function leaderboardCommand(tracker: LiveTracker): SlashCommand {
-  return {
-    data: new SlashCommandBuilder()
-      .setName(tracker.key)
-      .setDescription(`${trackerLabel(tracker)} leaderboard`.slice(0, 100))
-      .setContexts(InteractionContextType.Guild)
-      .addStringOption((o) =>
-        o
-          .setName("period")
-          .setDescription("Time period (default: all-time)")
-          .addChoices(...PERIOD_CHOICES),
-      ),
-    execute: (interaction) => showLeaderboard(interaction, tracker),
-  };
+  const data = new SlashCommandBuilder()
+    .setName(tracker.key)
+    .setDescription(`${trackerLabel(tracker)} leaderboard`.slice(0, 100))
+    .setContexts(InteractionContextType.Guild)
+    .addStringOption((o) =>
+      o
+        .setName("period")
+        .setDescription("Time period (default: all-time)")
+        .addChoices(...PERIOD_CHOICES),
+    );
+  if (tracker.showTopReactors) {
+    data.addStringOption((o) =>
+      o
+        .setName("view")
+        .setDescription("Who got the most, or who reacted the most (default: top)")
+        .addChoices({ name: "Top", value: "top" }, { name: "Top reactors", value: "reactors" }),
+    );
+  }
+  return { data, execute: (interaction) => showLeaderboard(interaction, tracker) };
 }
 
 async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached">, tracker: LiveTracker) {
@@ -36,11 +47,13 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
     tracker: tracker.key,
     period,
     limit: 10,
+    view: (interaction.options.getString("view") ?? "top") as View,
   });
-  // Opens the web leaderboard on this same tracker and period.
+  const reactors = board.view === "reactors";
+  // Opens the web leaderboard on this same tracker, period and view.
   const url =
     `${env.dashboardUrl}/hub/${interaction.guildId}` +
-    `?tracker=${encodeURIComponent(board.tracker.key)}&period=${period}`;
+    `?tracker=${encodeURIComponent(board.tracker.key)}&period=${period}${reactors ? "&view=reactors" : ""}`;
 
   // Trackers that count more than one emoji show which, and each person's breakdown.
   const emojis = board.tracker.emojis;
@@ -62,7 +75,9 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
   if (lines.join("\n").length > 3500) lines = rows(false);
   if (lines.length === 0) {
     lines.push(
-      tracker.kind === "phrase"
+      reactors
+        ? `Nobody has reacted with ${board.tracker.emojiDisplay} yet.`
+        : tracker.kind === "phrase"
         ? `Nobody has said ${tracker.phrases.map((p) => `"${p}"`).join(" or ")} yet.`
         : tracker.kind === "emojiUse"
           ? `Nobody yet. Use ${board.tracker.emojiDisplay} in a message to get started!`
@@ -78,9 +93,11 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
     .setTitle(`${board.tracker.emojiDisplay} ${board.tracker.name}`)
     .setDescription(
       [
+        ...(reactors ? ["-# Top reactors: who reacted the most"] : []),
+        ...(board.catchingUp ? ["-# Still counting reactions from before this was turned on."] : []),
         ...(board.tracker.description ? [`-# ${board.tracker.description}`] : []),
         ...(breakdown ? [`-# Counts ${emojis.map((e) => e.emojiDisplay).join(" ")}`] : []),
-        ...(board.tracker.description || breakdown ? [""] : []),
+        ...(reactors || board.tracker.description || breakdown ? [""] : []),
         ...lines,
       ].join("\n"),
     )

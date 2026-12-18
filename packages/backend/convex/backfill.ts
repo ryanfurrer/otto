@@ -42,6 +42,8 @@ import { fail, managerMutation, managerQuery } from "./lib/functions";
 import { isOwner, limit } from "./lib/limits";
 import { bucketsFor, type Bucket, vWeekStart } from "./lib/periods";
 import { phraseRegex } from "./lib/phrase";
+import { adjustReactorTotals, liveReactorRun } from "./lib/topReactors";
+import { adjustRows } from "./lib/boards";
 import {
   adjustTotals,
   countsEmoji,
@@ -430,6 +432,23 @@ export const record = internalMutation({
     // Live counting touches the same rows (an active member's all-time total),
     // so fewer, quicker writes mean fewer write conflicts with it.
     const deltas = new Map<string, { userId: string; bucket: Bucket; count: number; emojis: EmojiDeltas }>();
+    // The same for "Top reactors" rows, while the tracker shows them.
+    const reactorRun = trackerKind(tracker) === "reaction" ? (liveReactorRun(tracker) ?? undefined) : undefined;
+    const reactorTotals = new Map<string, { userId: string; bucket: Bucket; count: number; emojis: EmojiDeltas }>();
+    const addTo = (
+      rows: typeof deltas,
+      userId: string,
+      buckets: Bucket[],
+      emojis: string[],
+    ) => {
+      for (const bucket of buckets) {
+        const key = `${userId}|${bucket.period}|${bucket.bucket}`;
+        const row = rows.get(key) ?? { userId, bucket, count: 0, emojis: {} };
+        row.count++;
+        for (const emoji of emojis) row.emojis[emoji] = (row.emojis[emoji] ?? 0) + 1;
+        rows.set(key, row);
+      }
+    };
     for (const event of events) {
       const duplicate = await ctx.db
         .query("trackerEvents")
@@ -446,6 +465,7 @@ export const record = internalMutation({
             await ctx.db.patch(duplicate._id, { emojis: merged });
             const added = merged.filter((e) => !have.includes(e));
             await adjustTotals(ctx, job.guildId, tracker._id, duplicate.targetId, duplicate.buckets, 0, eachEmoji(added, 1));
+            await adjustReactorTotals(ctx, tracker, duplicate, 0, eachEmoji(added, 1));
           }
         }
         continue;
@@ -458,18 +478,17 @@ export const record = internalMutation({
         trackerId: tracker._id,
         ...event,
         buckets,
+        reactorRun,
       });
-      for (const bucket of buckets) {
-        const key = `${event.targetId}|${bucket.period}|${bucket.bucket}`;
-        const row = deltas.get(key) ?? { userId: event.targetId, bucket, count: 0, emojis: {} };
-        row.count++;
-        for (const emoji of emojis) row.emojis[emoji] = (row.emojis[emoji] ?? 0) + 1;
-        deltas.set(key, row);
-      }
+      addTo(deltas, event.targetId, buckets, emojis);
+      if (reactorRun !== undefined) addTo(reactorTotals, event.reactorId, buckets, emojis);
       added++;
     }
     for (const { userId, bucket, count, emojis } of deltas.values()) {
       await adjustTotals(ctx, job.guildId, tracker._id, userId, [bucket], count, emojis);
+    }
+    for (const { userId, bucket, count, emojis } of reactorTotals.values()) {
+      await adjustRows(ctx, "trackerReactorTotals", job.guildId, tracker._id, userId, [bucket], count, emojis);
     }
     // Only fill in people we haven't seen: the bot's live profiles have server nicknames.
     for (const profile of profiles) await upsertProfile(ctx, profile, { overwrite: false });

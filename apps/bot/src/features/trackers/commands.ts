@@ -143,6 +143,9 @@ const tracker: SlashCommand = {
         )
         .addBooleanOption((o) => o.setName("restricted").setDescription("Reaction trackers: only managers and chosen roles can use it"))
         .addBooleanOption((o) => o.setName("allow-self").setDescription("Reaction trackers: count reactions to your own messages"))
+        .addBooleanOption((o) =>
+          o.setName("show-top-reactors").setDescription("Reaction trackers: add a board of who reacts with them the most"),
+        )
         .addBooleanOption((o) => o.setName("enabled").setDescription("Turn counting on or off")),
     )
     .addSubcommand((s) =>
@@ -284,7 +287,8 @@ const tracker: SlashCommand = {
           (t.access === "everyone"
             ? "anyone can react"
             : `managers${t.roleIds.length ? " + " + t.roleIds.map((r) => `<@&${r}>`).join(" ") : " only"}`) +
-          (t.allowSelf ? ", self-reactions count" : "")) +
+          (t.allowSelf ? ", self-reactions count" : "") +
+          (t.showTopReactors ? ", shows top reactors" : "")) +
       channelsText(t) +
       (t.announce ? `, announces in <#${t.announce.channelId}>` : "") +
       (t.description ? `\n-# ${t.description}` : "");
@@ -343,6 +347,7 @@ const tracker: SlashCommand = {
           countReactions: interaction.options.getBoolean("count-reactions") ?? undefined,
           access: restricted === null ? undefined : restricted ? "roles" : "everyone",
           allowSelf: interaction.options.getBoolean("allow-self") ?? undefined,
+          showTopReactors: interaction.options.getBoolean("show-top-reactors") ?? undefined,
           enabled: interaction.options.getBoolean("enabled") ?? undefined,
         });
         return reply(`Updated ${describe(updated)}`);
