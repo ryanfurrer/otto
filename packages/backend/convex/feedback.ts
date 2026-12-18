@@ -22,9 +22,11 @@ import {
   commentBody,
   issueBody,
   issueTitle,
+  kindLabels,
   searchWords,
   vFeedbackWriteUp,
   type FeedbackWriteUp,
+  type LinearLabel,
 } from "./lib/feedbackIssue";
 import { botMutation, botQuery, fail, getDashboardDiscordId, getGuild } from "./lib/functions";
 import { optionalEnv } from "./lib/env";
@@ -39,7 +41,8 @@ export const FEEDBACK_LIMITS = {
 
 const DAY = 24 * 60 * 60 * 1000;
 
-const vKind = v.union(v.literal("idea"), v.literal("bug"), v.literal("other"));
+/** idea: something new. improvement: something that exists, made better. */
+const vKind = v.union(v.literal("idea"), v.literal("improvement"), v.literal("bug"), v.literal("other"));
 type Kind = Infer<typeof vKind>;
 const vQuote = v.object({ authorName: v.string(), content: v.string(), url: v.string() });
 /** `bot`: written by a bot. Those are left out, so Claude only reads what people said. */
@@ -279,8 +282,6 @@ async function linear<T>(apiKey: string, query: string, variables: Record<string
   return body.data;
 }
 
-type LinearLabel = { id: string; name: string };
-
 /** The team's labels (the first 250), or none if Linear won't say. */
 async function teamLabels(apiKey: string, teamId: string): Promise<LinearLabel[]> {
   const data = await linear<{ team: { labels: { nodes: LinearLabel[] } } }>(
@@ -289,18 +290,6 @@ async function teamLabels(apiKey: string, teamId: string): Promise<LinearLabel[]
     { teamId },
   );
   return data.team.labels.nodes;
-}
-
-/**
- * Label ids for the issue: the team's label named like the kind ("Bug", "Feature"/"Idea"),
- * plus LINEAR_EXTRA_LABEL (like "Test" on dev), if the team has them.
- */
-function kindLabels(labels: LinearLabel[], kind: Kind) {
-  const names = kind === "bug" ? ["bug"] : kind === "idea" ? ["feature", "idea", "feature request"] : ["feedback"];
-  const extra = optionalEnv("LINEAR_EXTRA_LABEL")?.toLowerCase();
-  const kindLabel = labels.find((l) => names.includes(l.name.toLowerCase()));
-  const extraLabel = extra ? labels.find((l) => l.name.toLowerCase() === extra) : undefined;
-  return [kindLabel?.id, extraLabel?.id].filter((id): id is string => !!id);
 }
 
 export const cachedLabel = internalQuery({
@@ -496,7 +485,7 @@ export const send = internalAction({
     }
     try {
       const labels = await teamLabels(apiKey, teamId).catch(() => []);
-      const labelIds = kindLabels(labels, feedback.kind);
+      const labelIds = kindLabels(labels, feedback.kind, optionalEnv("LINEAR_EXTRA_LABEL"));
       const areaId = writeUp ? await areaLabel(ctx, apiKey, teamId, writeUp.area, labels) : undefined;
       const input = {
         teamId,

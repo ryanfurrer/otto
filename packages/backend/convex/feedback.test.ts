@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { commentBody, issueBody, issueTitle, searchWords, type FeedbackWriteUp } from "./lib/feedbackIssue";
+import { commentBody, issueBody, issueTitle, kindLabels, searchWords, type FeedbackKind, type FeedbackWriteUp } from "./lib/feedbackIssue";
 import { DASHBOARD_WRITE_UPS_PER_DAY } from "./lib/limits";
 import { addGuild, newBackend, signIn } from "./test.setup";
 
@@ -29,14 +29,21 @@ const quote = { authorName: "Sam", content: "the board is empty again", url: "ht
 
 async function sendFeedback(
   t: Backend,
-  fields: { messageId?: string; withQuote?: boolean; context?: number; botEvery?: number; userId?: string } = {},
+  fields: {
+    messageId?: string;
+    withQuote?: boolean;
+    context?: number;
+    botEvery?: number;
+    userId?: string;
+    kind?: FeedbackKind;
+  } = {},
 ) {
   await t.mutation(api.feedback.submitFromBot, {
     secret: SECRET,
     guildId: "g1",
     userId: fields.userId ?? "42",
     userName: "Ryan",
-    kind: "bug",
+    kind: fields.kind ?? "bug",
     note: "leaderboard broke",
     messageId: fields.messageId,
     quote: fields.withQuote ? quote : undefined,
@@ -718,4 +725,45 @@ test("a retry uses the saved answer instead of asking again", async () => {
   expect(apis.searches).toHaveLength(0);
   expect(apis.matchRequests).toHaveLength(0);
   expect(apis.comments.map((c) => c.issueId)).toEqual([sameIssue.id]);
+});
+
+// ------------------------------------------------------------ Improvements (FB-90)
+
+const TEAM_LABELS = [
+  { id: "feature-label", name: "Feature" },
+  { id: "improvement-label", name: "Improvement" },
+  { id: "bug-label", name: "Bug" },
+  { id: "feedback-label", name: "Feedback" },
+  { id: "test-label", name: "Test" },
+];
+
+test("each kind maps to its own team label, plus the extra label", () => {
+  expect(kindLabels(TEAM_LABELS, "idea")).toEqual(["feature-label"]);
+  expect(kindLabels(TEAM_LABELS, "improvement")).toEqual(["improvement-label"]);
+  expect(kindLabels(TEAM_LABELS, "bug")).toEqual(["bug-label"]);
+  expect(kindLabels(TEAM_LABELS, "other")).toEqual(["feedback-label"]);
+  expect(kindLabels(TEAM_LABELS, "improvement", "test")).toEqual(["improvement-label", "test-label"]);
+  // A team that calls it "Enhancement" still gets it; one with neither gets no kind label.
+  expect(kindLabels([{ id: "e", name: "Enhancement" }], "improvement")).toEqual(["e"]);
+  expect(kindLabels([{ id: "f", name: "Feature" }], "improvement")).toEqual([]);
+});
+
+test("an improvement from Discord is filed with the Improvement label", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  const f = await sendFeedback(t, { kind: "improvement" });
+  expect(f.kind).toBe("improvement");
+  linearEnv();
+  const apis = fakeApis("ok", { labels: TEAM_LABELS });
+  await t.action(internal.feedback.send, { id: f._id });
+  expect(apis.created[0].labelIds?.[0]).toBe("improvement-label");
+  expect(apis.created[0].description).toContain("**Improvement** from Ryan");
+});
+
+test("the dashboard takes improvements too", async () => {
+  const t = newBackend();
+  const { as } = await signIn(t);
+  await as.mutation(api.feedback.submitFromDashboard, { kind: "improvement", note: "faster leaderboards" });
+  const rows = await t.run((ctx) => ctx.db.query("feedback").collect());
+  expect(rows).toMatchObject([{ kind: "improvement", source: "dashboard", note: "faster leaderboards" }]);
 });

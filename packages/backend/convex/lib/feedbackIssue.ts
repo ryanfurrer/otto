@@ -5,9 +5,37 @@
  */
 import { v, type Infer } from "convex/values";
 
-export type FeedbackKind = "idea" | "bug" | "other";
+export type FeedbackKind = "idea" | "improvement" | "bug" | "other";
 
-export const KIND_LABEL: Record<FeedbackKind, string> = { idea: "Idea", bug: "Bug", other: "Feedback" };
+export const KIND_LABEL: Record<FeedbackKind, string> = {
+  idea: "Idea",
+  improvement: "Improvement",
+  bug: "Bug",
+  other: "Feedback",
+};
+
+/** The team label names each kind files under in Linear, first match wins. Lowercase. */
+export const KIND_LABEL_NAMES: Record<FeedbackKind, string[]> = {
+  idea: ["feature", "idea", "feature request"],
+  improvement: ["improvement", "enhancement"],
+  bug: ["bug"],
+  other: ["feedback"],
+};
+
+export type LinearLabel = { id: string; name: string };
+
+/**
+ * Label ids for the issue: the team's label named like the kind ("Bug", "Feature"/"Idea",
+ * "Improvement"), plus `extra` (LINEAR_EXTRA_LABEL, like "Test" on dev), if the team has them.
+ */
+export function kindLabels(labels: LinearLabel[], kind: FeedbackKind, extra?: string) {
+  const names = KIND_LABEL_NAMES[kind];
+  const kindLabel = names
+    .map((name) => labels.find((l) => l.name.toLowerCase() === name))
+    .find((l) => l !== undefined);
+  const extraLabel = extra ? labels.find((l) => l.name.toLowerCase() === extra.toLowerCase()) : undefined;
+  return [kindLabel?.id, extraLabel?.id].filter((id): id is string => !!id);
+}
 
 /** The parts of Otto a write-up can point at. */
 export const FEEDBACK_AREAS = [
