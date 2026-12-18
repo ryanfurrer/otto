@@ -417,7 +417,7 @@ function MenuPicture({ actions }: { actions: RowAction[] }) {
   return (
     <div
       aria-hidden="true"
-      className="absolute end-0 top-full z-20 mt-1 w-max min-w-44 max-md:end-4 rounded-2xl bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/5 dark:ring-foreground/10"
+      className="absolute end-0 top-full z-20 mt-1 w-max min-w-44 rounded-2xl bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/5 max-md:end-4 dark:ring-foreground/10"
     >
       {menuOrder(actions).map((action, index) => (
         <div
@@ -638,8 +638,8 @@ function Phones() {
         <li>The name and one-line descriptions (an email, a saved reply&apos;s text) cut off with an ellipsis.</li>
         <li>Longer text, like a summary&apos;s schedule or a saved message, wraps onto more lines.</li>
         <li>
-          A saved message&apos;s avatar moves into the name&apos;s line, as on the Saved page today, so the message
-          gets the width. It&apos;s the one thing that changes, below the <code>sm</code> breakpoint.
+          A saved message&apos;s avatar moves into the name&apos;s line, as on the Saved page today, so the message gets
+          the width. It&apos;s the one thing that changes, below the <code>sm</code> breakpoint.
         </li>
         <li>
           Staff People is the tightest row: the role picker and ⋯ leave about 120px for the name and email. Both cut
