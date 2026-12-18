@@ -23,7 +23,7 @@ const KINDS = [
   { key: "feature", title: "Features", description: "Things Otto did, however they were started." },
   { key: "command", title: "Slash commands", description: "Tracker commands are counted together." },
   { key: "app", title: "Apps menu", description: "Right-click a message, then Apps." },
-  { key: "mention", title: "@Otto", description: "Messages that mention Otto." },
+  { key: "mention", title: "@Otto", description: "Messages that mention Otto or reply to it." },
 ] as const
 
 function kindOf(feature: string) {
@@ -36,7 +36,11 @@ function labelOf(feature: string) {
   const name = rest.join(":")
   if (prefix === "command") return name === "tracker" ? "Tracker commands" : name
   if (prefix === "app") return name
-  if (prefix === "mention") return name === "other" ? "@Otto (anything else)" : `@Otto ${name}`
+  if (prefix === "mention") {
+    if (name === "other") return "@Otto (anything else)"
+    if (name === "reply") return "Replies to Otto (anything else)"
+    return `@Otto ${name}`
+  }
   return featureLabel(feature)
 }
 
