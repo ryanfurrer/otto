@@ -3,6 +3,7 @@ import Image from "next/image"
 import { Download04Icon } from "@hugeicons/core-free-icons"
 import { cn } from "cn"
 
+import { CopyButton } from "@/components/app/copy-button"
 import { Button } from "@/components/ui/button"
 import { Icon } from "@/components/ui/icon"
 import { SITE } from "@/lib/site"
@@ -11,6 +12,8 @@ import { BrandSection } from "../parts"
 
 type Asset = {
   name: string
+  /** The name inside a sentence, like "the logo". */
+  called: string
   file: string
   /** Where it's served, when it isn't public/brand/. */
   src?: string
@@ -21,11 +24,14 @@ type Asset = {
   preview: number
   /** The artwork has a transparent background, so the preview shows a checkerboard behind it. */
   transparent?: boolean
+  /** The PNG that Copy puts on the clipboard, when the file isn't one (the clipboard only takes PNGs). */
+  copySrc?: string
 }
 
 const ASSETS: Asset[] = [
   {
     name: "Logo",
+    called: "the logo",
     file: "otto-logo.png",
     // The same file the site uses as its logo, so there's only one copy.
     src: "/otto-logo.png",
@@ -36,6 +42,7 @@ const ASSETS: Asset[] = [
   },
   {
     name: "Discord avatar",
+    called: "the Discord avatar",
     file: "otto-discord-avatar.png",
     format: "1024 × 1024 PNG",
     use: `${SITE.name}'s profile picture in Discord, on its dark background. Discord crops it to a circle.`,
@@ -43,6 +50,7 @@ const ASSETS: Asset[] = [
   },
   {
     name: "App icon",
+    called: "the app icon",
     file: "apple-touch-icon.png",
     format: "180 × 180 PNG",
     use: "Home screen icon on phones and tablets.",
@@ -50,15 +58,23 @@ const ASSETS: Asset[] = [
   },
   {
     name: "Favicon",
+    called: "the favicon",
     file: "favicon.ico",
     format: "ICO with 16, 32, 48 and 64px",
     use: "Browser tabs and bookmarks.",
     preview: 32,
     transparent: true,
+    copySrc: "/brand/favicon-64x64.png",
   },
 ]
 
 const FAVICON_PNGS = [16, 32, 48, 64]
+
+const WORDS = [
+  { label: "Name", text: SITE.name },
+  { label: "One line", text: SITE.tagline },
+  { label: "Headline", text: "The friendly bot that celebrates your community." },
+]
 
 const CHECKERBOARD =
   "bg-[repeating-conic-gradient(var(--color-muted)_0_25%,transparent_0_50%)] bg-size-[16px_16px] bg-background"
@@ -114,10 +130,15 @@ export default function BrandAssets() {
                 <p className="trim-y text-xs text-muted-foreground">{asset.format}</p>
                 <p className="trim-y text-sm text-pretty text-muted-foreground">{asset.use}</p>
               </div>
-              <div>
+              <div className="flex flex-wrap gap-2">
                 <Download file={asset.file} src={asset.src}>
                   Download
                 </Download>
+                <CopyButton
+                  content={{ image: asset.copySrc ?? asset.src ?? `/brand/${asset.file}` }}
+                  label={`Copy ${asset.called} image`}
+                  toast={{ title: `Copied ${asset.called}`, description: "Ready to paste as a PNG." }}
+                />
               </div>
             </div>
           ))}
@@ -148,20 +169,21 @@ export default function BrandAssets() {
 
       <BrandSection id="words" title="Name and description" description="Copy these as they are.">
         <dl className="flex flex-col gap-6 text-sm">
-          <div className="flex flex-col gap-3">
-            <dt className="trim-y font-medium">Name</dt>
-            <dd className="trim-y text-muted-foreground">{SITE.name}</dd>
-          </div>
-          <div className="flex flex-col gap-3">
-            <dt className="trim-y font-medium">One line</dt>
-            <dd className="max-w-prose trim-y text-pretty text-muted-foreground">{SITE.tagline}</dd>
-          </div>
-          <div className="flex flex-col gap-3">
-            <dt className="trim-y font-medium">Headline</dt>
-            <dd className="max-w-prose trim-y text-pretty text-muted-foreground">
-              The friendly bot that celebrates your community.
-            </dd>
-          </div>
+          {WORDS.map((words) => (
+            <div key={words.label} className="flex flex-col gap-3">
+              <dt className="flex items-center gap-2">
+                <span className="trim-y font-medium">{words.label}</span>
+                <CopyButton
+                  iconOnly
+                  size="xs"
+                  content={words.text}
+                  label={`Copy the ${words.label.toLowerCase()}`}
+                  toast={{ title: `Copied the ${words.label.toLowerCase()}`, description: words.text }}
+                />
+              </dt>
+              <dd className="max-w-prose trim-y text-pretty text-muted-foreground">{words.text}</dd>
+            </div>
+          ))}
         </dl>
       </BrandSection>
     </>

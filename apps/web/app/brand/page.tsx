@@ -1,9 +1,11 @@
 import Image from "next/image"
 import { cn } from "cn"
 
+import { CopyValue } from "@/components/app/copy-button"
 import { SITE } from "@/lib/site"
 
 import { BrandSection, Rule, SpecimenLabel } from "./parts"
+import { Swatch } from "./swatch"
 
 /** The production artwork, whatever the environment, so the guide always shows the real logo. */
 /** The real logo, even in `next dev` (where BRAND.logo is the test bot's). */
@@ -162,13 +164,15 @@ export default function BrandGuide() {
       <BrandSection
         id="colors"
         title="Colors"
-        description={`${SITE.name}'s own colors, from the artwork. Use them for art, banners and promotion. The dashboard uses a quiet neutral scale instead, so people's emoji and server art stand out (see the Design system).`}
+        description={`${SITE.name}'s own colors, from the artwork. Use them for art, banners and promotion. The dashboard uses a quiet neutral scale instead, so people's emoji and server art stand out (see the Design system). Click or tap a color to copy its hex.`}
       >
         <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-5">
           {MASCOT_COLORS.map((color) => (
             <div key={color.name} className="flex flex-col gap-3">
-              <div
-                className="aspect-[4/3] rounded-2xl inset-ring inset-ring-black/10 dark:inset-ring-white/10"
+              <Swatch
+                name={color.name}
+                hex={color.hex}
+                className="aspect-[4/3] inset-ring inset-ring-black/10 dark:inset-ring-white/10"
                 style={{ backgroundColor: color.hex }}
               />
               <div className="flex items-baseline justify-between gap-2">
@@ -190,14 +194,14 @@ export default function BrandGuide() {
           <div className="flex flex-col gap-4">
             <p className="trim-y text-6xl font-semibold tracking-tight">Aa</p>
             <div className="flex flex-col gap-3">
-              <p className="trim-y text-sm font-medium">Geist</p>
+              <CopyValue value="Geist" className="text-sm font-medium" />
               <p className="trim-y text-sm text-muted-foreground">Regular, Medium, Semibold</p>
             </div>
           </div>
           <div className="flex flex-col gap-4">
             <p className="trim-y font-mono text-6xl tracking-tight">/kudos</p>
             <div className="flex flex-col gap-3">
-              <p className="trim-y text-sm font-medium">Geist Mono</p>
+              <CopyValue value="Geist Mono" className="text-sm font-medium" />
               <p className="trim-y text-sm text-muted-foreground">Slash commands, keys and IDs</p>
             </div>
           </div>

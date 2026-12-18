@@ -66,6 +66,10 @@ async function upsertGuild(
     .withIndex("by_guildId", (q) => q.eq("guildId", info.guildId))
     .unique();
   if (existing) {
+    if (existing.name !== info.name) {
+      // Saved messages search by server name: rewrite theirs, in batches.
+      await ctx.scheduler.runAfter(0, internal.saved.fillGuildSearchText, { guildId: info.guildId });
+    }
     await ctx.db.patch(existing._id, {
       name: info.name,
       iconUrl: info.iconUrl,
