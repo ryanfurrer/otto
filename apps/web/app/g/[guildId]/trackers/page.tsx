@@ -14,6 +14,7 @@ import { ROW_ACTIONS_BELOW_ON_PHONES } from "@/components/app/row-actions"
 import { EmojiField, EmojiGlyph } from "@/components/app/emoji"
 import { phraseList, trackerLabel } from "@/components/app/leaderboard-view"
 import { useGuild } from "@/components/app/guild-context"
+import { atLimit, ListLimitFooter } from "@/components/app/list-limit"
 import { JobStatus, type Tracker } from "@/components/app/trackers/backfill"
 import { UnreadableChannels } from "@/components/app/trackers/fields"
 import { Badge } from "@/components/ui/badge"
@@ -45,8 +46,12 @@ export default function TrackersPage() {
   const trackers = useQuery(api.trackers.list, { guildId })
   const jobs = useQuery(api.backfill.latest, { guildId })
   const settings = useQuery(api.guilds.getSettings, { guildId })
+  const limits = useQuery(api.guilds.listLimits, { guildId })
   const update = useMutation(api.trackers.update)
+  const full = !!trackers && atLimit(trackers.length, limits?.trackers)
   const [newOpen, setNewOpen] = useNewFromUrl()
+  // Asked for a new one (from the command palette) at the limit: don't open it later by surprise.
+  if (newOpen && full) setNewOpen(false)
 
   const toggle = async (tracker: Tracker, enabled: boolean) => {
     try {
@@ -82,7 +87,7 @@ export default function TrackersPage() {
           open={newOpen}
           onOpenChange={setNewOpen}
           trigger={
-            <Button>
+            <Button disabled={full}>
               <Icon icon={Add01Icon} data-icon="inline-start" />
               New tracker
             </Button>
@@ -111,73 +116,76 @@ export default function TrackersPage() {
           </EmptyContent>
         </Empty>
       ) : (
-        <ItemGroup>
-          {trackers.map((tracker) => {
-            const href = `/g/${guildId}/trackers/${encodeURIComponent(tracker.key)}`
-            return (
-              <Item key={tracker._id} variant="outline">
-                <ItemMedia>
-                  <EmojiGlyph display={tracker.emojiDisplay} imageUrl={tracker.emojiImageUrl} className="size-5" />
-                </ItemMedia>
-                <ItemContent>
-                  <ItemTitle>
-                    <Link href={href} className="hover:underline hover:underline-offset-4">
-                      {tracker.name}
-                    </Link>
-                    <Badge variant="secondary" className="font-mono">
-                      /{tracker.key}
-                    </Badge>
-                    {!tracker.enabled && <Badge variant="outline">Off</Badge>}
-                  </ItemTitle>
-                  {tracker.description && <p className="text-sm">{tracker.description}</p>}
-                  <ItemDescription>
-                    {tracker.kind === "phrase"
-                      ? `Counts messages that say ${phraseList(tracker.phrases)}`
-                      : tracker.access === "everyone"
-                        ? "Anyone can react"
-                        : tracker.roleIds.length
-                          ? `Managers and ${tracker.roleIds.map(roleName).join(", ")}`
-                          : "Bot managers only"}
-                    {tracker.channelMode !== "all" && (
-                      <>
-                        . {tracker.channelMode === "only" ? "Only in" : "Everywhere except"}{" "}
-                        {tracker.channelIds.map(channelName).join(", ")}
-                      </>
+        <>
+          <ItemGroup>
+            {trackers.map((tracker) => {
+              const href = `/g/${guildId}/trackers/${encodeURIComponent(tracker.key)}`
+              return (
+                <Item key={tracker._id} variant="outline">
+                  <ItemMedia>
+                    <EmojiGlyph display={tracker.emojiDisplay} imageUrl={tracker.emojiImageUrl} className="size-5" />
+                  </ItemMedia>
+                  <ItemContent>
+                    <ItemTitle>
+                      <Link href={href} className="hover:underline hover:underline-offset-4">
+                        {tracker.name}
+                      </Link>
+                      <Badge variant="secondary" className="font-mono">
+                        /{tracker.key}
+                      </Badge>
+                      {!tracker.enabled && <Badge variant="outline">Off</Badge>}
+                    </ItemTitle>
+                    {tracker.description && <p className="text-sm">{tracker.description}</p>}
+                    <ItemDescription>
+                      {tracker.kind === "phrase"
+                        ? `Counts messages that say ${phraseList(tracker.phrases)}`
+                        : tracker.access === "everyone"
+                          ? "Anyone can react"
+                          : tracker.roleIds.length
+                            ? `Managers and ${tracker.roleIds.map(roleName).join(", ")}`
+                            : "Bot managers only"}
+                      {tracker.channelMode !== "all" && (
+                        <>
+                          . {tracker.channelMode === "only" ? "Only in" : "Everywhere except"}{" "}
+                          {tracker.channelIds.map(channelName).join(", ")}
+                        </>
+                      )}
+                      {tracker.announce && <>. Announces in {channelName(tracker.announce.channelId)}</>}
+                    </ItemDescription>
+                    {tracker.announceError && (
+                      <p className="flex items-start gap-1.5 text-sm text-warning">
+                        <Icon icon={Alert02Icon} className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                        {tracker.announceError}
+                      </p>
                     )}
-                    {tracker.announce && <>. Announces in {channelName(tracker.announce.channelId)}</>}
-                  </ItemDescription>
-                  {tracker.announceError && (
-                    <p className="flex items-start gap-1.5 text-sm text-warning">
-                      <Icon icon={Alert02Icon} className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                      {tracker.announceError}
-                    </p>
-                  )}
-                  <JobStatus job={jobs?.find((j) => j.trackerId === tracker._id)} />
-                </ItemContent>
-                <ItemActions className={ROW_ACTIONS_BELOW_ON_PHONES}>
-                  {settings && (
-                    <CopyLeaderboardLink
-                      guildId={guildId}
-                      guildName={settings.name}
-                      visibility={settings.leaderboardVisibility}
-                      canManage
-                      tracker={tracker.key}
+                    <JobStatus job={jobs?.find((j) => j.trackerId === tracker._id)} />
+                  </ItemContent>
+                  <ItemActions className={ROW_ACTIONS_BELOW_ON_PHONES}>
+                    {settings && (
+                      <CopyLeaderboardLink
+                        guildId={guildId}
+                        guildName={settings.name}
+                        visibility={settings.leaderboardVisibility}
+                        canManage
+                        tracker={tracker.key}
+                      />
+                    )}
+                    <Switch
+                      checked={tracker.enabled}
+                      onCheckedChange={(checked) => void toggle(tracker, checked)}
+                      aria-label={tracker.name}
                     />
-                  )}
-                  <Switch
-                    checked={tracker.enabled}
-                    onCheckedChange={(checked) => void toggle(tracker, checked)}
-                    aria-label={tracker.name}
-                  />
-                  <Button variant="outline" render={<Link href={href} />}>
-                    Manage
-                    <Icon icon={ArrowRight01Icon} data-icon="inline-end" />
-                  </Button>
-                </ItemActions>
-              </Item>
-            )
-          })}
-        </ItemGroup>
+                    <Button variant="outline" render={<Link href={href} />}>
+                      Manage
+                      <Icon icon={ArrowRight01Icon} data-icon="inline-end" />
+                    </Button>
+                  </ItemActions>
+                </Item>
+              )
+            })}
+          </ItemGroup>
+          <ListLimitFooter count={trackers.length} max={limits?.trackers} things="trackers" />
+        </>
       )}
     </div>
   )

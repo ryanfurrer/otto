@@ -49,11 +49,8 @@ export default function MemberHome() {
 
   return (
     <>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-xl font-medium">Your servers</h2>
-          <p className="text-sm text-muted-foreground">Where you rank on each server&apos;s leaderboards.</p>
-        </div>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <p className="max-w-prose text-sm text-muted-foreground">Where you rank on each server&apos;s leaderboards.</p>
         <Tabs value={period} onValueChange={(value) => setPeriod(value as Period)}>
           <TabsList aria-label="Period">
             {PERIODS.map((p) => (

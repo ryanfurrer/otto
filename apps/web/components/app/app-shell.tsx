@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { createPortal } from "react-dom"
 import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -42,6 +43,18 @@ export type NavItem = {
 }
 export type NavGroup = { label: string | null; items: NavItem[] }
 
+const PageBarSlot = React.createContext<HTMLElement | null>(null)
+
+/**
+ * A full-width bar under the top bar, like a page's section tabs. It sticks to
+ * the top of the window as the page scrolls. Give it its own side padding
+ * (`px-4 md:px-6`, the same as the page's) and a bottom border.
+ */
+export function PageBar({ children }: { children: React.ReactNode }) {
+  const slot = React.useContext(PageBarSlot)
+  return slot ? createPortal(children, slot) : null
+}
+
 /**
  * The frame every dashboard page shares: the sidebar (Admin / Member tabs, the
  * server switcher and Search on top, the page's links, Otto's logo at the
@@ -80,6 +93,7 @@ export function AppShell({
   useMode(mode)
   useRememberPlace(place)
   const { isAuthenticated, isLoading } = useConvexAuth()
+  const [barSlot, setBarSlot] = React.useState<HTMLDivElement | null>(null)
   // The logo goes to the home of the mode you're in, not the landing page. Signed out (a public Server
   // Hub), there's no home of your own, so it goes to the landing page.
   const home =
@@ -115,7 +129,10 @@ export function AppShell({
                 {isAuthenticated ? <UserMenu /> : !isLoading && <SignInMenu here />}
               </div>
             </header>
-            <main className="flex flex-1 flex-col gap-6 p-4 md:p-6">{children}</main>
+            <div ref={setBarSlot} className="sticky top-0 z-10" />
+            <main className="flex flex-1 flex-col gap-6 p-4 md:p-6">
+              <PageBarSlot.Provider value={barSlot}>{children}</PageBarSlot.Provider>
+            </main>
           </SidebarInset>
         </SidebarProvider>
       </CommandPalette>

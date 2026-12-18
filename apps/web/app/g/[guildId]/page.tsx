@@ -14,6 +14,7 @@ import {
 } from "@hugeicons/core-free-icons"
 
 import { EmojiGlyph } from "@/components/app/emoji"
+import { GHOST_BLEED } from "@/components/app/ghost-bleed"
 import { MoreLink, TEXT_LINK } from "@/components/app/links"
 import { ManageTopReactions } from "@/components/app/top-reactions"
 import { UserAvatar } from "@/components/app/guild-avatar"
@@ -48,7 +49,7 @@ export default function OverviewPage() {
 
   const base = `/g/${guildId}`
   return (
-    <div className="flex max-w-5xl flex-col gap-8">
+    <div className="flex max-w-5xl flex-col gap-10">
       <RestoreDataNotice />
       <Suggestions data={data} base={base} />
 
@@ -84,7 +85,7 @@ export default function OverviewPage() {
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      className="-my-1 -me-[calc(--spacing(1.5)+--spacing(4)/3)]"
+                      className={GHOST_BLEED.iconSmEnd}
                       aria-label={`${tracker.name} leaderboard`}
                       render={
                         <Link href={`${base}/leaderboards?tracker=${encodeURIComponent(tracker.key)}&period=week`} />
