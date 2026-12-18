@@ -104,6 +104,8 @@ export function MatchFields({
   // The tester uses the pattern only once it's valid, so a half-typed one doesn't hide the phrases' result.
   const pattern = value.pattern.trim() && !patternError ? value.pattern.trim() : null
   const ready = value.phrases.length > 0 || pattern !== null
+  // A pattern that's typed but can't be used: the tester says so, rather than quietly leaving it out.
+  const patternSkipped = patternError !== null
   const counts = (text: string) => matchesTracker(text, { phrases: value.phrases, pattern, matchCase: value.matchCase })
 
   return (
@@ -173,7 +175,7 @@ export function MatchFields({
           placeholder="\bclank(a|er)s?\b"
         />
         {patternError ? (
-          <FieldError>{patternError}</FieldError>
+          <FieldError className="text-pretty">{patternError}</FieldError>
         ) : (
           <FieldDescription>
             A regular expression, for spellings and plurals the phrases don&apos;t cover. A message counts once if it
@@ -196,6 +198,8 @@ export function MatchFields({
       <TestMessages
         idPrefix={idPrefix}
         ready={ready}
+        patternSkipped={patternSkipped}
+        hasPhrases={value.phrases.length > 0}
         counts={counts}
         value={value.testMessages}
         onChange={(testMessages) => onChange({ ...value, testMessages })}
@@ -208,16 +212,22 @@ export function MatchFields({
  * Try a message as you type it, and keep it as a test message with whether it
  * should count. Saved ones are tried again on every change to the phrases,
  * pattern or match case, and pass or fail. Build with AI adds its examples here.
+ * While the pattern can't be used, it says the messages are checked against
+ * the phrases only.
  */
 function TestMessages({
   idPrefix,
   ready,
+  patternSkipped,
+  hasPhrases,
   counts,
   value,
   onChange,
 }: {
   idPrefix: string
   ready: boolean
+  patternSkipped: boolean
+  hasPhrases: boolean
   counts: (text: string) => boolean
   value: TestMessage[]
   onChange: (value: TestMessage[]) => void
@@ -269,6 +279,13 @@ function TestMessages({
         Save one with whether it should count, and it&apos;s checked again whenever you change the phrases or pattern.
         Build with AI adds its examples here. Up to {MAX_TEST_MESSAGES}.
       </FieldDescription>
+      {patternSkipped && (
+        <p className="text-sm text-pretty text-muted-foreground">
+          {hasPhrases
+            ? "Checked against phrases only. Fix the pattern to test it."
+            : "Fix the pattern to test messages."}
+        </p>
+      )}
       {value.length > 0 && (
         <>
           <ul className="flex flex-col gap-3 text-sm" aria-label="Test messages">
