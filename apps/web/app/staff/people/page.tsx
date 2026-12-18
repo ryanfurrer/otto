@@ -9,6 +9,7 @@ import { Add01Icon, Copy01Icon, Delete02Icon, Key01Icon } from "@hugeicons/core-
 
 import { UserAvatar } from "@/components/app/guild-avatar"
 import { RowActions } from "@/components/app/row-actions"
+import { ROLE_HELP, ROLE_LABELS, type GivenRole } from "@/components/app/staff-role"
 import { StaffSetUpCard } from "@/components/app/staff-setup"
 import {
   AlertDialog,
@@ -34,6 +35,8 @@ import {
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
+import { SegmentedControl } from "@/components/ui/segmented-control"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
@@ -41,7 +44,7 @@ import { errorMessage } from "@/lib/errors"
 
 type Person = FunctionReturnType<typeof api.staff.people>["people"][number]
 
-/** Who's on Otto's staff. Only the owner adds and removes people. */
+/** Who's on Otto's staff, and each one's role. Only the owner adds and removes people and changes roles. */
 export default function StaffPeoplePage() {
   const data = useQuery(api.staff.people)
   const status = useQuery(api.staff.status)
@@ -55,7 +58,8 @@ export default function StaffPeoplePage() {
     <div className="flex flex-col gap-10">
       <div className="flex flex-col gap-6">
         <p className="max-w-prose text-sm text-muted-foreground">
-          Staff can change limits and see usage. Only the owner adds and removes staff, and only the owner skips limits.
+          Viewers see everything in the staff area and change nothing. Admins also change limits and retry feedback.
+          Only the owner adds and removes staff, changes roles, picks AI models and skips limits.
         </p>
         <ItemGroup>
           {data.people.map((person) => (
@@ -83,6 +87,7 @@ function PersonRow({
 }) {
   const newCode = useMutation(api.staff.newSetupCode)
   const remove = useMutation(api.staff.remove)
+  const setRole = useMutation(api.staff.setRole)
   const [removing, setRemoving] = React.useState(false)
   const expired = person.codeExpiresAt !== null && person.codeExpiresAt < now
 
@@ -95,6 +100,19 @@ function PersonRow({
     }
   }
 
+  const changeRole = async (role: GivenRole) => {
+    if (role === person.role) return
+    try {
+      await setRole({ staffId: person.staffId, role })
+      toast.add({ title: "Saved", type: "success" })
+    } catch (error) {
+      toast.add({ title: "Couldn't change their role", description: errorMessage(error), type: "error" })
+    }
+  }
+  const details = [person.email, person.username && (person.email ? `(@${person.username})` : `@${person.username}`)]
+    .filter(Boolean)
+    .join(" ")
+
   return (
     <Item variant="outline">
       <ItemMedia>
@@ -103,17 +121,18 @@ function PersonRow({
       <ItemContent className="min-w-0">
         <ItemTitle>
           <span className="truncate">{person.invited ? `@${person.name}` : person.name}</span>
-          {person.isOwner && <Badge variant="secondary">Owner</Badge>}
+          {person.isOwner ? (
+            <Badge variant="secondary">Owner</Badge>
+          ) : (
+            !person.canChangeRole && <Badge variant="outline">{ROLE_LABELS[person.role]}</Badge>
+          )}
           {!person.ready && (
             <Badge variant={expired ? "warning" : person.invited ? "info" : "outline"}>
               {expired ? "Code expired" : person.invited ? "Invited" : "Not set up yet"}
             </Badge>
           )}
         </ItemTitle>
-        <ItemDescription className="truncate">
-          {person.email}
-          {person.username && ` (@${person.username})`}
-        </ItemDescription>
+        {details && <ItemDescription className="truncate">{details}</ItemDescription>}
       </ItemContent>
       {canEdit && !person.isOwner && (
         <>
@@ -122,7 +141,9 @@ function PersonRow({
               { label: "New setup code", icon: Key01Icon, onSelect: () => void makeCode() },
               { label: "Remove", icon: Delete02Icon, onSelect: () => setRemoving(true), destructive: true },
             ]}
-          />
+          >
+            {person.canChangeRole && <RolePicker name={person.name} role={person.role} onChange={changeRole} />}
+          </RowActions>
           <AlertDialog open={removing} onOpenChange={setRemoving}>
             <AlertDialogContent>
               <AlertDialogHeader>
@@ -155,10 +176,42 @@ function PersonRow({
   )
 }
 
+const ROLE_ITEMS = (["viewer", "admin"] as const).map((role) => ({ value: role, label: ROLE_LABELS[role] }))
+
+/** A staff member's role, saved the moment it changes. Last in the row, like a list's on/off switch. */
+function RolePicker({
+  name,
+  role,
+  onChange,
+}: {
+  name: string
+  role: Person["role"]
+  onChange: (role: GivenRole) => void
+}) {
+  return (
+    <Select items={ROLE_ITEMS} value={role} onValueChange={(next) => onChange(next as GivenRole)}>
+      <SelectTrigger aria-label={`${name}'s role`} className="ms-2 w-28">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectGroup>
+          {ROLE_ITEMS.map((item) => (
+            <SelectItem key={item.value} value={item.value}>
+              {item.label}
+            </SelectItem>
+          ))}
+        </SelectGroup>
+      </SelectContent>
+    </Select>
+  )
+}
+
 function AddStaff({ onCode }: { onCode: (code: { code: string; name: string }) => void }) {
   const add = useMutation(api.staff.add)
   const [who, setWho] = React.useState("")
   const [email, setEmail] = React.useState("")
+  // Admin is what every staff member could do before roles.
+  const [role, setRole] = React.useState<GivenRole>("admin")
   const [pending, setPending] = React.useState(false)
 
   return (
@@ -175,10 +228,11 @@ function AddStaff({ onCode }: { onCode: (code: { code: string; name: string }) =
             event.preventDefault()
             setPending(true)
             try {
-              const { code } = await add({ who, email })
+              const { code } = await add({ who, email, role })
               onCode({ code, name: who.trim().replace(/^@/, "") })
               setWho("")
               setEmail("")
+              setRole("admin")
             } catch (error) {
               toast.add({ title: "Couldn't add them", description: errorMessage(error), type: "error" })
             } finally {
@@ -212,6 +266,17 @@ function AddStaff({ onCode }: { onCode: (code: { code: string; name: string }) =
                 <FieldDescription>They sign in with this.</FieldDescription>
               </Field>
             </div>
+            <Field>
+              <FieldLabel id="add-role-label">Role</FieldLabel>
+              <SegmentedControl
+                aria-labelledby="add-role-label"
+                value={role}
+                onValueChange={setRole}
+                disabled={pending}
+                options={ROLE_ITEMS}
+              />
+              <FieldDescription>{ROLE_HELP[role]} You can change it later.</FieldDescription>
+            </Field>
             <Button type="submit" className="w-fit" disabled={pending}>
               {pending ? <Spinner data-icon="inline-start" /> : <Icon icon={Add01Icon} data-icon="inline-start" />}
               Add and make a setup code

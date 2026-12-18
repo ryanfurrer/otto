@@ -22,6 +22,9 @@ const ACTIONS: Record<string, string> = {
   "staff.remove": "Removed staff",
   "staff.code": "Made a new setup code",
   "staff.setup": "Set up sign-in",
+  "staff.role": "Changed a role",
+  "ai.model": "Changed an AI model",
+  "ai.budget": "Changed the AI budget",
 }
 
 /** Everything changed in the staff area, newest first, 25 to a page. Same shape as a server's audit log. */

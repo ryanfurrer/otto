@@ -177,6 +177,21 @@ Toasts (`toast.add`):
 | Removed or deleted | "Removed *name*" or "Deleted *name*" |
 | Failed | "Couldn't *verb*", with the error as the description |
 
+## Things someone's role can't change
+
+When a role can see a setting but not change it (a staff viewer on Limits, anyone but the
+owner on AI models):
+- The control stays where it is, turned off, so the page reads the same for everyone.
+- Wrap it in `DisabledReason` (`components/app/staff-role.tsx`): a tooltip that names the
+  role and what it can't do ("Viewers can't change limits."). A disabled control gets no
+  hover or focus, so the wrapper carries the tooltip.
+- Links and buttons whose only job is a change ("Go back to it", "Set for one server") go
+  away instead of turning off.
+- The page's intro says it once, in words ("You're a viewer, so you can see them but not
+  change them.").
+
+The backend checks the role on every change too; the UI only explains it.
+
 ## Feature switches
 
 A feature a server turns on or off is a `Card variant="plain"` with a `CardTitle`, a

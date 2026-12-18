@@ -824,8 +824,9 @@ export default defineSchema({
   }),
 
   /**
-   * Otto staff: people the owner trusts to change limits. The owner (from
-   * OTTO_OWNER_DISCORD_ID) gets a row too, for their email and password.
+   * Otto staff: people the owner trusts to see the staff area, and (as
+   * admins) to change limits. The owner (from OTTO_OWNER_DISCORD_ID) gets a
+   * row too, for their email and password.
    * `setupCodeHash` is the SHA-256 of a one-time setup code the owner hands
    * out; staff use it to set their password.
    *
@@ -842,6 +843,12 @@ export default defineSchema({
     email: v.string(),
     /** Set once they've chosen a password. */
     passwordSet: v.boolean(),
+    /**
+     * What they can do: "viewer" sees the staff area and changes nothing,
+     * "admin" also changes limits. Missing means admin, which is what every
+     * staff member could do before roles. Ignored on the owner's row.
+     */
+    role: v.optional(v.union(v.literal("admin"), v.literal("viewer"))),
     setupCodeHash: v.optional(v.string()),
     setupExpiresAt: v.optional(v.number()),
     addedBy: v.string(),

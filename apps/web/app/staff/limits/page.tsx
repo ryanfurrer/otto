@@ -9,6 +9,7 @@ import { Alert02Icon, Cancel01Icon, Add01Icon } from "@hugeicons/core-free-icons
 
 import { GuildAvatar } from "@/components/app/guild-avatar"
 import { TEXT_LINK } from "@/components/app/links"
+import { DisabledReason, useStaffRole } from "@/components/app/staff-role"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -40,6 +41,8 @@ type AiEffort = AiSettings["efforts"][number]
  */
 export default function LimitsPage() {
   const limits = useQuery(api.staff.limits)
+  const { canChange } = useStaffRole()
+  const readOnly = canChange ? null : "Viewers can't change limits."
 
   if (!limits) {
     return (
@@ -55,7 +58,7 @@ export default function LimitsPage() {
     <div className="flex flex-col gap-10">
       <p className="trim-y text-sm text-muted-foreground">
         Changes save right away and apply to every server unless a server has its own. Otto&apos;s owner skips every
-        limit.
+        limit.{readOnly && " You're a viewer, so you can see them but not change them."}
       </p>
       <AiCard />
       {groups.map((group) => (
@@ -68,7 +71,7 @@ export default function LimitsPage() {
             {limits
               .filter((l) => l.group === group)
               .map((l) => (
-                <LimitRow key={l.key} limit={l} />
+                <LimitRow key={l.key} limit={l} readOnly={readOnly} />
               ))}
           </CardContent>
         </Card>
@@ -99,8 +102,10 @@ function useSetLimit(limit: Limit) {
  * One limit: its text with the value beside it, then any servers with their own value as rows under it.
  * Every value box is the same width and ends at the same edge, so they line up down the page. On phones
  * each value goes under its label at full width, like any phone form, and so does each server's.
+ * `readOnly` is why it can't change (for viewers): the boxes turn off and say so, and the ways to change
+ * it go away.
  */
-function LimitRow({ limit }: { limit: Limit }) {
+function LimitRow({ limit, readOnly }: { limit: Limit; readOnly: string | null }) {
   const save = useSetLimit(limit)
   const changed = limit.value !== limit.builtIn
 
@@ -112,10 +117,15 @@ function LimitRow({ limit }: { limit: Limit }) {
           <span className="trim-y text-sm text-muted-foreground">{limit.help}</span>
           {changed && (
             <span className="trim-y text-xs text-muted-foreground">
-              Otto&apos;s default is {limit.builtIn}.{" "}
-              <button type="button" className={cn(TEXT_LINK, "cursor-pointer")} onClick={() => void save(null)}>
-                Go back to it
-              </button>
+              Otto&apos;s default is {limit.builtIn}.
+              {!readOnly && (
+                <>
+                  {" "}
+                  <button type="button" className={cn(TEXT_LINK, "cursor-pointer")} onClick={() => void save(null)}>
+                    Go back to it
+                  </button>
+                </>
+              )}
             </span>
           )}
         </div>
@@ -126,6 +136,7 @@ function LimitRow({ limit }: { limit: Limit }) {
           min={limit.min}
           max={limit.max}
           onSave={(value) => save(value)}
+          readOnly={readOnly}
         />
       </div>
 
@@ -144,15 +155,18 @@ function LimitRow({ limit }: { limit: Limit }) {
                 min={limit.min}
                 max={limit.max}
                 onSave={(value) => save(value, s.guildId, s.name)}
-                onRemove={() => void save(null, s.guildId, s.name)}
+                onRemove={readOnly ? undefined : () => void save(null, s.guildId, s.name)}
                 removeLabel={`Remove ${s.name}'s own limit`}
+                readOnly={readOnly}
               />
             </div>
           ))}
-          <AddServer
-            taken={limit.servers.map((s) => s.guildId)}
-            onPick={(server) => save(limit.value, server.guildId, server.name)}
-          />
+          {!readOnly && (
+            <AddServer
+              taken={limit.servers.map((s) => s.guildId)}
+              onPick={(server) => save(limit.value, server.guildId, server.name)}
+            />
+          )}
         </div>
       )}
     </div>
@@ -167,7 +181,8 @@ const VALUE_ROW = "grid items-center gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:
 
 /**
  * A number box with its unit, saved on Enter or when you leave it, if it changed. A server's own value has
- * its remove button inside the box, after the unit, so every box keeps the same width.
+ * its remove button inside the box, after the unit, so every box keeps the same width. With `readOnly`, the
+ * box is off and its tooltip says why.
  */
 function NumberField({
   label,
@@ -178,6 +193,7 @@ function NumberField({
   onSave,
   onRemove,
   removeLabel,
+  readOnly = null,
 }: {
   label: string
   unit: string
@@ -187,6 +203,7 @@ function NumberField({
   onSave: (value: number) => Promise<boolean>
   onRemove?: () => void
   removeLabel?: string
+  readOnly?: string | null
 }) {
   const [draft, setDraft] = React.useState(String(value))
   // Show the new value when it changes elsewhere.
@@ -204,35 +221,38 @@ function NumberField({
   }
 
   return (
-    <InputGroup className="w-full shrink-0 sm:w-40">
-      <InputGroupInput
-        type="number"
-        inputMode="numeric"
-        aria-label={label}
-        className="[appearance:textfield] tabular-nums [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-        min={min}
-        max={max}
-        step={1}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => void commit()}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") e.currentTarget.blur()
-          if (e.key === "Escape") {
-            setDraft(String(value))
-            e.currentTarget.blur()
-          }
-        }}
-      />
-      <InputGroupAddon align="inline-end">
-        <InputGroupText>{unit}</InputGroupText>
-        {onRemove && (
-          <InputGroupButton size="icon-xs" aria-label={removeLabel} onClick={onRemove}>
-            <Icon icon={Cancel01Icon} />
-          </InputGroupButton>
-        )}
-      </InputGroupAddon>
-    </InputGroup>
+    <DisabledReason reason={readOnly} className="w-full shrink-0 sm:w-40">
+      <InputGroup className="w-full shrink-0 sm:w-40" data-disabled={readOnly ? "true" : undefined}>
+        <InputGroupInput
+          type="number"
+          inputMode="numeric"
+          aria-label={label}
+          disabled={!!readOnly}
+          className="[appearance:textfield] tabular-nums [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          min={min}
+          max={max}
+          step={1}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => void commit()}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur()
+            if (e.key === "Escape") {
+              setDraft(String(value))
+              e.currentTarget.blur()
+            }
+          }}
+        />
+        <InputGroupAddon align="inline-end">
+          <InputGroupText>{unit}</InputGroupText>
+          {onRemove && (
+            <InputGroupButton size="icon-xs" aria-label={removeLabel} onClick={onRemove}>
+              <Icon icon={Cancel01Icon} />
+            </InputGroupButton>
+          )}
+        </InputGroupAddon>
+      </InputGroup>
+    </DisabledReason>
   )
 }
 
@@ -297,6 +317,7 @@ const MODEL_LABELS: Record<AiModel, string> = {
   "claude-sonnet-5-5": "Sonnet 5.5",
   "claude-opus-5-5": "Opus 5.5",
 }
+const OWNER_ONLY = "Only Otto's owner can change AI models and the budget."
 const EFFORT_LABELS: Record<AiEffort, string> = { low: "Low", medium: "Medium", high: "High" }
 
 const usd = (value: number) =>
@@ -384,35 +405,37 @@ function AiChoiceRow({
           </span>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-        <Select
-          items={items}
-          value={feature.model}
-          disabled={!canEdit}
-          onValueChange={(m) => void save(m as AiModel, feature.effort)}
-        >
-          <SelectTrigger aria-label={`${feature.label} model`} className="w-full sm:w-32">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              {items.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-        <SegmentedControl
-          aria-label={`${feature.label} effort`}
-          className="max-sm:w-full"
-          disabled={!canEdit}
-          value={feature.effort}
-          onValueChange={(effort) => void save(feature.model, effort)}
-          options={efforts.map((e) => ({ value: e, label: EFFORT_LABELS[e] }))}
-        />
-      </div>
+      <DisabledReason reason={canEdit ? null : OWNER_ONLY} className="max-sm:w-full">
+        <div className="flex flex-wrap items-center gap-2 max-sm:w-full sm:flex-nowrap">
+          <Select
+            items={items}
+            value={feature.model}
+            disabled={!canEdit}
+            onValueChange={(m) => void save(m as AiModel, feature.effort)}
+          >
+            <SelectTrigger aria-label={`${feature.label} model`} className="w-full sm:w-32">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {items.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+          <SegmentedControl
+            aria-label={`${feature.label} effort`}
+            className="max-sm:w-full"
+            disabled={!canEdit}
+            value={feature.effort}
+            onValueChange={(effort) => void save(feature.model, effort)}
+            options={efforts.map((e) => ({ value: e, label: EFFORT_LABELS[e] }))}
+          />
+        </div>
+      </DisabledReason>
     </div>
   )
 }
@@ -455,38 +478,40 @@ function BudgetRow({ budget, spent, canEdit }: { budget: number | null; spent: n
           budget. Leave it empty for no alert.
         </span>
         <span className="trim-y text-xs text-muted-foreground">
-          {usd(spent)} spent so far this month{budget !== null && ` (${Math.round((spent / budget) * 100)}%)`}.
-          Months follow Chicago time.
+          {usd(spent)} spent so far this month{budget !== null && ` (${Math.round((spent / budget) * 100)}%)`}. Months
+          follow Chicago time.
         </span>
       </div>
-      <InputGroup className="w-full shrink-0 sm:w-40" data-disabled={canEdit ? undefined : "true"}>
-        <InputGroupAddon align="inline-start">
-          <InputGroupText>$</InputGroupText>
-        </InputGroupAddon>
-        <InputGroupInput
-          type="number"
-          inputMode="decimal"
-          aria-label="Monthly AI budget in US dollars"
-          placeholder="No alert"
-          disabled={!canEdit}
-          className="[appearance:textfield] tabular-nums [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-          min={0}
-          step={0.01}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={() => void commit()}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") e.currentTarget.blur()
-            if (e.key === "Escape") {
-              setDraft(shown)
-              e.currentTarget.blur()
-            }
-          }}
-        />
-        <InputGroupAddon align="inline-end">
-          <InputGroupText>a month</InputGroupText>
-        </InputGroupAddon>
-      </InputGroup>
+      <DisabledReason reason={canEdit ? null : OWNER_ONLY} className="w-full shrink-0 sm:w-40">
+        <InputGroup className="w-full shrink-0 sm:w-40" data-disabled={canEdit ? undefined : "true"}>
+          <InputGroupAddon align="inline-start">
+            <InputGroupText>$</InputGroupText>
+          </InputGroupAddon>
+          <InputGroupInput
+            type="number"
+            inputMode="decimal"
+            aria-label="Monthly AI budget in US dollars"
+            placeholder="No alert"
+            disabled={!canEdit}
+            className="[appearance:textfield] tabular-nums [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            min={0}
+            step={0.01}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={() => void commit()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.currentTarget.blur()
+              if (e.key === "Escape") {
+                setDraft(shown)
+                e.currentTarget.blur()
+              }
+            }}
+          />
+          <InputGroupAddon align="inline-end">
+            <InputGroupText>a month</InputGroupText>
+          </InputGroupAddon>
+        </InputGroup>
+      </DisabledReason>
     </div>
   )
 }

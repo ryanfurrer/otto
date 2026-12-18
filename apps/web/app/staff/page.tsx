@@ -10,6 +10,7 @@ import { TEXT_LINK } from "@/components/app/links"
 import { Tick02Icon } from "@hugeicons/core-free-icons"
 
 import { GuildAvatar } from "@/components/app/guild-avatar"
+import { DisabledReason, useStaffRole } from "@/components/app/staff-role"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -56,6 +57,7 @@ export default function StaffHomePage() {
 
 function NeedsALook({ home }: { home: Home }) {
   const retry = useMutation(api.staff.retryFeedback)
+  const { canChange } = useStaffRole()
   const [retrying, setRetrying] = React.useState(false)
   const { feedback, atCap, notSetUp } = home
   const empty = !feedback && atCap.length === 0 && notSetUp.length === 0
@@ -82,24 +84,26 @@ function NeedsALook({ home }: { home: Home }) {
             description={`${feedback.error ?? "Otto tries again every hour."} The oldest is from ${timeAgo(feedback.oldestAt)}.`}
             action={
               feedback.canRetry && (
-                <Button
-                  variant="outline"
-                  disabled={retrying}
-                  onClick={async () => {
-                    setRetrying(true)
-                    try {
-                      await retry()
-                      toast.add({ title: "Sending it to Linear", type: "success" })
-                    } catch (error) {
-                      toast.add({ title: "Couldn't retry", description: errorMessage(error), type: "error" })
-                    } finally {
-                      setRetrying(false)
-                    }
-                  }}
-                >
-                  {retrying && <Spinner data-icon="inline-start" />}
-                  Retry now
-                </Button>
+                <DisabledReason reason={canChange ? null : "Viewers can't retry feedback."}>
+                  <Button
+                    variant="outline"
+                    disabled={retrying || !canChange}
+                    onClick={async () => {
+                      setRetrying(true)
+                      try {
+                        await retry()
+                        toast.add({ title: "Sending it to Linear", type: "success" })
+                      } catch (error) {
+                        toast.add({ title: "Couldn't retry", description: errorMessage(error), type: "error" })
+                      } finally {
+                        setRetrying(false)
+                      }
+                    }}
+                  >
+                    {retrying && <Spinner data-icon="inline-start" />}
+                    Retry now
+                  </Button>
+                </DisabledReason>
               )
             }
           />
@@ -111,7 +115,7 @@ function NeedsALook({ home }: { home: Home }) {
             description={`${number.format(server.used)} of ${number.format(server.cap)} in the last 24 hours.`}
             action={
               <Button variant="outline" render={<Link href={`/staff/limits#${server.limitKey}`} />}>
-                Set its limit
+                {canChange ? "Set its limit" : "See its limit"}
               </Button>
             }
           />
