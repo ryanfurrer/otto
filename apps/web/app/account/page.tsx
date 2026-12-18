@@ -338,7 +338,8 @@ function DiscordAccountCard() {
         </div>
         {staff?.email && (
           <p className="max-w-prose text-sm text-pretty text-muted-foreground">
-            You can also sign in to the staff area with {staff.email} and your password. Change them on{" "}
+            You can also sign in to the staff area with <span className="wrap-anywhere">{staff.email}</span> and your
+            password. Change them on{" "}
             <Link href="/staff/people" className={TEXT_LINK}>
               Staff
             </Link>
