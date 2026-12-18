@@ -14,6 +14,7 @@ import {
   internalMutation,
   internalQuery,
   mutation,
+  query,
   type ActionCtx,
   type MutationCtx,
 } from "./_generated/server";
@@ -157,7 +158,7 @@ export const submitFromDashboard = mutation({
       .query("users")
       .withIndex("by_discordId", (q) => q.eq("discordId", discordId))
       .unique();
-    await submit(ctx, {
+    return await submit(ctx, {
       userId: discordId,
       userName: user?.name ?? "Unknown",
       guildId,
@@ -165,6 +166,21 @@ export const submitFromDashboard = mutation({
       kind,
       note,
     });
+  },
+});
+
+/**
+ * Same as `filing`, for the dashboard's toast: only for the signed-in person's
+ * own feedback (null otherwise), so it can say when it was added to an existing issue.
+ */
+export const filingFromDashboard = query({
+  args: { id: v.id("feedback") },
+  handler: async (ctx, { id }) => {
+    const discordId = await getDashboardDiscordId(ctx);
+    if (!discordId) return null;
+    const feedback = await ctx.db.get(id);
+    if (!feedback || feedback.userId !== discordId || feedback.state !== "sent") return null;
+    return { addedToExisting: feedback.addedToExisting === true };
   },
 });
 

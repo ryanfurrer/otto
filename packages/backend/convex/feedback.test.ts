@@ -646,6 +646,31 @@ test("without LINEAR_PROJECT_ID, there's no search and no check", async () => {
   expect(apis.created).toHaveLength(1);
 });
 
+test("the dashboard can tell its own feedback was added to an existing issue", async () => {
+  const t = newBackend();
+  linearEnv();
+  fakeApis("ok", { openIssues: [sameIssue], match: "FB-7" });
+  const { as } = await signIn(t);
+  const id = await as.mutation(api.feedback.submitFromDashboard, { kind: "bug", note: "leaderboard broke" });
+  expect(await as.query(api.feedback.filingFromDashboard, { id })).toBeNull();
+  await t.action(internal.feedback.send, { id });
+  expect(await as.query(api.feedback.filingFromDashboard, { id })).toEqual({ addedToExisting: true });
+  // Not for someone else's feedback, or signed out.
+  const { as: other } = await signIn(t, { discordId: "2000" });
+  expect(await other.query(api.feedback.filingFromDashboard, { id })).toBeNull();
+  expect(await t.query(api.feedback.filingFromDashboard, { id })).toBeNull();
+});
+
+test("the dashboard hears when it wasn't a match", async () => {
+  const t = newBackend();
+  linearEnv();
+  fakeApis("ok", { openIssues: [otherIssue], match: "none" });
+  const { as } = await signIn(t);
+  const id = await as.mutation(api.feedback.submitFromDashboard, { kind: "idea", note: "dark mode" });
+  await t.action(internal.feedback.send, { id });
+  expect(await as.query(api.feedback.filingFromDashboard, { id })).toEqual({ addedToExisting: false });
+});
+
 test("when Claude finds no match, it's a new issue", async () => {
   const t = newBackend();
   await addGuild(t);

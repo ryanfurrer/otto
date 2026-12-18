@@ -1,9 +1,11 @@
 "use client"
 
 import * as React from "react"
-import { useMutation } from "convex/react"
+import { useConvex, useMutation } from "convex/react"
+import type { ConvexReactClient } from "convex/react"
 import { useParams } from "next/navigation"
 import { api } from "@repo/backend/convex/_generated/api"
+import type { Id } from "@repo/backend/convex/_generated/dataModel"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -40,9 +42,48 @@ const PLACEHOLDER: Record<Kind, string> = {
 
 const NOTE_MAX = 1000
 
+/**
+ * Watch the feedback until it reaches Linear, like the bot does for its thanks.
+ * If Otto added it to a request that's already open, swap the thanks toast for
+ * one that says so. Gives up after a few minutes (Linear may not be set up).
+ */
+function followFiling(convex: ConvexReactClient, id: Id<"feedback">, thanksToast: string) {
+  const watch = convex.watchQuery(api.feedback.filingFromDashboard, { id })
+  let done = false
+  const stop = () => {
+    done = true
+    clearTimeout(timeout)
+    unsubscribe()
+  }
+  const check = () => {
+    if (done) return
+    let filing
+    try {
+      filing = watch.localQueryResult()
+    } catch {
+      stop()
+      return
+    }
+    if (!filing) return
+    stop()
+    if (!filing.addedToExisting) return
+    toast.close(thanksToast)
+    toast.add({
+      title: "Sent",
+      description: "It matched an existing request, so we added yours to it.",
+      type: "success",
+    })
+  }
+  const timeout = setTimeout(stop, 5 * 60 * 1000)
+  const unsubscribe = watch.onUpdate(check)
+  // In case it was already filed before the watch started.
+  check()
+}
+
 /** Feedback for the people who make Otto. Filed in their Linear. Same as /feedback in Discord. */
 export function FeedbackDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const send = useMutation(api.feedback.submitFromDashboard)
+  const convex = useConvex()
   // On a server's pages, say which server it's about.
   const params = useParams<{ guildId?: string }>()
   const [kind, setKind] = React.useState<Kind>("idea")
@@ -54,12 +95,13 @@ export function FeedbackDialog({ open, onOpenChange }: { open: boolean; onOpenCh
     if (!note.trim()) return
     setPending(true)
     try {
-      await send({ kind, note, guildId: params.guildId })
-      toast.add({
+      const id = await send({ kind, note, guildId: params.guildId })
+      const thanks = toast.add({
         title: "Thanks for the feedback!",
         description: "It's on its way.",
         type: "success",
       })
+      followFiling(convex, id, thanks)
       setNote("")
       setKind("idea")
       onOpenChange(false)
