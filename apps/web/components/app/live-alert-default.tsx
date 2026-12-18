@@ -109,7 +109,7 @@ export function LiveAlertDefaultSetting({
         </FieldDescription>
       </Field>
       {problem && (
-        <Alert variant="warning">
+        <Alert variant="warning" className="max-w-prose">
           <Icon icon={Alert02Icon} />
           <AlertTitle>{problem}</AlertTitle>
           <AlertDescription>
