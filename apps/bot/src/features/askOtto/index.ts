@@ -431,6 +431,13 @@ async function threadMessage(message: Message<true>): Promise<boolean> {
 
 // ------------------------------------------------------------ button presses
 
+/**
+ * What Otto says once a draft is saved: "Saved.", a link to its page on the
+ * dashboard, then what was made. Live alerts and summaries have no page of
+ * their own, so they link to their list.
+ */
+const saved = (what: string, url: string) => `Saved. [Open it on the dashboard](${url})\n${what}`;
+
 async function saveDraft(interaction: ButtonInteraction<"cached">, draft: Draft) {
   const guildId = interaction.guildId;
   const base = { guildId, bot: memberAuth(interaction.member) };
@@ -447,9 +454,9 @@ async function saveDraft(interaction: ButtonInteraction<"cached">, draft: Draft)
       channelMode: draft.channelMode,
       channelIds: draft.channelMode === "all" ? [] : draft.channelIds,
     });
-    return (
-      `Saved. ${created.emojiDisplay} **${created.name}** is set up, and its leaderboard is ${command(interaction.guild, created.key)}.\n` +
-      `[Open it on the dashboard ↗](${dashboard}/trackers/${encodeURIComponent(created.key)})`
+    return saved(
+      `${created.emojiDisplay} **${created.name}** is set up, and its leaderboard is ${command(interaction.guild, created.key)}.`,
+      `${dashboard}/trackers/${encodeURIComponent(created.key)}`,
     );
   }
   if (draft.kind === "alert") {
@@ -459,9 +466,9 @@ async function saveDraft(interaction: ButtonInteraction<"cached">, draft: Draft)
       channelId: draft.channelId,
       pingRoleIds: draft.pingRoleIds,
     });
-    return (
-      `Saved. Otto will post in <#${draft.channelId}> when ${result.displayName} goes live on ${PLATFORM_NAMES[result.platform]}.\n` +
-      `[See it on Live alerts ↗](${dashboard}/streams)`
+    return saved(
+      `Otto will post in <#${draft.channelId}> when ${result.displayName} goes live on ${PLATFORM_NAMES[result.platform]}.`,
+      `${dashboard}/streams`,
     );
   }
   await convex().action(api.autoSummaries.save, {
@@ -473,9 +480,9 @@ async function saveDraft(interaction: ButtonInteraction<"cached">, draft: Draft)
     weekday: draft.frequency === "weekly" ? draft.weekday : undefined,
     minMessages: draft.minMessages,
   });
-  return (
-    `Saved. Otto will post a summary of <#${draft.channelId}> ${scheduleText(draft)} (server time).\n` +
-    `[See it on Summaries ↗](${dashboard}/summaries)`
+  return saved(
+    `Otto will post a summary of <#${draft.channelId}> ${scheduleText(draft)} (server time).`,
+    `${dashboard}/summaries`,
   );
 }
 
