@@ -56,7 +56,7 @@ export default function LimitsPage() {
   const groups = [...new Set(limits.map((l) => l.group))]
   return (
     <div className="flex flex-col gap-10">
-      <p className="trim-y text-sm text-muted-foreground">
+      <p className="trim-y max-w-prose text-sm text-pretty text-muted-foreground">
         Changes save right away and apply to every server unless a server has its own. Otto&apos;s owner skips every
         limit.{readOnly && " You're a viewer, so you can see these limits and AI settings but can't change them."}
       </p>
