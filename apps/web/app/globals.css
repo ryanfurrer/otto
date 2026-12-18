@@ -284,3 +284,22 @@
 @utility chevron-bleed-e {
   margin-inline-end: calc(-1 * var(--spacing) * 4 / 3);
 }
+
+/* Scrollbar utilities the AI Elements message scroller uses. Thin bars in the border color,
+   so chat columns don't get heavy grey bars with arrows on Windows. */
+@utility scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+@utility scrollbar-gutter-stable {
+  scrollbar-gutter: stable;
+}
+
+@utility scrollbar-thumb-transparent {
+  scrollbar-color: transparent transparent;
+}
+
+@utility scrollbar-track-transparent {
+  scrollbar-color: transparent transparent;
+}
