@@ -316,16 +316,17 @@ export default function SettingsPage() {
 
         <Card variant="plain">
           <CardHeader>
-            <CardTitle>Rating reactions</CardTitle>
+            <CardTitle>Rating buttons</CardTitle>
             <CardDescription className="text-pretty">
-              Otto adds 👍 and 👎 to its AI summaries and answers, so members can say whether they helped.
+              Otto adds 👍 Useful and 👎 Not useful buttons under its AI summaries and answers, so members can say
+              whether they helped.
             </CardDescription>
             <CardAction>
               <Switch
-                aria-label="Rating reactions"
+                aria-label="Rating buttons"
                 checked={settings.ratingReactions}
                 onCheckedChange={(on) =>
-                  void save({ ratingReactions: on }, on ? "Rating reactions are on" : "Rating reactions are off")
+                  void save({ ratingReactions: on }, on ? "Rating buttons are on" : "Rating buttons are off")
                 }
               />
             </CardAction>
@@ -335,8 +336,14 @@ export default function SettingsPage() {
               Votes help Otto&apos;s developer make the AI replies better. They only see how many people voted each way,
               never who. Otto forgets who voted after {VOTER_DAYS} days and keeps only the counts.
             </p>
-            <p>Each member has one vote per reply: their latest.</p>
-            <p>Turning this off removes Otto&apos;s 👍 and 👎 from recent replies.</p>
+            <p>
+              Each member has one vote per reply. Pressing the other button switches it, and pressing the same one again
+              takes it back. The buttons show the counts, never who voted.
+            </p>
+            <p>
+              Turning this off removes the buttons from recent replies. Older replies rated with reactions lose Otto&apos;s
+              👍 and 👎 instead.
+            </p>
           </CardContent>
         </Card>
 
@@ -344,7 +351,8 @@ export default function SettingsPage() {
           <CardHeader>
             <CardTitle>Feedback write-ups</CardTitle>
             <CardDescription className="text-pretty">
-              Have AI turn feedback from this server into a clear write-up for the people who make Otto.
+              Have AI turn feedback from this server into a clear write-up for the people who make Otto. If it
+              matches an open request, it&apos;s added to that one instead of filed twice.
             </CardDescription>
             <CardAction>
               <Switch

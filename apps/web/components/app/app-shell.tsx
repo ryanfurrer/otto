@@ -16,6 +16,8 @@ import { useMode, type Area } from "@/components/app/mode"
 import { ModeTabs } from "@/components/app/mode-tabs"
 import { SignInMenu } from "@/components/app/sign-in-menu"
 import { UserMenu } from "@/components/app/user-menu"
+import { useHideOnScroll } from "@/hooks/use-hide-on-scroll"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { useRememberPlace } from "@/lib/last-place"
 import {
   Sidebar,
@@ -47,8 +49,8 @@ export type NavGroup = { label: string | null; items: NavItem[] }
 const PageBarSlot = React.createContext<HTMLElement | null>(null)
 
 /**
- * A full-width bar under the top bar, like a page's section tabs. It sticks to
- * the top of the window as the page scrolls. Give it its own side padding
+ * A full-width bar under the top bar, like a page's section tabs. It sticks
+ * with the top bar as the page scrolls. Give it its own side padding
  * (`px-4 md:px-6`, the same as the page's) and a bottom border.
  */
 export function PageBar({ children }: { children: React.ReactNode }) {
@@ -95,6 +97,10 @@ export function AppShell({
   useRememberPlace(place)
   const { isAuthenticated, isLoading } = useConvexAuth()
   const [barSlot, setBarSlot] = React.useState<HTMLDivElement | null>(null)
+  // On phones the top bar slides away while you scroll down and comes back when you scroll up. Its height
+  // (56px) is how close to the top it always shows.
+  const isMobile = useIsMobile()
+  const [barHidden, revealBar] = useHideOnScroll(isMobile, 56)
   // The logo goes to the home of the mode you're in, not the landing page. Signed out (a public Server
   // Hub), there's no home of your own, so it goes to the landing page.
   const home =
@@ -124,16 +130,28 @@ export function AppShell({
             accountLink={isAuthenticated && mode !== "account"}
           />
           <SidebarInset>
-            <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
-              <SidebarTrigger />
-              <h1 className="truncate text-sm font-medium">{title}</h1>
-              <div className="ms-auto flex items-center gap-2">
-                {actions}
-                <HeaderSearch />
-                {isAuthenticated ? <UserMenu /> : !isLoading && <SignInMenu here />}
-              </div>
-            </header>
-            <div ref={setBarSlot} className="sticky top-0 z-10" />
+            {/* The top bar and any page bar stick together, so the sidebar button, the title and the
+                account menu stay in reach. Above the page's own raised bits (a focused toggle is z-10).
+                On phones the whole block moves up by the top bar's height while it's hidden, so a page bar
+                (section tabs) slides to the top. A transform, so nothing under it moves. */}
+            <div
+              onFocus={revealBar}
+              className={cn(
+                "sticky top-0 z-20 bg-background transition-transform duration-200 ease-out motion-reduce:transition-none",
+                barHidden && "max-md:-translate-y-14"
+              )}
+            >
+              <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
+                <SidebarTrigger />
+                <h1 className="truncate text-sm font-medium">{title}</h1>
+                <div className="ms-auto flex items-center gap-2">
+                  {actions}
+                  <HeaderSearch />
+                  {isAuthenticated ? <UserMenu /> : !isLoading && <SignInMenu here />}
+                </div>
+              </header>
+              <div ref={setBarSlot} />
+            </div>
             <main className="flex flex-1 flex-col gap-6 p-4 md:p-6">
               <PageBarSlot.Provider value={barSlot}>{children}</PageBarSlot.Provider>
             </main>

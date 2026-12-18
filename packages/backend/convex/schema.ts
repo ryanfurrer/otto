@@ -265,12 +265,21 @@ export default defineSchema({
     error: v.optional(v.string()),
     /** Otto's last reply said it can't do what was asked, so offer to send it as feedback. */
     unsupported: v.optional(v.boolean()),
+    /**
+     * Discord threads only: set when the person says something, cleared once the
+     * bot has taken Otto's reply to post (claimReply). Still set when the bot
+     * starts up means the bot restarted before posting it.
+     */
+    waitingSince: v.optional(v.number()),
+    /** Discord threads only: people Otto has told that only the starter can answer (see tellOnce). */
+    toldUserIds: v.optional(v.array(v.string())),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
     .index("by_guild_created", ["guildId", "createdAt"])
     .index("by_user", ["userId", "updatedAt"])
-    .index("by_thread", ["threadId"]),
+    .index("by_thread", ["threadId"])
+    .index("by_waiting", ["waitingSince"]),
 
   savedReplies: defineTable({
     guildId: v.string(),
@@ -281,7 +290,34 @@ export default defineSchema({
     reply: v.string(),
     enabled: v.boolean(),
     updatedAt: v.number(),
-  }).index("by_guild", ["guildId"]),
+    /**
+     * A member reply: only these people set it off, by @mentioning Otto. With
+     * no `triggers` it answers anything they say to Otto. Names are for the
+     * dashboard: saved with the reply, and refreshed by the bot when it fires
+     * or when a member's name changes (`renameMember`).
+     */
+    members: v.optional(v.array(v.object({ userId: v.string(), name: v.string() }))),
+    /**
+     * True when `members` is set, so the bot can load every member reply at
+     * once, or one server's when a member's name changes.
+     */
+    forMembers: v.optional(v.boolean()),
+    /** Member replies: reply 1 in this many times. Missing = every time. */
+    chance: v.optional(v.number()),
+    /** Member replies: minutes before it can fire again, server-wide. Missing = no wait. */
+    cooldownMinutes: v.optional(v.number()),
+  })
+    .index("by_guild", ["guildId"])
+    .index("by_for_members_guild", ["forMembers", "guildId"]),
+
+  /**
+   * When each member reply last fired, for its cooldown. Kept apart from
+   * `savedReplies` so a reply firing doesn't resend the bot's live list.
+   */
+  replyFires: defineTable({
+    replyId: v.id("savedReplies"),
+    at: v.number(),
+  }).index("by_reply", ["replyId"]),
 
   /** One row per AI answer, for the per-person and per-server limits. Pruned after 2 days. */
   aiAnswerUsage: defineTable({
@@ -636,9 +672,17 @@ export default defineSchema({
     writeUpAt: v.optional(v.number()),
     /** Claude's write-up, kept until it's filed so a retry doesn't pay for another. */
     writeUp: v.optional(vFeedbackWriteUp),
+    /**
+     * The duplicate check's answer: the open Linear issue that's the same request,
+     * or "none". Kept until it's filed so a retry doesn't pay for another check.
+     */
+    duplicateOf: v.optional(v.union(v.literal("none"), v.object({ issueId: v.string(), url: v.string() }))),
     /** waiting: Linear isn't set up yet, or it failed and will be retried. */
     state: v.union(v.literal("waiting"), v.literal("sent")),
+    /** The issue it was filed as, or the existing issue it was added to. */
     linearUrl: v.optional(v.string()),
+    /** Added to an existing issue as a comment, instead of filed as a new one. */
+    addedToExisting: v.optional(v.boolean()),
     error: v.optional(v.string()),
     createdAt: v.number(),
   })
@@ -654,6 +698,41 @@ export default defineSchema({
     name: v.string(),
     labelId: v.string(),
   }).index("by_team_name", ["teamId", "name"]),
+
+  /**
+   * A short-lived copy of the Linear team's issues for the staff Issues page:
+   * open ones plus those done in the last 14 days. Replaced whole by
+   * `issues.refresh`, at most once a minute, so the page doesn't call Linear
+   * on every render.
+   */
+  linearIssues: defineTable({
+    issueId: v.string(),
+    identifier: v.string(),
+    title: v.string(),
+    url: v.string(),
+    stateName: v.string(),
+    /** Linear's state type: triage, backlog, unstarted, started, completed or canceled. */
+    stateType: v.string(),
+    stateColor: v.optional(v.string()),
+    /** 0 none, 1 urgent, 2 high, 3 medium, 4 low (Linear's numbers). */
+    priority: v.number(),
+    priorityLabel: v.string(),
+    labels: v.array(v.object({ name: v.string(), color: v.string() })),
+    updatedAt: v.number(),
+    completedAt: v.optional(v.number()),
+  })
+    .index("by_issueId", ["issueId"])
+    .index("by_updatedAt", ["updatedAt"]),
+
+  /** One row: when the Issues page last refreshed from Linear, and how it went. */
+  linearSync: defineTable({
+    /** When a refresh started; another waits a minute after it. */
+    startedAt: v.number(),
+    /** When the last refresh finished and saved the issues. */
+    refreshedAt: v.optional(v.number()),
+    /** Why the last refresh failed, cleared by the next one that works. */
+    error: v.optional(v.string()),
+  }),
 
   /**
    * A reminder waiting to be sent (/remind, "@Otto remind me"). Deleted once
@@ -740,11 +819,18 @@ export default defineSchema({
     /** When the message was posted. */
     postedAt: v.number(),
     savedAt: v.number(),
+    /**
+     * What the board's search looks in: the text, embeds, mention and file
+     * names, the author, the server and the channel (`savedSearchText`).
+     * Saves before 2026-12-17 get it from `saved.fillSearchText`.
+     */
+    searchText: v.optional(v.string()),
   })
     .index("by_user", ["userId", "savedAt"])
     .index("by_user_guild", ["userId", "guildId", "savedAt"])
     .index("by_user_message", ["userId", "messageId"])
-    .index("by_guild", ["guildId"]),
+    .index("by_guild", ["guildId"])
+    .searchIndex("search", { searchField: "searchText", filterFields: ["userId", "guildId"] }),
 
   /**
    * Fresh links to files on saved messages. Discord's links expire after
@@ -824,10 +910,11 @@ export default defineSchema({
   }),
 
   /**
-   * Otto staff: people the owner trusts to change limits. The owner (from
+   * Otto staff: people trusted to see the staff area, and (by role) to
+   * change limits or manage other staff. The owner (from
    * OTTO_OWNER_DISCORD_ID) gets a row too, for their email and password.
-   * `setupCodeHash` is the SHA-256 of a one-time setup code the owner hands
-   * out; staff use it to set their password.
+   * `setupCodeHash` is the SHA-256 of a one-time setup code an admin or the
+   * owner hands out; staff use it to set their password.
    *
    * Someone who hasn't signed in to the dashboard yet is added as an invite:
    * no `userId` or `discordId`, just `invite`. The first time they sign in
@@ -842,6 +929,13 @@ export default defineSchema({
     email: v.string(),
     /** Set once they've chosen a password. */
     passwordSet: v.boolean(),
+    /**
+     * What they can do: "viewer" sees the staff area and changes nothing,
+     * "editor" also changes limits, "admin" also manages staff. Missing means
+     * editor, which is what every staff member could do before roles.
+     * Ignored on the owner's row.
+     */
+    role: v.optional(v.union(v.literal("viewer"), v.literal("editor"), v.literal("admin"))),
     setupCodeHash: v.optional(v.string()),
     setupExpiresAt: v.optional(v.number()),
     addedBy: v.string(),
@@ -902,6 +996,11 @@ export default defineSchema({
      * on only the counts are kept, and new votes don't count.
      */
     votersClearedAt: v.optional(v.number()),
+    /**
+     * Posted with 👍 Useful and 👎 Not useful buttons, which are its only
+     * votes. Older replies without it are rated with reactions.
+     */
+    buttons: v.optional(v.boolean()),
   })
     .index("by_message", ["messageId"])
     .index("by_last_down", ["lastDownAt"])

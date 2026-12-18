@@ -142,8 +142,9 @@ async function countReaction(
   if (!reaction.emoji.id && reaction.emoji.name === SAVE_EMOJI) {
     await save(message, user).catch((error) => console.error("Couldn't save a message", error));
   }
-  // 👍/👎 on Otto's own AI replies rate them (ratings.ts). Otto's own
-  // reactions never get here: bots are skipped above.
+  // 👍/👎 on Otto's own AI replies from before the rating buttons rate them
+  // (ratings.ts ignores replies with buttons). Otto's own reactions never get
+  // here: bots are skipped above.
   const vote = voteFor(emojiKey(reaction.emoji));
   if (vote && message.author.id === message.client.user.id) {
     // One reaction per person: if this replaced their other vote, take that reaction off when allowed.

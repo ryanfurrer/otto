@@ -11,6 +11,7 @@ import {
   Clock01Icon,
   Home01Icon,
   SlidersHorizontalIcon,
+  TaskDaily01Icon,
   ThumbsUpIcon,
   UserMultipleIcon,
 } from "@hugeicons/core-free-icons"
@@ -35,6 +36,7 @@ const TITLES: Record<string, string> = {
   "/staff/people": "Staff",
   "/staff/usage": "Usage",
   "/staff/ratings": "Ratings",
+  "/staff/issues": "Issues",
   "/staff/audit": "Audit log",
 }
 
@@ -49,6 +51,7 @@ const GROUPS: NavGroup[] = [
       { href: "/staff/people", label: "Staff", icon: UserMultipleIcon },
       { href: "/staff/usage", label: "Usage", icon: Analytics01Icon },
       { href: "/staff/ratings", label: "Ratings", icon: ThumbsUpIcon },
+      { href: "/staff/issues", label: "Issues", icon: TaskDaily01Icon },
       { href: "/staff/audit", label: "Audit log", icon: Clock01Icon },
     ],
   },
@@ -119,7 +122,7 @@ function NotStaff() {
       <EmptyHeader>
         <EmptyTitle>This is for Otto staff</EmptyTitle>
         <EmptyDescription>
-          Your account isn&apos;t on Otto&apos;s staff. If you should be, ask Otto&apos;s owner to add you.
+          Your account isn&apos;t on Otto&apos;s staff. If you should be, ask an admin or Otto&apos;s owner to add you.
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
@@ -193,7 +196,7 @@ function StaffSignIn() {
                   disabled={pending}
                 />
                 <FieldDescription>
-                  After 5 wrong tries, wait a minute between tries. Forgot it? Sign in with Discord, or ask the owner
+                  After 5 wrong tries, wait a minute between tries. Forgot it? Sign in with Discord, or ask an admin
                   for a new setup code.
                 </FieldDescription>
               </Field>
