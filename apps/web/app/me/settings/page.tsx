@@ -3,6 +3,7 @@
 import * as React from "react"
 import { useMutation, useQuery } from "convex/react"
 import { useTheme } from "next-themes"
+import { InformationCircleIcon } from "@hugeicons/core-free-icons"
 import { api } from "@repo/backend/convex/_generated/api"
 
 import { Button } from "@/components/ui/button"
@@ -16,6 +17,7 @@ import {
   ComboboxList,
 } from "@/components/ui/combobox"
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Icon } from "@/components/ui/icon"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
@@ -188,9 +190,12 @@ export default function MemberSettingsPage() {
                   DMs always include the note.
                 </FieldDescription>
                 {settings.privateReminders && settings.reminderConfirm === "everyone" && (
-                  <FieldDescription>
-                    Hiding only applies when the reminder goes off. When Otto&apos;s reply is for everyone, the channel
-                    still sees your note.
+                  <FieldDescription className="flex gap-2">
+                    <Icon icon={InformationCircleIcon} aria-hidden className="mt-0.5 size-4 shrink-0" />
+                    <span>
+                      Hiding only applies when the reminder goes off. When Otto&apos;s reply is for everyone, the
+                      channel still sees your note.
+                    </span>
                   </FieldDescription>
                 )}
               </FieldContent>
