@@ -105,4 +105,10 @@ crons.daily(
   internal.postFailures.prune,
 );
 
+crons.daily(
+  "delete notifications 30 days after they last came up",
+  { hourUTC: 11, minuteUTC: 25 },
+  internal.notifications.prune,
+);
+
 export default crons;

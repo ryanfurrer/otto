@@ -28,6 +28,7 @@ import {
   type Actor,
 } from "./lib/functions";
 import { favoritesFirst } from "./lib/favorites";
+import { forgetUserNotices } from "./lib/noticeCenter";
 import { leaderboardVisibility, type LeaderboardVisibility } from "./lib/visibility";
 
 /** A shared server list this recent narrows down which servers to check. */
@@ -111,6 +112,8 @@ export const writePermission = internalMutation({
     const row = { ...args, checkedAt: Date.now() };
     if (existing) await ctx.db.patch(existing._id, row);
     else await ctx.db.insert("permissionCache", row);
+    // No longer a manager here: this server's notifications leave their bell.
+    if (existing?.canManage && !args.canManage) await forgetUserNotices(ctx, args.discordId, args.guildId);
   },
 });
 

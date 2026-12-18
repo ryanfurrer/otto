@@ -5,6 +5,7 @@ import { vFeedbackWriteUp } from "./lib/feedbackIssue";
 import { vBucket, vPeriod, vWeekStart } from "./lib/periods";
 import { vRatedFeature, vVote } from "./lib/ratings";
 import type { PostFeature } from "./lib/postProblems";
+import type { NoticeKind } from "./lib/notifications";
 
 export const vTrackerAccess = v.union(v.literal("everyone"), v.literal("roles"));
 export const vActorSource = v.union(v.literal("discord"), v.literal("dashboard"));
@@ -26,6 +27,12 @@ export const vPostFeature = v.union(
   v.literal("summaries"),
   v.literal("announcements"),
 ) satisfies Validator<PostFeature>;
+/** What a notification is about. The list and the words are in lib/notifications.ts. */
+export const vNoticeKind = v.union(
+  v.literal("missingPermissions"),
+  v.literal("postFailure"),
+  v.literal("limitReached"),
+) satisfies Validator<NoticeKind>;
 export const vPostProblemReason = v.union(
   v.literal("missingAccess"),
   v.literal("missingPermissions"),
@@ -221,6 +228,11 @@ export default defineSchema({
     /** Where new live alerts post unless a manager picks another channel. Missing = none. */
     liveAlertChannelId: v.optional(v.string()),
     /**
+     * Where Otto posts about things it can't do here (missing permissions,
+     * refused posts, limits reached). Missing = it doesn't post anywhere.
+     */
+    noticesChannelId: v.optional(v.string()),
+    /**
      * Otto's role-level permissions in this server (Discord's bitfield, as a
      * string), as the bot last reported them. Missing until the bot reports.
      * The dashboard compares it with lib/permissions.ts to show what's missing.
@@ -256,6 +268,7 @@ export default defineSchema({
       ratingReactions: v.optional(v.boolean()),
       feedbackWriteUps: v.optional(v.boolean()),
       liveAlertChannelId: v.optional(v.string()),
+      noticesChannelId: v.optional(v.string()),
     }),
   }).index("by_guild", ["guildId", "requestedAt"]),
 
@@ -400,6 +413,7 @@ export default defineSchema({
     checkedAt: v.number(),
   })
     .index("by_guild_user", ["guildId", "discordId"])
+    .index("by_guild_manage", ["guildId", "canManage"])
     .index("by_user", ["discordId"]),
 
   auditLog: defineTable({
@@ -1039,6 +1053,77 @@ export default defineSchema({
   })
     .index("by_guild_feature_channel", ["guildId", "feature", "channelId"])
     .index("by_lastSeen", ["lastSeen"]),
+
+  /**
+   * A server's notices: one row per problem, so Otto knows what it already
+   * told people and doesn't repeat it. `alertedAt` is the last time it told
+   * them; the same problem inside a day adds nothing, and one that was
+   * fixed and comes back alerts at once. See lib/noticeCenter.ts.
+   */
+  noticeState: defineTable({
+    guildId: v.string(),
+    /** Like "postFailure:liveAlerts:123" or "limit:aiAnswersPerDay". Unique per server. */
+    key: v.string(),
+    kind: vNoticeKind,
+    /** What the notice said, so a change to it counts as new (the set of missing permissions). */
+    signature: v.optional(v.string()),
+    /** How many times it has alerted. Shown as "(3 times)". */
+    count: v.number(),
+    firstAt: v.number(),
+    alertedAt: v.number(),
+    /** The last time Otto posted it in the server's notices channel. */
+    channelPostedAt: v.optional(v.number()),
+    /** The problem went away on its own. */
+    fixedAt: v.optional(v.number()),
+  })
+    .index("by_guild_key", ["guildId", "key"])
+    .index("by_guild_posted", ["guildId", "channelPostedAt"])
+    .index("by_alerted", ["alertedAt"]),
+
+  /**
+   * One row per person for each thing that came up, so the bell is one read.
+   * `key` is the same as the server's `noticeState`. Deleted 30 days after
+   * `lastAt`, and the oldest go past 200 per person.
+   */
+  notifications: defineTable({
+    /** The person's Discord id. */
+    userId: v.string(),
+    kind: vNoticeKind,
+    guildId: v.string(),
+    key: v.string(),
+    /** The words, written when the row is made or updated. */
+    title: v.string(),
+    body: v.optional(v.string()),
+    /** A dashboard path. */
+    href: v.string(),
+    count: v.number(),
+    firstAt: v.number(),
+    lastAt: v.number(),
+    /** Missing = unread. */
+    readAt: v.optional(v.number()),
+    /** The problem went away on its own. */
+    fixedAt: v.optional(v.number()),
+  })
+    .index("by_user_last", ["userId", "lastAt"])
+    .index("by_user_read", ["userId", "readAt"])
+    .index("by_user_key", ["userId", "key"])
+    .index("by_guild_key", ["guildId", "key"])
+    .index("by_last", ["lastAt"]),
+
+  /** The bell's number: one small row per person, kept in step by every write to their notifications. */
+  notificationCounts: defineTable({
+    userId: v.string(),
+    unread: v.number(),
+    total: v.number(),
+  }).index("by_user", ["userId"]),
+
+  /** Which kinds of notification a person also wants by DM. Missing = off. */
+  notificationPrefs: defineTable({
+    userId: v.string(),
+    dm: v.array(v.object({ kind: vNoticeKind, on: v.boolean() })),
+    /** When Otto last DMed them one, so DMs keep a gap. */
+    lastDmAt: v.optional(v.number()),
+  }).index("by_user", ["userId"]),
 
   /** When Otto last told someone something it shouldn't repeat often, like "sign in to see your saves". */
   nudges: defineTable({
