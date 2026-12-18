@@ -270,7 +270,7 @@ function ReplyRow({ reply }: { reply: Reply }) {
         </div>
         {/* One line, cut with an ellipsis. A line clamp hides the rest on a second line, where an emoji pokes
             up into the clip margin, and it pulls the next line closer. */}
-        <ItemDescription className="line-clamp-none truncate">{plainText(reply.reply)}</ItemDescription>
+        <ItemDescription className="line-clamp-none truncate text-nowrap">{plainText(reply.reply)}</ItemDescription>
         {forMembers && <ItemDescription>{memberRule(reply)}</ItemDescription>}
       </ItemContent>
       <RowActions
