@@ -67,6 +67,11 @@ export type Feature = {
   guildCommands?: GuildCommandSource;
   /** Apps menu entries on messages. Registered everywhere, like `commands`. */
   messageMenus?: MessageMenuCommand[];
+  /**
+   * Messages this feature takes before the "@Otto" router sees them, like every
+   * message in an Ask Otto thread. Return true when it took the message.
+   */
+  claimMessage?: (message: Message<true>) => Promise<boolean>;
   /** Replies to "@Otto <something>". */
   mentions?: MentionCommand[];
   /**

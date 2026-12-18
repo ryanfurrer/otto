@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { issueBody, issueTitle, kindLabels, type FeedbackKind, type FeedbackWriteUp } from "./lib/feedbackIssue";
+import { commentBody, issueBody, issueTitle, kindLabels, searchWords, type FeedbackKind, type FeedbackWriteUp } from "./lib/feedbackIssue";
 import { DASHBOARD_WRITE_UPS_PER_DAY } from "./lib/limits";
 import { addGuild, newBackend, signIn } from "./test.setup";
 
@@ -321,6 +321,14 @@ type FakeOptions = {
   rejectLabel?: string;
   /** The area Claude picks. */
   area?: string;
+  /** Open issues the title search finds. */
+  openIssues?: { id: string; identifier: string; title: string; url: string; description: string | null }[];
+  /** What Claude answers when asked if it matches one: an identifier, "none", or an error. */
+  match?: string;
+  /** Linear fails the search. */
+  searchFails?: boolean;
+  /** Linear refuses the comment. */
+  commentFails?: boolean;
 };
 
 /** Fake Claude and Linear: what Linear was asked to create, labels it made, and what Claude was asked. */
@@ -328,11 +336,31 @@ function fakeApis(claude: "ok" | "error", options: FakeOptions = {}) {
   const created: { title: string; description: string; labelIds?: string[] }[] = [];
   const madeLabels: { teamId: string; name: string }[] = [];
   const claudeRequests: { model: string; output_config: { effort: string } }[] = [];
+  const matchRequests: { model: string; messages: { content: string }[] }[] = [];
+  const searches: { filter: { project?: unknown; team?: unknown; state: unknown; or: { title: { containsIgnoreCase: string } }[] } }[] = [];
+  const comments: { issueId: string; body: string }[] = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
     const json = (body: unknown, status = 200) =>
       new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
     const body = JSON.parse(String(init?.body ?? "{}"));
+    const reply = (text: string) =>
+      json({
+        id: "msg_1",
+        type: "message",
+        role: "assistant",
+        model: body.model,
+        content: [{ type: "text", text }],
+        stop_reason: "end_turn",
+        stop_sequence: null,
+        usage: { input_tokens: 300, output_tokens: 10 },
+      });
+    // The duplicate check's output has a `match`.
+    if (url.includes("anthropic.com") && body.output_config?.format?.schema?.properties?.match) {
+      matchRequests.push(body);
+      if (options.match === "error") return json({ type: "error", error: { type: "api_error", message: "no" } }, 400);
+      return reply(JSON.stringify({ match: options.match ?? "none" }));
+    }
     if (url.includes("anthropic.com")) {
       claudeRequests.push(body);
       if (claude === "error") return json({ type: "error", error: { type: "invalid_request_error", message: "no" } }, 400);
@@ -347,6 +375,16 @@ function fakeApis(claude: "ok" | "error", options: FakeOptions = {}) {
         usage: { input_tokens: 1000, output_tokens: 200, cache_read_input_tokens: 100, cache_creation_input_tokens: 40 },
       });
     }
+    if (body.query.includes("issues(")) {
+      searches.push(body.variables);
+      if (options.searchFails) return json({ errors: [{ message: "search is down" }] });
+      return json({ data: { issues: { nodes: options.openIssues ?? [] } } });
+    }
+    if (body.query.includes("commentCreate")) {
+      if (options.commentFails) return json({ errors: [{ message: "Entity not found: issue" }] });
+      comments.push(body.variables.input);
+      return json({ data: { commentCreate: { success: true } } });
+    }
     if (body.query.includes("issueLabelCreate")) {
       madeLabels.push(body.variables.input);
       return json({ data: { issueLabelCreate: { success: true, issueLabel: { id: `label-${madeLabels.length}` } } } });
@@ -359,12 +397,13 @@ function fakeApis(claude: "ok" | "error", options: FakeOptions = {}) {
     created.push(issue);
     return json({ data: { issueCreate: { success: true, issue: { url: "https://linear.app/i/1" } } } });
   });
-  return { created, madeLabels, claudeRequests };
+  return { created, madeLabels, claudeRequests, matchRequests, searches, comments };
 }
 
 function linearEnv() {
   vi.stubEnv("LINEAR_API_KEY", "lin-test");
   vi.stubEnv("LINEAR_TEAM_ID", "team");
+  vi.stubEnv("LINEAR_PROJECT_ID", "otto");
   vi.stubEnv("ANTHROPIC_API_KEY", "sk-test");
 }
 
@@ -504,6 +543,231 @@ test("a cached area label Linear no longer has is dropped, and the issue still g
   expect(apis.created[0].labelIds).toBeUndefined();
   expect(await t.run((ctx) => ctx.db.query("linearLabels").collect())).toHaveLength(0);
   expect((await t.run((ctx) => ctx.db.get(f._id)))!.state).toBe("sent");
+});
+
+// ------------------------------------------------------------ duplicates
+
+const sameIssue = {
+  id: "issue-7",
+  identifier: "FB-7",
+  title: "Weekly leaderboard empty after reset",
+  url: "https://linear.app/team/issue/FB-7",
+  description: "The weekly board shows no one on Mondays.",
+};
+const otherIssue = {
+  id: "issue-9",
+  identifier: "FB-9",
+  title: "Let members hide from the leaderboard",
+  url: "https://linear.app/team/issue/FB-9",
+  description: null,
+};
+
+test("search words come from the title, without common words", () => {
+  expect(searchWords("Leaderboard shows no one after a reset")).toEqual(["leaderboard", "shows", "reset"]);
+  expect(searchWords("It's not working, please fix it")).toEqual(["working"]);
+  expect(searchWords("a b c")).toEqual([]);
+});
+
+test("the comment says it's another report, then keeps their words", () => {
+  const f = { kind: "bug" as const, note: "leaderboard broke", userName: "Ryan", userId: "42", source: "discord" };
+  const body = commentBody(f, "Test Server", writeUp);
+  expect(body.startsWith("**Another report of this.**")).toBe(true);
+  expect(body).toContain("leaderboard broke");
+  expect(body).toContain("**What they sent**");
+});
+
+test("feedback that matches an open issue is added to it as a comment", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await turnOn(t, 5);
+  linearEnv();
+  const apis = fakeApis("ok", { openIssues: [otherIssue, sameIssue], match: "FB-7" });
+  const f = await sendFeedback(t);
+  await t.action(internal.feedback.send, { id: f._id });
+
+  expect(apis.created).toHaveLength(0);
+  expect(apis.comments).toHaveLength(1);
+  expect(apis.comments[0].issueId).toBe("issue-7");
+  expect(apis.comments[0].body).toContain("leaderboard broke");
+  // Only open issues in Otto's project (not the whole team), by the write-up title's words.
+  expect(apis.searches[0].filter).toMatchObject({
+    project: { id: { eq: "otto" } },
+    state: { type: { nin: ["completed", "canceled"] } },
+  });
+  expect(apis.searches[0].filter.team).toBeUndefined();
+  expect(apis.searches[0].filter.or.map((w) => w.title.containsIgnoreCase)).toEqual(["leaderboard", "shows", "reset"]);
+  // The issue with more of those words goes first.
+  const asked = apis.matchRequests[0].messages[0].content;
+  expect(asked.indexOf("FB-7")).toBeLessThan(asked.indexOf("FB-9"));
+  expect(apis.matchRequests[0]).toMatchObject({ model: "claude-haiku-5-5", output_config: { effort: "low" } });
+  expect(apis.matchRequests[0]).not.toHaveProperty("temperature");
+
+  const after = (await t.run((ctx) => ctx.db.get(f._id)))!;
+  expect(after).toMatchObject({ state: "sent", linearUrl: sameIssue.url, addedToExisting: true, note: "" });
+  expect(after.duplicateOf).toBeUndefined();
+  // Both calls count as the write-up's spend.
+  const calls = await t.run((ctx) => ctx.db.query("aiCalls").collect());
+  expect(calls.map((c) => c.feature)).toEqual(["feedbackWriteUp", "feedbackWriteUp"]);
+});
+
+test("the bot can tell it was added to an existing issue", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await turnOn(t, 5);
+  linearEnv();
+  fakeApis("ok", { openIssues: [sameIssue], match: "FB-7" });
+  const id = await t.mutation(api.feedback.submitFromBot, {
+    secret: SECRET,
+    guildId: "g1",
+    userId: "42",
+    userName: "Ryan",
+    kind: "bug",
+    note: "leaderboard broke",
+  });
+  expect(await t.query(api.feedback.filing, { secret: SECRET, id })).toBeNull();
+  await t.action(internal.feedback.send, { id });
+  expect(await t.query(api.feedback.filing, { secret: SECRET, id })).toEqual({ addedToExisting: true });
+  await expect(t.query(api.feedback.filing, { secret: "wrong", id })).rejects.toThrow();
+});
+
+test("without LINEAR_PROJECT_ID, there's no search and no check", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await turnOn(t, 5);
+  linearEnv();
+  vi.stubEnv("LINEAR_PROJECT_ID", "");
+  const apis = fakeApis("ok", { openIssues: [sameIssue], match: "FB-7" });
+  const f = await sendFeedback(t);
+  await t.action(internal.feedback.send, { id: f._id });
+  expect(apis.claudeRequests).toHaveLength(1);
+  expect(apis.searches).toHaveLength(0);
+  expect(apis.matchRequests).toHaveLength(0);
+  expect(apis.comments).toHaveLength(0);
+  expect(apis.created).toHaveLength(1);
+});
+
+test("the dashboard can tell its own feedback was added to an existing issue", async () => {
+  const t = newBackend();
+  linearEnv();
+  fakeApis("ok", { openIssues: [sameIssue], match: "FB-7" });
+  const { as } = await signIn(t);
+  const id = await as.mutation(api.feedback.submitFromDashboard, { kind: "bug", note: "leaderboard broke" });
+  expect(await as.query(api.feedback.filingFromDashboard, { id })).toBeNull();
+  await t.action(internal.feedback.send, { id });
+  expect(await as.query(api.feedback.filingFromDashboard, { id })).toEqual({ addedToExisting: true });
+  // Not for someone else's feedback, or signed out.
+  const { as: other } = await signIn(t, { discordId: "2000" });
+  expect(await other.query(api.feedback.filingFromDashboard, { id })).toBeNull();
+  expect(await t.query(api.feedback.filingFromDashboard, { id })).toBeNull();
+});
+
+test("the dashboard hears when it wasn't a match", async () => {
+  const t = newBackend();
+  linearEnv();
+  fakeApis("ok", { openIssues: [otherIssue], match: "none" });
+  const { as } = await signIn(t);
+  const id = await as.mutation(api.feedback.submitFromDashboard, { kind: "idea", note: "dark mode" });
+  await t.action(internal.feedback.send, { id });
+  expect(await as.query(api.feedback.filingFromDashboard, { id })).toEqual({ addedToExisting: false });
+});
+
+test("when Claude finds no match, it's a new issue", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await turnOn(t, 5);
+  linearEnv();
+  const apis = fakeApis("ok", { openIssues: [otherIssue], match: "none" });
+  const f = await sendFeedback(t);
+  await t.action(internal.feedback.send, { id: f._id });
+  expect(apis.matchRequests).toHaveLength(1);
+  expect(apis.comments).toHaveLength(0);
+  expect(apis.created).toHaveLength(1);
+  const after = (await t.run((ctx) => ctx.db.get(f._id)))!;
+  expect(after).toMatchObject({ state: "sent", linearUrl: "https://linear.app/i/1" });
+  expect(after.addedToExisting).toBeUndefined();
+  expect(await t.query(api.feedback.filing, { secret: SECRET, id: f._id })).toEqual({ addedToExisting: false });
+});
+
+test("with no open issues to compare, Claude isn't asked", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await turnOn(t, 5);
+  linearEnv();
+  const apis = fakeApis("ok");
+  const f = await sendFeedback(t);
+  await t.action(internal.feedback.send, { id: f._id });
+  expect(apis.searches).toHaveLength(1);
+  expect(apis.matchRequests).toHaveLength(0);
+  expect(apis.created).toHaveLength(1);
+});
+
+test("with the server's switch off, there's no search and no check", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await setSwitch(t, false);
+  linearEnv();
+  const apis = fakeApis("ok", { openIssues: [sameIssue], match: "FB-7" });
+  const f = await sendFeedback(t);
+  await t.action(internal.feedback.send, { id: f._id });
+  expect(apis.searches).toHaveLength(0);
+  expect(apis.matchRequests).toHaveLength(0);
+  expect(apis.created).toHaveLength(1);
+});
+
+test("over the daily cap, there's no search and no check", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await turnOn(t, 1);
+  await t.mutation(internal.feedback.claimWriteUp, { id: (await sendFeedback(t, { userId: "7" }))._id });
+  linearEnv();
+  const apis = fakeApis("ok", { openIssues: [sameIssue], match: "FB-7" });
+  const f = await sendFeedback(t);
+  await t.action(internal.feedback.send, { id: f._id });
+  expect(apis.searches).toHaveLength(0);
+  expect(apis.matchRequests).toHaveLength(0);
+  expect(apis.created).toHaveLength(1);
+});
+
+for (const [what, options] of [
+  ["the check fails", { match: "error" }],
+  ["the search fails", { searchFails: true }],
+  ["the comment fails", { match: "FB-7", commentFails: true }],
+] as const) {
+  test(`if ${what}, it's filed as a new issue`, async () => {
+    const t = newBackend();
+    await addGuild(t);
+    await turnOn(t, 5);
+    linearEnv();
+    const apis = fakeApis("ok", { openIssues: [sameIssue], ...options });
+    const f = await sendFeedback(t);
+    await t.action(internal.feedback.send, { id: f._id });
+    expect(apis.comments).toHaveLength(0);
+    expect(apis.created).toHaveLength(1);
+    expect(apis.created[0].title).toBe(writeUp.title);
+    const after = (await t.run((ctx) => ctx.db.get(f._id)))!;
+    expect(after.state).toBe("sent");
+    expect(after.addedToExisting).toBeUndefined();
+  });
+}
+
+test("a retry uses the saved answer instead of asking again", async () => {
+  const t = newBackend();
+  await addGuild(t);
+  await turnOn(t, 5);
+  linearEnv();
+  const f = await sendFeedback(t);
+  await t.mutation(internal.feedback.claimWriteUp, { id: f._id });
+  await t.mutation(internal.feedback.saveWriteUp, { id: f._id, writeUp });
+  await t.mutation(internal.feedback.saveMatch, {
+    id: f._id,
+    duplicateOf: { issueId: sameIssue.id, url: sameIssue.url },
+  });
+  const apis = fakeApis("ok", { openIssues: [otherIssue], match: "none" });
+  await t.action(internal.feedback.send, { id: f._id });
+  expect(apis.claudeRequests).toHaveLength(0);
+  expect(apis.searches).toHaveLength(0);
+  expect(apis.matchRequests).toHaveLength(0);
+  expect(apis.comments.map((c) => c.issueId)).toEqual([sameIssue.id]);
 });
 
 // ------------------------------------------------------------ Improvements (FB-90)

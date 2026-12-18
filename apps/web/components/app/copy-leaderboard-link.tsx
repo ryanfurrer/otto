@@ -1,34 +1,25 @@
 "use client"
 
-import * as React from "react"
 import { Icon } from "@/components/ui/icon"
 import { Link04Icon, Tick02Icon } from "@hugeicons/core-free-icons"
 
+import { useCopy } from "@/components/app/copy-button"
 import { Button } from "@/components/ui/button"
-import { toast } from "@/components/ui/toast"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
 export type LeaderboardVisibility = "public" | "members" | "managers"
 
 /** Copies a server's Server Hub link and says so in a toast. `copied` is true for a moment after. */
 export function useCopyHubLink(guildId: string, guildName: string, tracker?: string) {
-  const [copied, setCopied] = React.useState(false)
-  const reset = React.useRef<ReturnType<typeof setTimeout>>(undefined)
-  React.useEffect(() => () => clearTimeout(reset.current), [])
-
-  const copy = async () => {
-    try {
-      const query = tracker ? `?tracker=${encodeURIComponent(tracker)}` : ""
-      await navigator.clipboard.writeText(`${window.location.origin}/hub/${guildId}${query}`)
-      toast.add({ title: "Copied the Server Hub link", description: guildName, type: "success" })
-      setCopied(true)
-      clearTimeout(reset.current)
-      reset.current = setTimeout(() => setCopied(false), 2000)
-    } catch {
-      toast.add({ title: "Couldn't copy the link", type: "error" })
-    }
+  const { copied, copy: copyContent } = useCopy()
+  const copy = () => {
+    const query = tracker ? `?tracker=${encodeURIComponent(tracker)}` : ""
+    return copyContent(`${window.location.origin}/hub/${guildId}${query}`, {
+      title: "Copied the Server Hub link",
+      description: guildName,
+      failTitle: "Couldn't copy the link",
+    })
   }
-
   return { copied, copy }
 }
 
