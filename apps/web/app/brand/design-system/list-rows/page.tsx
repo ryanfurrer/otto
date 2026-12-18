@@ -355,9 +355,10 @@ function DemoRow({ row, phone, end }: { row: Row; phone?: boolean; end?: React.R
     ) : null
 
   // As on the Saved page: below sm a saved message's avatar moves into the name's line. The phone frame is
-  // drawn on any screen, so it always shows the phone layout.
+  // drawn on any screen, so it always shows the phone layout. There the row takes the page's color, so it stands
+  // out from the frame's gray.
   return (
-    <Item variant="outline" className={ROW}>
+    <Item variant="outline" className={cn(ROW, phone && "bg-background")}>
       <ItemMedia
         variant={row.mediaIcon ? "icon" : "default"}
         className={cn(row.saved && (phone ? "hidden" : "max-sm:hidden"))}
