@@ -7,6 +7,9 @@ Without it, no PostHog code loads and nothing is sent.
 ## Turning it on
 
 1. Create a PostHog project on the US cloud. In its settings:
+   - **Enable cookieless tracking** (Settings, then Project, then Web analytics): on.
+     Required. The dashboard runs PostHog in cookieless mode, and PostHog drops
+     cookieless events while this is off.
    - **Discard client IP data**: on. Otto doesn't need locations.
    - **Session replay**, **Heatmaps** and **Surveys**: leave off. The dashboard turns
      them off in code too.
@@ -30,11 +33,10 @@ off, remove the key and redeploy.
   browsers that send Do Not Track or Global Privacy Control.
 - Requests go to `/otto-relay` on the dashboard's own domain, and
   `next.config.ts` forwards them to PostHog, so ad blockers don't drop them.
-- `lib/analytics/posthog.ts` has the PostHog settings: no autocapture, no
-  session replay, no heatmaps, no surveys, no feature flag calls, no extra
-  scripts. IDs are kept in `localStorage`, not a cookie.
-- `components/analytics.tsx` sends a pageview on each route change and ties the
-  browser to the signed-in person.
+- `lib/analytics/options.ts` has the PostHog settings: cookieless mode
+  (`cookieless_mode: "always"`), no person profiles, no autocapture, no session
+  replay, no heatmaps, no surveys, no feature flag calls, no extra scripts.
+- `components/analytics.tsx` sends a pageview on each route change.
 - Custom events are typed in `lib/analytics/events.ts`. Send them with
   `track("tracker_created", { kind })` from `@/lib/analytics`.
 
@@ -46,10 +48,11 @@ Query strings, hashes and page titles (which hold server names) are dropped.
 Referrers from other sites keep only their domain. This is done in
 `lib/analytics/sanitize.ts`, on every event, before it leaves the browser.
 
-**People.** Visitors who aren't signed in are anonymous and get no person
-profile. Signed-in people are identified by their Otto user id (the Convex
-`users` id) and nothing else: no Discord id, username, name, email or avatar.
-Signing out starts a new anonymous id.
+**People.** Nobody is identified, signed in or not. PostHog runs in cookieless
+mode: nothing is stored in cookies, `localStorage` or `sessionStorage`, and
+PostHog's servers count unique visitors with a hash that changes daily. There
+are no person profiles, so no consent banner is needed. Browsers that send Do
+Not Track or Global Privacy Control don't load PostHog at all.
 
 **Events.**
 

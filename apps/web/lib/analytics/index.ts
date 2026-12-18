@@ -54,17 +54,3 @@ export function trackPageview(pathname: string) {
     posthog.capture("$pageview", { $current_url: window.location.origin + sanitizePath(pathname) })
   )
 }
-
-/** Tie this browser to a signed-in person, by their Otto user id only. */
-export function identify(userId: string) {
-  withPostHog((posthog) => {
-    if (posthog.get_distinct_id() !== userId) posthog.identify(userId)
-  })
-}
-
-/** Signed out: start a new anonymous id, so the next person isn't counted as them. */
-export function forgetIdentity() {
-  withPostHog((posthog) => {
-    if (posthog.get_property("$user_state") === "identified") posthog.reset()
-  })
-}
