@@ -1,8 +1,41 @@
 # Notification center (FB-73)
 
+> **Status.** Part of phase 1 is built (PR "Notification center: bell, DMs and a notices
+> channel"). Built: the tables, the bell and popover in every area's top bar, the list at
+> `/account/notifications` with the Discord DM switches under it, the 30 day and 200 row
+> retention, and three events: missing Otto permissions, refused posts (absorbing
+> `postFailures`) and limits reached. New: each server can pick one notices channel in
+> Settings where Otto posts those problems. DMs are per kind, per person and off by
+> default. Not built yet: reminders, the AI budget DM, servers added or removed, list
+> almost full, new feedback and phase 3. See "What shipped" below for where it differs
+> from this proposal.
+
 A bell in the dashboard's top bar, in every mode (Admin, Member and Otto staff), with an
 unread count, a popover, a list page and settings for which notifications also come by
 Discord DM. Design proposal: nothing in the app changes yet.
+
+## What shipped
+
+Where the built version differs from the proposal below:
+
+- **The events** are the ones Otto couldn't do something: `missingPermissions` (from
+  `guilds.botPermissions`), `postFailure` (from `postFailures`) and `limitReached`. Each
+  kind lives in `convex/lib/notifications.ts`; adding one is one entry.
+- **Limits are noted when they're reached**, by the use that takes a server to its cap
+  (daily AI answers, summaries and Ask Otto conversations; trackers, live alert channels,
+  scheduled summaries and saved replies), not when one is refused. A refusal throws, which
+  rolls the write back. A server lowered below its use, or at 0, isn't noted.
+- **Server-level state.** A `noticeState` row per server and problem remembers when Otto
+  last alerted, so dedupe doesn't depend on there being a manager. The per-person rows are
+  keyed by user, server and key.
+- **Recipients** come from `permissionCache` through a new `by_guild_manage` index, only
+  those checked in the last 14 days, 25 at most. When someone's check finds they're no
+  longer a manager, that server's rows leave their bell.
+- **The notices channel** (`guilds.noticesChannelId`) and **DMs** are scheduled actions in
+  `convex/notices.ts`, the way reminders deliver. At most five channel posts an hour per
+  server and one DM an hour per person.
+- **No separate DM settings card on Account settings.** The Discord DMs card is at the
+  bottom of `/account/notifications`, and shows to people who manage a server.
 
 ## Today
 
