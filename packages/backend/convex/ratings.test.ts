@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { ANSWER_PROMPT, answerMessage, SUMMARY_PROMPT, summaryMessage } from "./lib/claude";
 import { canonicalJson, promptVersion, voteFor, reactionPath } from "./lib/ratings";
-import { PROMPT_VERSIONS } from "./ratings";
+import { OLD_PROMPT, PROMPT_VERSIONS } from "./ratings";
 import { addGuild, newBackend, signIn } from "./test.setup";
 
 const SECRET = "test-bot-secret";
@@ -311,6 +311,63 @@ test("each rating keeps the prompt version it was posted with", async () => {
   await register(t, "m1");
   expect(await reply(t, "m1")).toMatchObject({ prompt: promptVersion(SUMMARY_PROMPT) });
   expect(await days(t)).toMatchObject([{ prompt: promptVersion(SUMMARY_PROMPT) }]);
+});
+
+test("relabeling moves old summary-1 ratings to the current version, and running it twice is safe", async () => {
+  const t = newBackend();
+  const model = SUMMARY_PROMPT.model;
+  const old = { channelId: "c1", guildId: "g1", prompt: OLD_PROMPT, model, up: 1, down: 0 };
+  await t.run(async (ctx) => {
+    await ctx.db.insert("ratedReplies", { ...old, messageId: "o1", feature: "summary", postedAt: Date.now() - DAY });
+    await ctx.db.insert("ratedReplies", { ...old, messageId: "o2", feature: "scheduled summary", postedAt: Date.now() });
+    const day = { prompt: OLD_PROMPT, model, replies: 1, up: 1, down: 0 };
+    await ctx.db.insert("ratingDaily", { ...day, day: "2026-12-16", feature: "summary" });
+    await ctx.db.insert("ratingDaily", { ...day, day: "2026-12-17", feature: "scheduled summary" });
+  });
+  // A reply rated after the deploy, on the same day as an old one.
+  await register(t, "new", "scheduled summary");
+
+  expect(await t.mutation(internal.ratings.relabelOldPrompts, {})).toEqual({ replies: 2, days: 2, done: true });
+  const version = PROMPT_VERSIONS.summary;
+  expect(await reply(t, "o1")).toMatchObject({ prompt: version, up: 1 });
+  expect(await reply(t, "o2")).toMatchObject({ prompt: version, up: 1 });
+  const after = (await days(t))
+    .map(({ day, feature, prompt, replies, up, down }) => ({ day, feature, prompt, replies, up, down }))
+    .sort((a, b) => a.day.localeCompare(b.day));
+  expect(after).toEqual([
+    { day: "2026-12-16", feature: "summary", prompt: version, replies: 1, up: 1, down: 0 },
+    // Added into the new version's row for that day.
+    { day: "2026-12-17", feature: "scheduled summary", prompt: version, replies: 2, up: 1, down: 0 },
+  ]);
+
+  // A second run finds nothing left to change.
+  expect(await t.mutation(internal.ratings.relabelOldPrompts, {})).toEqual({ replies: 0, days: 0, done: true });
+  expect((await days(t)).map(({ replies, up }) => ({ replies, up }))).toEqual(
+    after.map(({ replies, up }) => ({ replies, up })),
+  );
+});
+
+test("relabeling works through many ratings in batches", async () => {
+  const t = newBackend();
+  await t.run(async (ctx) => {
+    for (let i = 0; i < 205; i++) {
+      await ctx.db.insert("ratedReplies", {
+        messageId: `o${i}`,
+        guildId: "g1",
+        channelId: "c1",
+        feature: "summary",
+        prompt: OLD_PROMPT,
+        model: SUMMARY_PROMPT.model,
+        postedAt: Date.now(),
+        up: 0,
+        down: 0,
+      });
+    }
+  });
+  expect(await t.mutation(internal.ratings.relabelOldPrompts, {})).toMatchObject({ replies: 200, done: false });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  const prompts = await t.run(async (ctx) => (await ctx.db.query("ratedReplies").collect()).map((r) => r.prompt));
+  expect(new Set(prompts)).toEqual(new Set([PROMPT_VERSIONS.summary]));
 });
 
 // ------------------------------------------------------------ privacy

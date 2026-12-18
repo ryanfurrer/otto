@@ -220,3 +220,58 @@ export const clearOldVoters = internalMutation({
     if (more) await ctx.scheduler.runAfter(0, internal.ratings.clearOldVoters, {});
   },
 });
+
+/** The label every rating had before prompt versions were hashes. */
+export const OLD_PROMPT = "summary-1";
+const RELABEL_BATCH = 200;
+
+/**
+ * One-off, after the deploy that made prompt versions hashes: ratings still
+ * labeled "summary-1" get their feature's current version, since the setup
+ * behind them hasn't changed. Otherwise the Ratings page shows two versions
+ * of the same prompt. Day rows that meet one under the new version are added
+ * into it. Running it again changes nothing.
+ *
+ * Run once after the prod deploy: `npx convex run --prod ratings:relabelOldPrompts`
+ */
+export const relabelOldPrompts = internalMutation({
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, { cursor }): Promise<{ replies: number; days: number; done: boolean }> => {
+    const page = await ctx.db.query("ratedReplies").paginate({ cursor: cursor ?? null, numItems: RELABEL_BATCH });
+    let replies = 0;
+    for (const reply of page.page) {
+      if (reply.prompt !== OLD_PROMPT) continue;
+      await ctx.db.patch(reply._id, { prompt: PROMPT_VERSIONS[reply.feature] });
+      replies++;
+    }
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.ratings.relabelOldPrompts, { cursor: page.continueCursor });
+      return { replies, days: 0, done: false };
+    }
+
+    // Day rows: one per day, feature, prompt and model, so there are few of them.
+    let days = 0;
+    for (const row of await ctx.db.query("ratingDaily").collect()) {
+      if (row.prompt !== OLD_PROMPT) continue;
+      const prompt = PROMPT_VERSIONS[row.feature];
+      const current = await ctx.db
+        .query("ratingDaily")
+        .withIndex("by_day_feature_prompt", (q) =>
+          q.eq("day", row.day).eq("feature", row.feature).eq("prompt", prompt).eq("model", row.model),
+        )
+        .unique();
+      if (current) {
+        await ctx.db.patch(current._id, {
+          replies: current.replies + row.replies,
+          up: current.up + row.up,
+          down: current.down + row.down,
+        });
+        await ctx.db.delete(row._id);
+      } else {
+        await ctx.db.patch(row._id, { prompt });
+      }
+      days++;
+    }
+    return { replies, days, done: true };
+  },
+});
