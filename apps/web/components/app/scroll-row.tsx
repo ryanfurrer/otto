@@ -3,6 +3,9 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
 
+// The fade width. The row's scroll padding (scroll-px-12) matches it.
+const FADE = "3rem"
+
 /**
  * A row that scrolls sideways when its content doesn't fit, with no scrollbar.
  * The edges fade where there's more to scroll to. Whenever `activeKey`
@@ -65,13 +68,14 @@ export function ScrollRow({
     else if (item.right > row.right - pad) el.scrollBy({ left: item.right - row.right + pad })
   }, [activeKey])
 
+  // A wide fade on each edge with more to scroll to, so a cut-off item reads as "there's more".
   const fade =
     more.start && more.end
-      ? "linear-gradient(90deg, transparent, #000 2rem, #000 calc(100% - 2rem), transparent)"
+      ? `linear-gradient(90deg, transparent, #000 ${FADE}, #000 calc(100% - ${FADE}), transparent)`
       : more.start
-        ? "linear-gradient(90deg, transparent, #000 2rem)"
+        ? `linear-gradient(90deg, transparent, #000 ${FADE})`
         : more.end
-          ? "linear-gradient(90deg, #000 calc(100% - 2rem), transparent)"
+          ? `linear-gradient(90deg, #000 calc(100% - ${FADE}), transparent)`
           : undefined
 
   return (
@@ -79,7 +83,7 @@ export function ScrollRow({
       ref={scroller}
       onScroll={measure}
       // The scroll padding matches the fade, so a child scrolled into view isn't left under it.
-      className={cn("scroll-px-8 [scrollbar-width:none] overflow-x-auto [&::-webkit-scrollbar]:hidden", className)}
+      className={cn("scroll-px-12 [scrollbar-width:none] overflow-x-auto [&::-webkit-scrollbar]:hidden", className)}
       style={{ maskImage: fade, WebkitMaskImage: fade }}
     >
       {children}
