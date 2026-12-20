@@ -11,16 +11,30 @@ import { ThemeSync } from "@/components/theme-sync"
 import { Toaster } from "@/components/ui/toast"
 import { TooltipProvider } from "@/components/ui/tooltip"
 
-const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL
-if (!convexUrl) {
-  throw new Error("Set NEXT_PUBLIC_CONVEX_URL in apps/web/.env.local")
+// Demo mode (screenshots and design review) swaps in a client that answers from fixtures.
+// It is off unless NEXT_PUBLIC_DEMO_MODE=1, and refused in production. See lib/demo/guard.ts.
+// `require` inside the check, so the bundler can drop the whole demo module when the flag is off.
+const demo =
+  process.env.NEXT_PUBLIC_DEMO_MODE === "1"
+    ? // eslint-disable-next-line @typescript-eslint/no-require-imports
+      (require("@/lib/demo/client") as typeof import("@/lib/demo/client")).createDemoBackend()
+    : null
+
+function createConvexClient() {
+  const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL
+  if (!convexUrl) {
+    throw new Error("Set NEXT_PUBLIC_CONVEX_URL in apps/web/.env.local")
+  }
+  return new ConvexReactClient(convexUrl)
 }
-const convex = new ConvexReactClient(convexUrl)
+
+const convex = demo?.client ?? createConvexClient()
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <ConvexAuthProvider
       client={convex}
+      storage={demo?.storage}
       api={{
         refreshSession: api.auth.refreshSession,
         signOut: api.auth.signOut,

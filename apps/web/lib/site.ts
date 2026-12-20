@@ -1,3 +1,5 @@
+import { inviteLink } from "@repo/backend/convex/lib/permissions"
+
 /** Branding and links. Rename the bot here. */
 export const SITE = {
   name: "Otto",
@@ -11,6 +13,17 @@ export const SITE = {
     (process.env.VERCEL_PROJECT_PRODUCTION_URL
       ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
       : "http://localhost:3000"),
+  /** Otto's code. */
+  github: "https://github.com/ryanfurrer/otto",
+}
+
+/**
+ * Who made Otto, for "Made by" in the home page's footer. The link stays
+ * hidden until `url` is set to the creator's personal site.
+ */
+export const CREATOR: { name: string; url: string } = {
+  name: "Ryan Furrer",
+  url: "https://www.ryanfurrer.com/",
 }
 
 /**
@@ -26,45 +39,21 @@ export const BRAND = {
   appleIcon: `${BRAND_DIR}/apple-icon.png`,
 }
 
-/**
- * Permissions the bot asks for when invited: View Channels, Send Messages,
- * Embed Links, Read Message History, Mention Everyone (for alert pings), Add
- * Reactions (the 👍/👎 on AI replies), Manage Messages (to take back
- * someone's old rating when they pick the other one; without it both stay)
- * and Connect (soundboard trackers: Discord only tells Otto about sounds
- * played in the voice channel it's in).
- */
-const INVITE_PERMISSIONS = 1024 + 2048 + 16384 + 65536 + 131072 + 64 + 8192 + 1048576
-
 /** Where Discord sends people back to after adding Otto or sharing their server list. */
 export const DISCORD_CALLBACK_PATH = "/discord/callback"
 
 /**
- * Discord's "add to server" link. `guildId` preselects a server and hides
- * Discord's server dropdown. `redirectUri` brings the person back to the
- * dashboard afterwards (it must be listed under OAuth2 > Redirects in the
- * Developer Portal) and also shares their server list with the dashboard.
+ * Discord's "add to server" link, built from the shared permission list
+ * (`@repo/backend/convex/lib/permissions`) so it can't drift from the bot's.
+ * `guildId` preselects a server and hides Discord's server dropdown.
+ * `redirectUri` brings the person back to the dashboard afterwards (it must be
+ * listed under OAuth2 > Redirects in the Developer Portal) and also shares
+ * their server list with the dashboard.
  */
 export function inviteUrl(options: { guildId?: string; redirectUri?: string } = {}) {
   const clientId = process.env.NEXT_PUBLIC_DISCORD_CLIENT_ID
   if (!clientId) return null
-  const params = new URLSearchParams({
-    client_id: clientId,
-    scope: "bot applications.commands",
-    permissions: String(INVITE_PERMISSIONS),
-  })
-  if (options.guildId) {
-    params.set("guild_id", options.guildId)
-    params.set("disable_guild_select", "true")
-  }
-  if (options.redirectUri) {
-    // Also see their servers, so the dashboard's list of servers to add Otto to stays current.
-    params.set("scope", "bot applications.commands identify guilds")
-    params.set("redirect_uri", options.redirectUri)
-    params.set("response_type", "code")
-    params.set("state", "add")
-  }
-  return `https://discord.com/oauth2/authorize?${params}`
+  return inviteLink({ clientId, ...options })
 }
 
 /** Discord's screen for sharing your server list with the dashboard. */

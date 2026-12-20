@@ -11,13 +11,19 @@ packages/backend   Convex: database, all logic, Discord login, Twitch and YouTub
 
 See [PLAN.md](./PLAN.md) for the design and roadmap.
 
+## Demo mode and screenshots
+
+`pnpm demo` runs the dashboard on made-up data with no sign-in or Convex, and `pnpm shots` takes
+and publishes dark and light screenshots of it. See [docs/demo-mode.md](./docs/demo-mode.md).
+
 ## One-time setup
 
 ### 1. Discord application
 
 In the [Discord Developer Portal](https://discord.com/developers/applications), create an application. Then:
 
-- **Bot** tab: reset and copy the **token**. No privileged intents are needed.
+- **Bot** tab: reset and copy the **token**. Under **Privileged Gateway Intents**, turn on
+  **Server Members Intent** and **Message Content Intent**. Without them the bot can't log in.
 - **OAuth2** tab: copy the **Client ID** and **Client Secret**. Add the redirect
   `<CONVEX_SITE_URL>/oauth/discord/callback`. Step 2 prints `CONVEX_SITE_URL`.
 
@@ -58,7 +64,16 @@ To try a new command in your test server before every server gets it, set `DEV_G
 in `apps/bot/.env` and add `devOnly: true` to the command. Remove the flag to release it.
 
 Invite it with the landing page's **Add to Discord** button, or with
-`https://discord.com/oauth2/authorize?client_id=<id>&scope=bot+applications.commands&permissions=216064`.
+`https://discord.com/oauth2/authorize?client_id=<id>&scope=bot+applications.commands&permissions=309238909952`.
+
+The permissions it asks for are listed in one place,
+`packages/backend/convex/lib/permissions.ts`; the number above is their sum, and the
+landing page and the bot's own links build from the list. When a feature needs a new
+permission, add it there (with the feature it's for and when a server needs it) and
+update the number in this link. Discord only gives a new permission to servers that
+authorize Otto again, so managers see an "Otto needs more permissions" banner on the
+dashboard with an **Update permissions** button, and Otto's "can't do that here" replies
+carry the same button. Someone with Manage Server has to approve it.
 
 ### 4. Dashboard
 

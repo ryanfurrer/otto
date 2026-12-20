@@ -1,0 +1,732 @@
+import { api } from "@repo/backend/convex/_generated/api"
+import type { Id } from "@repo/backend/convex/_generated/dataModel"
+import { bucketForDate, bucketLabel, localDate, type Period } from "@repo/backend/convex/lib/periods"
+
+import { action, DemoError, mutation, paginate, query } from "./registry"
+import type { Tracker } from "./types"
+import { avatar, PEOPLE, VIEWER } from "./people"
+import type { DemoGuild, DemoWorld } from "./world"
+
+/**
+ * A fixture for every backend function the dashboard's pages call, except the staff
+ * area's (`fixtures-staff.ts`). See `registry.ts` for how they're typed, and
+ * `docs/demo-mode.md` for how to add one.
+ *
+ * A fixture is a function of the demo world, so a mutation can change what a query
+ * returns next. Keep them short: the point is a page that looks full, not a backend.
+ */
+
+// ------------------------------------------------------------------ helpers
+
+const MINUTE = 60_000
+
+/** The server a page asked for. An unknown id is a typo in the URL, so say so. */
+export function guild(world: DemoWorld, guildId: string): DemoGuild {
+  const found = world.guilds.find((g) => g.guildId === guildId)
+  if (!found) {
+    const known = world.guilds.map((g) => `${g.name}: ${g.guildId}`).join(", ")
+    throw new DemoError(`No demo server with id ${guildId}. The demo servers are ${known}.`)
+  }
+  return found
+}
+
+const managed = (world: DemoWorld) => world.guilds.filter((g) => g.canManage)
+
+const PERIOD_SCALE: Record<Period, number> = { all: 1, year: 0.8, month: 0.34, week: 0.12, day: 0.03 }
+const TRACKER_BASE = [140, 360, 90, 40]
+/** The signed-in person does better on some trackers than others, so ranks differ. */
+const VIEWER_BOOST = [1, 2.1, 0.6, 2.4]
+
+/** How many times each person counted on a tracker in a period, most first. */
+function standings(g: DemoGuild, t: Tracker, period: Period) {
+  const base = TRACKER_BASE[g.trackers.indexOf(t)] ?? 50
+  return g.people
+    .map((person) => {
+      const boost = person.id === VIEWER.id ? (VIEWER_BOOST[g.trackers.indexOf(t)] ?? 1) : 1
+      return { person, count: Math.max(1, Math.round(base * person.weight * boost * PERIOD_SCALE[period])) }
+    })
+    .sort((a, b) => b.count - a.count)
+}
+
+const publicTracker = (t: Tracker) => ({
+  key: t.key,
+  name: t.name,
+  description: t.description,
+  kind: t.kind,
+  emojiDisplay: t.emojiDisplay,
+  emojiImageUrl: t.emojiImageUrl,
+  emojis: t.emojis,
+  showTopReactors: t.showTopReactors,
+})
+
+function bucketOf(world: DemoWorld, g: DemoGuild, period: Period, date?: string) {
+  const day = date ? undefined : localDate(world.now, g.settings.timezone)
+  const bucket = date ?? bucketForDate(period, day!, g.settings.weekStart)
+  return { bucket, label: bucketLabel(period, bucket) }
+}
+
+/** Apply the fields an update sent. Missing and `undefined` ones are left alone. */
+function patch<T extends object>(target: T, changes: Record<string, unknown>, skip: string[] = []) {
+  for (const [key, value] of Object.entries(changes)) {
+    if (value !== undefined && !skip.includes(key) && key !== "bot" && key !== "guildId") {
+      ;(target as Record<string, unknown>)[key] = value
+    }
+  }
+}
+
+let counter = 0
+const newId = (prefix: string) => `demo_${prefix}_${Date.now().toString(36)}_${counter++}`
+
+const emojiFromText = (text: string) => {
+  const custom = /^<a?:(\w+):(\d+)>$/.exec(text.trim())
+  return custom ? { emoji: custom[2], emojiDisplay: text.trim() } : { emoji: text.trim(), emojiDisplay: text.trim() }
+}
+
+// ------------------------------------------------------------------ account
+
+query(api.auth.isAuthenticated, (_args, world) => world.signedIn)
+
+query(api.users.me, (_args, world) => (world.signedIn ? world.viewer : null))
+
+query(api.member.theme, (_args, world) => (world.signedIn ? { theme: world.theme } : null))
+mutation(api.member.setTheme, ({ theme }, world) => {
+  world.theme = theme
+  return null
+})
+
+query(api.member.settings, (_args, world) => (world.signedIn ? world.memberSettings : null))
+mutation(api.member.updateSettings, (changes, world) => {
+  patch(world.memberSettings, changes)
+  if (changes.timezone !== undefined) world.memberSettings.timezoneSource = changes.timezone === null ? null : "chosen"
+  return null
+})
+// null means nothing changed, so the page doesn't say "Your timezone is ...".
+mutation(api.member.adoptDeviceTimezone, () => null)
+
+query(api.member.favorites, (_args, world) => world.favorites)
+mutation(api.member.setFavorite, ({ guildId, favorite }, world) => {
+  world.favorites = favorite
+    ? [...new Set([...world.favorites, guildId])]
+    : world.favorites.filter((id) => id !== guildId)
+  return null
+})
+mutation(api.member.setMode, ({ mode }, world) => {
+  world.viewer.mode = mode
+  return null
+})
+mutation(api.member.setLastGuild, () => null)
+
+// ------------------------------------------------------------------ servers
+
+query(api.access.myServers, (_args, world) =>
+  world.guilds.map((g) => ({
+    guildId: g.guildId,
+    name: g.name,
+    iconUrl: g.iconUrl,
+    canManage: g.canManage,
+    hubOpen: g.hubOpen,
+    favorite: world.favorites.includes(g.guildId),
+  }))
+)
+
+query(api.access.managedGuilds, (_args, world) =>
+  managed(world).map((g) => ({ guildId: g.guildId, name: g.name, iconUrl: g.iconUrl }))
+)
+
+query(api.access.manageHome, (_args, world) => {
+  const first = managed(world)[0]
+  return first ? { checked: true, guildId: first.guildId } : null
+})
+
+action(api.access.myGuilds, (_args, world) =>
+  world.guilds.map((g) => ({
+    guildId: g.guildId,
+    name: g.name,
+    iconUrl: g.iconUrl,
+    canManage: g.canManage,
+    isAdmin: g.isAdmin,
+    leaderboardVisibility: g.settings.leaderboardVisibility,
+  }))
+)
+
+action(api.access.refreshGuild, ({ guildId }, world) => {
+  const g = guild(world, guildId)
+  return { isMember: true, canManage: g.canManage, isAdmin: g.isAdmin }
+})
+
+action(api.access.guildResources, ({ guildId }, world) => guild(world, guildId).resources)
+
+query(api.guilds.joined, ({ guildId }, world) => world.guilds.some((g) => g.guildId === guildId))
+
+query(api.serverList.addable, (_args, world) =>
+  world.signedIn
+    ? {
+        fetchedAt: world.now,
+        guilds: [
+          { id: "1000000000000000801", name: "Board Game Barn" },
+          { id: "1000000000000000802", name: "Night Owls" },
+        ],
+      }
+    : null
+)
+mutation(api.serverList.begin, () => null)
+action(api.serverList.complete, (_args, world) => ({ count: world.guilds.length }))
+action(api.serverList.completeInstall, () => null)
+
+// ------------------------------------------------------------------ settings
+
+query(api.guilds.getSettings, ({ guildId }, world) => {
+  const g = guild(world, guildId)
+  return { ...g.settings, viewer: { discordId: world.viewer.discordId, isAdmin: g.isAdmin } }
+})
+
+mutation(api.guilds.updateSettings, ({ guildId, publicLeaderboard, ...changes }, world) => {
+  const g = guild(world, guildId)
+  patch(g.settings, changes)
+  if (publicLeaderboard !== undefined) g.settings.leaderboardVisibility = publicLeaderboard ? "public" : "managers"
+  return { changed: true }
+})
+
+query(api.guilds.listLimits, ({ guildId }, world) => guild(world, guildId).limits)
+
+query(api.guilds.permissionNotices, ({ guildId }, world) => guild(world, guildId).missingPermissions)
+
+query(api.postFailures.list, ({ guildId, feature }, world) =>
+  guild(world, guildId).postFailures.filter((p) => !feature || p.feature === feature)
+)
+
+query(api.guilds.auditLog, ({ guildId, paginationOpts }, world) =>
+  paginate(guild(world, guildId).audit, paginationOpts)
+)
+
+query(api.guildData.pendingDeletion, ({ guildId }, world) => guild(world, guildId).pendingDeletion)
+mutation(api.guildData.deleteData, (_args, world) => ({ purgeAt: world.now + 30 * 24 * 60 * MINUTE }))
+
+// ------------------------------------------------------------------ overview and leaderboards
+
+query(api.guilds.overview, ({ guildId }, world) => {
+  const g = guild(world, guildId)
+  const { label } = bucketOf(world, g, "week")
+  return {
+    weekLabel: label,
+    trackerCount: g.trackers.length,
+    boards: g.trackers
+      .filter((t) => t.enabled)
+      .slice(0, 3)
+      .map((tracker) => ({
+        tracker,
+        top: standings(g, tracker, "week")
+          .slice(0, 3)
+          .map(({ person, count }) => ({
+            count,
+            userId: person.id,
+            displayName: person.name,
+            avatarUrl: person.avatarUrl,
+          })),
+      })),
+    alertCount: g.streams.length,
+    live: g.streams
+      .filter((s) => s.source?.isLive)
+      .map((s) => ({
+        login: s.source!.login,
+        platform: s.source!.platform,
+        displayName: s.source!.displayName,
+        avatarUrl: s.source!.avatarUrl,
+        url: s.source!.liveUrl,
+      })),
+    leaderboardVisibility: g.settings.leaderboardVisibility,
+    recent: g.audit.slice(0, 5).map((a) => ({
+      _id: a._id,
+      at: a.at,
+      action: a.action,
+      details: a.details,
+      actor: { userId: a.actorId, displayName: a.actorName ?? "Someone", avatarUrl: a.actorAvatarUrl },
+    })),
+  }
+})
+
+query(api.leaderboards.get, ({ guildId, tracker: key, period, date, limit, view }, world) => {
+  const g = guild(world, guildId)
+  const t = g.trackers.find((x) => x.key === key)
+  if (!t) throw new DemoError(`No tracker "${key}" in ${g.name}.`)
+  const { bucket, label } = bucketOf(world, g, period, date)
+  const multi = t.emojis.length > 1
+  const rows = standings(g, t, period).slice(0, limit ?? 25)
+  return {
+    tracker: publicTracker(t),
+    view: view ?? "top",
+    catchingUp: false,
+    period,
+    bucket,
+    label,
+    leaderboardVisibility: g.settings.leaderboardVisibility,
+    entries: rows.map(({ person, count }, i) => ({
+      rank: i + 1,
+      userId: person.id,
+      count,
+      displayName: person.name,
+      username: person.username,
+      avatarUrl: person.avatarUrl,
+      emojis: multi
+        ? t.emojis.map((e, n) => ({
+            emoji: e.emoji,
+            count: n === 0 ? Math.ceil(count * 0.7) : Math.floor(count * 0.4),
+          }))
+        : undefined,
+    })),
+    emojiTotals: multi
+      ? t.emojis.map((e, n) => ({
+          emoji: e.emoji,
+          count: Math.round(rows.reduce((sum, r) => sum + r.count, 0) * (n === 0 ? 0.7 : 0.4)),
+        }))
+      : null,
+  }
+})
+
+query(api.leaderboards.leaderboardGuild, ({ guildId }, world) => {
+  const g = world.guilds.find((x) => x.guildId === guildId)
+  if (!g) return null
+  if (!world.signedIn && g.settings.leaderboardVisibility !== "public") {
+    return { access: "signin" as const, visibility: g.settings.leaderboardVisibility, name: g.name, iconUrl: g.iconUrl }
+  }
+  return {
+    access: "ok" as const,
+    visibility: g.settings.leaderboardVisibility,
+    guildId: g.guildId,
+    name: g.name,
+    iconUrl: g.iconUrl,
+    timezone: g.settings.timezone,
+    weekStart: g.settings.weekStart,
+    trackers: g.trackers.filter((t) => t.enabled).map(publicTracker),
+    canManage: g.canManage,
+    viewer: world.signedIn ? { discordId: world.viewer.discordId, isMember: true } : null,
+  }
+})
+
+query(api.leaderboards.userStats, ({ guildId, userId }, world) => {
+  const g = guild(world, guildId)
+  const person = g.people.find((p) => p.id === userId) ?? VIEWER
+  return {
+    userId,
+    displayName: person.name,
+    avatarUrl: person.avatarUrl,
+    stats: g.trackers.map((t) => {
+      const count = (period: Period) => standings(g, t, period).find((s) => s.person.id === person.id)?.count ?? 0
+      return {
+        tracker: publicTracker(t),
+        counts: {
+          all: count("all"),
+          year: count("year"),
+          month: count("month"),
+          week: count("week"),
+          day: count("day"),
+        },
+      }
+    }),
+  }
+})
+
+// Used for link previews on the server, which can't run in demo mode's browser client.
+query(api.leaderboards.preview, ({ guildId }, world) => {
+  const g = guild(world, guildId)
+  return { board: null, visibility: "public" as const, name: g.name, iconUrl: g.iconUrl }
+})
+
+query(api.member.home, ({ period }, world) => {
+  if (!world.signedIn) return null
+  const label = bucketLabel(period, bucketForDate(period, localDate(world.now, "America/Chicago"), "monday"))
+  return {
+    hidden: world.memberSettings.hideFromLeaderboards,
+    servers: world.guilds.map((g) => {
+      const base = {
+        guildId: g.guildId,
+        name: g.name,
+        iconUrl: g.iconUrl,
+        canManage: g.canManage,
+        hubOpen: g.hubOpen,
+        favorite: world.favorites.includes(g.guildId),
+      }
+      const trackers = g.trackers.filter((t) => t.enabled)
+      if (trackers.length === 0) return { ...base, label: null, boards: [] }
+      return {
+        ...base,
+        label,
+        boards: trackers.map((t) => {
+          const rows = standings(g, t, period)
+          const index = rows.findIndex((r) => r.person.id === VIEWER.id)
+          const t2 = {
+            key: t.key,
+            name: t.name,
+            kind: t.kind,
+            emojiDisplay: t.emojiDisplay,
+            emojiImageUrl: t.emojiImageUrl,
+          }
+          return world.memberSettings.hideFromLeaderboards || index < 0
+            ? { count: 0, rank: null, tracker: t2 }
+            : { count: rows[index].count, rank: index + 1, tracker: t2 }
+        }),
+      }
+    }),
+  }
+})
+
+const TOP_EMOJI = [
+  { emoji: "😂", display: "😂", count: 412 },
+  { emoji: "❤️", display: "❤️", count: 305 },
+  { emoji: "🙌", display: "🙌", count: 241 },
+  { emoji: "🔥", display: "🔥", count: 188 },
+  { emoji: "👀", display: "👀", count: 133 },
+  { emoji: "🎉", display: "🎉", count: 96 },
+]
+const topEmojis = (world: DemoWorld, guildId: string, period: Period, limit?: number) => {
+  const g = guild(world, guildId)
+  const scale = g.trackers.length === 0 ? 0 : PERIOD_SCALE[period]
+  return {
+    period,
+    label: bucketLabel(period, bucketForDate(period, localDate(world.now, g.settings.timezone), g.settings.weekStart)),
+    emojis: TOP_EMOJI.slice(0, limit ?? 6)
+      .map((e) => ({ ...e, imageUrl: undefined, count: Math.round(e.count * scale) }))
+      .filter((e) => e.count > 0),
+  }
+}
+query(api.emojiStats.top, ({ guildId, period, limit }, world) => topEmojis(world, guildId, period, limit))
+query(api.emojiStats.topForManager, ({ guildId, period, limit }, world) => topEmojis(world, guildId, period, limit))
+
+// ------------------------------------------------------------------ trackers
+
+query(api.trackers.list, ({ guildId }, world) => guild(world, guildId).trackers)
+
+query(api.trackers.summary, ({ guildId, trackerId }, world) => {
+  const g = guild(world, guildId)
+  const t = g.trackers.find((x) => x._id === trackerId)
+  const rows = t ? standings(g, t, "all") : []
+  return {
+    total: rows.reduce((sum, r) => sum + r.count, 0),
+    people: rows.length,
+    emojis:
+      t && t.emojis.length > 1
+        ? t.emojis.map((e, n) => ({
+            emoji: e.emoji,
+            count: Math.round(rows.reduce((s, r) => s + r.count, 0) * (n === 0 ? 0.7 : 0.4)),
+          }))
+        : null,
+  }
+})
+
+mutation(api.trackers.create, ({ guildId, ...input }, world) => {
+  const g = guild(world, guildId)
+  const emoji = emojiFromText(input.emoji ?? input.emojis?.[0] ?? "⭐")
+  const created: Tracker = {
+    _id: newId("tracker") as Id<"trackers">,
+    key:
+      input.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "") || "tracker",
+    name: input.name,
+    description: input.description,
+    kind: input.kind ?? "reaction",
+    phrase: input.phrase,
+    phrases: input.phrases ?? [],
+    pattern: input.pattern ?? null,
+    testMessages: input.testMessages ?? [],
+    emojis: (input.emojis?.length ? input.emojis : [emoji.emojiDisplay]).map(emojiFromText),
+    matchCase: input.matchCase ?? false,
+    countReactions: input.countReactions ?? false,
+    sounds: [],
+    voiceSeat: null,
+    ...emoji,
+    emojiImageUrl: undefined,
+    access: input.access ?? "everyone",
+    roleIds: input.roleIds ?? [],
+    allowSelf: input.allowSelf ?? false,
+    pileOns: false,
+    channelMode: input.channelMode ?? "all",
+    channelIds: input.channelIds ?? [],
+    announce: null,
+    announceError: undefined,
+    showTopReactors: false,
+    topReactorsCatchingUp: false,
+    enabled: true,
+  }
+  g.trackers.push(created)
+  return created
+})
+
+mutation(api.trackers.update, ({ guildId, trackerId, emoji, emojis, announce, ...changes }, world) => {
+  const g = guild(world, guildId)
+  const t = g.trackers.find((x) => x._id === trackerId)
+  if (!t) throw new DemoError("That tracker isn't in the demo.")
+  patch(t, changes)
+  if (announce !== undefined) t.announce = announce
+  if (emojis?.length) {
+    t.emojis = emojis.map(emojiFromText)
+    Object.assign(t, t.emojis[0])
+  } else if (emoji) {
+    Object.assign(t, emojiFromText(emoji))
+    t.emojis = [emojiFromText(emoji), ...t.emojis.slice(1)]
+  }
+  return t
+})
+
+mutation(api.trackers.remove, ({ guildId, trackerId }, world) => {
+  const g = guild(world, guildId)
+  g.trackers = g.trackers.filter((t) => t._id !== trackerId)
+  return null
+})
+
+query(api.backfill.latest, ({ guildId }, world) => guild(world, guildId).backfills)
+query(api.backfill.allowance, ({ guildId }, world) => {
+  guild(world, guildId)
+  return { perWeek: 3, left: 2, maxMessages: 20000, nextAt: null }
+})
+mutation(api.backfill.start, () => newId("backfill") as Id<"backfills">)
+mutation(api.backfill.cancel, () => null)
+
+// ------------------------------------------------------------------ live alerts
+
+query(api.streams.list, ({ guildId }, world) => guild(world, guildId).streams)
+
+action(api.streams.add, ({ guildId, url, channelId, pingRoleIds, pingRoleId, template }, world) => {
+  const g = guild(world, guildId)
+  const login =
+    url
+      .replace(/^https?:\/\/(www\.)?/, "")
+      .split("/")
+      .filter(Boolean)
+      .pop()
+      ?.replace(/^@/, "") || "demo_streamer"
+  const displayName = login.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
+  const platform = url.includes("youtube") ? ("youtube" as const) : ("twitch" as const)
+  g.streams.push({
+    _id: newId("stream") as Id<"streamSubscriptions">,
+    channelId,
+    pingRoleIds: pingRoleIds ?? (pingRoleId ? [pingRoleId] : []),
+    template,
+    createdAt: world.now,
+    source: {
+      platform,
+      login,
+      displayName,
+      avatarUrl: avatar(displayName[0] ?? "S", 190),
+      isLive: false,
+      lastLiveAt: undefined,
+      url,
+      liveUrl: url,
+    },
+  })
+  return { displayName, login, platform, alreadyFollowing: false }
+})
+
+mutation(api.streams.update, ({ guildId, subscriptionId, channelId, pingRoleIds, pingRoleId, template }, world) => {
+  const s = guild(world, guildId).streams.find((x) => x._id === subscriptionId)
+  if (s) {
+    if (channelId) s.channelId = channelId
+    if (pingRoleIds) s.pingRoleIds = pingRoleIds
+    if (pingRoleId !== undefined) s.pingRoleIds = pingRoleId ? [pingRoleId] : []
+    if (template !== undefined) s.template = template ?? undefined
+  }
+  return null
+})
+
+mutation(api.streams.remove, ({ guildId, subscriptionId }, world) => {
+  const g = guild(world, guildId)
+  const gone = g.streams.find((s) => s._id === subscriptionId)
+  g.streams = g.streams.filter((s) => s._id !== subscriptionId)
+  return { displayName: gone?.source?.displayName }
+})
+
+mutation(api.streams.moveAll, ({ guildId, channelId }, world) => {
+  const g = guild(world, guildId)
+  g.streams.forEach((s) => (s.channelId = channelId))
+  return { moved: g.streams.length }
+})
+
+// ------------------------------------------------------------------ summaries
+
+query(api.autoSummaries.list, ({ guildId }, world) => guild(world, guildId).summaries)
+
+action(
+  api.autoSummaries.save,
+  ({ guildId, scheduleId, channelId, postChannelIds, frequency, hour, weekday, minMessages }, world) => {
+    const g = guild(world, guildId)
+    const existing = g.summaries.schedules.find((s) => s._id === scheduleId)
+    if (existing) {
+      Object.assign(existing, {
+        channelId,
+        postChannelIds,
+        frequency,
+        hour,
+        weekday,
+        minMessages: minMessages ?? existing.minMessages,
+      })
+      return { scheduleId: existing._id }
+    }
+    const created = {
+      _id: newId("summary") as Id<"summarySchedules">,
+      channelId,
+      postChannelIds,
+      frequency,
+      hour,
+      weekday,
+      minMessages: minMessages ?? 20,
+      enabled: true,
+      nextRunAt: world.now + 24 * 60 * MINUTE,
+      running: false,
+      lastRun: null,
+    }
+    g.summaries.schedules.push(created)
+    return { scheduleId: created._id }
+  }
+)
+
+mutation(api.autoSummaries.setEnabled, ({ guildId, scheduleId, enabled }, world) => {
+  const s = guild(world, guildId).summaries.schedules.find((x) => x._id === scheduleId)
+  if (s) s.enabled = enabled
+  return null
+})
+
+mutation(api.autoSummaries.remove, ({ guildId, scheduleId }, world) => {
+  const g = guild(world, guildId)
+  g.summaries.schedules = g.summaries.schedules.filter((s) => s._id !== scheduleId)
+  return null
+})
+
+// ------------------------------------------------------------------ saved replies
+
+query(api.replies.list, ({ guildId }, world) => guild(world, guildId).replies)
+
+mutation(
+  api.replies.save,
+  ({ guildId, replyId, name, triggers, reply, enabled, chance, cooldownMinutes, members }, world) => {
+    const g = guild(world, guildId)
+    const existing = g.replies.replies.find((r) => r._id === replyId)
+    if (existing) {
+      Object.assign(existing, {
+        name,
+        triggers,
+        reply,
+        enabled: enabled ?? existing.enabled,
+        chance,
+        cooldownMinutes,
+        members: members ?? [],
+        updatedAt: world.now,
+      })
+      return existing._id
+    }
+    const created = {
+      _id: newId("reply") as Id<"savedReplies">,
+      name,
+      triggers,
+      reply,
+      enabled: enabled ?? true,
+      updatedAt: world.now,
+      members: members ?? [],
+      chance,
+      cooldownMinutes,
+    }
+    g.replies.replies.unshift(created)
+    return created._id
+  }
+)
+
+mutation(api.replies.setEnabled, ({ guildId, replyId, enabled }, world) => {
+  const r = guild(world, guildId).replies.replies.find((x) => x._id === replyId)
+  if (r) r.enabled = enabled
+  return null
+})
+
+mutation(api.replies.remove, ({ guildId, replyId }, world) => {
+  const g = guild(world, guildId)
+  g.replies.replies = g.replies.replies.filter((r) => r._id !== replyId)
+  return null
+})
+
+action(api.replies.searchMembers, ({ query: text }) =>
+  PEOPLE.filter((p) => `${p.name} ${p.username}`.toLowerCase().includes(text.trim().toLowerCase())).map((p) => ({
+    userId: p.id,
+    name: p.name,
+    username: p.username,
+    avatarUrl: p.avatarUrl,
+  }))
+)
+
+// ------------------------------------------------------------------ Ask Otto and AI helpers
+
+query(api.agent.current, ({ guildId }, world) => {
+  guild(world, guildId)
+  return { conversation: null, perDay: 20, usedToday: 2, nextAt: null, available: true }
+})
+query(api.agent.get, () => null)
+mutation(api.agent.start, () => newId("conversation") as Id<"agentConversations">)
+
+action(api.aiHelpers.replyTriggers, () => ({
+  phrases: ["when's the stream", "what time is the stream", "stream today"],
+}))
+action(api.aiHelpers.trackerDescription, ({ name }) => ({
+  description: `Counts every time someone earns a ${name}. Totals reset each period, so there's always a new race.`,
+}))
+action(api.aiHelpers.trackerPattern, () => ({
+  pattern: "\\b(thank(s| you)|thx)\\b",
+  examples: [
+    { text: "Thank you for the help!", shouldCount: true, counts: true },
+    { text: "thanks a lot", shouldCount: true, counts: true },
+    { text: "that is wrong", shouldCount: false, counts: false },
+  ],
+}))
+
+// ------------------------------------------------------------------ notifications
+
+const sorted = (world: DemoWorld) => [...world.notices].sort((a, b) => b.lastAt - a.lastAt)
+
+query(api.notifications.unreadCount, (_args, world) => world.notices.filter((n) => !n.read && !n.fixed).length)
+query(api.notifications.recent, (_args, world) => sorted(world).slice(0, 8))
+query(api.notifications.list, ({ unreadOnly, paginationOpts }, world) =>
+  paginate(
+    sorted(world).filter((n) => !unreadOnly || !n.read),
+    paginationOpts
+  )
+)
+query(api.notifications.preferences, (_args, world) => (world.signedIn ? world.noticePrefs : null))
+
+mutation(api.notifications.markRead, ({ id }, world) => {
+  const n = world.notices.find((x) => x._id === id)
+  if (n) n.read = true
+  return null
+})
+mutation(api.notifications.markUnread, ({ id }, world) => {
+  const n = world.notices.find((x) => x._id === id)
+  if (n) n.read = false
+  return null
+})
+mutation(api.notifications.markAllRead, (_args, world) => {
+  world.notices.forEach((n) => (n.read = true))
+  return null
+})
+mutation(api.notifications.setDm, ({ kind, on }, world) => {
+  const k = world.noticePrefs.kinds.find((x) => x.kind === kind)
+  if (k) k.dm = on
+  return null
+})
+
+// ------------------------------------------------------------------ saved messages
+
+query(api.saved.list, ({ guildId, search, paginationOpts }, world) => {
+  const text = search?.trim().toLowerCase()
+  const items = world.saved.filter(
+    (m) =>
+      (!guildId || m.guildId === guildId) &&
+      (!text || `${m.content} ${m.authorName} ${m.guildName}`.toLowerCase().includes(text))
+  )
+  return paginate(items, paginationOpts)
+})
+mutation(api.saved.remove, ({ id }, world) => {
+  world.saved = world.saved.filter((m) => m._id !== id)
+  return null
+})
+action(api.saved.refreshMedia, () => ({ refreshed: 0, failed: 0 }))
+
+// ------------------------------------------------------------------ feedback
+
+query(api.feedback.filingFromDashboard, () => ({ addedToExisting: false }))
+mutation(api.feedback.submitFromDashboard, () => newId("feedback") as Id<"feedback">)

@@ -1,17 +1,20 @@
 import {
   EmbedBuilder,
+  Events,
   InteractionContextType,
   MessageFlags,
   SlashCommandBuilder,
   type Guild,
 } from "discord.js";
 import type { FunctionReturnType } from "convex/server";
+import { matchText } from "@repo/backend/convex/lib/pattern";
 import { api, convex, isAdmin, secret } from "../../core/convex";
 import { env } from "../../core/env";
-import type { Feature, MentionCommand } from "../../core/types";
+import { on, type Feature, type MentionCommand } from "../../core/types";
 import { suggestionOf } from "../feedback/intent";
 import { offerFeedback } from "../feedback/offer";
 import { answerMention } from "./answer";
+import { memberReply, refreshMemberName, refreshUserName, watchMemberReplies } from "./member-replies";
 
 type HelpInfo = NonNullable<FunctionReturnType<typeof api.help.forGuild>>;
 
@@ -30,7 +33,7 @@ export function command(guild: Guild, name: string) {
 function trackerLine(guild: Guild, t: HelpInfo["trackers"][number]) {
   const how =
     t.kind === "phrase"
-      ? `counts messages that say ${t.phrases.map((p) => `"${p}"`).join(" or ")}`
+      ? `counts messages that ${matchText(t, true)}`
       : t.kind === "soundboard"
         ? "counts who plays soundboard sounds in voice"
         : t.kind === "emojiUse"
@@ -98,7 +101,10 @@ export function helpEmbed(guild: Guild, info: HelpInfo, { managers }: { managers
       `Say \`@Otto bug: …\`, \`@Otto idea: …\` or \`@Otto improvement: …\`, or use ${command(guild, "feedback")}.`,
   });
 
-  const links = [`${command(guild, "dashboard")} links to this server's pages.`];
+  const links = [
+    `${command(guild, "dashboard")} links to this server's pages.`,
+    `[Privacy Policy ↗](${env.dashboardUrl}/privacy) and [Terms of Service ↗](${env.dashboardUrl}/terms).`,
+  ];
   if (info.leaderboardVisibility !== "managers") {
     links.unshift(`[This server's Server Hub ↗](${env.dashboardUrl}/hub/${guild.id}) has its leaderboards.`);
   }
@@ -111,6 +117,7 @@ export function helpEmbed(guild: Guild, info: HelpInfo, { managers }: { managers
         `${command(guild, "tracker create")}, ${command(guild, "tracker create-phrase")}, ${command(guild, "tracker create-emoji-use")} or ${command(guild, "tracker create-soundboard")} adds a tracker.`,
         `${command(guild, "streams add")} sets up live alerts.`,
         `${command(guild, "auto-summary add")} schedules summaries, and ${command(guild, "settings view")} shows the server's settings.`,
+        `Or say \`@Otto set up …\` (or use ${command(guild, "setup")}) and set it up with Otto in a thread.`,
         `Or do all of it on the [dashboard ↗](${env.dashboardUrl}/g/${guild.id}).`,
       ].join("\n"),
     });
@@ -144,7 +151,8 @@ const helpMention: MentionCommand = {
  * when there is one. When there isn't: an offer to send it as feedback if it
  * might be a suggestion ("can you add …"), else help. Replies to Otto without
  * the @ get an answer or the offer, never help, so chatting under Otto's
- * messages stays quiet.
+ * messages stays quiet. Before the fallback, a member reply may answer any
+ * @Otto message no command matched, even one with the mention mid-message.
  */
 export const help: Feature = {
   name: "help",
@@ -169,6 +177,14 @@ export const help: Feature = {
     },
   ],
   mentions: [helpMention],
+  mentionMemberReply: memberReply,
+  events: [
+    on(Events.ClientReady, () => watchMemberReplies(), true),
+    // Keep names saved on member replies current (needs the Server Members intent).
+    on(Events.GuildMemberUpdate, (_, member) => refreshMemberName(member)),
+    on(Events.GuildMemberAvailable, (member) => refreshMemberName(member)),
+    on(Events.UserUpdate, (_, user) => refreshUserName(user.client, user)),
+  ],
   async mentionFallback(message, text, how) {
     if (!text) return replyToMention(message);
     if (await answerMention(message, text)) return;

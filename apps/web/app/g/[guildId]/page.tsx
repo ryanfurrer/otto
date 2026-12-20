@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
+import { matchText } from "@repo/backend/convex/lib/pattern"
 import type { FunctionReturnType } from "convex/server"
 import { Icon } from "@/components/ui/icon"
 import {
@@ -21,6 +22,7 @@ import { UserAvatar } from "@/components/app/guild-avatar"
 import { useGuild } from "@/components/app/guild-context"
 import { phraseList, usesText } from "@/components/app/leaderboard-view"
 import { timeAgo } from "@/lib/time"
+import { PostProblems } from "@/components/app/post-problems"
 import { RestoreDataNotice } from "@/components/app/server-data"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -51,6 +53,7 @@ export default function OverviewPage() {
   return (
     <div className="flex max-w-5xl flex-col gap-10">
       <RestoreDataNotice />
+      <PostProblems />
       <Suggestions data={data} base={base} />
 
       <section className="flex flex-col gap-4">
@@ -99,7 +102,9 @@ export default function OverviewPage() {
                   {top.length === 0 ? (
                     <p className="text-sm text-muted-foreground">
                       {tracker.kind === "phrase"
-                        ? `Nobody has said ${phraseList(tracker.phrases)} yet this week.`
+                        ? tracker.pattern
+                          ? `No messages ${matchText(tracker)} yet this week.`
+                          : `Nobody has said ${phraseList(tracker.phrases)} yet this week.`
                         : tracker.kind === "emojiUse"
                           ? `Nobody has sent ${usesText(tracker)} yet this week.`
                           : tracker.kind === "soundboard"

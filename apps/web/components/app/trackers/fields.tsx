@@ -2,20 +2,23 @@
 
 import * as React from "react"
 import { Icon } from "@/components/ui/icon"
-import { ViewOffSlashIcon } from "@hugeicons/core-free-icons"
+import { Add01Icon, Cancel01Icon, ViewOffSlashIcon } from "@hugeicons/core-free-icons"
 import {
   ANNOUNCE_PLACEHOLDERS,
   ANNOUNCE_TEMPLATE_MAX,
   ordinal,
   renderAnnouncement,
 } from "@repo/backend/convex/lib/announce"
+import { allowOttoText } from "@repo/backend/convex/lib/postProblems"
+import { MAX_PHRASES } from "@repo/backend/convex/lib/trackerLists"
 
 import { useGuild } from "@/components/app/guild-context"
-import { ChannelPicker, ChannelSelect } from "@/components/app/pickers"
+import { ChannelPicker, ChannelSelect, RolePicker } from "@/components/app/pickers"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { ChoiceCards } from "@/components/ui/choice-cards"
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -96,11 +99,101 @@ export function ChannelFilterField({
   )
 }
 
+/** A phrase tracker's phrases, one input each, with Add phrase and a remove button on each when there are several. */
+export function PhraseListField({ phrases, onChange }: { phrases: string[]; onChange: (phrases: string[]) => void }) {
+  const setPhrase = (i: number, phrase: string) => onChange(phrases.map((p, j) => (j === i ? phrase : p)))
+  return (
+    <Field>
+      <FieldLabel htmlFor="tracker-phrase-0">{phrases.length > 1 ? "Phrases" : "Phrase"}</FieldLabel>
+      <div className="flex flex-col gap-2">
+        {phrases.map((phrase, i) => (
+          <div key={i} className="flex gap-2">
+            <Input
+              id={`tracker-phrase-${i}`}
+              aria-label={`Phrase ${i + 1}`}
+              maxLength={100}
+              value={phrase}
+              onChange={(e) => setPhrase(i, e.target.value)}
+            />
+            {phrases.length > 1 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={`Remove "${phrase}"`}
+                onClick={() => onChange(phrases.filter((_, j) => j !== i))}
+              >
+                <Icon icon={Cancel01Icon} />
+              </Button>
+            )}
+          </div>
+        ))}
+        {phrases.length < MAX_PHRASES && (
+          <Button type="button" variant="outline" className="w-fit" onClick={() => onChange([...phrases, ""])}>
+            <Icon icon={Add01Icon} data-icon="inline-start" />
+            Add phrase
+          </Button>
+        )}
+      </div>
+      <FieldDescription>
+        Matches whole words anywhere in a message, once per message, even if it says several of them. &quot;ayo
+        wtf&quot; matches &quot;bro ayo wtf?!&quot; but not &quot;kayo wtf&quot;.
+      </FieldDescription>
+    </Field>
+  )
+}
+
+export type TrackerAccess = "everyone" | "roles"
+
+/** Who can react to a reaction tracker: everyone, or bot managers plus chosen roles. */
+export function TrackerAccessField({
+  access,
+  roleIds,
+  onChange,
+}: {
+  access: TrackerAccess
+  roleIds: string[]
+  onChange: (access: TrackerAccess, roleIds: string[]) => void
+}) {
+  return (
+    <Field>
+      <ChoiceCards
+        aria-label="Who can react"
+        value={access}
+        onValueChange={(next) => onChange(next, roleIds)}
+        options={[
+          { value: "everyone", label: "Everyone", description: "Anyone in the server." },
+          {
+            value: "roles",
+            label: "Managers + roles",
+            description: "Bot managers, plus the roles you pick.",
+            reveal: (
+              <>
+                <RolePicker
+                  id="tracker-roles"
+                  aria-label="Allowed roles"
+                  value={roleIds}
+                  onChange={(next) => onChange(access, next)}
+                />
+                <FieldDescription>Leave it empty for bot managers only.</FieldDescription>
+              </>
+            ),
+          },
+        ]}
+      />
+    </Field>
+  )
+}
+
 export type AnnounceDraft = {
   on: boolean
   channelId: string | null
   template: string
   rescindTemplate: string
+  /** Only shown, and only used, while the tracker counts pile-ons against the reactor. */
+  pileOnTemplate: string
+  /** Same: only while the tracker counts pile-ons against the reactor. */
+  pileOnRescindTemplate: string
   ping: boolean
   quote: boolean
 }
@@ -115,12 +208,15 @@ export function AnnounceEditor({
   onChange,
   emoji,
   name,
+  pileOns,
   kind = "reaction",
 }: {
   value: AnnounceDraft
   onChange: (value: AnnounceDraft) => void
   emoji: string
   name: string
+  /** The tracker counts pile-ons against the reactor, so it gets a pile-on message too. */
+  pileOns: boolean
   kind?: string
 }) {
   const { channelName } = useGuild()
@@ -152,6 +248,24 @@ export function AnnounceEditor({
         // {reactor} would only repeat {target}: the person who used it gets the point.
         placeholders={isUse ? ANNOUNCE_PLACEHOLDERS.filter((p) => p.key !== "reactor") : undefined}
       />
+      {pileOns && (
+        <>
+          <TemplateField
+            id="tracker-announce-pile-on"
+            label="When someone piles on"
+            value={value.pileOnTemplate}
+            onChange={(pileOnTemplate) => onChange({ ...value, pileOnTemplate })}
+            sample={{ ...sample, target: sample.reactor, count: ordinal(3) }}
+          />
+          <TemplateField
+            id="tracker-announce-pile-on-rescind"
+            label="When someone takes back a pile-on"
+            value={value.pileOnRescindTemplate}
+            onChange={(pileOnRescindTemplate) => onChange({ ...value, pileOnRescindTemplate })}
+            sample={{ ...sample, target: sample.reactor, count: ordinal(2) }}
+          />
+        </>
+      )}
       {!isUse && (
         <TemplateField
           id="tracker-announce-rescind"
@@ -289,8 +403,9 @@ export function UnreadableChannels() {
         Otto can&apos;t read {hidden.length} channel{hidden.length === 1 ? "" : "s"}
       </AlertTitle>
       <AlertDescription>
-        Reactions and messages in {list} aren&apos;t counted. To count them, give Otto&apos;s role View Channel and Read
-        Message History there. If they&apos;re private on purpose, you can ignore this.
+        Reactions and messages in {list} aren&apos;t counted.{" "}
+        {allowOttoText(["View Channel", "Read Message History"], hidden.length === 1 ? shown[0] : "each channel")} If
+        they&apos;re private on purpose, you can ignore this.
       </AlertDescription>
     </Alert>
   )

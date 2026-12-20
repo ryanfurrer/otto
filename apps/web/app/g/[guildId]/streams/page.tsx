@@ -24,8 +24,10 @@ import {
 import { UserAvatar } from "@/components/app/guild-avatar"
 import { useGuild } from "@/components/app/guild-context"
 import { atLimit, ListLimitFooter } from "@/components/app/list-limit"
-import { ChannelSelect, PingRolesPicker } from "@/components/app/pickers"
+import { LiveAlertDefaultSetting, useLiveAlertDefault } from "@/components/app/live-alert-default"
+import { PostProblems } from "@/components/app/post-problems"
 import { RowActions } from "@/components/app/row-actions"
+import { LiveAlertFields } from "@/components/app/streams/alert-fields"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -49,7 +51,6 @@ import {
 } from "@/components/ui/dialog"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
@@ -76,6 +77,7 @@ export default function StreamsPage() {
   const subs = useQuery(api.streams.list, { guildId })
   const limits = useQuery(api.guilds.listLimits, { guildId })
   const full = !!subs && atLimit(subs.length, limits?.liveAlerts)
+  const defaultChannel = useLiveAlertDefault()
   const [newOpen, setNewOpen] = useNewFromUrl()
   // Asked for a new one (from the command palette) at the limit: don't open it later by surprise.
   if (newOpen && full) setNewOpen(false)
@@ -98,6 +100,9 @@ export default function StreamsPage() {
           }
         />
       </div>
+
+      <LiveAlertDefaultSetting value={defaultChannel} alerts={subs} />
+      <PostProblems feature="liveAlerts" />
 
       {subs === undefined ? (
         <>
@@ -196,7 +201,6 @@ function StreamDialog({
   onOpenChange?: (open: boolean) => void
 }) {
   const { guildId } = useGuild()
-  const limits = useQuery(api.guilds.listLimits, { guildId })
   const add = useAction(api.streams.add)
   const update = useMutation(api.streams.update)
   const [open, setOpen] = useControlledOpen(control)
@@ -205,6 +209,10 @@ function StreamDialog({
   const [channelId, setChannelId] = React.useState<string | null>(null)
   const [pingRoleIds, setPingRoleIds] = React.useState<string[]>([])
   const [template, setTemplate] = React.useState("")
+  // New alerts start in the server's default channel, when Otto can post there.
+  const defaultChannel = useLiveAlertDefault()
+  const defaultChannelId = defaultChannel.status === "ok" ? defaultChannel.channelId : null
+  const [pickedChannel, setPickedChannel] = React.useState(false)
 
   // Fill the form each time the dialog opens, however it was opened.
   const [filledFor, setFilledFor] = React.useState(false)
@@ -212,10 +220,15 @@ function StreamDialog({
     setFilledFor(open)
     if (open) {
       setUrl(subscription?.source?.url ?? "")
-      setChannelId(subscription?.channelId ?? null)
+      setChannelId(subscription?.channelId ?? defaultChannelId)
+      setPickedChannel(false)
       setPingRoleIds(subscription?.pingRoleIds ?? [])
       setTemplate(subscription?.template ?? "")
     }
+  }
+  // Opened before the default loaded (from a link to ?new): fill it in once it arrives.
+  if (open && !subscription && !pickedChannel && channelId === null && defaultChannelId) {
+    setChannelId(defaultChannelId)
   }
 
   const platform = subscription?.source?.platform ?? platformFor(url)
@@ -259,35 +272,17 @@ function StreamDialog({
             <DialogDescription>An alert is posted each time the channel goes live.</DialogDescription>
           </DialogHeader>
           <FieldGroup>
-            {!subscription && (
-              <Field>
-                <FieldLabel htmlFor="stream-url">Channel link</FieldLabel>
-                <Input
-                  id="stream-url"
-                  required
-                  value={url}
-                  onChange={(e) => setUrl(e.target.value)}
-                  placeholder="https://twitch.tv/name"
-                />
-                <FieldDescription>
-                  A Twitch link, or a YouTube link like https://www.youtube.com/@name.
-                </FieldDescription>
-              </Field>
-            )}
-            <Field>
-              <FieldLabel htmlFor="stream-channel">Post in</FieldLabel>
-              <ChannelSelect id="stream-channel" value={channelId} onChange={setChannelId} />
-              <FieldDescription>The bot needs Send Messages and Embed Links there.</FieldDescription>
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="stream-ping">Ping</FieldLabel>
-              <PingRolesPicker id="stream-ping" value={pingRoleIds} onChange={setPingRoleIds} />
-              {limits?.pingRoles != null && (
-                <FieldDescription>
-                  Up to {limits.pingRoles} {limits.pingRoles === 1 ? "role" : "roles"}.
-                </FieldDescription>
-              )}
-            </Field>
+            <LiveAlertFields
+              withUrl={!subscription}
+              defaultChannelId={subscription ? null : defaultChannelId}
+              onPickChannel={() => setPickedChannel(true)}
+              value={{ url, channelId, pingRoleIds }}
+              onChange={(next) => {
+                setUrl(next.url)
+                setChannelId(next.channelId)
+                setPingRoleIds(next.pingRoleIds)
+              }}
+            />
             <Field>
               <FieldLabel htmlFor="stream-template">Message</FieldLabel>
               <Textarea

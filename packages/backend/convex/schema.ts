@@ -1,9 +1,11 @@
 import { defineSchema, defineTable } from "convex/server";
-import { v } from "convex/values";
+import { v, type Validator } from "convex/values";
 import { vAiChoice, vAiFeature } from "./lib/aiCost";
 import { vFeedbackWriteUp } from "./lib/feedbackIssue";
 import { vBucket, vPeriod, vWeekStart } from "./lib/periods";
 import { vRatedFeature, vVote } from "./lib/ratings";
+import type { PostFeature } from "./lib/postProblems";
+import type { NoticeKind } from "./lib/notifications";
 
 export const vTrackerAccess = v.union(v.literal("everyone"), v.literal("roles"));
 export const vActorSource = v.union(v.literal("discord"), v.literal("dashboard"));
@@ -32,6 +34,25 @@ export const vLeaderboardVisibility = v.union(v.literal("public"), v.literal("me
 export const vFrequency = v.union(v.literal("daily"), v.literal("weekly"));
 /** Which side of the dashboard someone last used: managing servers, or their own member area. */
 export const vMode = v.union(v.literal("manage"), v.literal("member"));
+/** Something Otto posts on its own. See lib/postProblems.ts. */
+export const vPostFeature = v.union(
+  v.literal("liveAlerts"),
+  v.literal("summaries"),
+  v.literal("announcements"),
+) satisfies Validator<PostFeature>;
+/** What a notification is about. The list and the words are in lib/notifications.ts. */
+export const vNoticeKind = v.union(
+  v.literal("missingPermissions"),
+  v.literal("postFailure"),
+  v.literal("limitReached"),
+  v.literal("savedMessagesLeft"),
+  v.literal("notUsefulKept"),
+) satisfies Validator<NoticeKind>;
+export const vPostProblemReason = v.union(
+  v.literal("missingAccess"),
+  v.literal("missingPermissions"),
+  v.literal("unknownChannel"),
+);
 /** Where a reminder goes off: by DM, or in the channel it was set in. */
 export const vReminderDeliver = v.union(v.literal("dm"), v.literal("channel"));
 /** Who sees Otto's "Okay! I'll remind you" reply to /remind and Remind me about this. */
@@ -87,6 +108,10 @@ export const vAnnounce = v.object({
   template: v.string(),
   /** Posted when someone removes their reaction. Missing = DEFAULT_RESCIND_TEMPLATE. */
   rescindTemplate: v.optional(v.string()),
+  /** Posted for a pile-on (see `trackers.pileOns`). Missing = DEFAULT_PILE_ON_TEMPLATE. */
+  pileOnTemplate: v.optional(v.string()),
+  /** Posted when someone takes back a pile-on. Missing = DEFAULT_PILE_ON_RESCIND_TEMPLATE. */
+  pileOnRescindTemplate: v.optional(v.string()),
   /** Ping the person who got the point. Default: show their name without pinging. */
   ping: v.boolean(),
   /** Quote the message that got the reaction under the announcement (skipped for private channels). */
@@ -215,8 +240,31 @@ export default defineSchema({
     ratingReactions: v.optional(v.boolean()),
     /** Claude writes up this server's feedback for Otto's developer. Missing = on. */
     feedbackWriteUps: v.optional(v.boolean()),
+    /** Where new live alerts post unless a manager picks another channel. Missing = none. */
+    liveAlertChannelId: v.optional(v.string()),
+    /**
+     * Where Otto posts about things it can't do here (missing permissions,
+     * refused posts, limits reached). Missing = it doesn't post anywhere.
+     */
+    noticesChannelId: v.optional(v.string()),
+    /**
+     * Otto's role-level permissions in this server (Discord's bitfield, as a
+     * string), as the bot last reported them. Missing until the bot reports.
+     * The dashboard compares it with lib/permissions.ts to show what's missing.
+     */
+    botPermissions: v.optional(v.string()),
     joinedAt: v.number(),
-  }).index("by_guildId", ["guildId"]),
+    /**
+     * When Otto left (or was removed from) the server. Set when `active` goes
+     * false and cleared when it comes back. The server's data is erased
+     * PURGE_AFTER_LEAVING_DAYS after this (`guildData.purgeLeft`). Missing on
+     * a server that left before this existed: the daily job stamps it the
+     * first time it sees it, so those get their 30 days from then.
+     */
+    leftAt: v.optional(v.number()),
+  })
+    .index("by_guildId", ["guildId"])
+    .index("by_active_left", ["active", "leftAt"]),
 
   /**
    * "Delete server data": a soft delete. The server's trackers, alerts, past
@@ -244,6 +292,8 @@ export default defineSchema({
       aiAnswersUseReplies: v.optional(v.boolean()),
       ratingReactions: v.optional(v.boolean()),
       feedbackWriteUps: v.optional(v.boolean()),
+      liveAlertChannelId: v.optional(v.string()),
+      noticesChannelId: v.optional(v.string()),
     }),
   }).index("by_guild", ["guildId", "requestedAt"]),
 
@@ -282,12 +332,21 @@ export default defineSchema({
     error: v.optional(v.string()),
     /** Otto's last reply said it can't do what was asked, so offer to send it as feedback. */
     unsupported: v.optional(v.boolean()),
+    /**
+     * Discord threads only: set when the person says something, cleared once the
+     * bot has taken Otto's reply to post (claimReply). Still set when the bot
+     * starts up means the bot restarted before posting it.
+     */
+    waitingSince: v.optional(v.number()),
+    /** Discord threads only: people Otto has told that only the starter can answer (see tellOnce). */
+    toldUserIds: v.optional(v.array(v.string())),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
     .index("by_guild_created", ["guildId", "createdAt"])
     .index("by_user", ["userId", "updatedAt"])
-    .index("by_thread", ["threadId"]),
+    .index("by_thread", ["threadId"])
+    .index("by_waiting", ["waitingSince"]),
 
   savedReplies: defineTable({
     guildId: v.string(),
@@ -298,7 +357,34 @@ export default defineSchema({
     reply: v.string(),
     enabled: v.boolean(),
     updatedAt: v.number(),
-  }).index("by_guild", ["guildId"]),
+    /**
+     * A member reply: only these people set it off, by @mentioning Otto. With
+     * no `triggers` it answers anything they say to Otto. Names are for the
+     * dashboard: saved with the reply, and refreshed by the bot when it fires
+     * or when a member's name changes (`renameMember`).
+     */
+    members: v.optional(v.array(v.object({ userId: v.string(), name: v.string() }))),
+    /**
+     * True when `members` is set, so the bot can load every member reply at
+     * once, or one server's when a member's name changes.
+     */
+    forMembers: v.optional(v.boolean()),
+    /** Member replies: reply 1 in this many times. Missing = every time. */
+    chance: v.optional(v.number()),
+    /** Member replies: minutes before it can fire again, server-wide. Missing = no wait. */
+    cooldownMinutes: v.optional(v.number()),
+  })
+    .index("by_guild", ["guildId"])
+    .index("by_for_members_guild", ["forMembers", "guildId"]),
+
+  /**
+   * When each member reply last fired, for its cooldown. Kept apart from
+   * `savedReplies` so a reply firing doesn't resend the bot's live list.
+   */
+  replyFires: defineTable({
+    replyId: v.id("savedReplies"),
+    at: v.number(),
+  }).index("by_reply", ["replyId"]),
 
   /** One row per AI answer, for the per-person and per-server limits. Pruned after 2 days. */
   aiAnswerUsage: defineTable({
@@ -352,6 +438,7 @@ export default defineSchema({
     checkedAt: v.number(),
   })
     .index("by_guild_user", ["guildId", "discordId"])
+    .index("by_guild_manage", ["guildId", "canManage"])
     .index("by_user", ["discordId"]),
 
   auditLog: defineTable({
@@ -381,6 +468,19 @@ export default defineSchema({
     phrase: v.optional(v.string()),
     /** Phrase trackers: more phrases that count the same as `phrase`. */
     extraPhrases: v.optional(v.array(v.string())),
+    /**
+     * Phrase trackers: a regular expression to look for, beside the phrases or
+     * instead of them (then `phrase` and `extraPhrases` are unset). A message
+     * counts once if it says a phrase or matches. Checked for speed before
+     * it's saved; see lib/pattern.ts.
+     */
+    pattern: v.optional(v.string()),
+    /**
+     * Phrase trackers: messages to try the phrases and pattern on, with
+     * whether each should count. From "Build with AI" or typed in. Up to 20
+     * (lib/trackerLists.ts). Only the dashboard's tester uses them.
+     */
+    testMessages: v.optional(v.array(v.object({ text: v.string(), shouldCount: v.boolean() }))),
     /** Phrase trackers: match upper/lower case exactly. Default: ignore case. */
     matchCase: v.optional(v.boolean()),
     /**
@@ -413,6 +513,11 @@ export default defineSchema({
     access: vTrackerAccess,
     roleIds: v.array(v.string()),
     allowSelf: v.boolean(),
+    /**
+     * Reaction trackers: once a message has counted for its author, anyone
+     * else who adds the emoji is counted themselves (a pile-on). Missing = off.
+     */
+    pileOns: v.optional(v.boolean()),
     /** Missing = "all". See lib/channels.ts. */
     channelMode: v.optional(vChannelMode),
     /** Channels or categories for "only" / "except". */
@@ -421,6 +526,23 @@ export default defineSchema({
     announce: v.optional(vAnnounce),
     /** Why the last announcement couldn't be posted. Cleared when one works. */
     announceError: v.optional(v.string()),
+    /**
+     * Reaction trackers: also rank who reacts the most (a "Top reactors" view on
+     * its leaderboard). Off by default. See topReactors.ts.
+     */
+    showTopReactors: v.optional(v.boolean()),
+    /**
+     * The "Top reactors" counts while `showTopReactors` is on. `run` names the job that
+     * fills them in: it clears old rows ("clearing"), then counts every past
+     * reaction ("catchingUp") while new ones count as they happen, then it's
+     * "ready". See topReactors.ts.
+     */
+    topReactors: v.optional(
+      v.object({
+        run: v.number(),
+        stage: v.union(v.literal("clearing"), v.literal("catchingUp"), v.literal("ready")),
+      }),
+    ),
     enabled: v.boolean(),
     createdAt: v.number(),
   })
@@ -450,6 +572,13 @@ export default defineSchema({
     emojis: v.optional(v.array(v.string())),
     /** The buckets this event was counted into, so removal undoes exactly that. */
     buckets: v.array(vBucket),
+    /** A pile-on, counted against its reactor (see `trackers.pileOns`), so taking it back says so. */
+    pileOn: v.optional(v.literal(true)),
+    /**
+     * Reaction events: the `trackers.topReactors.run` that counted it toward its
+     * reactor's "Top reactors" total. Removal only uncounts it there if it matches.
+     */
+    reactorRun: v.optional(v.number()),
     /**
      * Emoji use trackers: counted from a reaction the person added, not from
      * their message's text. Editing the message never uncounts these.
@@ -555,6 +684,45 @@ export default defineSchema({
     /** A unicode emoji Discord shows with it. */
     emoji: v.optional(v.string()),
   }).index("by_guild_sound", ["guildId", "soundId"]),
+
+  /**
+   * The "Top reactors" side of a reaction tracker's leaderboard: one row per
+   * (tracker, period, bucket, reactor), counting the reactions they gave. Same
+   * shape as `trackerTotals`. Only kept while the tracker's `showTopReactors` is on.
+   */
+  trackerReactorTotals: defineTable({
+    guildId: v.string(),
+    trackerId: v.id("trackers"),
+    period: vPeriod,
+    bucket: v.string(),
+    userId: v.string(),
+    count: v.number(),
+    /** How many of `count` used each of the tracker's emoji. Can add up to more than `count`. */
+    emojis: v.optional(v.array(v.object({ emoji: v.string(), count: v.number() }))),
+  })
+    .index("by_board", ["trackerId", "period", "bucket", "count"])
+    .index("by_board_user", ["trackerId", "period", "bucket", "userId"])
+    .index("by_tracker", ["trackerId"]),
+
+  /**
+   * Reaction and emoji use trackers with more than one emoji: each emoji's uses across
+   * everyone on one board (a tracker's period bucket), so leaderboards read
+   * one row instead of adding up every person's. Single-emoji trackers keep
+   * none: their one emoji's total is the board's. Kept in step with the per-person breakdowns in
+   * trackerTotals by `adjustTotals`: always their sum.
+   */
+  trackerEmojiTotals: defineTable({
+    guildId: v.string(),
+    trackerId: v.id("trackers"),
+    period: vPeriod,
+    bucket: v.string(),
+    emojis: v.array(v.object({ emoji: v.string(), count: v.number() })),
+    /**
+     * False while a counted row on the board has no breakdown yet (from
+     * before breakdowns), so the sum would come up short. Not shown then.
+     */
+    complete: v.boolean(),
+  }).index("by_board", ["trackerId", "period", "bucket"]),
 
   // ------------------------------------------------------------- streams
 
@@ -695,9 +863,31 @@ export default defineSchema({
     writeUpAt: v.optional(v.number()),
     /** Claude's write-up, kept until it's filed so a retry doesn't pay for another. */
     writeUp: v.optional(vFeedbackWriteUp),
+    /**
+     * Claude's write-ups when it split a list of unrelated items into several issues
+     * (one per group). Same as `writeUp`: kept until filed. New write-ups are saved
+     * here, even a single one; `writeUp` is only on rows from before.
+     */
+    writeUps: v.optional(v.array(vFeedbackWriteUp)),
+    /**
+     * Issues made so far, in the order of the write-ups, while a feedback with
+     * several is filed: a retry carries on after them instead of making them again.
+     * Cleared once filed.
+     */
+    filedIssues: v.optional(v.array(v.object({ id: v.string(), identifier: v.string(), url: v.string() }))),
+    /**
+     * The duplicate check's answer: the open Linear issue that's the same request,
+     * or "none". Kept until it's filed so a retry doesn't pay for another check.
+     */
+    duplicateOf: v.optional(v.union(v.literal("none"), v.object({ issueId: v.string(), url: v.string() }))),
     /** waiting: Linear isn't set up yet, or it failed and will be retried. */
     state: v.union(v.literal("waiting"), v.literal("sent")),
+    /** The issue it was filed as, or the existing issue it was added to. */
     linearUrl: v.optional(v.string()),
+    /** All the issues it was split into, when more than one (`linearUrl` is the first). */
+    linearUrls: v.optional(v.array(v.string())),
+    /** Added to an existing issue as a comment, instead of filed as a new one. */
+    addedToExisting: v.optional(v.boolean()),
     error: v.optional(v.string()),
     createdAt: v.number(),
   })
@@ -713,6 +903,41 @@ export default defineSchema({
     name: v.string(),
     labelId: v.string(),
   }).index("by_team_name", ["teamId", "name"]),
+
+  /**
+   * A short-lived copy of the Linear team's issues for the staff Issues page:
+   * open ones plus those done in the last 14 days. Replaced whole by
+   * `issues.refresh`, at most once a minute, so the page doesn't call Linear
+   * on every render.
+   */
+  linearIssues: defineTable({
+    issueId: v.string(),
+    identifier: v.string(),
+    title: v.string(),
+    url: v.string(),
+    stateName: v.string(),
+    /** Linear's state type: triage, backlog, unstarted, started, completed or canceled. */
+    stateType: v.string(),
+    stateColor: v.optional(v.string()),
+    /** 0 none, 1 urgent, 2 high, 3 medium, 4 low (Linear's numbers). */
+    priority: v.number(),
+    priorityLabel: v.string(),
+    labels: v.array(v.object({ name: v.string(), color: v.string() })),
+    updatedAt: v.number(),
+    completedAt: v.optional(v.number()),
+  })
+    .index("by_issueId", ["issueId"])
+    .index("by_updatedAt", ["updatedAt"]),
+
+  /** One row: when the Issues page last refreshed from Linear, and how it went. */
+  linearSync: defineTable({
+    /** When a refresh started; another waits a minute after it. */
+    startedAt: v.number(),
+    /** When the last refresh finished and saved the issues. */
+    refreshedAt: v.optional(v.number()),
+    /** Why the last refresh failed, cleared by the next one that works. */
+    error: v.optional(v.string()),
+  }),
 
   /**
    * A reminder waiting to be sent (/remind, "@Otto remind me"). Deleted once
@@ -734,7 +959,9 @@ export default defineSchema({
     scheduledId: v.optional(v.id("_scheduled_functions")),
     /** Already tried again once after Discord failed. */
     retried: v.optional(v.boolean()),
-  }).index("by_user", ["userId", "dueAt"]),
+  })
+    .index("by_user", ["userId", "dueAt"])
+    .index("by_guild", ["guildId"]),
 
   /**
    * A private reminder that went off in a channel. The channel message only
@@ -799,11 +1026,19 @@ export default defineSchema({
     /** When the message was posted. */
     postedAt: v.number(),
     savedAt: v.number(),
+    /**
+     * What the board's search looks in: the text, embeds, mention and file
+     * names, the author, the server and the channel (`savedSearchText`).
+     * Saves before 2026-12-17 get it from `saved.fillSearchText`.
+     */
+    searchText: v.optional(v.string()),
   })
     .index("by_user", ["userId", "savedAt"])
     .index("by_user_guild", ["userId", "guildId", "savedAt"])
     .index("by_user_message", ["userId", "messageId"])
-    .index("by_guild", ["guildId"]),
+    // By server then person: a server's saves, and the next person who saved one (notifyServerLeft).
+    .index("by_guild_user", ["guildId", "userId"])
+    .searchIndex("search", { searchField: "searchText", filterFields: ["userId", "guildId"] }),
 
   /**
    * Fresh links to files on saved messages. Discord's links expire after
@@ -869,6 +1104,111 @@ export default defineSchema({
     until: v.number(),
   }).index("by_user", ["userId"]),
 
+  /**
+   * Places Otto tried to post on its own (live alerts, scheduled summaries,
+   * tracker announcements) but Discord said no. One row per server,
+   * feature and channel, counted up while it keeps failing, deleted once a
+   * post there works again, and pruned a week after the last failure.
+   */
+  postFailures: defineTable({
+    guildId: v.string(),
+    feature: vPostFeature,
+    channelId: v.string(),
+    reason: vPostProblemReason,
+    /** Permission names Otto is missing there, like "Send Messages". Missing or empty = couldn't tell. */
+    missing: v.optional(v.array(v.string())),
+    /** When Otto last worked out `missing`, so a broken channel isn't checked on every post. */
+    checkedAt: v.optional(v.number()),
+    firstSeen: v.number(),
+    lastSeen: v.number(),
+    count: v.number(),
+  })
+    .index("by_guild_feature_channel", ["guildId", "feature", "channelId"])
+    .index("by_lastSeen", ["lastSeen"]),
+
+  /**
+   * A server's notices: one row per problem, so Otto knows what it already
+   * told people and doesn't repeat it. `alertedAt` is the last time it told
+   * them; the same problem inside a day adds nothing, and one that was
+   * fixed and comes back alerts at once. See lib/noticeCenter.ts.
+   */
+  noticeState: defineTable({
+    guildId: v.string(),
+    /** Like "postFailure:liveAlerts:123" or "limit:aiAnswersPerDay". Unique per server. */
+    key: v.string(),
+    kind: vNoticeKind,
+    /** What the notice said, so a change to it counts as new (the set of missing permissions). */
+    signature: v.optional(v.string()),
+    /** How many times it has alerted. Shown as "(3 times)". */
+    count: v.number(),
+    firstAt: v.number(),
+    alertedAt: v.number(),
+    /** The last time Otto posted it in the server's notices channel. */
+    channelPostedAt: v.optional(v.number()),
+    /** The problem went away on its own. */
+    fixedAt: v.optional(v.number()),
+    /**
+     * True while a high-severity problem is outstanding. The daily prune skips
+     * these, and managers who come back later are shown them.
+     */
+    holds: v.optional(v.boolean()),
+    /** What it says, kept so a manager who comes back can be shown it. */
+    title: v.optional(v.string()),
+    body: v.optional(v.string()),
+    href: v.optional(v.string()),
+  })
+    .index("by_guild_key", ["guildId", "key"])
+    .index("by_guild_posted", ["guildId", "channelPostedAt"])
+    .index("by_holds_alerted", ["holds", "alertedAt"]),
+
+  /**
+   * One row per person for each thing that came up, so the bell is one read.
+   * `key` is the same as the server's `noticeState`. Deleted 30 days after
+   * `lastAt` (or after it was fixed), unless it's an outstanding high-severity
+   * problem, and the oldest go past 200 per person.
+   */
+  notifications: defineTable({
+    /** The person's Discord id. */
+    userId: v.string(),
+    kind: vNoticeKind,
+    guildId: v.string(),
+    key: v.string(),
+    /** The words, written when the row is made or updated. */
+    title: v.string(),
+    body: v.optional(v.string()),
+    /** A dashboard path. */
+    href: v.string(),
+    count: v.number(),
+    firstAt: v.number(),
+    lastAt: v.number(),
+    /** Missing = unread. */
+    readAt: v.optional(v.number()),
+    /** The problem went away on its own. */
+    fixedAt: v.optional(v.number()),
+    /** True while a high-severity problem is outstanding: never deleted by the prune, and the last to go past the cap. */
+    holds: v.optional(v.boolean()),
+  })
+    .index("by_user_last", ["userId", "lastAt"])
+    .index("by_user_read", ["userId", "readAt"])
+    .index("by_user_key", ["userId", "guildId", "key"])
+    .index("by_guild_key", ["guildId", "key"])
+    .index("by_holds_last", ["holds", "lastAt"]),
+
+  /** The bell's number: one small row per person, kept in step by every write to their notifications. */
+  notificationCounts: defineTable({
+    userId: v.string(),
+    unread: v.number(),
+    total: v.number(),
+  }).index("by_user", ["userId"]),
+
+  /** Which kinds of notification a person also wants by DM. Missing = off. */
+  notificationPrefs: defineTable({
+    userId: v.string(),
+    dm: v.array(v.object({ kind: vNoticeKind, on: v.boolean() })),
+    /** When Otto last DMed them one, so DMs keep a gap. */
+    lastDmAt: v.optional(v.number()),
+  }).index("by_user", ["userId"]),
+
   /** When Otto last told someone something it shouldn't repeat often, like "sign in to see your saves". */
   nudges: defineTable({
     userId: v.string(),
@@ -883,10 +1223,11 @@ export default defineSchema({
   }),
 
   /**
-   * Otto staff: people the owner trusts to change limits. The owner (from
+   * Otto staff: people trusted to see the staff area, and (by role) to
+   * change limits or manage other staff. The owner (from
    * OTTO_OWNER_DISCORD_ID) gets a row too, for their email and password.
-   * `setupCodeHash` is the SHA-256 of a one-time setup code the owner hands
-   * out; staff use it to set their password.
+   * `setupCodeHash` is the SHA-256 of a one-time setup code an admin or the
+   * owner hands out; staff use it to set their password.
    *
    * Someone who hasn't signed in to the dashboard yet is added as an invite:
    * no `userId` or `discordId`, just `invite`. The first time they sign in
@@ -901,6 +1242,13 @@ export default defineSchema({
     email: v.string(),
     /** Set once they've chosen a password. */
     passwordSet: v.boolean(),
+    /**
+     * What they can do: "viewer" sees the staff area and changes nothing,
+     * "editor" also changes limits, "admin" also manages staff. Missing means
+     * editor, which is what every staff member could do before roles.
+     * Ignored on the owner's row.
+     */
+    role: v.optional(v.union(v.literal("viewer"), v.literal("editor"), v.literal("admin"))),
     setupCodeHash: v.optional(v.string()),
     setupExpiresAt: v.optional(v.number()),
     addedBy: v.string(),
@@ -951,6 +1299,8 @@ export default defineSchema({
     /** The prompt's version and the model, so changes to either can be compared. */
     prompt: v.string(),
     model: v.string(),
+    /** The effort the reply was written with (part of the prompt's version too). Missing on older replies. */
+    effort: v.optional(v.string()),
     postedAt: v.number(),
     up: v.number(),
     down: v.number(),
@@ -961,6 +1311,11 @@ export default defineSchema({
      * on only the counts are kept, and new votes don't count.
      */
     votersClearedAt: v.optional(v.number()),
+    /**
+     * Posted with 👍 Useful and 👎 Not useful buttons, which are its only
+     * votes. Older replies without it are rated with reactions.
+     */
+    buttons: v.optional(v.boolean()),
   })
     .index("by_message", ["messageId"])
     .index("by_last_down", ["lastDownAt"])
@@ -984,10 +1339,43 @@ export default defineSchema({
     feature: vRatedFeature,
     prompt: v.string(),
     model: v.string(),
+    /** The effort of the first reply counted in the row. Missing on older rows. */
+    effort: v.optional(v.string()),
     replies: v.number(),
     up: v.number(),
     down: v.number(),
   }).index("by_day_feature_prompt", ["day", "feature", "prompt", "model"]),
+
+  /**
+   * An AI answer someone marked Not useful, kept so Otto's developer can see
+   * why (the staff Ratings page). The question has names and mentions taken
+   * out, and nothing around it is kept. Deleted when staff review it, or
+   * KEPT_DAYS after it was kept (ratings.pruneKept), or with the server's data.
+   * Only for servers with rating on, and only AI answers.
+   */
+  keptAnswers: defineTable({
+    guildId: v.string(),
+    messageId: v.string(),
+    prompt: v.string(),
+    model: v.string(),
+    effort: v.optional(v.string()),
+    question: v.string(),
+    answer: v.string(),
+    keptAt: v.number(),
+  })
+    .index("by_message", ["messageId"])
+    .index("by_guild", ["guildId", "keptAt"])
+    .index("by_kept", ["keptAt"]),
+
+  /** How kept answers ended, per UTC day, with no text and no server on them. */
+  keptAnswerOutcomes: defineTable({
+    day: v.string(),
+    fixPrompt: v.number(),
+    savedReply: v.number(),
+    ignore: v.number(),
+    /** Deleted unreviewed after KEPT_DAYS. */
+    expired: v.number(),
+  }).index("by_day", ["day"]),
 
   // ----------------------------------------------------------- AI spend
 

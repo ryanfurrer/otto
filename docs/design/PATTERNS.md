@@ -10,7 +10,8 @@ classes.
 ## Pages
 
 **Widths.** Pages are left-aligned in the admin area and centered in the member and
-staff areas.
+staff areas. Ask Otto is the one admin page that's centered: it's a chat, so its column
+and empty state sit in the middle of the page.
 
 | Page type | Width | Examples |
 | --- | --- | --- |
@@ -19,12 +20,14 @@ staff areas.
 | One thing's settings | `max-w-4xl` | A tracker |
 | Tables and logs | `max-w-4xl` | Audit log, staff audit |
 | Overview grids | `max-w-5xl` | Overview |
+| A chat | `max-w-3xl`, or `max-w-6xl` with a draft beside it | Ask Otto |
 
 **Header.** The shell shows the page title (h1). Pages don't repeat it, in any area
 (admin, member or staff). A page starts with an intro paragraph:
 `max-w-prose text-sm text-muted-foreground`, saying what the feature does in one or two
 sentences. A control for the whole page (a period, a server filter) sits beside it, in
-the same `flex flex-wrap items-end justify-between gap-4` row as a list's New button.
+the same `flex flex-wrap items-end justify-between gap-4` row as a list's New button. A
+list with search puts its filters in the search row instead (see Search).
 
 **Cards.** Sections of settings are `Card variant="plain"`, in every area. Bordered cards
 are for things side by side in a grid (Overview's leaderboards, Member Home's servers)
@@ -39,9 +42,10 @@ the Danger zone stays last.
 **Section nav.** A settings-style page with five or more cards, where people come to
 change one thing, gets a link to each card: `SectionNavLayout`
 (`components/app/section-nav.tsx`). On wide screens it's a sticky list beside the cards;
-on phones it's a row of tabs in `PageBar` that scrolls sideways. The section in view is
-highlighted, and a tapped one briefly gets an outline. Settings and the tracker page use
-it. To add it:
+on phones it's a row of tabs in `PageBar` that scrolls sideways. The section in view (the
+last one whose top is past 30% of the window, or the last one at the bottom of the page) is
+highlighted, and a tapped one briefly gets an outline. Settings, the tracker page and the legal pages (Terms and
+Privacy) use it. To add it:
 - Wrap the cards in `<SectionNavLayout sections={...} className="max-w-4xl">`. It sets
   the `gap-10` between the cards, so they go straight inside.
 - Give each card (or `PageSection`) an `id` and `SECTION_SCROLL_MARGIN`, so a jump
@@ -52,6 +56,13 @@ it. To add it:
 - Notices like `RestoreDataNotice` go first inside the layout, with no entry.
 
 Lists, forms in a dialog and pages with three cards or fewer don't get one.
+
+**Legal pages.** Terms and Privacy (`components/app/legal-page.tsx`) are long-form text on the
+same layout: `max-w-4xl`, the page title, intro and date on top, then `SectionNavLayout` with one
+plain card per policy section (`LegalSection`). The section's heading is its h2. Long titles get a
+shorter `label` for the nav. They sit outside the dashboard, so `PageBarFrame`
+(`components/app/page-bar.tsx`) gives them a sticky top bar with a slot for the phone tabs. Keep
+prose `max-w-prose text-pretty`.
 
 **Linking to a card.** Give the card an `id` and `SECTION_SCROLL_MARGIN`, and link to
 `page#id`. A page that shows a skeleton while it loads calls
@@ -65,9 +76,26 @@ them in both directions, so a manager never has to hunt for it:
 - The setting's card links back to the page it shapes (AI answers links to Saved replies).
 Add these whenever a feature's controls and its content live on different pages.
 
-**A bar under the top bar.** A page's section tabs go in `PageBar`
-(`components/app/app-shell.tsx`): a full-width slot under the top bar that sticks as the
-page scrolls. `SectionNavLayout`'s tabs on phones use it.
+**A bar under the top bar.** The top bar (sidebar button, page title, account) sticks as
+the page scrolls. On phones it slides away while you scroll down and comes back when you
+scroll up or reach the top (`useHideOnScroll`, `hooks/use-hide-on-scroll.ts`). A page's section tabs go in `PageBar` (`components/app/page-bar.tsx`): a
+full-width slot under the top bar that sticks with it. `SectionNavLayout`'s tabs on phones
+use it, and slide to the top while the top bar is away. Anything a link jumps to needs a
+scroll margin that clears both bars, like `SECTION_SCROLL_MARGIN`, since the top bar can
+come back.
+
+**Where a setting goes.** A setting about one server goes on that server's Settings page
+(`/g/[guildId]/settings`). A setting about the person, the same in every server and every
+mode, goes in Account settings (`/account`): appearance, timezone, reminders, leaderboard
+privacy, favorite servers and their Discord account. Bot replies that point people to a
+personal setting link to its card there (`/account#timezone`).
+
+**Areas off to the side.** The Otto staff area and Account settings aren't modes. They
+open from the account menu in any mode, use the member grays, have no Admin / Member tabs,
+and don't change the mode people land in next time. Their sidebar has `AreaBrand` on top
+and `BackToLastPlace` at the bottom (`components/app/side-area.tsx`), and their
+`AppShell` mode is `"staff"` or `"account"`. Account settings is also linked at the bottom
+of every other sidebar, above Otto's logo or the "Back to" link (`AppShell` adds it).
 
 **Spacing.**
 
@@ -108,16 +136,64 @@ A list page (Trackers is the reference):
    `api.guilds.listLimits`; turn the New button off with `atLimit`. The owner skips some
    limits, so the footer hides for them there.
 
+**A setting for the whole list** can sit at the top of the list page, between the intro
+row and the rows, when it only affects that page's items. Live alerts' default channel is
+the example: a `Field` with its picker, saved on pick, and any warning about it right
+under it. A setting that shapes other pages too goes on Settings, linked both ways.
+
+**Filters.** A long list people search through (staff Issues) gets a row under the intro:
+a search `InputGroup` with `Search01Icon` that takes the free width, then a `Select` per
+filter (`sm:w-40`). On phones the search takes its own line and the selects share the
+next. When filters hide everything, the Empty state says "No *things* match" with a
+"Clear filters" button. Under the list, a muted line says "*N* of *M* *things*."
+
 **Row actions** use `RowActions` (`components/app/row-actions.tsx`): icon buttons with
 tooltips on wider screens and a ⋯ menu on phones. Order: extra actions, then Edit
 (`PencilEdit01Icon`), then Remove or Delete (`Delete02Icon`, destructive). An on/off
 switch goes last, as a child with `className="ms-2"`, labelled with the item's name.
 
 **Off.** A turned-off item keeps its place in the list and shows
-`<Badge variant="outline">Off</Badge>` after its name.
+`<Badge variant="outline">Off</Badge>` after its name. When only some rows have a badge, give
+every row's `ItemTitle` `min-h-5` (a badge's height), so rows with and without one are as tall.
+
+**Search.** A list people dig through (Saved messages) gets a search field in a filter
+row under the intro. The list's filters (a server picker) move from beside the intro into
+that row: `flex flex-col gap-3 sm:flex-row sm:items-center`, search first with
+`sm:flex-1`, then each filter at its natural width (`sm:w-fit`, capped with
+`sm:max-w-48`). On phones they stack, full width, search on top.
+- `InputGroup` with `SearchIcon` at the start (a `Spinner` while it searches) and a
+  clear button (`Cancel01Icon`, "Clear search") at the end once something is typed.
+  Escape clears it too.
+- The placeholder says what it looks in ("Search by text, author or server").
+- It searches once typing pauses (300ms), and keeps the search in the URL as `?q=`, so
+  it survives a reload and can be shared.
+- Results use the list's own rows. No matches: `<Empty className="border">` with
+  `SearchIcon`, "No *things* match “*search*”", a line on what search looks at, and a
+  Clear search button.
+- On the backend it's a Convex search index, filtered to the signed-in person.
 
 **Paging.** A feed (newest first, read top down, like Saved messages) ends with a
 "Show more" button. A log (the audit logs) pages with Newer and Older under the table.
+
+## Images
+
+An image people might want to see bigger opens in the dashboard's viewer, not a new tab:
+`ImageLightbox` (`components/app/image-lightbox.tsx`). It's full-screen on a black scrim,
+always dark (light mode too), with the picture or video as big as fits at its own shape
+(scaled up if it's small). Arrows and the arrow keys step through a group; Esc, the close
+button or a click beside the picture closes it. On a
+phone, swipe left or right to step and down to close (not from a video's controls bar, so
+scrubbing still works); the picture follows the finger unless reduced motion is on. Its
+bottom bar keeps the old routes one click away: "Open original" and "Open in Discord".
+
+- Wrap a group (a saved message's files and embeds) in `LightboxGroup` with every image and
+  video it shows, in order. An image inside calls `useLightbox(src)` and becomes a button
+  that opens it. Videos stay playable where they are and get a "View larger" icon button
+  in their top corner (with a tooltip) that opens the viewer. The viewer plays a video when
+  you reach it, with controls, and pauses it when you step away or close.
+- An image that won't load keeps its fallback on the page, and the viewer says it didn't
+  load and points to Discord.
+- Small previews that stand for a link (an embed's thumbnail) stay links.
 
 ## Badges
 
@@ -126,6 +202,11 @@ a look (Code expired), `info` for waiting on someone (Invited), `success` and
 `destructive` for a change up or down. Types and labels (Weekly, Twitch, Owner, a
 tracker's `/key`) and switched-off items (Off) stay neutral: `outline` or `secondary`.
 A status badge always says the status in words, so color is never the only signal.
+While a status is waiting to clear (Invited, Code expired on staff People), it takes the
+place of the row's type badge (the person's role), and the type moves to the line under the
+name. Badges that say different things (Weekly and Off) still sit side by side.
+Work items (Linear issues) use `outline` until they're started, `info` in progress and
+`success` when done, with the status's own name ("Todo", "In Review").
 
 ## Creating and editing
 
@@ -137,8 +218,20 @@ A status badge always says the status in words, so color is never the only signa
 | A setting | Saves the moment it changes (switches, segmented controls, pickers) |
 | A group of fields that only make sense together | A card with `SaveFooter`: Discard (while there are changes) and Save |
 
-Forms use `Field`, `FieldLabel`, `FieldDescription` and `FieldGroup`. A switch beside its
+Forms use `Field`, `FieldLabel`, `FieldDescription` and `FieldGroup`. A list of short
+text items (trigger phrases, a tracker's phrases) is a `PhraseInput`
+(`components/app/phrase-input.tsx`): chips, with Enter or a comma adding one. A switch beside its
 label uses `Field orientation="horizontal"`.
+
+**Pickers.** Roles, channels and members use `RolePicker`, `ChannelPicker` and
+`MemberPicker` (`components/app/pickers.tsx`): chips in a box, with a list to add more.
+`MemberPicker` searches Discord as you type, since a server can have too many members to
+list.
+
+**Chance and cooldown.** Something that shouldn't fire every time (a member reply) gets
+two selects side by side: "How often" ("Every time", "Half the time", "1 in 3 times") and
+"Then wait" ("No wait", "10 minutes", "1 hour"). The labels come from `chanceLabel` and
+`cooldownLabel` in `lib/replies.ts`, so the dashboard and the list rows say the same thing.
 
 **Tall dialogs.** `DialogContent` fits the screen and scrolls inside. Put the buttons in
 `DialogFooter`, last: it sticks to the bottom, so Save is always in view, even on a phone.
@@ -166,6 +259,52 @@ Both ask first with an AlertDialog titled "Delete *name*?" or "Remove *name*?", 
 The description says what happens and what stays ("Replies it already sent stay in
 Discord.").
 
+## List rows
+
+The row pattern every list is moving to (FB-85). Until the follow-up PR switches them
+over, lists keep `RowActions` as described under Lists. The live page, with every list
+and its states, is `/brand/design-system/list-rows`. The components are in
+`app/brand/design-system/list-rows/list-row.tsx` and move to `components/app/` then.
+
+A row: the icon or emoji, the name (a link to the item's page when it has one), badges,
+a muted description. At the end, in order (`ListRowActions`):
+
+1. **The on/off switch, or a picker** (#51's role picker on staff People). It stays in
+   the row, so its state can be read and changed in one tap. Labelled with the item's name.
+2. **An icon button for each main action** (`RowIconButton`): ghost, `size="icon"`, a
+   tooltip with the action ("Edit") and an `aria-label` with the item's name
+   ("Edit Kudos"). No text labels.
+3. **⋯ for the rest** (`RowMoreMenu`), labelled "More for *name*": Duplicate, Post one
+   now, Copy link and the like, then Remove or Delete last, in red
+   (`variant="destructive"`), with no line before it. A row with nothing to put in it
+   has no ⋯.
+
+**What's on the row.** Edit, and Open in Discord on saved messages. Everything else goes
+in ⋯.
+
+| List | On the row | In ⋯ |
+| --- | --- | --- |
+| Trackers | Switch, Edit (opens its page) | Copy leaderboard link |
+| Scheduled summaries | Switch, Edit | Post one now, Remove |
+| Live alerts | Edit | Remove |
+| Saved replies and member replies | Switch, Edit | Delete |
+| Reminders (no list yet) | Edit, once reminders can be edited | Open in Discord, Cancel |
+| Saved messages | Open in Discord | Remove |
+| Staff People | Role picker | New setup code, Remove |
+
+**Layout.**
+- **The same on every screen.** The end has no breakpoints; the buttons stay icon buttons
+  on phones. The one change is a saved message's avatar, which moves into the name's line
+  below `sm`, as on the Saved page today.
+- **The end never wraps** under the text: put `ROW` (`flex-nowrap`) on the `Item`.
+- **Badges wrap under a long name** instead of squeezing it: put `TITLE`
+  (`flex-wrap gap-y-1.5`) on the `ItemTitle`. Names and one-line descriptions (an email)
+  cut off; longer text wraps.
+- **The end sits on the row's first line**, in the top corner, short row or tall.
+  `ListRowActions` does this, so a row that grows on a phone keeps its buttons in place.
+
+Tables (staff Ratings, the audit logs) keep their own buttons.
+
 ## Feedback
 
 Toasts (`toast.add`):
@@ -176,6 +315,79 @@ Toasts (`toast.add`):
 | Created | "*Thing* added" |
 | Removed or deleted | "Removed *name*" or "Deleted *name*" |
 | Failed | "Couldn't *verb*", with the error as the description |
+| Copied | "Copied *thing*" ("Copied the Server Hub link", "Copied Lavender"), with the value as the description when it's short |
+
+## Copying
+
+Anything people will paste somewhere else (a link, a code, a hex, a token, a font name,
+artwork) gets a copy control. They all use `components/app/copy-button.tsx`, so they
+look and answer the same way: the copy icon (`Copy01Icon`) turns into a check
+(`Tick02Icon`) for two seconds, and a "Copied" toast says what was copied.
+
+| What | Use |
+| --- | --- |
+| Beside a Download or other outline button | `CopyButton`: outline, says "Copy", then "Copied" |
+| Beside a label, for the text under it | `CopyButton iconOnly`: ghost icon button with a tooltip |
+| A short value shown on its own (a token, a class list, a font name) | `CopyValue`: the value itself, with a small icon after it. Pass the text styles it replaces in `className` |
+| A color | `Swatch` (`app/brand/swatch.tsx`): the color is the button and copies its hex |
+| Anything else | `useCopy()`, for your own button (the Server Hub link uses it) |
+
+- Copy what's shown, in the form people paste. A see-through color shows "#FFFFFF at 10%"
+  and copies `#FFFFFF1A`, so it pastes into CSS. A token shows `--border` and copies
+  `var(--border)` (`CopyValue copy=...`), with a tooltip saying so.
+- The accessible name starts with "Copy" and says what: "Copy the logo image", "Copy var(--border)".
+- Images copy as PNG (`content={{ image: src }}`), the one image type every clipboard
+  takes. Where a browser can't copy images, the button turns off with a tooltip that
+  says to download it instead. Copying a non-PNG file (the favicon's ICO) copies a PNG
+  of it.
+- Say how to copy in the section's description when the whole area is the control
+  ("Click or tap a color to copy its hex").
+
+## Things someone's role can't change
+
+When a role can see a setting but not change it (a staff viewer on Limits, anyone but the
+owner on AI models):
+- The control stays where it is, turned off, so the page reads the same for everyone.
+- Wrap it in `DisabledReason` (`components/app/staff-role.tsx`): a tooltip that names the
+  role and what it can't do ("Viewers can't change limits."). A disabled control gets no
+  hover or focus, so the wrapper carries the tooltip.
+- Links and buttons whose only job is a change ("Go back to it", "Set for one server") go
+  away instead of turning off.
+- The page's intro says it once, in words, and names what can't change ("You're a viewer,
+  so you can see these limits and AI settings but can't change them."). The tooltip only
+  shows on hover or focus, so the intro is the reason everyone sees.
+- One reason per place. A card that only some roles can change (AI models, owner only)
+  says so under its title, but not to someone the intro has already told.
+
+The backend checks the role on every change too; the UI only explains it.
+
+**When Otto can't post.** If Discord refuses a post Otto makes on its own (a live alert,
+a scheduled summary, a tracker announcement), it's recorded in
+`postFailures` and shown with `PostProblems` (`components/app/post-problems.tsx`): a
+warning Alert naming the channel and how to allow what Otto is missing there. Overview shows
+every problem, each with a link to the page that fixes it; a feature's page passes
+`feature` to show only its own. A new feature that posts on its own calls
+`notePostFailure` and `notePostSuccess` (`convex/lib/postFailures.ts`) around the post.
+Only channels a manager picks count: reminders go where members set them, so a refused
+one falls back to a DM instead of showing here.
+
+**When Otto needs a permission.** The Discord permissions Otto asks for live in one list,
+`packages/backend/convex/lib/permissions.ts`. When a feature needs a new one, add an
+entry there with the feature it's for and when a server needs it (`relevant`), and
+nothing else. The invite link, the README link, the bot's own links, the "Update
+permissions" button on Otto's "can't do that here" replies and the dashboard's "Otto
+needs more permissions" banner (`PermissionNotice`, at the top of every server page) all
+read that list. The banner only lists what Otto's role is missing and the server needs,
+and goes away once the bot reports the new permissions. A new `relevant` rule is one
+case in `ruleApplies` (`convex/guilds.ts`), from data the backend already has. Where Otto
+says it's missing a permission, use `missingPermissionReply` (`apps/bot/src/core/permissions.ts`)
+so the reply says who can approve it and carries the button. That's only for permissions
+on Otto's role; a channel's own settings (like Send Messages in one channel) can't be
+fixed by re-authorizing, so those get no button. They say what to do instead, in the
+one sentence from `allowOttoText` (`convex/lib/postProblems.ts`): "Open #live's
+settings, go to Permissions, and allow Otto's role to Send Messages and Embed Links."
+Use it, or `cantPostInText` and `channelNeedsText`, in bot replies and the dashboard
+alike, and name the exact permissions that are missing.
 
 ## Feature switches
 
@@ -189,18 +401,57 @@ Ghost, `size="xs"`, `AiMagicIcon`:
 
 - **"Write with AI"**, then **"Try another"**, fills in a text field.
 - **"Suggest with AI"** adds items to a list (like trigger phrases).
+- **"Build with AI"** opens a box under the field's label to describe what you want in
+  plain words, then fills the field (a tracker's pattern). Its button says "Build", then
+  "Try another" for the same description. Example messages it writes join the tracker's
+  test messages, where each one passes or fails as the phrases and pattern change.
 
-**Chat (Ask Otto, not built yet).** Build it from shadcn's
-[AI Elements](https://ui.shadcn.com/docs/ai-elements), in their Base UI versions, added
-with the shadcn CLI so the code lives in the app:
+**Chat (Ask Otto).** Built from shadcn's [AI Elements](https://ui.shadcn.com/docs/ai-elements),
+in their Base UI versions. They're patterns over shadcn's chat primitives, added with the
+shadcn CLI so the code lives in the app, and they take plain props, so Convex queries drive
+them without the Vercel AI SDK:
 
-- Chat and Message for the conversation.
-- Prompt Input for typing.
-- Suggestion for Otto's clickable choices.
-- Spinner or `shimmer` while Otto thinks.
+- Chat: `MessageScroller` for the thread (it follows new messages), `Message` for each turn,
+  and a muted `Bubble` for the person's messages. Otto's messages are plain text beside its
+  logo, with no bubble.
+- Prompt Input: an `InputGroup` with an `InputGroupTextarea` (Enter sends, Shift+Enter adds
+  a line) and a round send button at the end of its bottom row.
+  While a conversation is going, "Start over" is a ghost button at the start of that row.
+  It's the only one: the draft card's footer keeps just its own actions (Save, Change
+  something), so it isn't repeated there.
+- The day's count ("2 of 20 conversations today.") is a muted `ListLimitFooter` line under
+  the message box. It shows on the start screen, and during a conversation only once 3 or
+  fewer are left.
+- Suggestion (`components/ui/suggestion.tsx`) for Otto's clickable choices. Earlier
+  questions keep theirs, turned off, with the one picked in `secondary`.
+- `shimmer` on "Otto is thinking" while it works.
 
-They take plain props, so they work with Convex queries and don't need the Vercel AI SDK.
-The draft Otto proposes is the feature's normal form, filled in, not a chat bubble.
+**Chat with a draft.** The draft Otto proposes is the feature's normal form, filled in, in
+a bordered `Card` with a "Draft *thing*" badge, never a chat bubble. It reuses the
+feature's own field components (`trackers/fields.tsx`, `streams/alert-fields.tsx`,
+`summaries/schedule-fields.tsx`), so a field changed in one place changes in both. Save
+calls the feature's normal create function, then links to what it made.
+
+- At `lg` and wider: the chat on the left and the draft on the right, under a "Draft"
+  label, so each answer visibly fills in the form. Before there's a draft, a dashed
+  `Empty` holds its place.
+- Narrower: one column, and the draft is Otto's last message.
+- The two layouts mount the draft card in different places, so its edits live in the page
+  (`useDraftForm`), above the switch. Crossing `lg` (rotating a tablet) keeps them; a new
+  draft from Otto starts them over.
+- The page fills the window under the top bar, so the thread scrolls and the message box
+  stays at the bottom.
+- On wide screens the draft column scrolls on its own, so Save is reachable at any height.
+  A scrolling column clips what's outside its children, like a card's ring and shadow, so
+  it gets `px-1 pb-1` to keep the card's usual edge, in light mode especially.
+
+**Floating link.** One quiet button for a page people may want from anywhere: an outline
+`size="sm"` button with an icon and a label, fixed at the bottom right (`end-4 bottom-4`,
+`md:end-6 md:bottom-6`). On phones (under `sm`) it's just the icon, in a `size-9` square
+that's easy to tap, with an `aria-label`, and a tooltip with the label when there's a
+mouse. It only links to the page; no panel or popover. It hides on the
+page it opens, and it adds a spacer after the page's content so it never covers the end of
+the page, on phones too. Only Ask Otto has one (`AskOttoLink`); don't add a second.
 
 ## Links and icons
 
@@ -219,9 +470,56 @@ The draft Otto proposes is the feature's normal form, filled in, not a chat bubb
 - A tracker's name always starts with its emoji (`trackerLabel`).
 - Say what something does for the person, in plain words.
 
+## Notifications
+
+When something should tell a server's managers (Otto can't do something a person would
+want to know about and act on, and it didn't happen while they were looking), it's a
+notification. Don't make a new alert on the page, and don't DM from the feature.
+
+- **The list is one file.** `convex/lib/notifications.ts` has `NOTICE_KINDS`. A new event
+  type is one entry: a label and how often it can come (shown on the DM switch), whether
+  the notices channel and DMs can carry it, and `build`, which turns the event's data
+  into `{ title, body, path }`. Add the kind to `vNoticeKind` in `schema.ts` too.
+- **Raise it from the write.** In the mutation where the thing happens, call
+  `raiseNotice(ctx, { guildId, kind, key, data })` (`convex/lib/noticeCenter.ts`). `key`
+  is one problem ("postFailure:liveAlerts:<channel>"), so a problem that keeps happening
+  is one row. The same key inside a day does nothing; after a day it alerts again and
+  shows "(2 times)". If the problem fixes itself, call `resolveNotice` and its rows get
+  a Fixed badge and drop out of the count. Pass `signature` when a change to the notice
+  should alert at once (a new missing permission).
+- **For people, not managers**: when an event is about named people (everyone who saved a
+  message from a server), the kind's `audience` is `members` and the write calls
+  `raiseUserNotices(ctx, { guildId, kind, key, data, userIds })` in batches (`NOTICE_USER_BATCH`,
+  scheduled), with the event in the `key` so each person gets one row per event. A notice can
+  set its own `href` (like `/me/saved`) and a `resolved` text for when `resolveUserNotices`
+  marks it Fixed. `dmDefault` is on only for a one-time, useful heads-up; everything else is
+  off until someone turns it on.
+- **Limits** call `noteLimitReached` right after the use that reaches the cap, never on a
+  refusal: a refusal throws, which would undo the notice.
+- **It reaches** the server's managers who've used the dashboard recently (at most 25),
+  one row each, kept in step with their unread count. A `members` kind reaches the people
+  the event names instead. People drop out of a manager kind when Discord says they've lost
+  Manage Server (their member notices stay).
+- **Delivery is opt-in and throttled.** The notices channel (a manager's choice, off until
+  picked) gets one short message per problem, at most five an hour. A DM only goes to
+  someone who turned that kind on, at most one an hour, and Otto checks with Discord that
+  they still manage the server first. A failed post in the notices channel makes no
+  notification, so it can't loop.
+- **Wording.** The title is a sentence saying what happened ("Otto can't post live
+  alerts"). The body says what to do. No names in the title (a channel has no name in
+  the backend); Discord's version can mention the channel (`discord`).
+- **Where it shows.** Under the bell (`NotificationBell`, in `AppShell`, every area) and
+  on `/account/notifications`. The pages a notice is about keep their own alert, and add
+  `NoticesChannelLine`: one muted line saying where Otto also posts it, linking to the
+  Notices channel card in Settings, which links back to Notifications.
+
 ## Checking a design
 
-Before a page ships, look at it at 1280px and at 390px, in dark and light mode. On
+Before a page ships, look at it at 1280px and at 390px, in dark and light mode. Every design
+PR uses `pnpm shots` for this, on demo data (`docs/demo-mode.md`): it takes the four shots of
+each page, and `pnpm shots --publish <pr>` puts them in the PR. A new backend query a page uses
+gets a fixture in `apps/web/lib/demo/fixtures.ts` in the same PR, and a state a design needs
+(empty, an error) becomes a demo scenario. On
 phones, row actions, field actions and card actions move under the content
 (`ROW_ACTIONS_BELOW_ON_PHONES`, `FIELD_ACTION_BELOW_ON_PHONES`,
 `CARD_ACTION_BELOW_ON_PHONES`, all in `components/app/row-actions.tsx`).

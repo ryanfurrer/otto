@@ -1,12 +1,15 @@
 /**
  * The Otto staff area: limits, staff and usage across every server.
  *
- * Who's in: the owner (OTTO_OWNER_DISCORD_ID) and the staff they add. The
- * first time, each sets an email and password while signed in with Discord;
- * staff also need a one-time setup code from the owner. After that, signing
+ * Who's in: the owner (OTTO_OWNER_DISCORD_ID) and the staff they and admins
+ * add. The first time, each sets an email and password while signed in with
+ * Discord; staff also need a one-time setup code from an admin or the owner. After that, signing
  * in with Discord or with the email and password both get them in (the
  * password belongs to the same account; see `signInWithUsernamePassword` in
  * auth.ts, where the email is the username).
+ *
+ * What each can do depends on their role (`StaffRole`): every query is open
+ * to all staff, and each mutation names the role it needs.
  */
 import { customMutation, customQuery } from "convex-helpers/server/customFunctions";
 import { paginationOptsValidator } from "convex/server";
@@ -33,6 +36,10 @@ import { claudeConfigured } from "./lib/claude";
 import { optionalEnv } from "./lib/env";
 import { botMutation, fail, getGuild } from "./lib/functions";
 import { isLimitKey, isOwner, LIMIT_KEYS, LIMITS, limit } from "./lib/limits";
+import { bucketForDate, localDate, parseDate } from "./lib/periods";
+import { KEPT_DAYS, MIN_VERSION_VOTES, vReviewOutcome } from "./lib/keptAnswers";
+import { countOutcome } from "./lib/keptStore";
+import { FEATURE_AREAS, RATING_AREAS, type RatingArea } from "./lib/ratings";
 import { countUse, usageDay } from "./lib/usage";
 
 /** Same as Convex Auth's default for its password methods. */
@@ -41,7 +48,38 @@ const CODE_TTL_MS = 24 * 60 * 60 * 1000;
 /** No 0/O, 1/I/L: easy to read out. */
 const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
-type Role = "owner" | "staff";
+/**
+ * What someone can do in the staff area, each role able to do everything the
+ * one before it can:
+ * - viewer: sees every staff page, changes nothing.
+ * - editor: also changes limits, retries feedback and reviews Not-useful answers. A staff row with no
+ *   role is an editor, which is what every staff member could do before roles.
+ * - admin: also adds and removes staff, makes setup codes and changes roles,
+ *   for everyone but the owner and never their own role.
+ * - owner: also picks AI models and the budget, and skips limits. One person,
+ *   OTTO_OWNER_DISCORD_ID.
+ */
+export type StaffRole = "viewer" | "editor" | "admin" | "owner";
+const RANK: Record<StaffRole, number> = { viewer: 0, editor: 1, admin: 2, owner: 3 };
+/** The roles admins and the owner give out. Nobody is made the owner. */
+const vGivenRole = v.union(v.literal("viewer"), v.literal("editor"), v.literal("admin"));
+/** What a staff row with no role gets: what every staff member could do before roles. */
+const NO_ROLE: StaffRole = "editor";
+/** New staff, when the person adding them doesn't pick. */
+const DEFAULT_ROLE = "editor" as const;
+
+/** Who adds and removes staff and changes their roles. */
+const MANAGES_STAFF: StaffRole = "admin";
+/** Who sees other staff members' emails. */
+const SEES_EMAILS: StaffRole = "admin";
+
+const DENIED: Record<Exclude<StaffRole, "viewer">, string> = {
+  editor: "Viewers can't change that. Ask an admin to make you an editor.",
+  admin: "Only admins and Otto's owner can do that.",
+  owner: "Only Otto's owner can do that.",
+};
+
+const atLeast = (role: StaffRole, need: StaffRole) => RANK[role] >= RANK[need];
 
 /** An invite waiting for this Discord account: by user id, or by username. */
 async function inviteFor(ctx: QueryCtx, user: Doc<"users">) {
@@ -64,33 +102,45 @@ async function whoAmI(ctx: QueryCtx) {
       .query("staff")
       .withIndex("by_user", (q) => q.eq("userId", user._id))
       .unique()) ?? (await inviteFor(ctx, user));
-  const role: Role | null = isOwner(user.discordId) ? "owner" : row ? "staff" : null;
+  const role: StaffRole | null = isOwner(user.discordId) ? "owner" : row ? (row.role ?? NO_ROLE) : null;
   return { user, row, role, ready: !!role && !!row?.passwordSet };
 }
 
-/** Staff-area functions: signed in, staff or owner, and set up. */
-async function requireStaff(ctx: QueryCtx, ownerOnly = false) {
+/** Staff-area functions: signed in, staff with at least the `need` role, and set up. */
+export async function requireStaff(ctx: QueryCtx, need: StaffRole = "viewer") {
   const me = await whoAmI(ctx);
   if (!me?.role) fail("FORBIDDEN", "This is for Otto staff.");
   if (!me.ready) fail("SETUP", "Set up your staff sign-in first.");
-  if (ownerOnly && me.role !== "owner") fail("FORBIDDEN", "Only Otto's owner can do that.");
+  if (need !== "viewer" && !atLeast(me.role, need)) fail("FORBIDDEN", DENIED[need]);
   return { me: me.user, role: me.role };
 }
 
-const staffQuery = customQuery(query, {
+/** Every staff member, viewers included. */
+export const staffQuery = customQuery(query, {
   args: {},
   input: async (ctx) => ({ ctx: await requireStaff(ctx), args: {} }),
 });
-const staffMutation = customMutation(mutation, {
+const editorMutation = customMutation(mutation, {
   args: {},
-  input: async (ctx) => ({ ctx: await requireStaff(ctx), args: {} }),
+  input: async (ctx) => ({ ctx: await requireStaff(ctx, "editor"), args: {} }),
 });
 const ownerMutation = customMutation(mutation, {
   args: {},
-  input: async (ctx) => ({ ctx: await requireStaff(ctx, true), args: {} }),
+  input: async (ctx) => ({ ctx: await requireStaff(ctx, "owner"), args: {} }),
+});
+const staffManagerMutation = customMutation(mutation, {
+  args: {},
+  input: async (ctx) => ({ ctx: await requireStaff(ctx, MANAGES_STAFF), args: {} }),
 });
 
-async function staffLog(
+/**
+ * Editors and viewers see other staff members' names but not their emails: an
+ * email is half a sign-in, and only staff managers need them. Their own shows.
+ */
+const EMAIL = /[^\s@()]+@[^\s@()]+\.[^\s@()]+/g;
+const hideEmails = (text: string) => text.replace(EMAIL, "email hidden");
+
+export async function staffLog(
   ctx: MutationCtx,
   actorId: string,
   action: string,
@@ -147,14 +197,18 @@ export const status = query({
       ready: me.ready,
       email: me.row?.email ?? null,
       /** Staff who haven't set up need a code; the owner doesn't. */
-      needsCode: me.role === "staff" && !me.ready,
+      needsCode: me.role !== "owner" && !me.ready,
+      /** Whether they can change limits and retry feedback. */
+      canChange: atLeast(me.role, "editor"),
+      /** Whether they add and remove staff and change roles. */
+      managesStaff: atLeast(me.role, MANAGES_STAFF),
     };
   },
 });
 
 /**
  * Set your staff email and password, or change them later. The first time,
- * staff give the setup code from the owner (and must be signed in with
+ * staff give the setup code from an admin or the owner (and must be signed in with
  * Discord to have reached this); the owner never needs one.
  */
 export const setUp = mutation({
@@ -165,17 +219,17 @@ export const setUp = mutation({
     const email = normalizeEmail(args.email);
 
     const row = me.row;
-    // A first setup needs the owner's code. Once set up, staff can already get
+    // A first setup needs a setup code. Once set up, staff can already get
     // in with Discord alone, so changing the email or password needs nothing more.
-    if (me.role === "staff" && !row?.passwordSet) {
+    if (me.role !== "owner" && !row?.passwordSet) {
       if (!row?.setupCodeHash || !row.setupExpiresAt || row.setupExpiresAt < Date.now()) {
-        return { ok: false, message: "Your setup code has expired. Ask the owner for a new one." };
+        return { ok: false, message: "Your setup code has expired. Ask an admin for a new one." };
       }
       if ((await sha256(normalizeCode(args.code ?? ""))) !== row.setupCodeHash) {
         return { ok: false, message: "That setup code isn't right. Check it and try again." };
       }
       if (row.email !== email) {
-        return { ok: false, message: "Use the email the owner added you with." };
+        return { ok: false, message: "Use the email you were added with." };
       }
     }
 
@@ -250,26 +304,45 @@ async function profileFor(ctx: QueryCtx, discordId: string) {
   return { name: profile?.displayName ?? discordId, username: profile?.username, avatarUrl: profile?.avatarUrl };
 }
 
+/** A staff member's role; the owner's row says owner whatever it holds. */
+const roleOf = (row: Doc<"staff">): StaffRole => (isOwner(row.discordId) ? "owner" : (row.role ?? NO_ROLE));
+
+/** A name for the audit log: their Discord name, or the username they were invited by. */
+async function nameOf(ctx: QueryCtx, row: Doc<"staff">) {
+  return row.discordId ? (await profileFor(ctx, row.discordId)).name : (row.invite ?? "someone invited");
+}
+
 export const people = staffQuery({
   args: {},
   handler: async (ctx) => {
     const rows = await ctx.db.query("staff").take(200);
+    const manages = atLeast(ctx.role, MANAGES_STAFF);
+    const seesEmails = atLeast(ctx.role, SEES_EMAILS);
     const list = await Promise.all(
-      rows.map(async (row) => ({
-        staffId: row._id,
-        email: row.email,
-        ready: row.passwordSet,
-        /** Hasn't signed in with Discord since they were added. */
-        invited: !row.discordId,
-        codeExpiresAt: row.setupCodeHash && row.setupExpiresAt ? row.setupExpiresAt : null,
-        isOwner: isOwner(row.discordId),
-        ...(row.discordId
-          ? await profileFor(ctx, row.discordId)
-          : { name: row.invite ?? "Invited", username: undefined, avatarUrl: undefined }),
-      })),
+      rows.map(async (row) => {
+        const isMe = row.userId === ctx.me._id;
+        const role = roleOf(row);
+        return {
+          staffId: row._id,
+          /** `null` for an editor or viewer looking at someone else. */
+          email: seesEmails || isMe ? row.email : null,
+          role,
+          isMe,
+          /** Their role, setup codes and removal. Never your own row, and never the owner's. */
+          canManage: manages && !isMe && role !== "owner",
+          ready: row.passwordSet,
+          /** Hasn't signed in with Discord since they were added. */
+          invited: !row.discordId,
+          codeExpiresAt: row.setupCodeHash && row.setupExpiresAt ? row.setupExpiresAt : null,
+          isOwner: role === "owner",
+          ...(row.discordId
+            ? await profileFor(ctx, row.discordId)
+            : { name: row.invite ?? "Invited", username: undefined, avatarUrl: undefined }),
+        };
+      }),
     );
     return {
-      canEdit: ctx.role === "owner",
+      canEdit: manages,
       people: list.sort((a, b) => Number(b.isOwner) - Number(a.isOwner) || a.name.localeCompare(b.name)),
     };
   },
@@ -291,8 +364,9 @@ const DISCORD_USERNAME = /^[a-z0-9_.]{2,32}$/;
  * becomes theirs when they sign in with that Discord account. Returns their
  * setup code, shown once.
  */
-export const add = ownerMutation({
-  args: { who: v.string(), email: v.string() },
+export const add = staffManagerMutation({
+  /** `role` is editor when left out. */
+  args: { who: v.string(), email: v.string(), role: v.optional(vGivenRole) },
   handler: async (ctx, args): Promise<{ code: string }> => {
     const who = args.who.trim().replace(/^@/, "").toLowerCase();
     if (!DISCORD_ID.test(who) && !DISCORD_USERNAME.test(who)) {
@@ -330,42 +404,62 @@ export const add = ownerMutation({
       .first();
     if (taken) fail("DUPLICATE", "Another staff member uses that email.");
 
+    const role = args.role ?? DEFAULT_ROLE;
     const id = await ctx.db.insert("staff", {
       ...(user ? { userId: user._id, discordId: user.discordId } : { invite: who }),
       email,
       passwordSet: false,
+      role,
       addedBy: ctx.me.discordId,
       addedAt: Date.now(),
     });
     const code = await setCode(ctx, (await ctx.db.get(id))!);
-    await staffLog(ctx, ctx.me.discordId, "staff.add", `${user?.username ?? who} (${email})`);
+    await staffLog(ctx, ctx.me.discordId, "staff.add", `${user?.username ?? who} (${email}) as ${role}`);
     return { code };
   },
 });
 
+/** Someone else's staff row: never the owner's, and never your own. */
+async function otherStaff(ctx: QueryCtx & { me: Doc<"users"> }, staffId: Id<"staff">, own: string) {
+  const row = await ctx.db.get(staffId);
+  if (!row || isOwner(row.discordId)) fail("NOT_FOUND", "Staff member not found.");
+  if (row.userId === ctx.me._id) fail("FORBIDDEN", own);
+  return row;
+}
+
 /** A new setup code, for a first setup or a forgotten password. Cancels the old one. */
-export const newSetupCode = ownerMutation({
+export const newSetupCode = staffManagerMutation({
   args: { staffId: v.id("staff") },
   handler: async (ctx, { staffId }): Promise<{ code: string }> => {
-    const row = await ctx.db.get(staffId);
-    if (!row || isOwner(row.discordId)) fail("NOT_FOUND", "Staff member not found.");
+    const row = await otherStaff(ctx, staffId, "Change your own password under Your sign-in instead.");
     const code = await setCode(ctx, row);
-    await staffLog(ctx, ctx.me.discordId, "staff.code", row.email);
+    await staffLog(ctx, ctx.me.discordId, "staff.code", `${await nameOf(ctx, row)} (${row.email})`);
     return { code };
+  },
+});
+
+/** Make someone a viewer, an editor or an admin. Not your own role, and never the owner's. */
+export const setRole = staffManagerMutation({
+  args: { staffId: v.id("staff"), role: vGivenRole },
+  handler: async (ctx, { staffId, role }) => {
+    const row = await otherStaff(ctx, staffId, "You can't change your own role.");
+    const before = roleOf(row);
+    if (before === role) return;
+    await ctx.db.patch(row._id, { role });
+    await staffLog(ctx, ctx.me.discordId, "staff.role", `${await nameOf(ctx, row)}: ${before} → ${role}`);
   },
 });
 
 /** Take someone off staff. Their email and password stop working. */
-export const remove = ownerMutation({
+export const remove = staffManagerMutation({
   args: { staffId: v.id("staff") },
   handler: async (ctx, { staffId }) => {
-    const row = await ctx.db.get(staffId);
-    if (!row || isOwner(row.discordId)) fail("NOT_FOUND", "Staff member not found.");
+    const row = await otherStaff(ctx, staffId, "You can't remove yourself. Ask another admin or Otto's owner.");
     if (row.userId) {
       await ctx.runMutation(components.authUsername.public.deleteUsername, { userId: row.userId });
     }
     await ctx.db.delete(staffId);
-    await staffLog(ctx, ctx.me.discordId, "staff.remove", row.email);
+    await staffLog(ctx, ctx.me.discordId, "staff.remove", `${await nameOf(ctx, row)} (${row.email})`);
   },
 });
 
@@ -424,7 +518,7 @@ export const findServers = staffQuery({
  * Change a limit for every server (no `guildId`) or one server. `value: null`
  * goes back: a server to the default, the default to Otto's built-in one.
  */
-export const setLimit = staffMutation({
+export const setLimit = editorMutation({
   args: { key: v.string(), guildId: v.optional(v.string()), value: v.union(v.number(), v.null()) },
   handler: async (ctx, { key, guildId, value }) => {
     if (!isLimitKey(key)) fail("INVALID", "Unknown limit.");
@@ -477,7 +571,13 @@ export const auditLog = staffQuery({
     );
     return {
       ...result,
-      page: result.page.map((r) => ({ id: r._id, action: r.action, details: r.details, at: r.at, actor: actors.get(r.actorId)! })),
+      page: result.page.map((r) => ({
+        id: r._id,
+        action: r.action,
+        details: r.details && !atLeast(ctx.role, SEES_EMAILS) ? hideEmails(r.details) : r.details,
+        at: r.at,
+        actor: actors.get(r.actorId)!,
+      })),
     };
   },
 });
@@ -539,7 +639,9 @@ export const home = staffQuery({
         .filter((row) => !row.passwordSet)
         .map(async (row) => ({
           staffId: row._id,
-          name: row.discordId ? (await profileFor(ctx, row.discordId)).name : (row.invite ?? row.email),
+          name: row.discordId
+            ? (await profileFor(ctx, row.discordId)).name
+            : (row.invite ?? (atLeast(ctx.role, SEES_EMAILS) ? row.email : "Someone invited")),
           codeExpiresAt: row.setupCodeHash && row.setupExpiresAt ? row.setupExpiresAt : null,
         })),
     );
@@ -573,7 +675,7 @@ export const home = staffQuery({
 });
 
 /** Send feedback that's waiting for Linear now, instead of at the next hourly try. */
-export const retryFeedback = staffMutation({
+export const retryFeedback = editorMutation({
   args: {},
   handler: async (ctx) => {
     if (!optionalEnv("LINEAR_API_KEY") || !optionalEnv("LINEAR_TEAM_ID")) {
@@ -811,6 +913,200 @@ export const ratings = staffQuery({
         down: reply.down,
       })),
     };
+  },
+});
+
+/** How many weeks the ratings trend shows: 12 unless asked, and never more than 26. */
+export const TREND_WEEKS = { standard: 12, max: 26 };
+const TREND_TIMEZONE = "America/Chicago";
+
+/** The Monday of each of the last `count` weeks in America/Chicago, oldest first, ending with this week. */
+export function trendWeeks(now: number, count: number) {
+  const thisWeek = Date.parse(`${bucketForDate("week", localDate(now, TREND_TIMEZONE), "monday")}T00:00:00Z`);
+  return Array.from({ length: count }, (_, i) =>
+    new Date(thisWeek - (count - 1 - i) * 7 * DAY_MS).toISOString().slice(0, 10),
+  );
+}
+
+/**
+ * The ratings trend: votes per area (summaries, AI answers) for each of the
+ * last weeks, Monday to Sunday, so a drop after a prompt or model change
+ * shows. A reply's votes count toward the week it was posted, like the day
+ * rows they come from. Those rows are UTC days, so a reply posted late on a
+ * Sunday evening in Chicago can land in the next week.
+ *
+ * `changes` are the first day each new prompt version or model shows up in
+ * an area, after the first one in range: the version already running when
+ * the range starts isn't a change.
+ */
+export const ratingTrend = staffQuery({
+  args: { weeks: v.optional(v.number()) },
+  handler: async (ctx, args) => {
+    const count = Math.min(TREND_WEEKS.max, Math.max(1, Math.floor(args.weeks ?? TREND_WEEKS.standard)));
+    const weeks = trendWeeks(Date.now(), count);
+    const weekIndex = new Map(weeks.map((week, i) => [week, i]));
+    const rows = await ctx.db
+      .query("ratingDaily")
+      .withIndex("by_day_feature_prompt", (q) => q.gte("day", weeks[0]))
+      .take(5000);
+
+    const tallies = new Map<RatingArea, Tally[]>();
+    const versions = new Map<string, { area: RatingArea; prompt: string; model: string; day: string }>();
+    for (const row of rows) {
+      const date = parseDate(row.day);
+      const i = date ? weekIndex.get(bucketForDate("week", date, "monday")) : undefined;
+      if (i === undefined) continue;
+      const area = FEATURE_AREAS[row.feature];
+      const list = tallies.get(area) ?? weeks.map(emptyTally);
+      addTally(list[i], row);
+      tallies.set(area, list);
+      const key = `${area}\u0000${row.prompt}\u0000${row.model}`;
+      const seen = versions.get(key);
+      if (!seen || row.day < seen.day) versions.set(key, { area, prompt: row.prompt, model: row.model, day: row.day });
+    }
+
+    const changes: { area: RatingArea; day: string; week: string; prompt: string; model: string; kind: "model" | "prompt" }[] = [];
+    for (const { key } of RATING_AREAS) {
+      const list = [...versions.values()].filter((version) => version.area === key).sort((a, b) => a.day.localeCompare(b.day));
+      for (let i = 1; i < list.length; i++) {
+        const next = list[i];
+        if (next.day === list[0].day) continue;
+        changes.push({
+          area: key,
+          day: next.day,
+          week: bucketForDate("week", parseDate(next.day)!, "monday"),
+          prompt: next.prompt,
+          model: next.model,
+          kind: next.model === list[i - 1].model ? "prompt" : "model",
+        });
+      }
+    }
+
+    return {
+      weeks,
+      areas: RATING_AREAS.filter(({ key }) => tallies.has(key)).map(({ key, label }) => ({
+        key,
+        label,
+        weeks: tallies.get(key)!,
+      })),
+      changes: changes.sort((a, b) => a.day.localeCompare(b.day)),
+    };
+  },
+});
+
+/** How many days of votes the version table reads, and how many kept answers the review queue shows at once. */
+const VERSION_DAYS = 90;
+const QUEUE_SHOW = 50;
+
+/**
+ * Useful rate for each version of the AI answer prompt (its hash, the model
+ * and the effort) over the last VERSION_DAYS. A version with fewer than
+ * `minVotes` votes has `enough: false`: the page says it's too early instead
+ * of showing a rate. Votes are counted per person, so one reply can add more
+ * than one.
+ */
+export const answerVersions = staffQuery({
+  args: {},
+  handler: async (ctx) => {
+    const first = usageDay(Date.now() - (VERSION_DAYS - 1) * DAY_MS);
+    const rows = await ctx.db
+      .query("ratingDaily")
+      .withIndex("by_day_feature_prompt", (q) => q.gte("day", first))
+      .take(5000);
+    const versions = new Map<
+      string,
+      { prompt: string; model: string; effort: string | null; firstDay: string; lastDay: string } & Tally
+    >();
+    for (const row of rows) {
+      if (row.feature !== "ai answer") continue;
+      const key = `${row.prompt}\u0000${row.model}`;
+      const version = versions.get(key) ?? {
+        prompt: row.prompt,
+        model: row.model,
+        effort: row.effort ?? null,
+        firstDay: row.day,
+        lastDay: row.day,
+        ...emptyTally(),
+      };
+      addTally(version, row);
+      version.effort ??= row.effort ?? null;
+      if (row.day < version.firstDay) version.firstDay = row.day;
+      if (row.day > version.lastDay) version.lastDay = row.day;
+      versions.set(key, version);
+    }
+    return {
+      days: VERSION_DAYS,
+      minVotes: MIN_VERSION_VOTES,
+      versions: [...versions.values()]
+        .map((version) => ({ ...version, enough: version.up + version.down >= MIN_VERSION_VOTES }))
+        .sort((a, b) => b.lastDay.localeCompare(a.lastDay) || b.firstDay.localeCompare(a.firstDay)),
+    };
+  },
+});
+
+/**
+ * The Not-useful AI answers Otto kept for review (see keptAnswers.ts), the
+ * ones closest to being deleted first, and how the ones already dealt with
+ * ended over the last 30 days (counts only).
+ */
+export const notUsefulQueue = staffQuery({
+  args: {},
+  handler: async (ctx) => {
+    const now = Date.now();
+    const rows = await ctx.db.query("keptAnswers").withIndex("by_kept").order("asc").take(QUEUE_SHOW + 1);
+    const guildNames = new Map<string, string>();
+    const items = [];
+    for (const row of rows.slice(0, QUEUE_SHOW)) {
+      if (!guildNames.has(row.guildId)) {
+        guildNames.set(row.guildId, (await getGuild(ctx, row.guildId))?.name ?? "A server Otto left");
+      }
+      const reply = await ctx.db
+        .query("ratedReplies")
+        .withIndex("by_message", (q) => q.eq("messageId", row.messageId))
+        .unique();
+      items.push({
+        id: row._id,
+        guildName: guildNames.get(row.guildId)!,
+        question: row.question,
+        answer: row.answer,
+        prompt: row.prompt,
+        model: row.model,
+        effort: row.effort ?? null,
+        keptAt: row.keptAt,
+        deleteAt: row.keptAt + KEPT_DAYS * DAY_MS,
+        url: reply ? `https://discord.com/channels/${row.guildId}/${reply.channelId}/${row.messageId}` : null,
+      });
+    }
+    const outcomes = { fixPrompt: 0, savedReply: 0, ignore: 0, expired: 0 };
+    const days = await ctx.db
+      .query("keptAnswerOutcomes")
+      .withIndex("by_day", (q) => q.gte("day", usageDay(now - 29 * DAY_MS)))
+      .take(40);
+    for (const day of days) {
+      outcomes.fixPrompt += day.fixPrompt;
+      outcomes.savedReply += day.savedReply;
+      outcomes.ignore += day.ignore;
+      outcomes.expired += day.expired;
+    }
+    return { items, more: rows.length > QUEUE_SHOW, keptDays: KEPT_DAYS, outcomes };
+  },
+});
+
+/**
+ * Staff reviewed a kept answer: delete its text now and count how it ended
+ * (the prompt needs fixing, a saved reply should cover it, or nothing to do).
+ * Reviewing one that's already gone changes nothing.
+ */
+export const reviewKept = editorMutation({
+  args: { id: v.id("keptAnswers"), outcome: vReviewOutcome },
+  handler: async (ctx, { id, outcome }) => {
+    const row = await ctx.db.get(id);
+    if (!row) return { reviewed: false };
+    await ctx.db.delete(id);
+    await countOutcome(ctx, outcome);
+    // What was decided, never the text or the server.
+    await staffLog(ctx, ctx.me.discordId, "answer.review", outcome);
+    return { reviewed: true };
   },
 });
 

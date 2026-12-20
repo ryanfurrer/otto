@@ -1,24 +1,13 @@
 "use client"
 
 import type * as React from "react"
-import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { useConvexAuth, useQuery } from "convex/react"
-import { api } from "@repo/backend/convex/_generated/api"
 
-import { homeFor } from "@/components/app/mode"
-import { SignInMenu } from "@/components/app/sign-in-menu"
-import { SiteHeader } from "@/components/app/site-header"
-import { UserMenu } from "@/components/app/user-menu"
-import { Button } from "@/components/ui/button"
+import { PublicHeader } from "@/components/app/public-header"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { SITE } from "@/lib/site"
 
-const PAGES = [
-  { href: "/brand", label: "Brand guide" },
-  { href: "/brand/assets", label: "Assets" },
-  { href: "/brand/design-system", label: "Design system" },
-] as const
+import { BRAND_PAGES, brandTabFor } from "./pages"
 
 /**
  * Otto's brand guide, downloadable artwork and design system. Public, like the landing page, so anyone
@@ -27,24 +16,11 @@ const PAGES = [
 export default function BrandLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const router = useRouter()
-  const { isAuthenticated } = useConvexAuth()
-  const me = useQuery(api.users.me, isAuthenticated ? {} : "skip")
-  const current = PAGES.find((page) => page.href === pathname)?.href ?? PAGES[0].href
+  const current = brandTabFor(pathname)
 
   return (
     <div className="flex min-h-svh flex-col">
-      <SiteHeader>
-        {isAuthenticated ? (
-          <>
-            <Button variant="ghost" render={<Link href={homeFor(me?.mode)} />}>
-              Dashboard
-            </Button>
-            <UserMenu />
-          </>
-        ) : (
-          <SignInMenu />
-        )}
-      </SiteHeader>
+      <PublicHeader />
 
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 pt-10 md:px-8 md:pt-14">
         <div className="flex flex-col gap-4">
@@ -63,7 +39,7 @@ export default function BrandLayout({ children }: { children: React.ReactNode })
         >
           <div className="pb-[5px]">
             <TabsList variant="line" aria-label="Brand pages" className="gap-4 px-0">
-              {PAGES.map((page) => (
+              {BRAND_PAGES.map((page) => (
                 <TabsTrigger key={page.href} value={page.href} className="flex-none border-x-0 px-0">
                   {page.label}
                 </TabsTrigger>

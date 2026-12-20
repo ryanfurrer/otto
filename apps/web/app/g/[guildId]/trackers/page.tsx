@@ -12,8 +12,11 @@ import { Add01Icon, Alert02Icon, ArrowRight01Icon, TallyFiveIcon } from "@hugeic
 import { CopyLeaderboardLink } from "@/components/app/copy-leaderboard-link"
 import { ROW_ACTIONS_BELOW_ON_PHONES } from "@/components/app/row-actions"
 import { EmojiField, EmojiGlyph } from "@/components/app/emoji"
-import { phraseList, trackerLabel, usesText } from "@/components/app/leaderboard-view"
+import { trackerLabel, usesText } from "@/components/app/leaderboard-view"
+import { matchText } from "@repo/backend/convex/lib/pattern"
+import { EMPTY_MATCH, matchChanges, MatchFields, matchProblem } from "@/components/app/trackers/match-fields"
 import { useGuild } from "@/components/app/guild-context"
+import { usePostProblemText } from "@/components/app/post-problems"
 import { atLimit, ListLimitFooter } from "@/components/app/list-limit"
 import { JobStatus, type Tracker } from "@/components/app/trackers/backfill"
 import { UnreadableChannels } from "@/components/app/trackers/fields"
@@ -48,6 +51,7 @@ export default function TrackersPage() {
   const jobs = useQuery(api.backfill.latest, { guildId })
   const settings = useQuery(api.guilds.getSettings, { guildId })
   const limits = useQuery(api.guilds.listLimits, { guildId })
+  const postProblem = usePostProblemText("announcements")
   const update = useMutation(api.trackers.update)
   const full = !!trackers && atLimit(trackers.length, limits?.trackers)
   const [newOpen, setNewOpen] = useNewFromUrl()
@@ -141,7 +145,7 @@ export default function TrackersPage() {
                     {tracker.description && <p className="text-sm">{tracker.description}</p>}
                     <ItemDescription>
                       {tracker.kind === "phrase"
-                        ? `Counts messages that say ${phraseList(tracker.phrases)}`
+                        ? `Counts messages that ${matchText(tracker)}`
                         : tracker.kind === "emojiUse"
                           ? `Counts ${usesText(tracker)}${tracker.countReactions ? ", and reactions" : ""}`
                           : tracker.kind === "soundboard"
@@ -164,7 +168,7 @@ export default function TrackersPage() {
                     {tracker.announceError && (
                       <p className="flex items-start gap-1.5 text-sm text-warning">
                         <Icon icon={Alert02Icon} className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                        {tracker.announceError}
+                        {postProblem(tracker.announce?.channelId) ?? tracker.announceError}
                       </p>
                     )}
                     <JobStatus job={jobs?.find((j) => j.trackerId === tracker._id)} />
@@ -214,7 +218,13 @@ function NewTrackerDialog({
   const create = useMutation(api.trackers.create)
   const [open, setOpen] = useControlledOpen(control)
   const [pending, setPending] = React.useState(false)
-  const empty = { kind: "reaction" as Tracker["kind"], name: "", emoji: "", phrase: "", voiceSeat: null as VoiceSeat | null }
+  const empty = {
+    kind: "reaction" as Tracker["kind"],
+    name: "",
+    emoji: "",
+    match: EMPTY_MATCH,
+    voiceSeat: null as VoiceSeat | null,
+  }
   const [form, setForm] = React.useState(empty)
 
   // Start blank each time the dialog opens, however it was opened.
@@ -235,7 +245,7 @@ function NewTrackerDialog({
         kind: form.kind,
         name: form.name,
         emoji: form.emoji,
-        ...(isPhrase ? { phrase: form.phrase } : {}),
+        ...(isPhrase ? matchChanges(form.match) : {}),
         ...(isSound && form.voiceSeat ? { voiceSeat: form.voiceSeat } : {}),
       })
       toast.add({ title: `Created ${trackerLabel(created)}`, type: "success" })
@@ -281,7 +291,7 @@ function NewTrackerDialog({
                   {
                     value: "phrase",
                     label: "A phrase",
-                    description: "Members earn a point for each message that says it.",
+                    description: "Members earn a point for each message that says it, or matches a pattern.",
                   },
                   {
                     value: "emojiUse",
@@ -332,19 +342,11 @@ function NewTrackerDialog({
               </Field>
             )}
             {isPhrase && (
-              <Field>
-                <FieldLabel htmlFor="new-tracker-phrase">Phrase</FieldLabel>
-                <Input
-                  id="new-tracker-phrase"
-                  required
-                  minLength={2}
-                  maxLength={100}
-                  value={form.phrase}
-                  onChange={(e) => setForm({ ...form, phrase: e.target.value })}
-                  placeholder="ayo wtf"
-                />
-                <FieldDescription>Matches whole words anywhere in a message, once per message.</FieldDescription>
-              </Field>
+              <MatchFields
+                idPrefix="new-tracker"
+                value={form.match}
+                onChange={(match) => setForm({ ...form, match })}
+              />
             )}
           </FieldGroup>
           <DialogFooter>
@@ -354,7 +356,7 @@ function NewTrackerDialog({
                 pending ||
                 !form.name.trim() ||
                 !form.emoji.trim() ||
-                (isPhrase && form.phrase.trim().length < 2) ||
+                (isPhrase && matchProblem(form.match) !== null) ||
                 (isSound && !form.voiceSeat)
               }
             >

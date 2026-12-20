@@ -2,12 +2,16 @@ import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { topRows } from "./lib/boards";
 import { internal } from "./_generated/api";
-import { query, type MutationCtx } from "./_generated/server";
+import type { Doc } from "./_generated/dataModel";
+import { query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { audit } from "./lib/audit";
 import { botMutation, fail, getGuild, managerMutation, managerQuery } from "./lib/functions";
 import { bucketForDate, bucketLabel, isValidTimezone, localDate, vWeekStart } from "./lib/periods";
 import { sourceUrl } from "./lib/streams";
 import { isOwner, limit, type LimitKey } from "./lib/limits";
+import { raiseNotice, resolveNotice } from "./lib/noticeCenter";
+import { NOTICE_LEFT_DELAY_MS } from "./lib/notifications";
+import { missingPermissions, type OttoPermission, type PermissionRule } from "./lib/permissions";
 import { leaderboardVisibility, type LeaderboardVisibility } from "./lib/visibility";
 import { startRemovingReactions } from "./ratings";
 import { MAX_TRACKERS, publicTracker } from "./trackers";
@@ -66,10 +70,20 @@ async function upsertGuild(
     .withIndex("by_guildId", (q) => q.eq("guildId", info.guildId))
     .unique();
   if (existing) {
+    if (existing.name !== info.name) {
+      // Saved messages search by server name: rewrite theirs, in batches.
+      await ctx.scheduler.runAfter(0, internal.saved.fillGuildSearchText, { guildId: info.guildId });
+    }
+    if (!existing.active && existing.leftAt !== undefined) {
+      // Back: whoever was told Otto left, and is waiting out the erase, is told it's back.
+      await ctx.scheduler.runAfter(0, internal.saved.resolveServerLeft, { guildId: info.guildId, leftAt: existing.leftAt });
+    }
     await ctx.db.patch(existing._id, {
       name: info.name,
       iconUrl: info.iconUrl,
       active: true,
+      // Back within 30 days: the clock to erase its data resets.
+      leftAt: undefined,
     });
     return false;
   }
@@ -84,6 +98,21 @@ async function upsertGuild(
   });
   await seedGuild(ctx, info.guildId);
   return true;
+}
+
+/**
+ * Otto is out of this server: stop serving it and start the clock that erases
+ * its data (`guildData.purgeLeft`). Already out keeps its first time, so
+ * hearing about it twice (removed from the dashboard, then Discord's event)
+ * doesn't push the date back.
+ */
+export async function markLeft(ctx: MutationCtx, guild: Doc<"guilds">) {
+  const leftAt = guild.active ? Date.now() : (guild.leftAt ?? Date.now());
+  await ctx.db.patch(guild._id, { active: false, leftAt });
+  // Only the first time (hearing about it twice tells no one twice). Everyone who saved a message from it hears about it.
+  if (guild.active) {
+    await ctx.scheduler.runAfter(NOTICE_LEFT_DELAY_MS, internal.saved.notifyServerLeft, { guildId: guild.guildId, leftAt });
+  }
 }
 
 /** Bot joined a server, or a server changed its name/icon. */
@@ -102,7 +131,7 @@ export const syncAllFromBot = botMutation({
     for (const guild of guilds) await upsertGuild(ctx, guild);
     for (const row of await ctx.db.query("guilds").collect()) {
       if (row.active && !present.has(row.guildId)) {
-        await ctx.db.patch(row._id, { active: false });
+        await markLeft(ctx, row);
       }
     }
   },
@@ -116,7 +145,10 @@ export const leaveFromBot = botMutation({
       .query("guilds")
       .withIndex("by_guildId", (q) => q.eq("guildId", guildId))
       .unique();
-    if (existing) await ctx.db.patch(existing._id, { active: false });
+    if (!existing) return;
+    await markLeft(ctx, existing);
+    // Nobody can open a server Otto isn't in, so it comes off everyone's favorites.
+    await ctx.scheduler.runAfter(0, internal.member.dropLeftFavorites, { guildId });
   },
 });
 
@@ -139,6 +171,8 @@ export const getSettings = managerQuery({
       aiPerDay: await limit(ctx, "aiAnswersPerDay", guild.guildId),
       ratingReactions: guild.ratingReactions ?? true,
       feedbackWriteUps: guild.feedbackWriteUps ?? true,
+      liveAlertChannelId: guild.liveAlertChannelId ?? null,
+      noticesChannelId: guild.noticesChannelId ?? null,
       viewer: { discordId: actor.discordId, isAdmin: actor.isAdmin },
     };
   },
@@ -160,10 +194,14 @@ export const updateSettings = managerMutation({
     aiAnswers: v.optional(v.boolean()),
     /** Whether AI answers may read the server's saved replies. */
     aiAnswersUseReplies: v.optional(v.boolean()),
-    /** 👍 and 👎 on Otto's AI replies so people can rate them. */
+    /** 👍 Useful and 👎 Not useful buttons on Otto's AI replies so people can rate them. The name is from when they were reactions. */
     ratingReactions: v.optional(v.boolean()),
     /** Claude writes up this server's feedback before it's filed. */
     feedbackWriteUps: v.optional(v.boolean()),
+    /** Where new live alerts post by default; null clears it. */
+    liveAlertChannelId: v.optional(v.union(v.string(), v.null())),
+    /** Where Otto posts about things it can't do here; null turns it off. */
+    noticesChannelId: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, { guildId, ...changes }) => {
     const { guild, actor } = ctx;
@@ -218,11 +256,26 @@ export const updateSettings = managerMutation({
     }
     if (changes.ratingReactions !== undefined && changes.ratingReactions !== (guild.ratingReactions ?? true)) {
       patch.ratingReactions = changes.ratingReactions;
-      notes.push(`rating reactions → ${changes.ratingReactions ? "on" : "off"}`);
+      notes.push(`rating buttons → ${changes.ratingReactions ? "on" : "off"}`);
     }
     if (changes.feedbackWriteUps !== undefined && changes.feedbackWriteUps !== (guild.feedbackWriteUps ?? true)) {
       patch.feedbackWriteUps = changes.feedbackWriteUps;
       notes.push(`feedback write-ups → ${changes.feedbackWriteUps ? "on" : "off"}`);
+    }
+    if (
+      changes.liveAlertChannelId !== undefined &&
+      (changes.liveAlertChannelId ?? undefined) !== guild.liveAlertChannelId
+    ) {
+      const channelId = changes.liveAlertChannelId ?? undefined;
+      if (channelId !== undefined && !/^\d{17,20}$/.test(channelId)) fail("INVALID", "That isn't a channel.");
+      patch.liveAlertChannelId = channelId;
+      notes.push(`live alert channel → ${channelId ? `<#${channelId}>` : "none"}`);
+    }
+    if (changes.noticesChannelId !== undefined && (changes.noticesChannelId ?? undefined) !== guild.noticesChannelId) {
+      const channelId = changes.noticesChannelId ?? undefined;
+      if (channelId !== undefined && !/^\d{17,20}$/.test(channelId)) fail("INVALID", "That isn't a channel.");
+      patch.noticesChannelId = channelId;
+      notes.push(`notices channel → ${channelId ? `<#${channelId}>` : "off"}`);
     }
     if (notes.length === 0) return { changed: false };
 
@@ -233,7 +286,7 @@ export const updateSettings = managerMutation({
     if (patch.timezone !== undefined || patch.weekStart !== undefined) {
       await ctx.scheduler.runAfter(0, internal.trackers.rebuildGuild, { guildId });
     }
-    // Rating reactions off: Otto takes its own 👍 and 👎 off recent replies.
+    // Rating off: Otto takes the buttons (or its own 👍 and 👎) off recent replies.
     if (patch.ratingReactions === false) await startRemovingReactions(ctx, guildId);
     return { changed: true };
   },
@@ -399,3 +452,93 @@ export const joined = query({
     return guild?.active ?? false;
   },
 });
+
+/**
+ * The bot reports Otto's role-level permissions (not channel overrides) when it
+ * starts, joins a server, and when its role changes. Only changes are sent.
+ */
+export const reportBotPermissions = botMutation({
+  args: { guildId: v.string(), permissions: v.string() },
+  handler: async (ctx, { guildId, permissions }) => {
+    if (!/^\d{1,20}$/.test(permissions)) fail("INVALID", "Permissions should be Discord's number as a string.");
+    const guild = await getGuild(ctx, guildId);
+    if (!guild || guild.botPermissions === permissions) return;
+    await ctx.db.patch(guild._id, { botPermissions: permissions });
+    // Managers hear about missing permissions, and about them coming back.
+    const missing = await relevantMissing(ctx, { ...guild, botPermissions: permissions }, undefined);
+    if (missing.length === 0) {
+      await resolveNotice(ctx, guildId, PERMISSIONS_KEY);
+      return;
+    }
+    const labels = missing.map((p) => p.label);
+    await raiseNotice(ctx, {
+      guildId,
+      kind: "missingPermissions",
+      key: PERMISSIONS_KEY,
+      data: { labels },
+      signature: labels.join(","),
+    });
+  },
+});
+
+/** The one notification for a server's missing permissions. */
+const PERMISSIONS_KEY = "permissions";
+
+/** Whether a server needs the permissions that belong to `rule` (see lib/permissions.ts). */
+async function ruleApplies(
+  ctx: QueryCtx,
+  guild: Doc<"guilds">,
+  rule: PermissionRule,
+  context: "askOtto" | undefined,
+) {
+  switch (rule) {
+    case "always":
+      return true;
+    case "alerts":
+      return !!(await ctx.db
+        .query("streamSubscriptions")
+        .withIndex("by_guild", (q) => q.eq("guildId", guild.guildId))
+        .first());
+    case "soundboard":
+      return !!(await ctx.db
+        .query("trackers")
+        .withIndex("by_guild", (q) => q.eq("guildId", guild.guildId))
+        .filter((q) => q.eq(q.field("kind"), "soundboard"))
+        .first());
+    case "askOtto":
+      if (context === "askOtto" || guild.aiAnswers === true) return true;
+      return !!(await ctx.db
+        .query("agentConversations")
+        .withIndex("by_guild_created", (q) => q.eq("guildId", guild.guildId))
+        .first());
+  }
+}
+
+/**
+ * What Otto's role is missing that this server needs, for the dashboard's
+ * "Otto needs more permissions" banner. Empty until the bot has reported, and
+ * for permissions the server doesn't use yet. The Ask Otto page passes
+ * `context: "askOtto"` to show its permissions regardless.
+ */
+export const permissionNotices = managerQuery({
+  args: { context: v.optional(v.literal("askOtto")) },
+  handler: async (ctx, { context }) => {
+    const missing = await relevantMissing(ctx, ctx.guild, context);
+    return missing.map((p) => ({ key: p.key, label: p.label, feature: p.feature }));
+  },
+});
+
+/** What Otto's role is missing that this server needs (see `permissionNotices`). */
+async function relevantMissing(
+  ctx: QueryCtx,
+  guild: Doc<"guilds">,
+  context: "askOtto" | undefined,
+): Promise<OttoPermission[]> {
+  const applies = new Map<PermissionRule, boolean>();
+  const needed: OttoPermission[] = [];
+  for (const p of missingPermissions(guild.botPermissions)) {
+    if (!applies.has(p.relevant)) applies.set(p.relevant, await ruleApplies(ctx, guild, p.relevant, context));
+    if (applies.get(p.relevant)) needed.push(p);
+  }
+  return needed;
+}

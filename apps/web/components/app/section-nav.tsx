@@ -2,7 +2,7 @@
 
 import * as React from "react"
 
-import { PageBar } from "@/components/app/app-shell"
+import { PageBar } from "@/components/app/page-bar"
 import { ScrollRow } from "@/components/app/scroll-row"
 import { cn } from "@/lib/utils"
 
@@ -54,28 +54,39 @@ function SectionNav({ sections }: { sections: Section[] }) {
   const [active, setActive] = React.useState(sections[0]?.id)
   /** A tapped section stays chosen while the page jumps to it. */
   const chosen = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  /** The last section tapped, so the bottom of the page doesn't override it. */
+  /**
+   * The last section tapped. It stays highlighted while it's near the top of the window, even if a short
+   * card lets the next one cross the line too, or the page runs out of scroll before it reaches the top.
+   */
   const tapped = React.useRef<string | undefined>(undefined)
   const ids = sections.map((s) => s.id).join(",")
 
-  // The section in view: the last one whose top has passed under the tab bar,
-  // or the last one once the page can't scroll any further.
+  // The section in view: the last one whose top has crossed a line 30% down the window. At the top of the
+  // page it's the first; once the page can't scroll any further, the last.
   React.useEffect(() => {
     const list = ids.split(",")
     let frame = 0
+    const topOf = (id: string) => document.getElementById(id)?.getBoundingClientRect().top
     const update = () => {
       frame = 0
-      if (chosen.current) return
-      let current = list[0]
-      for (const id of list) {
-        const el = document.getElementById(id)
-        if (el && el.getBoundingClientRect().top <= 120) current = id
-      }
       const page = document.scrollingElement
-      if (page && page.scrollTop > 0 && page.scrollTop + page.clientHeight >= page.scrollHeight - 2) {
-        const mark = tapped.current
-        const top = mark ? document.getElementById(mark)?.getBoundingClientRect().top : undefined
-        current = mark && top !== undefined && top >= 0 && top < page.clientHeight ? mark : list[list.length - 1]
+      if (chosen.current || !page) return
+      // Never above the sticky bars and a card's scroll margin, so a card you jumped to counts as in view.
+      const line = Math.max(window.innerHeight * 0.3, 128)
+      const atBottom = page.scrollTop + page.clientHeight >= page.scrollHeight - 2
+      let current = list[0]
+      if (page.scrollTop > 0) {
+        for (const id of list) {
+          const top = topOf(id)
+          if (top !== undefined && top <= line) current = id
+        }
+        if (atBottom) current = list[list.length - 1]
+      }
+      const mark = tapped.current
+      if (mark) {
+        const top = topOf(mark)
+        if (top !== undefined && top >= 0 && top <= (atBottom ? page.clientHeight : line)) current = mark
+        else tapped.current = undefined
       }
       setActive(current)
     }
@@ -127,7 +138,7 @@ function SectionNav({ sections }: { sections: Section[] }) {
         </nav>
       </PageBar>
       <nav aria-label="Sections" className="hidden lg:block">
-        <ul className="sticky top-6 flex flex-col">
+        <ul className="sticky top-20 flex flex-col">
           {sections.map((s) => (
             <li key={s.id}>
               <a

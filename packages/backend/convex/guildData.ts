@@ -4,30 +4,41 @@
  * Deleting is a soft delete: the server's trackers, live alerts, past counting
  * jobs and audit log move under an archive key, so every query that looks up
  * the real guild id stops seeing them, and the server starts fresh. They're
- * erased for good after RESTORE_DAYS unless a manager restores them. If Otto
- * still isn't in the server by then, the server's row goes too.
+ * erased for good after RESTORE_DAYS unless a manager restores them.
+ *
+ * Otto leaving a server is the other way data goes: 30 days after it leaves,
+ * everything the server has is erased (purgeLeft), unless Otto is added back
+ * first, which starts the 30 days over. Both erase through `eraseKey`.
  *
  * Tracker counts (events and totals) hang off tracker ids, not the guild id,
  * so they follow their trackers without being touched. Reaction counts
  * (emojiTotals) move with the history, and so do ratings on Otto's replies
  * (ratedReplies, with their voters). The anonymous daily rating counts
- * (ratingDaily) have no server on them, so they stay. Messages members saved
+ * (ratingDaily) have no server on them, so they stay. Not-useful AI answers
+ * Otto kept for review (keptAnswers) are deleted at once when a server's data
+ * is deleted, not archived. Messages members saved
  * with 🔖 are theirs, not the server's, so they stay.
  */
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
-import { DEFAULT_TIMEZONE, seedGuild } from "./guilds";
+import { DEFAULT_TIMEZONE, markLeft, seedGuild } from "./guilds";
 import { audit } from "./lib/audit";
+import { eraseGuildNotices } from "./lib/noticeCenter";
 import { DiscordApiError, discordRequest } from "./lib/discord";
 import { releaseSource } from "./lib/streams";
+import { deleteReply } from "./replies";
 import { leaderboardVisibility } from "./lib/visibility";
 import { type Actor, fail, managerAction, managerMutation, managerQuery } from "./lib/functions";
 
 export const RESTORE_DAYS = 30;
+/** How long after Otto leaves a server its data is erased. Re-adding Otto in that time starts over. */
+export const PURGE_AFTER_LEAVING_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const BATCH = 200;
+/** Servers the daily job looks at per run. */
+const LEFT_PAGE = 20;
 
 function requireAdmin(actor: Actor) {
   if (!actor.isAdmin) {
@@ -155,13 +166,19 @@ export const moveHistory = internalMutation({
         await ctx.db.patch(row._id, { guildId: to });
       }
     }
+    // Kept Not-useful answers aren't archived or restored: they're deleted with the server's data.
+    const kept = await ctx.db
+      .query("keptAnswers")
+      .withIndex("by_guild", (q) => q.eq("guildId", from).lt("keptAt", before))
+      .take(BATCH);
+    for (const row of kept) await ctx.db.delete(row._id);
     // Votes hang off the message id, so they follow their reply.
     const rated = await ctx.db
       .query("ratedReplies")
       .withIndex("by_guild", (q) => q.eq("guildId", from).lt("postedAt", before))
       .take(BATCH);
     for (const row of rated) await ctx.db.patch(row._id, { guildId: to });
-    if ([audits, jobs, reactions, rated].some((rows) => rows.length === BATCH)) {
+    if ([audits, jobs, reactions, rated, kept].some((rows) => rows.length === BATCH)) {
       await ctx.scheduler.runAfter(0, internal.guildData.moveHistory, { from, to, before });
     }
   },
@@ -206,6 +223,8 @@ async function archiveGuild(ctx: MutationCtx, guild: Doc<"guilds">, actorId: str
       aiAnswersUseReplies: guild.aiAnswersUseReplies,
       ratingReactions: guild.ratingReactions,
       feedbackWriteUps: guild.feedbackWriteUps,
+      liveAlertChannelId: guild.liveAlertChannelId,
+      noticesChannelId: guild.noticesChannelId,
     },
   });
   await moveData(ctx, guild.guildId, archiveKey);
@@ -223,6 +242,8 @@ async function archiveGuild(ctx: MutationCtx, guild: Doc<"guilds">, actorId: str
     aiAnswersUseReplies: undefined,
     ratingReactions: undefined,
     feedbackWriteUps: undefined,
+    liveAlertChannelId: undefined,
+    noticesChannelId: undefined,
   });
   await seedGuild(ctx, guild.guildId);
   return { purgeAt };
@@ -297,7 +318,7 @@ export const restoreData = managerMutation({
       await deleteSubscription(ctx, sub);
     }
     for (const row of await schedulesOf(ctx, guildId)) await ctx.db.delete(row._id);
-    for (const row of await repliesOf(ctx, guildId)) await ctx.db.delete(row._id);
+    for (const row of await repliesOf(ctx, guildId)) await deleteReply(ctx, row);
 
     await moveData(ctx, deletion.archiveKey, guildId);
     // Totals were counted with these settings, so they come back together.
@@ -311,6 +332,8 @@ export const restoreData = managerMutation({
       aiAnswersUseReplies,
       ratingReactions,
       feedbackWriteUps,
+      liveAlertChannelId,
+      noticesChannelId,
     } = deletion.settings;
     await ctx.db.patch(ctx.guild._id, {
       timezone,
@@ -322,6 +345,8 @@ export const restoreData = managerMutation({
       aiAnswersUseReplies,
       ratingReactions,
       feedbackWriteUps,
+      liveAlertChannelId,
+      noticesChannelId,
       leaderboardVisibility: leaderboardVisibility(deletion.settings),
       publicLeaderboard: undefined,
     });
@@ -360,7 +385,7 @@ export const afterRemove = internalMutation({
   handler: async (ctx, { guildId, actorId, source, deleteData }) => {
     const guild = await guildRow(ctx, guildId);
     if (!guild) return;
-    await ctx.db.patch(guild._id, { active: false });
+    await markLeft(ctx, guild);
     // Stays in the server's fresh log, so whoever re-adds Otto can see it.
     await audit(ctx, guildId, { discordId: actorId, source }, deleteData ? "guild.removeAndDelete" : "guild.remove");
     if (deleteData) await archiveGuild(ctx, guild, actorId);
@@ -369,80 +394,280 @@ export const afterRemove = internalMutation({
 
 // -------------------------------------------------------------- cleanup
 
+/**
+ * Every table with a `guildId` on it, and what happens to its rows when a
+ * server's data is erased for good. `guildData.test.ts` fails if a table with
+ * a guild id isn't listed here, so a new one has to be decided on.
+ *
+ * "erased" rows go with the server. Rows a member made for themselves, or
+ * that belong to Otto's staff or developer, stay: `kept` says why.
+ */
+export const GUILD_TABLES: Record<string, "erased" | { kept: string }> = {
+  guilds: "erased",
+  guildDeletions: "erased",
+  agentConversations: "erased",
+  savedReplies: "erased",
+  aiAnswerUsage: "erased",
+  permissionCache: "erased",
+  auditLog: "erased",
+  trackers: "erased",
+  // The four below go with their tracker (trackers.purge).
+  trackerEvents: "erased",
+  trackerTotals: "erased",
+  trackerReactorTotals: "erased",
+  trackerEmojiTotals: "erased",
+  backfills: "erased",
+  streamSubscriptions: "erased",
+  summaryUsage: "erased",
+  summarySchedules: "erased",
+  aiHelperUsage: "erased",
+  reminders: "erased",
+  emojiTotals: "erased",
+  soundboardSounds: "erased",
+  postFailures: "erased",
+  noticeState: "erased",
+  notifications: "erased",
+  ratedReplies: "erased",
+  keptAnswers: "erased",
+  savedMessages: { kept: "Messages a member saved with 🔖 are theirs, copied when they saved." },
+  feedback: { kept: "Sent to Otto's developer, text cleared once filed, deleted after 90 days (feedback.prune)." },
+  limitOverrides: { kept: "Staff's limit for a server, part of staff data." },
+  aiCalls: { kept: "Cost records with no text, deleted after 90 days (aiUsage.prune)." },
+};
+
+/**
+ * Erase everything stored under one key, a batch at a time: a server's id, or
+ * the archive key its data was moved to. Returns true when there may be more
+ * (a table filled its batch), so the caller runs it again. This is the one
+ * place that knows every per-server table (see GUILD_TABLES).
+ */
+async function eraseKey(ctx: MutationCtx, key: string): Promise<boolean> {
+  let more = false;
+  const take = <T>(rows: T[]) => {
+    if (rows.length === BATCH) more = true;
+    return rows;
+  };
+
+  for (const row of take(
+    await ctx.db
+      .query("trackers")
+      .withIndex("by_guild", (q) => q.eq("guildId", key))
+      .take(BATCH),
+  )) {
+    await deleteTracker(ctx, row._id);
+  }
+  for (const row of take(
+    await ctx.db
+      .query("streamSubscriptions")
+      .withIndex("by_guild", (q) => q.eq("guildId", key))
+      .take(BATCH),
+  )) {
+    await deleteSubscription(ctx, row);
+  }
+  for (const row of take(
+    await ctx.db
+      .query("summarySchedules")
+      .withIndex("by_guild", (q) => q.eq("guildId", key))
+      .take(BATCH),
+  )) {
+    await ctx.db.delete(row._id);
+  }
+  for (const row of take(
+    await ctx.db
+      .query("savedReplies")
+      .withIndex("by_guild", (q) => q.eq("guildId", key))
+      .take(BATCH),
+  )) {
+    await deleteReply(ctx, row);
+  }
+  for (const row of take(
+    await ctx.db
+      .query("agentConversations")
+      .withIndex("by_guild_created", (q) => q.eq("guildId", key))
+      .take(BATCH),
+  )) {
+    await ctx.db.delete(row._id);
+  }
+  for (const row of take(
+    await ctx.db
+      .query("auditLog")
+      .withIndex("by_guild", (q) => q.eq("guildId", key))
+      .take(BATCH),
+  )) {
+    await ctx.db.delete(row._id);
+  }
+  for (const row of take(
+    await ctx.db
+      .query("backfills")
+      .withIndex("by_guild", (q) => q.eq("guildId", key))
+      .take(BATCH),
+  )) {
+    await ctx.db.delete(row._id);
+    // Usually gone already: a job's channel list is deleted when it ends.
+    await ctx.scheduler.runAfter(0, internal.backfill.dropChannels, { backfillId: row._id });
+  }
+  for (const row of take(
+    await ctx.db
+      .query("emojiTotals")
+      .withIndex("by_board", (q) => q.eq("guildId", key))
+      .take(BATCH),
+  )) {
+    await ctx.db.delete(row._id);
+  }
+  for (const row of take(
+    await ctx.db
+      .query("soundboardSounds")
+      .withIndex("by_guild_sound", (q) => q.eq("guildId", key))
+      .take(BATCH),
+  )) {
+    await ctx.db.delete(row._id);
+  }
+  take(await deleteRatings(ctx, key));
+  for (const row of take(
+    await ctx.db
+      .query("keptAnswers")
+      .withIndex("by_guild", (q) => q.eq("guildId", key))
+      .take(BATCH),
+  )) {
+    await ctx.db.delete(row._id);
+  }
+
+  // Only a server's own key has these: they stay put when its data is archived.
+  for (const row of take(
+    await ctx.db
+      .query("reminders")
+      .withIndex("by_guild", (q) => q.eq("guildId", key))
+      .take(BATCH),
+  )) {
+    if (row.scheduledId) await ctx.scheduler.cancel(row.scheduledId);
+    await ctx.db.delete(row._id);
+  }
+  for (const row of take(
+    await ctx.db
+      .query("permissionCache")
+      .withIndex("by_guild_user", (q) => q.eq("guildId", key))
+      .take(BATCH),
+  )) {
+    await ctx.db.delete(row._id);
+  }
+  for (const row of take(
+    await ctx.db
+      .query("postFailures")
+      .withIndex("by_guild_feature_channel", (q) => q.eq("guildId", key))
+      .take(BATCH),
+  )) {
+    await ctx.db.delete(row._id);
+  }
+  for (const row of take(
+    await ctx.db
+      .query("aiAnswerUsage")
+      .withIndex("by_guild_at", (q) => q.eq("guildId", key))
+      .take(BATCH),
+  )) {
+    await ctx.db.delete(row._id);
+  }
+  for (const row of take(
+    await ctx.db
+      .query("summaryUsage")
+      .withIndex("by_guild_at", (q) => q.eq("guildId", key))
+      .take(BATCH),
+  )) {
+    await ctx.db.delete(row._id);
+  }
+  for (const row of take(
+    await ctx.db
+      .query("aiHelperUsage")
+      .withIndex("by_guild_at", (q) => q.eq("guildId", key))
+      .take(BATCH),
+  )) {
+    await ctx.db.delete(row._id);
+  }
+  if (await eraseGuildNotices(ctx, key)) more = true;
+  return more;
+}
+
+/**
+ * Erase a server Otto has left: its data, any archives still waiting to be
+ * erased, its deletion records, and then the server's row. Returns true when
+ * there's more to do. Never touches a server Otto is in.
+ */
+async function eraseGuild(ctx: MutationCtx, guild: Doc<"guilds">): Promise<boolean> {
+  if (guild.active) return false;
+  const deletions = await ctx.db
+    .query("guildDeletions")
+    .withIndex("by_guild", (q) => q.eq("guildId", guild.guildId))
+    .collect();
+  let more = await eraseKey(ctx, guild.guildId);
+  for (const deletion of deletions) {
+    if (deletion.status === "pending") more = (await eraseKey(ctx, deletion.archiveKey)) || more;
+  }
+  if (more) return true;
+  for (const deletion of deletions) await ctx.db.delete(deletion._id);
+  await ctx.db.delete(guild._id);
+  return false;
+}
+
 /** Erase an archive for good, in batches. Does nothing if it was restored. */
 export const purge = internalMutation({
   args: { deletionId: v.id("guildDeletions") },
   handler: async (ctx, { deletionId }) => {
     const deletion = await ctx.db.get(deletionId);
     if (!deletion || deletion.status !== "pending") return;
-    const key = deletion.archiveKey;
-
-    const trackers = await ctx.db
-      .query("trackers")
-      .withIndex("by_guild", (q) => q.eq("guildId", key))
-      .take(BATCH);
-    for (const row of trackers) await deleteTracker(ctx, row._id);
-    const subs = await ctx.db
-      .query("streamSubscriptions")
-      .withIndex("by_guild", (q) => q.eq("guildId", key))
-      .take(BATCH);
-    for (const row of subs) await deleteSubscription(ctx, row);
-    for (const row of await schedulesOf(ctx, key)) await ctx.db.delete(row._id);
-    for (const row of await repliesOf(ctx, key)) await ctx.db.delete(row._id);
-    for (const row of await conversationsOf(ctx, key)) await ctx.db.delete(row._id);
-    const audits = await ctx.db
-      .query("auditLog")
-      .withIndex("by_guild", (q) => q.eq("guildId", key))
-      .take(BATCH);
-    for (const row of audits) await ctx.db.delete(row._id);
-    const jobs = await ctx.db
-      .query("backfills")
-      .withIndex("by_guild", (q) => q.eq("guildId", key))
-      .take(BATCH);
-    for (const row of jobs) {
-      await ctx.db.delete(row._id);
-      // Usually gone already: a job's channel list is deleted when it ends.
-      await ctx.scheduler.runAfter(0, internal.backfill.dropChannels, { backfillId: row._id });
-    }
-    const reactions = await ctx.db
-      .query("emojiTotals")
-      .withIndex("by_board", (q) => q.eq("guildId", key))
-      .take(BATCH);
-    for (const row of reactions) await ctx.db.delete(row._id);
-    const rated = await deleteRatings(ctx, key);
-
-    if ([trackers, subs, audits, jobs, reactions, rated].some((rows) => rows.length === BATCH)) {
+    if (await eraseKey(ctx, deletion.archiveKey)) {
       await ctx.scheduler.runAfter(0, internal.guildData.purge, { deletionId });
       return;
     }
+    // What's left under the server's own id goes 30 days after Otto leaves
+    // (purgeLeft), not 30 days after this delete.
     await ctx.db.patch(deletionId, { status: "purged" });
+  },
+});
 
-    // Otto never came back: drop what's left (name, icon, default trackers).
-    const guild = await guildRow(ctx, deletion.guildId);
-    if (guild && !guild.active) {
-      for (const tracker of await ctx.db
-        .query("trackers")
-        .withIndex("by_guild", (q) => q.eq("guildId", guild.guildId))
-        .collect()) {
-        await deleteTracker(ctx, tracker._id);
+/**
+ * Daily: erase the data of servers Otto left PURGE_AFTER_LEAVING_DAYS ago.
+ * Walks the servers Otto isn't in (oldest first, in pages) and hands each due
+ * one to `purgeGuild`. A server Otto left before `leftAt` existed gets its
+ * 30 days from the first time this sees it; nothing is erased on that pass.
+ */
+export const purgeLeft = internalMutation({
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, { cursor }) => {
+    const now = Date.now();
+    const cutoff = now - PURGE_AFTER_LEAVING_DAYS * DAY_MS;
+    // No `leftAt` sorts first, then oldest to newest.
+    const page = await ctx.db
+      .query("guilds")
+      .withIndex("by_active_left", (q) => q.eq("active", false))
+      .paginate({ cursor: cursor ?? null, numItems: LEFT_PAGE });
+    let reachedRecent = false;
+    for (const guild of page.page) {
+      if (guild.leftAt === undefined) {
+        await ctx.db.patch(guild._id, { leftAt: now });
+      } else if (guild.leftAt <= cutoff) {
+        await ctx.scheduler.runAfter(0, internal.guildData.purgeGuild, { guildId: guild.guildId });
+      } else {
+        reachedRecent = true;
+        break;
       }
-      for (const sub of await ctx.db
-        .query("streamSubscriptions")
-        .withIndex("by_guild", (q) => q.eq("guildId", guild.guildId))
-        .collect()) {
-        await deleteSubscription(ctx, sub);
-      }
-      for (const row of await schedulesOf(ctx, guild.guildId)) await ctx.db.delete(row._id);
-      for (const row of await repliesOf(ctx, guild.guildId)) await ctx.db.delete(row._id);
-      for (const row of await conversationsOf(ctx, guild.guildId)) await ctx.db.delete(row._id);
-      await deleteRatings(ctx, guild.guildId);
-      for (const row of await ctx.db
-        .query("permissionCache")
-        .withIndex("by_guild_user", (q) => q.eq("guildId", guild.guildId))
-        .collect()) {
-        await ctx.db.delete(row._id);
-      }
-      await ctx.db.delete(guild._id);
+    }
+    if (!page.isDone && !reachedRecent) {
+      await ctx.scheduler.runAfter(0, internal.guildData.purgeLeft, { cursor: page.continueCursor });
+    }
+  },
+});
+
+/**
+ * Erase one server Otto left, in batches. Checked again every time it runs:
+ * if Otto is back, or left again more recently, nothing is erased.
+ */
+export const purgeGuild = internalMutation({
+  args: { guildId: v.string() },
+  handler: async (ctx, { guildId }) => {
+    const guild = await guildRow(ctx, guildId);
+    if (!guild || guild.active) return;
+    if (guild.leftAt === undefined || guild.leftAt > Date.now() - PURGE_AFTER_LEAVING_DAYS * DAY_MS) return;
+    if (await eraseGuild(ctx, guild)) {
+      await ctx.scheduler.runAfter(0, internal.guildData.purgeGuild, { guildId });
     }
   },
 });

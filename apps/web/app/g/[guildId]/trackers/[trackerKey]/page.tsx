@@ -5,35 +5,36 @@ import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { useAction, useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
-import { DEFAULT_RESCIND_TEMPLATE, defaultAnnounceTemplate } from "@repo/backend/convex/lib/announce"
-import { DESCRIPTION_MAX, MAX_EMOJIS, MAX_PHRASES } from "@repo/backend/convex/lib/trackerLists"
 import { countsInChannel } from "@repo/backend/convex/lib/channels"
-import { Icon } from "@/components/ui/icon"
 import {
-  Add01Icon,
-  AiMagicIcon,
-  Alert02Icon,
-  Cancel01Icon,
-  Delete02Icon,
-  TallyFiveIcon,
-} from "@hugeicons/core-free-icons"
+  DEFAULT_PILE_ON_RESCIND_TEMPLATE,
+  DEFAULT_PILE_ON_TEMPLATE,
+  DEFAULT_RESCIND_TEMPLATE,
+  defaultAnnounceTemplate,
+} from "@repo/backend/convex/lib/announce"
+import { DESCRIPTION_MAX, MAX_EMOJIS } from "@repo/backend/convex/lib/trackerLists"
+import { Icon } from "@/components/ui/icon"
+import { AiMagicIcon, Alert02Icon, Delete02Icon, TallyFiveIcon } from "@hugeicons/core-free-icons"
 
 import { CopyLeaderboardLink } from "@/components/app/copy-leaderboard-link"
 import { SECTION_SCROLL_MARGIN, SectionNavLayout } from "@/components/app/section-nav"
 import { FIELD_ACTION_BELOW_ON_PHONES } from "@/components/app/row-actions"
 import { EmojiField, EmojiGlyph, EmojiListField } from "@/components/app/emoji"
-import { BackLink } from "@/components/app/links"
+import { BackLink, TEXT_LINK } from "@/components/app/links"
 import { DangerZone } from "@/components/app/danger-zone"
 import { useGuild } from "@/components/app/guild-context"
-import { countedText, reactionsText, trackerLabel } from "@/components/app/leaderboard-view"
+import { countedText, EmojiBreakdown, reactionsText, trackerLabel } from "@/components/app/leaderboard-view"
 import { RolePicker, SoundPicker, VoiceSeatPicker, type SoundOption } from "@/components/app/pickers"
+import { PostProblemHint, usePostProblemText } from "@/components/app/post-problems"
 import { BackfillDialog, JobStatus, type Tracker } from "@/components/app/trackers/backfill"
 import {
   AnnounceEditor,
   ChannelFilterField,
+  TrackerAccessField,
   UnreadableChannels,
   type AnnounceDraft,
 } from "@/components/app/trackers/fields"
+import { matchChanges, matchDraft, MatchFields, matchProblem, savedMatch } from "@/components/app/trackers/match-fields"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -47,8 +48,8 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
 import { ChoiceCards } from "@/components/ui/choice-cards"
+import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
@@ -58,8 +59,10 @@ import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
+import { shownEmojiTotals } from "@/lib/emoji-totals"
 import { errorMessage } from "@/lib/errors"
 import { useDraft } from "@/lib/use-draft"
+import { useScrollToHash } from "@/lib/use-scroll-to-hash"
 import { SaveFooter } from "@/components/app/save-footer"
 import { cn } from "@/lib/utils"
 
@@ -76,7 +79,7 @@ function WriteWithAI({
   onWritten,
 }: {
   tracker: Tracker
-  draft: { name: string; description: string; emoji: string; emojis: string[]; phrases: string[] }
+  draft: { name: string; description: string; emoji: string; emojis: string[]; phrases: string[]; pattern: string }
   onWritten: (description: string) => void
 }) {
   const { guildId } = useGuild()
@@ -84,7 +87,8 @@ function WriteWithAI({
   const [pending, setPending] = React.useState(false)
   const isPhrase = tracker.kind === "phrase"
   const isSound = tracker.kind === "soundboard"
-  const ready = draft.name.trim() && (isPhrase ? draft.phrases.length > 0 : isSound || draft.emojis.length > 0)
+  const ready =
+    draft.name.trim() && (isPhrase ? draft.phrases.length > 0 || !!draft.pattern : isSound || draft.emojis.length > 0)
 
   return (
     <Button
@@ -102,6 +106,7 @@ function WriteWithAI({
             emojis: isPhrase || isSound ? [draft.emoji] : draft.emojis,
             // Soundboard trackers: the names of the sounds it counts (none = every sound).
             phrases: isPhrase ? draft.phrases : isSound ? tracker.sounds.map((s) => s.name) : [],
+            pattern: isPhrase && draft.pattern ? draft.pattern : undefined,
             current: draft.description || undefined,
           })
           onWritten(description)
@@ -136,6 +141,8 @@ export default function TrackerPage() {
   React.useEffect(() => {
     if (renamedTo) router.replace(`${base}/${encodeURIComponent(renamedTo)}`, { scroll: false })
   }, [renamedTo, base, router])
+  // Leaderboards links to #top-reactors.
+  useScrollToHash(trackers !== undefined)
 
   if (trackers === undefined) {
     return (
@@ -180,6 +187,7 @@ export default function TrackerPage() {
     ...(isReaction ? [{ id: "access", label: "Who can react" }] : []),
     { id: "channels", label: "Channels" },
     ...(announces ? [{ id: "announcements", label: "Announcements" }] : []),
+    ...(announces ? [{ id: "top-reactors", label: "Top reactors" }] : []),
     ...(isSound ? [] : [{ id: "past-messages", label: "Past messages" }]),
     { id: "danger", label: "Danger zone" },
   ]
@@ -197,6 +205,7 @@ export default function TrackerPage() {
         {isReaction && <AccessCard tracker={tracker} />}
         <ChannelsCard tracker={tracker} />
         {announces && <AnnounceCard tracker={tracker} />}
+        {announces && <TopReactorsCard tracker={tracker} />}
         {!isSound && <PastMessagesCard tracker={tracker} running={running} job={job} />}
         <DangerCard tracker={tracker} />
       </SectionNavLayout>
@@ -210,6 +219,10 @@ function TrackerHeader({ tracker, running }: { tracker: Tracker; running: boolea
   const summary = useQuery(api.trackers.summary, { guildId, trackerId: tracker._id })
   const settings = useQuery(api.guilds.getSettings, { guildId })
   const countFormat = new Intl.NumberFormat()
+  // Trackers with more than one emoji also show each one's uses across everyone.
+  const emojiTotals = summary?.total ? shownEmojiTotals(tracker.emojis.length, summary.emojis) : null
+  // One person reacting with (or a message using) two of the emoji counts once in the total.
+  const overlaps = emojiTotals && emojiTotals.reduce((sum, e) => sum + e.count, 0) > (summary?.total ?? 0)
 
   const toggle = async (enabled: boolean) => {
     try {
@@ -233,7 +246,7 @@ function TrackerHeader({ tracker, running }: { tracker: Tracker; running: boolea
               </Badge>
               <Badge variant="outline">{KIND_LABELS[tracker.kind]}</Badge>
             </h2>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm text-pretty text-muted-foreground">
               {summary === undefined
                 ? " "
                 : summary.total === 0
@@ -241,6 +254,14 @@ function TrackerHeader({ tracker, running }: { tracker: Tracker; running: boolea
                   : `${countFormat.format(summary.total)} counted all-time, for ${countFormat.format(summary.people)} ${summary.people === 1 ? "person" : "people"}.`}
               {!tracker.enabled && " Counting is off."}
             </p>
+            {emojiTotals && <EmojiBreakdown emojis={tracker.emojis} counts={emojiTotals} />}
+            {overlaps && (
+              <p className="text-xs text-pretty text-muted-foreground">
+                {tracker.kind === "emojiUse"
+                  ? "A message using more than one of these counts once in the total."
+                  : "Someone reacting with more than one of these on a message counts once in the total."}
+              </p>
+            )}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -301,36 +322,38 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
     description: tracker.description ?? "",
     emoji: tracker.emojiDisplay,
     emojis: tracker.emojis.map((e) => e.emojiDisplay),
-    phrases: tracker.phrases,
-    matchCase: tracker.matchCase,
+    match: matchDraft(tracker),
     countReactions: tracker.countReactions,
   })
   const { save, pending } = useSave(tracker)
-  const phrases = draft.phrases.map((p) => p.trim()).filter(Boolean)
   const invalid =
     !draft.name.trim() ||
     (isPhrase
-      ? !draft.emoji.trim() || phrases.length === 0 || phrases.some((p) => p.length < 2)
+      ? !draft.emoji.trim() || matchProblem(draft.match) !== null
       : oneEmoji
         ? !draft.emoji.trim()
         : draft.emojis.length === 0)
-  /** What Save sends: only the fields this kind of tracker has. */
-  const changes = (): Update => {
-    const base = { name: draft.name, description: draft.description }
-    if (isPhrase) return { ...base, emoji: draft.emoji, phrases, matchCase: draft.matchCase }
-    if (oneEmoji) return { ...base, emoji: draft.emoji }
-    if (isUse) return { ...base, emojis: draft.emojis, countReactions: draft.countReactions }
-    return { ...base, emojis: draft.emojis }
-  }
-  const setPhrase = (i: number, phrase: string) =>
-    setDraft({ ...draft, phrases: draft.phrases.map((p, j) => (j === i ? phrase : p)) })
 
   return (
     <Card variant="plain" id="basics" className={SECTION_SCROLL_MARGIN}>
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          void save(changes())
+          if (isPhrase) setDraft({ ...draft, match: savedMatch(draft.match) })
+          void save(
+            isPhrase
+              ? { name: draft.name, description: draft.description, emoji: draft.emoji, ...matchChanges(draft.match) }
+              : oneEmoji
+                ? { name: draft.name, description: draft.description, emoji: draft.emoji }
+                : isUse
+                  ? {
+                      name: draft.name,
+                      description: draft.description,
+                      emojis: draft.emojis,
+                      countReactions: draft.countReactions,
+                    }
+                  : { name: draft.name, description: draft.description, emojis: draft.emojis }
+          )
         }}
         className="flex flex-col gap-6"
       >
@@ -371,7 +394,11 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
                 </FieldLabel>
                 <WriteWithAI
                   tracker={tracker}
-                  draft={{ ...draft, phrases }}
+                  draft={{
+                    ...draft,
+                    phrases: draft.match.phrases,
+                    pattern: draft.match.pattern.trim(),
+                  }}
                   onWritten={(description) => setDraft({ ...draft, description })}
                 />
               </div>
@@ -424,61 +451,7 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
               </Field>
             )}
             {isPhrase && (
-              <>
-                <Field>
-                  <FieldLabel htmlFor="tracker-phrase-0">{draft.phrases.length > 1 ? "Phrases" : "Phrase"}</FieldLabel>
-                  <div className="flex flex-col gap-2">
-                    {draft.phrases.map((phrase, i) => (
-                      <div key={i} className="flex gap-2">
-                        <Input
-                          id={`tracker-phrase-${i}`}
-                          aria-label={`Phrase ${i + 1}`}
-                          maxLength={100}
-                          value={phrase}
-                          onChange={(e) => setPhrase(i, e.target.value)}
-                        />
-                        {draft.phrases.length > 1 && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            aria-label={`Remove "${phrase}"`}
-                            onClick={() => setDraft({ ...draft, phrases: draft.phrases.filter((_, j) => j !== i) })}
-                          >
-                            <Icon icon={Cancel01Icon} />
-                          </Button>
-                        )}
-                      </div>
-                    ))}
-                    {draft.phrases.length < MAX_PHRASES && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="w-fit"
-                        onClick={() => setDraft({ ...draft, phrases: [...draft.phrases, ""] })}
-                      >
-                        <Icon icon={Add01Icon} data-icon="inline-start" />
-                        Add phrase
-                      </Button>
-                    )}
-                  </div>
-                  <FieldDescription>
-                    Matches whole words anywhere in a message, once per message, even if it says several of them.
-                    &quot;ayo wtf&quot; matches &quot;bro ayo wtf?!&quot; but not &quot;kayo wtf&quot;.
-                  </FieldDescription>
-                </Field>
-                <Field orientation="horizontal">
-                  <FieldContent>
-                    <FieldLabel htmlFor="tracker-case">Match case</FieldLabel>
-                    <FieldDescription>Only count them with this exact capitalization.</FieldDescription>
-                  </FieldContent>
-                  <Switch
-                    id="tracker-case"
-                    checked={draft.matchCase}
-                    onCheckedChange={(matchCase) => setDraft({ ...draft, matchCase })}
-                  />
-                </Field>
-              </>
+              <MatchFields idPrefix="tracker" value={draft.match} onChange={(match) => setDraft({ ...draft, match })} />
             )}
           </FieldGroup>
         </CardContent>
@@ -654,6 +627,7 @@ function AccessCard({ tracker }: { tracker: Tracker }) {
     access: tracker.access,
     roleIds: tracker.roleIds,
     allowSelf: tracker.allowSelf,
+    pileOns: tracker.pileOns,
   })
   const { save, pending } = useSave(tracker)
 
@@ -672,32 +646,11 @@ function AccessCard({ tracker }: { tracker: Tracker }) {
         </CardHeader>
         <CardContent>
           <FieldGroup>
-            <Field>
-              <ChoiceCards
-                aria-label="Who can react"
-                value={draft.access}
-                onValueChange={(access) => setDraft({ ...draft, access })}
-                options={[
-                  { value: "everyone", label: "Everyone", description: "Anyone in the server." },
-                  {
-                    value: "roles",
-                    label: "Managers + roles",
-                    description: "Bot managers, plus the roles you pick.",
-                    reveal: (
-                      <>
-                        <RolePicker
-                          id="tracker-roles"
-                          aria-label="Allowed roles"
-                          value={draft.roleIds}
-                          onChange={(roleIds) => setDraft({ ...draft, roleIds })}
-                        />
-                        <FieldDescription>Leave it empty for bot managers only.</FieldDescription>
-                      </>
-                    ),
-                  },
-                ]}
-              />
-            </Field>
+            <TrackerAccessField
+              access={draft.access}
+              roleIds={draft.roleIds}
+              onChange={(access, roleIds) => setDraft({ ...draft, access, roleIds })}
+            />
             <Field orientation="horizontal">
               <FieldContent>
                 <FieldLabel htmlFor="tracker-self">Count self-reactions</FieldLabel>
@@ -707,6 +660,20 @@ function AccessCard({ tracker }: { tracker: Tracker }) {
                 id="tracker-self"
                 checked={draft.allowSelf}
                 onCheckedChange={(allowSelf) => setDraft({ ...draft, allowSelf })}
+              />
+            </Field>
+            <Field orientation="horizontal">
+              <FieldContent>
+                <FieldLabel htmlFor="tracker-pile-ons">Count pile-ons against the reactor</FieldLabel>
+                <FieldDescription>
+                  The first reaction on a message counts for its author. Anyone who adds it after that gets the
+                  point instead.
+                </FieldDescription>
+              </FieldContent>
+              <Switch
+                id="tracker-pile-ons"
+                checked={draft.pileOns}
+                onCheckedChange={(pileOns) => setDraft({ ...draft, pileOns })}
               />
             </Field>
           </FieldGroup>
@@ -765,12 +732,21 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
     channelId: tracker.announce?.channelId ?? null,
     template: tracker.announce?.template ?? defaultAnnounceTemplate(tracker.kind),
     rescindTemplate: tracker.announce?.rescindTemplate ?? DEFAULT_RESCIND_TEMPLATE,
+    pileOnTemplate: tracker.announce?.pileOnTemplate ?? DEFAULT_PILE_ON_TEMPLATE,
+    pileOnRescindTemplate: tracker.announce?.pileOnRescindTemplate ?? DEFAULT_PILE_ON_RESCIND_TEMPLATE,
     ping: tracker.announce?.ping ?? false,
     quote: tracker.announce?.quote ?? false,
   }
   const { draft, setDraft, dirty, reset } = useDraft(saved)
   const { save, pending } = useSave(tracker)
-  const invalid = draft.on && (!draft.channelId || !draft.template.trim() || !draft.rescindTemplate.trim())
+  const invalid =
+    draft.on &&
+    (!draft.channelId ||
+      !draft.template.trim() ||
+      !draft.rescindTemplate.trim() ||
+      (tracker.pileOns && (!draft.pileOnTemplate.trim() || !draft.pileOnRescindTemplate.trim())))
+  // What Otto is missing in the channel, in the same words as the dashboard's post problems.
+  const problem = usePostProblemText("announcements")(tracker.announce?.channelId)
 
   return (
     <Card variant="plain" id="announcements" className={SECTION_SCROLL_MARGIN}>
@@ -784,6 +760,8 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
                     channelId: draft.channelId,
                     template: draft.template,
                     rescindTemplate: draft.rescindTemplate,
+                    pileOnTemplate: draft.pileOnTemplate,
+                    pileOnRescindTemplate: draft.pileOnRescindTemplate,
                     ping: draft.ping,
                     quote: draft.quote,
                   }
@@ -814,7 +792,14 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
                 <Alert variant="warning">
                   <Icon icon={Alert02Icon} />
                   <AlertTitle>The last announcement didn&apos;t post</AlertTitle>
-                  <AlertDescription>{tracker.announceError}</AlertDescription>
+                  {problem ? (
+                    <AlertDescription className="flex flex-col gap-3">
+                      <p>{problem}</p>
+                      <PostProblemHint />
+                    </AlertDescription>
+                  ) : (
+                    <AlertDescription>{tracker.announceError}</AlertDescription>
+                  )}
                 </Alert>
               )}
               {draft.on && (
@@ -823,6 +808,7 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
                   onChange={setDraft}
                   emoji={tracker.emojiDisplay}
                   name={tracker.name}
+                  pileOns={tracker.pileOns}
                   kind={tracker.kind}
                 />
               )}
@@ -831,6 +817,63 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
         )}
         <SaveFooter dirty={dirty} pending={pending} onReset={reset} disabled={invalid} />
       </form>
+    </Card>
+  )
+}
+
+/** "Show top reactors": a Top reactors tab on its leaderboard. Saves the moment it's switched. */
+function TopReactorsCard({ tracker }: { tracker: Tracker }) {
+  const { guildId } = useGuild()
+  const update = useMutation(api.trackers.update)
+  const toggle = async (showTopReactors: boolean) => {
+    try {
+      await update({ guildId, trackerId: tracker._id, showTopReactors })
+      toast.add({ title: showTopReactors ? "Showing top reactors" : "Not showing top reactors", type: "success" })
+    } catch (error) {
+      toast.add({ title: "Couldn't update", description: errorMessage(error), type: "error" })
+    }
+  }
+  const leaderboard = `/g/${guildId}/leaderboards?tracker=${encodeURIComponent(tracker.key)}&view=reactors`
+
+  return (
+    <Card variant="plain" id="top-reactors" className={SECTION_SCROLL_MARGIN}>
+      <CardHeader>
+        <CardTitle>Show top reactors</CardTitle>
+        <CardDescription>
+          Add a Top reactors tab to its leaderboard. It ranks who reacts with {reactionsText(tracker)} the most.
+        </CardDescription>
+        <CardAction>
+          <Switch
+            aria-label="Show top reactors"
+            checked={tracker.showTopReactors}
+            onCheckedChange={(on) => void toggle(on)}
+          />
+        </CardAction>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3 text-sm text-pretty text-muted-foreground">
+        <p className={tracker.showTopReactors ? "trim-t" : "trim-y"}>
+          Everyone who can see the leaderboard sees it, here, on the Server Hub and with /{tracker.key} in Discord.
+          Members who hide themselves from leaderboards stay hidden. Turning it on counts past reactions too.
+        </p>
+        {tracker.showTopReactors && (
+          <p className="trim-b">
+            {tracker.topReactorsCatchingUp ? (
+              <span className="inline-flex items-center gap-2">
+                <Spinner />
+                Counting past reactions. The Top reactors tab fills in as it goes.
+              </span>
+            ) : (
+              <>
+                See it on{" "}
+                <Link href={leaderboard} className={TEXT_LINK}>
+                  Leaderboards
+                </Link>
+                .
+              </>
+            )}
+          </p>
+        )}
+      </CardContent>
     </Card>
   )
 }
@@ -849,9 +892,8 @@ function PastMessagesCard({
       <CardHeader>
         <CardTitle>Past messages</CardTitle>
         <CardDescription>
-          Count {countedText(tracker)} from
-          before Otto was watching. Nothing is counted twice, so it&apos;s safe to run again, and it never posts
-          announcements.
+          Count {countedText(tracker)} from before Otto was watching. Nothing is counted twice, so it&apos;s safe to
+          run again, and it never posts announcements.
         </CardDescription>
       </CardHeader>
       {job && (

@@ -5,7 +5,7 @@ import Link from "next/link"
 import { useAction, useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import type { FunctionReturnType } from "convex/server"
-import { describeSchedule, hourLabel, WEEKDAYS, type Frequency } from "@repo/backend/convex/lib/schedule"
+import { describeSchedule } from "@repo/backend/convex/lib/schedule"
 import { Icon } from "@/components/ui/icon"
 import {
   Add01Icon,
@@ -18,8 +18,14 @@ import {
 
 import { useGuild } from "@/components/app/guild-context"
 import { atLimit, ListLimitFooter } from "@/components/app/list-limit"
-import { ChannelSelect, PostChannelsPicker } from "@/components/app/pickers"
+import { PostProblems } from "@/components/app/post-problems"
 import { RowActions } from "@/components/app/row-actions"
+import {
+  BLANK_SCHEDULE,
+  ScheduleFields,
+  validMinMessages,
+  type ScheduleForm,
+} from "@/components/app/summaries/schedule-fields"
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
   AlertDialog,
@@ -43,15 +49,11 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "@/components/ui/toast"
-import { SegmentedControl } from "@/components/ui/segmented-control"
 import { errorMessage } from "@/lib/errors"
 import { timeAgo } from "@/lib/time"
 import { useNewFromUrl } from "@/lib/open-from-url"
@@ -106,6 +108,8 @@ export default function SummariesPage() {
           </AlertAction>
         </Alert>
       )}
+
+      <PostProblems feature="summaries" />
 
       {data === undefined ? (
         <>
@@ -232,42 +236,6 @@ function ScheduleItem({ schedule }: { schedule: Schedule }) {
   )
 }
 
-const FREQUENCY_ITEMS: { label: string; value: Frequency }[] = [
-  { label: "Every day", value: "daily" },
-  { label: "Every week", value: "weekly" },
-]
-const HOUR_ITEMS = Array.from({ length: 24 }, (_, hour) => ({ label: hourLabel(hour), value: hour }))
-const DAY_ITEMS = WEEKDAYS.map((label, value) => ({ label, value }))
-
-function NumberSelect({
-  id,
-  items,
-  value,
-  onChange,
-}: {
-  id: string
-  items: { label: string; value: number }[]
-  value: number
-  onChange: (value: number) => void
-}) {
-  return (
-    <Select items={items} value={value} onValueChange={(v) => onChange(v as number)}>
-      <SelectTrigger id={id} className="w-full">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectGroup>
-          {items.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-      </SelectContent>
-    </Select>
-  )
-}
-
 function ScheduleDialog({
   schedule,
   trigger,
@@ -279,19 +247,10 @@ function ScheduleDialog({
   onOpenChange?: (open: boolean) => void
 }) {
   const { guildId } = useGuild()
-  const limits = useQuery(api.guilds.listLimits, { guildId })
   const save = useAction(api.autoSummaries.save)
   const [open, setOpen] = useControlledOpen(control)
   const [pending, setPending] = React.useState(false)
-  const blank = {
-    channelId: null as string | null,
-    postChannelIds: [] as string[],
-    frequency: "daily" as Frequency,
-    hour: 21,
-    weekday: 1,
-    minMessages: "10",
-  }
-  const [form, setForm] = React.useState(blank)
+  const [form, setForm] = React.useState<ScheduleForm>(BLANK_SCHEDULE)
 
   // Fill the form each time the dialog opens, however it was opened.
   const [filledFor, setFilledFor] = React.useState(false)
@@ -308,13 +267,13 @@ function ScheduleDialog({
               weekday: schedule.weekday ?? 1,
               minMessages: String(schedule.minMessages),
             }
-          : blank
+          : BLANK_SCHEDULE
       )
     }
   }
 
   const minMessages = Number(form.minMessages)
-  const validMin = Number.isInteger(minMessages) && minMessages >= 1 && minMessages <= 500
+  const validMin = validMinMessages(form)
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -351,81 +310,7 @@ function ScheduleDialog({
               Otto reads the channel&apos;s new messages, has Claude summarize them, and posts the summary.
             </DialogDescription>
           </DialogHeader>
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="schedule-channel">Summarize</FieldLabel>
-              <ChannelSelect
-                id="schedule-channel"
-                value={form.channelId}
-                onChange={(channelId) => setForm({ ...form, channelId })}
-              />
-            </Field>
-            <Field>
-              <FieldLabel>How often</FieldLabel>
-              <SegmentedControl
-                aria-label="How often"
-                value={form.frequency}
-                onValueChange={(frequency) => setForm({ ...form, frequency })}
-                options={FREQUENCY_ITEMS}
-              />
-            </Field>
-            <div className="grid gap-4 sm:grid-cols-2">
-              {form.frequency === "weekly" && (
-                <Field>
-                  <FieldLabel htmlFor="schedule-day">Day</FieldLabel>
-                  <NumberSelect
-                    id="schedule-day"
-                    items={DAY_ITEMS}
-                    value={form.weekday}
-                    onChange={(weekday) => setForm({ ...form, weekday })}
-                  />
-                </Field>
-              )}
-              <Field>
-                <FieldLabel htmlFor="schedule-hour">Time</FieldLabel>
-                <NumberSelect
-                  id="schedule-hour"
-                  items={HOUR_ITEMS}
-                  value={form.hour}
-                  onChange={(hour) => setForm({ ...form, hour })}
-                />
-              </Field>
-            </div>
-            <Field>
-              <FieldLabel htmlFor="schedule-posts">
-                Post in <span className="font-normal text-muted-foreground">(optional)</span>
-              </FieldLabel>
-              <PostChannelsPicker
-                id="schedule-posts"
-                value={form.postChannelIds}
-                onChange={(postChannelIds) => setForm({ ...form, postChannelIds })}
-                placeholder="The summarized channel"
-              />
-              <FieldDescription>
-                {limits?.postChannels != null &&
-                  `Up to ${limits.postChannels} ${limits.postChannels === 1 ? "channel" : "channels"}. `}
-                Leave it empty to post in the channel being summarized. Otto needs Send Messages and Embed Links
-                wherever it posts.
-              </FieldDescription>
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="schedule-min">Skip when there are fewer than</FieldLabel>
-              <div className="flex items-center gap-2">
-                <Input
-                  id="schedule-min"
-                  type="number"
-                  min={1}
-                  max={500}
-                  className="w-24"
-                  value={form.minMessages}
-                  onChange={(e) => setForm({ ...form, minMessages: e.target.value })}
-                  aria-invalid={!validMin}
-                />
-                <span className="text-sm text-muted-foreground">new messages</span>
-              </div>
-              <FieldDescription>Skipped messages are included in the next summary.</FieldDescription>
-            </Field>
-          </FieldGroup>
+          <ScheduleFields value={form} onChange={setForm} />
           <DialogFooter>
             <Button type="submit" disabled={pending || !form.channelId || !validMin}>
               {pending && <Spinner data-icon="inline-start" />}

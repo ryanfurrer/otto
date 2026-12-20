@@ -1,13 +1,14 @@
 /**
  * Small AI helpers for managers, starting with "Write with AI" for tracker
  * descriptions (dashboard and /tracker describe). Only the tracker's name,
- * emoji and phrases go to Claude; no members' messages. Limited per server
+ * emoji, phrases and pattern go to Claude; no members' messages. Limited per server
  * and per person, separately from summaries.
  */
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
-import { claudeConfigured, suggestTriggers, writeTrackerDescription } from "./lib/claude";
+import { buildTrackerPattern, claudeConfigured, suggestTriggers, writeTrackerDescription, type BuiltPattern } from "./lib/claude";
+import { PATTERN_MAX, PATTERN_REQUEST_MAX } from "./lib/pattern";
 import { cleanTriggers, normalizeForMatch, REPLY_LIMITS } from "./lib/replies";
 import { fail, managerAction } from "./lib/functions";
 import { isOwner, limit } from "./lib/limits";
@@ -62,6 +63,8 @@ export const trackerDescription = managerAction({
     emojis: v.array(v.string()),
     /** Phrase trackers: their phrases. Soundboard trackers: the names of the sounds they count. */
     phrases: v.array(v.string()),
+    /** Phrase trackers: their pattern, if they have one. */
+    pattern: v.optional(v.string()),
     current: v.optional(v.string()),
   },
   handler: async (ctx, args): Promise<{ description: string }> => {
@@ -74,6 +77,7 @@ export const trackerDescription = managerAction({
       kind: args.kind,
       emojis: args.emojis.slice(0, 10).map((e) => e.slice(0, 64)),
       phrases: args.phrases.slice(0, 10).map((p) => p.slice(0, 100)),
+      pattern: args.pattern?.trim().slice(0, PATTERN_MAX) || undefined,
       current: args.current?.slice(0, 200) || undefined,
     }, { ctx, feature: "aiSuggestion", guildId: args.guildId });
     return { description };
@@ -100,5 +104,33 @@ export const replyTriggers = managerAction({
       { ctx, feature: "aiSuggestion", guildId: args.guildId },
     );
     return { phrases: cleanTriggers(suggested).filter((p) => !have.has(normalizeForMatch(p))) };
+  },
+});
+
+/**
+ * "Build with AI" on a phrase tracker: a pattern from a plain-language
+ * description, with example messages and whether each counts. Only the
+ * description goes to Claude. Nothing is saved here: the dashboard adds the
+ * examples to the tracker's test messages, which save with its form.
+ */
+export const trackerPattern = managerAction({
+  args: {
+    description: v.string(),
+    matchCase: v.boolean(),
+    /** The pattern in the field now, so a second try comes out different. */
+    current: v.optional(v.string()),
+  },
+  handler: async (ctx, args): Promise<BuiltPattern> => {
+    if (!claudeConfigured()) fail("NOT_CONFIGURED", "AI helpers aren't set up on this bot.");
+    const description = args.description.replace(/\s+/g, " ").trim();
+    if (description.length < 2) fail("INVALID", "Describe what to count first.");
+    if (description.length > PATTERN_REQUEST_MAX) {
+      fail("INVALID", `Keep the description under ${PATTERN_REQUEST_MAX} characters.`);
+    }
+    await ctx.runMutation(internal.aiHelpers.reserve, { guildId: args.guildId, userId: ctx.actor.discordId });
+    return await buildTrackerPattern(
+      { description, matchCase: args.matchCase, current: args.current?.trim().slice(0, PATTERN_MAX) || undefined },
+      { ctx, feature: "aiSuggestion", guildId: args.guildId },
+    );
   },
 });

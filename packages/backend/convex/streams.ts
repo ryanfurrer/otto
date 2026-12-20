@@ -20,7 +20,9 @@ import {
   managerQuery,
 } from "./lib/functions";
 import { isOwner, limit, LIMITS } from "./lib/limits";
+import { noteLimitReached } from "./lib/noticeCenter";
 import { countUse } from "./lib/usage";
+import { failingChannels } from "./lib/postFailures";
 import { deliverAlert, pingRoles, releaseSource, sourceUrl } from "./lib/streams";
 import { PLATFORM_NAMES, STREAM_TEMPLATE_MAX } from "./lib/streamTemplates";
 import {
@@ -267,6 +269,7 @@ export const upsertSubscription = internalMutation({
         if (count >= max) {
           fail("LIMIT", `A server can follow up to ${max} channels.`);
         }
+        await noteLimitReached(ctx, args.guildId, "liveAlertChannels", max, count + 1);
       }
       await ctx.db.insert("streamSubscriptions", {
         guildId: args.guildId,
@@ -349,6 +352,30 @@ export const remove = managerMutation({
       .first();
     if (!remaining && source) await releaseSource(ctx, source);
     return { displayName: source?.displayName };
+  },
+});
+
+/** Point every alert in the server at one channel (Settings' "Move all alerts here"). */
+export const moveAll = managerMutation({
+  args: { channelId: v.string() },
+  handler: async (ctx, { guildId, channelId }) => {
+    if (!/^\d{17,20}$/.test(channelId)) fail("INVALID", "That isn't a channel.");
+    const subs = await ctx.db
+      .query("streamSubscriptions")
+      .withIndex("by_guild", (q) => q.eq("guildId", guildId))
+      .collect();
+    const moving = subs.filter((sub) => sub.channelId !== channelId);
+    for (const sub of moving) await ctx.db.patch(sub._id, { channelId });
+    if (moving.length > 0) {
+      await audit(
+        ctx,
+        guildId,
+        ctx.actor,
+        "stream.moveAll",
+        `${moving.length} ${moving.length === 1 ? "alert" : "alerts"} → <#${channelId}>`,
+      );
+    }
+    return { moved: moving.length };
   },
 });
 
@@ -444,7 +471,7 @@ export const deliveryTargets = internalQuery({
         .query("guilds")
         .withIndex("by_guildId", (q) => q.eq("guildId", sub.guildId))
         .unique();
-      if (guild?.active) targets.push(sub);
+      if (guild?.active) targets.push({ ...sub, failing: await failingChannels(ctx, sub.guildId, "liveAlerts") });
     }
     return { source, targets };
   },

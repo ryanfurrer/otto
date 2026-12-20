@@ -14,7 +14,8 @@ import {
   PERMISSION_TTL_MS,
 } from "./lib/functions";
 import { leaderboardVisibility } from "./lib/visibility";
-import { topRows } from "./lib/boards";
+import { boardEmojiTotals, topRows, type BoardTable } from "./lib/boards";
+import { topReactorsCatchingUp } from "./lib/topReactors";
 import {
   PERIODS,
   bucketForDate,
@@ -24,7 +25,7 @@ import {
   vPeriod,
   type Period,
 } from "./lib/periods";
-import { OTHER_SOUNDS, trackerEmojis, trackerKind } from "./trackers";
+import { keepsBoardTotals, OTHER_SOUNDS, trackerEmojis, trackerKind } from "./trackers";
 
 /**
  * What the signed-in web viewer knows about their place in a server, from the
@@ -134,8 +135,13 @@ function boardTracker(t: Doc<"trackers">) {
     emojiImageUrl: t.emojiImageUrl,
     /** Every emoji a reaction tracker counts, first one first. Just the shown one for phrases. */
     emojis: trackerEmojis(t),
+    /** Reaction trackers: there's also a "Top reactors" view, ranking who reacts the most. */
+    showTopReactors: trackerKind(t) === "reaction" && t.showTopReactors === true,
   };
 }
+
+/** Who got the most (`top`), or who reacted the most (`reactors`, reaction trackers with it on). */
+const vView = v.union(v.literal("top"), v.literal("reactors"));
 
 /** The top `limit` members of one board, with shared ranks for ties. Hidden people are left out. */
 async function rankedEntries(
@@ -144,8 +150,9 @@ async function rankedEntries(
   period: Period,
   bucket: string,
   limit: number,
+  table: BoardTable = "trackerTotals",
 ) {
-  const rows = await topRows(ctx, trackerId, period, bucket, limit);
+  const rows = await topRows(ctx, trackerId, period, bucket, limit, table);
   const profiles = await profilesFor(ctx, rows.map((r) => r.userId));
 
   let rank = 0;
@@ -322,6 +329,8 @@ export const get = query({
     /** Any date inside the wanted period: "2025", "2025-11" or "2025-11-03". Defaults to today. */
     date: v.optional(v.string()),
     limit: v.optional(v.number()),
+    /** Default: top. "reactors" falls back to top when the tracker doesn't show top reactors. */
+    view: v.optional(vView),
     botSecret: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
@@ -330,21 +339,41 @@ export const get = query({
     if (!tracker) fail("NOT_FOUND", `No tracker called "${args.tracker}".`);
     const bucket = resolveBucket(guild, args.period, args.date);
     const limit = Math.min(Math.max(args.limit ?? 10, 1), 100);
+    // An old link or command can ask for "reactors" after it's turned off: show the usual board instead.
+    const view = args.view === "reactors" && boardTracker(tracker).showTopReactors ? "reactors" : "top";
 
-    const ranked = await rankedEntries(ctx, tracker._id, args.period, bucket, limit);
+    const ranked = await rankedEntries(
+      ctx,
+      tracker._id,
+      args.period,
+      bucket,
+      limit,
+      view === "reactors" ? "trackerReactorTotals" : "trackerTotals",
+    );
     // Soundboard boards name each person's sounds; other kinds have no `sounds`.
     const names = trackerKind(tracker) === "soundboard" ? await soundNames(ctx, tracker) : null;
     const entries = ranked.map(({ sounds, ...entry }) =>
       names ? { ...entry, sounds: namedSounds(sounds, names) } : entry,
     );
+    // The board's emoji totals (who got them), whichever side is ranked. One
+    // read: they're kept as things are counted. Single-emoji trackers keep
+    // none; their one emoji's total is the board's.
+    const emojiTotals = keepsBoardTotals(tracker)
+      ? await boardEmojiTotals(ctx, tracker._id, args.period, bucket)
+      : null;
 
     return {
       tracker: boardTracker(tracker),
+      view,
+      /** "Top reactors" is still counting reactions from before it was turned on, so it may be low. */
+      catchingUp: view === "reactors" && topReactorsCatchingUp(tracker),
       period: args.period,
       bucket,
       label: bucketLabel(args.period, bucket),
       leaderboardVisibility: leaderboardVisibility(guild),
       entries,
+      /** Multi-emoji reaction and emoji use trackers: each emoji's uses across everyone on this board. Null until complete. */
+      emojiTotals,
     };
   },
 });

@@ -2,6 +2,8 @@ import { fetchQuery } from "convex/nextjs"
 import { api } from "@repo/backend/convex/_generated/api"
 import type { FunctionReturnType } from "convex/server"
 
+import { DEMO_MODE } from "@/lib/demo/enabled"
+
 export type LeaderboardPreview = NonNullable<FunctionReturnType<typeof api.leaderboards.preview>>
 
 /** How often a leaderboard's preview image changes, at most. */
@@ -15,6 +17,8 @@ export async function getLeaderboardPreview(
   tracker?: string,
   period?: string
 ): Promise<LeaderboardPreview | null> {
+  // Demo mode has no Convex deployment to ask, so links get no preview.
+  if (DEMO_MODE) return null
   try {
     return await fetchQuery(api.leaderboards.preview, { guildId, tracker, period })
   } catch (error) {

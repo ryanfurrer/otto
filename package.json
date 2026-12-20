@@ -8,9 +8,16 @@
     "dev:web": "pnpm --filter web dev",
     "convex": "pnpm --filter @repo/backend exec convex",
     "typecheck": "pnpm -r typecheck",
-    "test": "pnpm --filter @repo/backend --filter web test"
+    "test": "pnpm --filter @repo/backend --filter web test",
+    "demo": "node scripts/shots.mjs --serve",
+    "shots": "node scripts/shots.mjs",
+    "demo:scaffold": "node scripts/demo-scaffold.mjs"
   },
   "engines": {
     "node": "24.x"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^26.3.0",
+    "sharp": "^0.35.6"
   }
 }

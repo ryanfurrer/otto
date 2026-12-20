@@ -37,7 +37,7 @@ export function watchTrackers(listener: (guilds: LiveGuild[]) => void) {
 /** The server's enabled phrase trackers (empty until the first update arrives). */
 export function phraseTrackers(guildId: string) {
   start();
-  return (byGuild.get(guildId) ?? []).filter((t) => t.kind === "phrase" && t.phrases.length > 0);
+  return (byGuild.get(guildId) ?? []).filter((t) => t.kind === "phrase" && (t.phrases.length > 0 || !!t.pattern));
 }
 
 /** The emoji the server's enabled emoji use trackers look for in messages (match keys). */

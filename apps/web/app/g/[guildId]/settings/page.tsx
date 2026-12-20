@@ -4,6 +4,7 @@ import * as React from "react"
 import Link from "next/link"
 import { useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
+import { KEPT_DAYS } from "@repo/backend/convex/lib/keptAnswers"
 import { VOTER_DAYS } from "@repo/backend/convex/lib/ratings"
 import { Icon } from "@/components/ui/icon"
 import { TEXT_LINK } from "@/components/app/links"
@@ -12,6 +13,7 @@ import { LinkSquare02Icon } from "@hugeicons/core-free-icons"
 
 import { CopyLeaderboardLink, type LeaderboardVisibility } from "@/components/app/copy-leaderboard-link"
 import { useGuild } from "@/components/app/guild-context"
+import { NoticesChannelCard } from "@/components/app/notices-channel"
 import { PageSection } from "@/components/app/page-section"
 import { SECTION_SCROLL_MARGIN, SectionNavLayout, type Section } from "@/components/app/section-nav"
 import { DangerZone, RestoreDataNotice } from "@/components/app/server-data"
@@ -55,6 +57,7 @@ const SECTIONS: Section[] = [
   { id: "leaderboard-periods", label: "Leaderboard periods" },
   { id: "server-hub", label: "Server Hub" },
   { id: "personal-actions", label: "Personal actions" },
+  { id: "notices", label: "Notices channel" },
   { id: "ai", label: "AI" },
   { id: "danger", label: "Danger zone" },
 ]
@@ -222,6 +225,8 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
+      <NoticesChannelCard />
+
       <PageSection id="ai" title="AI">
         <Card variant="plain" id="ai-answers" className={SECTION_SCROLL_MARGIN}>
           <CardHeader>
@@ -314,29 +319,47 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
 
-        <Card variant="plain">
+        <Card variant="plain" id="rating-buttons" className={SECTION_SCROLL_MARGIN}>
           <CardHeader>
-            <CardTitle>Rating reactions</CardTitle>
+            <CardTitle>Rating buttons</CardTitle>
             <CardDescription className="text-pretty">
-              Otto adds 👍 and 👎 to its AI summaries and answers, so members can say whether they helped.
+              Otto adds 👍 Useful and 👎 Not useful buttons under its AI summaries and answers, so members can say
+              whether they helped.
             </CardDescription>
             <CardAction>
               <Switch
-                aria-label="Rating reactions"
+                aria-label="Rating buttons"
                 checked={settings.ratingReactions}
                 onCheckedChange={(on) =>
-                  void save({ ratingReactions: on }, on ? "Rating reactions are on" : "Rating reactions are off")
+                  void save({ ratingReactions: on }, on ? "Rating buttons are on" : "Rating buttons are off")
                 }
               />
             </CardAction>
           </CardHeader>
           <CardContent className="flex flex-col gap-3 text-sm text-muted-foreground">
-            <p>
+            <p className="text-pretty">
               Votes help Otto&apos;s developer make the AI replies better. They only see how many people voted each way,
               never who. Otto forgets who voted after {VOTER_DAYS} days and keeps only the counts.
             </p>
-            <p>Each member has one vote per reply: their latest.</p>
-            <p>Turning this off removes Otto&apos;s 👍 and 👎 from recent replies.</p>
+            <p className="text-pretty">
+              <span className="text-foreground">When someone marks an AI answer Not useful, Otto keeps the question and
+              its answer for {KEPT_DAYS} days to help make Otto better.</span> Names and mentions are taken out of the
+              question, and nothing else from the channel is kept. It goes no further than Otto&apos;s staff, and it&apos;s
+              deleted once they&apos;ve looked at it. Summaries and drafts aren&apos;t kept. Turn this switch off and
+              nothing is kept. See the{" "}
+              <Link href="/privacy#ai" className={TEXT_LINK}>
+                Privacy Policy
+              </Link>{" "}
+              for the details.
+            </p>
+            <p>
+              Each member has one vote per reply. Pressing the other button switches it, and pressing the same one again
+              takes it back. The buttons show the counts, never who voted.
+            </p>
+            <p>
+              Turning this off removes the buttons from recent replies. Older replies rated with reactions lose Otto&apos;s
+              👍 and 👎 instead.
+            </p>
           </CardContent>
         </Card>
 
@@ -344,7 +367,8 @@ export default function SettingsPage() {
           <CardHeader>
             <CardTitle>Feedback write-ups</CardTitle>
             <CardDescription className="text-pretty">
-              Have AI turn feedback from this server into a clear write-up for the people who make Otto.
+              Have AI turn feedback from this server into a clear write-up for the people who make Otto. If it
+              matches an open request, it&apos;s added to that one instead of filed twice.
             </CardDescription>
             <CardAction>
               <Switch
