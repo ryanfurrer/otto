@@ -69,6 +69,36 @@ export function customEmojiImage(display: string) {
   return id ? `https://cdn.discordapp.com/emojis/${id}.png` : undefined
 }
 
+const EMOJI_IN_TEXT =
+  /<a?:\w+:\d+>|\p{Extended_Pictographic}(?:\u{FE0F}|\u{200D}\p{Extended_Pictographic}|\p{Emoji_Modifier})*/gu
+
+/**
+ * Text with its emoji drawn as images, the way Discord shows them: unicode
+ * ones as Twemoji and custom ones (`<:name:id>`) as the server's own image.
+ * They're the height of a line, so it works in one truncated line.
+ */
+export function EmojiText({ text }: { text: string }) {
+  const out: React.ReactNode[] = []
+  let last = 0
+  for (const match of text.matchAll(EMOJI_IN_TEXT)) {
+    const token = match[0]
+    const at = match.index ?? 0
+    if (at > last) out.push(text.slice(last, at))
+    last = at + token.length
+    const custom = /^<a?:(\w+):(\d+)>$/.exec(token)
+    out.push(
+      <EmojiGlyph
+        key={at}
+        display={custom ? `:${custom[1]}:` : token}
+        imageUrl={custom ? customEmojiImage(token) : undefined}
+        className="size-[1.25em] align-[-0.25em]"
+      />
+    )
+  }
+  if (last < text.length) out.push(text.slice(last))
+  return <>{out}</>
+}
+
 /**
  * Several emoji, shown as chips you can remove, plus a picker to add one.
  * The first is the one shown next to the tracker's name.
@@ -127,16 +157,24 @@ export function EmojiField({
   id,
   placeholder = "Pick an emoji",
   placeholderIcon = SmileIcon,
+  animated = false,
+  finalFocus,
+  compact = false,
 }: {
   value: string
   onChange: (value: string) => void
   id?: string
   placeholder?: string
   placeholderIcon?: typeof SmileIcon
+  /** Include the server's animated emoji. Reacting with one needs Nitro, so trackers leave them out; a bot's message can use them. */
+  animated?: boolean
+  /** Where focus goes when the picker closes. By default, back to its button. */
+  finalFocus?: React.RefObject<HTMLElement | null>
+  /** A small ghost button, to sit in a label row. */
+  compact?: boolean
 }) {
   const { resources } = useGuild()
-  // Animated emoji need Nitro to react with, so trackers can't use them.
-  const serverEmojis = (resources?.emojis ?? []).filter((e) => !e.animated)
+  const serverEmojis = (resources?.emojis ?? []).filter((e) => animated || !e.animated)
   const [open, setOpen] = React.useState(false)
   const [search, setSearch] = React.useState("")
   const selectedCustom = serverEmojis.find((e) => e.display === value)
@@ -155,7 +193,15 @@ export function EmojiField({
         if (next) setSearch("")
       }}
     >
-      <PopoverTrigger render={<Button id={id} type="button" variant="outline" className="w-fit justify-start" />}>
+      <PopoverTrigger
+        render={
+          compact ? (
+            <Button id={id} type="button" variant="ghost" size="xs" />
+          ) : (
+            <Button id={id} type="button" variant="outline" className="w-fit justify-start" />
+          )
+        }
+      >
         {value ? (
           <EmojiGlyph display={value} imageUrl={selectedCustom?.imageUrl} className="size-5" />
         ) : (
@@ -163,7 +209,7 @@ export function EmojiField({
         )}
         {value ? (selectedCustom ? `:${selectedCustom.name}:` : "Change emoji") : placeholder}
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-fit gap-0 overflow-hidden p-0">
+      <PopoverContent align="start" finalFocus={finalFocus} className="w-fit gap-0 overflow-hidden p-0">
         <Tabs defaultValue={selectedCustom ? "server" : "standard"} className="gap-0">
           <TabsList className="m-2">
             <TabsTrigger value="standard">Standard</TabsTrigger>
@@ -192,7 +238,9 @@ export function EmojiField({
               {shownServerEmojis.length === 0 ? (
                 <p className="p-2 text-sm text-muted-foreground">
                   {serverEmojis.length === 0
-                    ? "This server has no custom emoji that can be used (animated ones need Nitro)."
+                    ? animated
+                      ? "This server has no custom emoji."
+                      : "This server has no custom emoji that can be used (animated ones need Nitro)."
                     : "No emoji found."}
                 </p>
               ) : (
