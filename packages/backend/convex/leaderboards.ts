@@ -16,6 +16,7 @@ import {
 import { leaderboardVisibility } from "./lib/visibility";
 import { boardEmojiTotals, topRows, type BoardTable } from "./lib/boards";
 import { topReactorsCatchingUp } from "./lib/topReactors";
+import { topPlayers, topSounds } from "./lib/soundBoards";
 import {
   PERIODS,
   bucketForDate,
@@ -25,7 +26,7 @@ import {
   vPeriod,
   type Period,
 } from "./lib/periods";
-import { keepsBoardTotals, trackerEmojis, trackerKind } from "./trackers";
+import { keepsBoardTotals, OTHER_SOUNDS, trackerEmojis, trackerKind } from "./trackers";
 
 /**
  * What the signed-in web viewer knows about their place in a server, from the
@@ -137,11 +138,16 @@ function boardTracker(t: Doc<"trackers">) {
     emojis: trackerEmojis(t),
     /** Reaction trackers: there's also a "Top reactors" view, ranking who reacts the most. */
     showTopReactors: trackerKind(t) === "reaction" && t.showTopReactors === true,
+    /** Soundboard trackers: there's also a "Top sounds" view, ranking the sounds played the most. */
+    showTopSounds: trackerKind(t) === "soundboard",
   };
 }
 
-/** Who got the most (`top`), or who reacted the most (`reactors`, reaction trackers with it on). */
-const vView = v.union(v.literal("top"), v.literal("reactors"));
+/**
+ * Who got the most (`top`), who reacted the most (`reactors`, reaction trackers
+ * with it on), or which sounds were played the most (`sounds`, soundboard trackers).
+ */
+const vView = v.union(v.literal("top"), v.literal("reactors"), v.literal("sounds"));
 
 /** The top `limit` members of one board, with shared ranks for ties. Hidden people are left out. */
 async function rankedEntries(
@@ -170,6 +176,91 @@ async function rankedEntries(
       avatarUrl: profile?.avatarUrl,
       /** Reaction trackers: uses of each emoji (can add up to more than `count`). Missing until filled in. */
       emojis: row.emojis,
+      /** Soundboard trackers: plays of each sound, by id. Named by `namedSounds`. */
+      sounds: row.sounds,
+    };
+  });
+}
+
+/** Most sounds shown under each person. Sounds from other servers come after, as one "Sounds from other servers". */
+export const SOUNDS_SHOWN = 5;
+
+export type SoundCount = { id: string; name: string; emoji?: string; count: number };
+
+/**
+ * Names for a server's sounds: the ones Otto has heard played there, and the
+ * tracker's own chosen sounds for any it hasn't. One indexed read per board.
+ */
+async function soundNames(ctx: QueryCtx, tracker: Doc<"trackers">) {
+  const heard = await ctx.db
+    .query("soundboardSounds")
+    .withIndex("by_guild_sound", (q) => q.eq("guildId", tracker.guildId))
+    .collect();
+  const names = new Map<string, { name: string; emoji?: string }>();
+  for (const s of tracker.sounds ?? []) names.set(s.id, { name: s.name, emoji: s.emoji });
+  for (const s of heard) names.set(s.soundId, { name: s.name, emoji: s.emoji });
+  return names;
+}
+
+/**
+ * Someone's sounds, most played first, then "Sounds from other servers" for ones from other
+ * servers (and any Otto can't name). At most SOUNDS_SHOWN named ones.
+ */
+export function namedSounds(
+  counts: { id: string; count: number }[] | undefined,
+  names: Map<string, { name: string; emoji?: string }>,
+): SoundCount[] {
+  let other = 0;
+  const named: SoundCount[] = [];
+  for (const { id, count } of counts ?? []) {
+    const known = id === OTHER_SOUNDS ? undefined : names.get(id);
+    if (known) named.push({ id, name: known.name, ...(known.emoji ? { emoji: known.emoji } : {}), count });
+    else other += count;
+  }
+  named.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  const shown = named.slice(0, SOUNDS_SHOWN);
+  return other > 0 ? [...shown, { id: OTHER_SOUNDS, name: "Sounds from other servers", count: other }] : shown;
+}
+
+/**
+ * The sounds played the most on one board, with shared ranks for ties and the
+ * people who played each one the most. Sounds Otto can't name (other servers')
+ * are one "Sounds from other servers" row.
+ */
+async function soundRanking(
+  ctx: QueryCtx,
+  tracker: Doc<"trackers">,
+  period: Period,
+  bucket: string,
+  limit: number,
+) {
+  const rows = await topSounds(ctx, tracker._id, period, bucket, limit);
+  const names = await soundNames(ctx, tracker);
+  const players = await Promise.all(rows.map((r) => topPlayers(ctx, tracker._id, period, bucket, r.soundId)));
+  const profiles = await profilesFor(ctx, players.flat().map((p) => p.userId));
+
+  let rank = 0;
+  let previous: number | null = null;
+  return rows.map((row, index) => {
+    if (row.count !== previous) rank = index + 1;
+    previous = row.count;
+    const known = row.soundId === OTHER_SOUNDS ? undefined : names.get(row.soundId);
+    return {
+      rank,
+      id: row.soundId,
+      name: row.soundId === OTHER_SOUNDS ? "Sounds from other servers" : (known?.name ?? "Unknown sound"),
+      emoji: known?.emoji,
+      count: row.count,
+      /** Who played it the most, most first. */
+      players: players[index].map((p) => {
+        const profile = profiles.get(p.userId);
+        return {
+          userId: p.userId,
+          displayName: profile?.displayName ?? "Unknown user",
+          avatarUrl: profile?.avatarUrl,
+          count: p.count,
+        };
+      }),
     };
   });
 }
@@ -298,15 +389,30 @@ export const get = query({
     const bucket = resolveBucket(guild, args.period, args.date);
     const limit = Math.min(Math.max(args.limit ?? 10, 1), 100);
     // An old link or command can ask for "reactors" after it's turned off: show the usual board instead.
-    const view = args.view === "reactors" && boardTracker(tracker).showTopReactors ? "reactors" : "top";
+    const shown = boardTracker(tracker);
+    const view =
+      args.view === "reactors" && shown.showTopReactors
+        ? "reactors"
+        : args.view === "sounds" && shown.showTopSounds
+          ? "sounds"
+          : "top";
 
-    const entries = await rankedEntries(
-      ctx,
-      tracker._id,
-      args.period,
-      bucket,
-      limit,
-      view === "reactors" ? "trackerReactorTotals" : "trackerTotals",
+    // "Top sounds" ranks sounds, not people, so it has its own list and no entries.
+    const ranked =
+      view === "sounds"
+        ? ([] as Awaited<ReturnType<typeof rankedEntries>>)
+        : await rankedEntries(
+            ctx,
+            tracker._id,
+            args.period,
+            bucket,
+            limit,
+            view === "reactors" ? "trackerReactorTotals" : "trackerTotals",
+          );
+    // Soundboard boards name each person's sounds; other kinds have no `sounds`.
+    const names = trackerKind(tracker) === "soundboard" ? await soundNames(ctx, tracker) : null;
+    const entries = ranked.map(({ sounds, ...entry }) =>
+      names ? { ...entry, sounds: namedSounds(sounds, names) } : entry,
     );
     // The board's emoji totals (who got them), whichever side is ranked. One
     // read: they're kept as things are counted. Single-emoji trackers keep
@@ -327,6 +433,8 @@ export const get = query({
       entries,
       /** Multi-emoji reaction and emoji use trackers: each emoji's uses across everyone on this board. Null until complete. */
       emojiTotals,
+      /** The "Top sounds" view: the sounds played the most, each with who played it. Null in other views. */
+      sounds: view === "sounds" ? await soundRanking(ctx, tracker, args.period, bucket, limit) : null,
     };
   },
 });

@@ -13,11 +13,12 @@ const without = (...keys: string[]) =>
     .reduce((sum, p) => sum | p.bit, BigInt(0))
     .toString();
 
-test("the invite asks for what it always has, plus threads", () => {
+test("the invite asks for what it always has, plus threads and voice", () => {
   // 216064 was the first invite; the thread permissions were added later.
   // Add Reactions and Manage Messages were dropped once ratings moved to buttons.
-  expect(INVITE_PERMISSIONS_STRING).toBe("309237861376");
-  expect(all).toBe(BigInt(309237861376));
+  // Connect was added for soundboard trackers.
+  expect(INVITE_PERMISSIONS_STRING).toBe("309238909952");
+  expect(all).toBe(BigInt(309238909952));
 });
 
 test("each permission has its own bit, a label and a feature", () => {
@@ -46,6 +47,7 @@ test("Administrator has every permission", () => {
 
 test("the old invite is missing the later ones", () => {
   expect(missingPermissions("216064").map((p) => p.key)).toEqual([
+    "connect",
     "createPublicThreads",
     "sendMessagesInThreads",
   ]);

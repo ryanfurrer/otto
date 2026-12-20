@@ -29,9 +29,9 @@ const notices = async (t: Backend, guildId: string, context?: "askOtto") =>
 test("the bot's report is stored on the server", async () => {
   const t = newBackend();
   const guildId = await addGuild(t);
-  await report(t, guildId, "309237861376");
+  await report(t, guildId, "309238909952");
   const guild = await t.run((ctx) => ctx.db.query("guilds").first());
-  expect(guild?.botPermissions).toBe("309237861376");
+  expect(guild?.botPermissions).toBe("309238909952");
   await report(t, guildId, "216064");
   expect((await t.run((ctx) => ctx.db.query("guilds").first()))?.botPermissions).toBe("216064");
 });
@@ -175,4 +175,29 @@ test("only managers can see the notices", async () => {
     /don't have permission/,
   );
   await expect(t.query(api.guilds.permissionNotices, { guildId })).rejects.toThrow(/Sign in/);
+});
+
+test("Connect shows once the server has a soundboard tracker", async () => {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  await report(t, guildId, without("connect"));
+  expect(await notices(t, guildId)).toEqual([]);
+  await t.run((ctx) =>
+    ctx.db.insert("trackers", {
+      guildId,
+      key: "airhorn",
+      name: "Airhorn",
+      kind: "soundboard",
+      emoji: "🔊",
+      emojiDisplay: "🔊",
+      access: "everyone",
+      roleIds: [],
+      allowSelf: true,
+      channelMode: "all",
+      channelIds: [],
+      enabled: true,
+      createdAt: 1,
+    }),
+  );
+  expect(await notices(t, guildId)).toEqual(["connect"]);
 });

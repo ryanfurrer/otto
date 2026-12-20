@@ -253,7 +253,9 @@ export const forAnswer = internalQuery({
       const how =
         trackerKind(t) === "phrase"
           ? `counts messages that ${matchText({ phrases: trackerPhrases(t), pattern: t.pattern })}`
-          : trackerKind(t) === "emojiUse"
+          : trackerKind(t) === "soundboard"
+            ? `counts who plays ${(t.sounds ?? []).length ? (t.sounds ?? []).map((s) => `"${s.name}"`).join(" or ") : "soundboard sounds"} most in voice channels`
+            : trackerKind(t) === "emojiUse"
             ? `counts who uses ${trackerEmojis(t).map((e) => e.emojiDisplay).join(" or ")} in messages most`
             : `counts ${trackerEmojis(t).map((e) => e.emojiDisplay).join(" or ")} reactions`;
       const about = t.description ? ` ${t.description.replace(/\s+/g, " ").slice(0, 200)}` : "";

@@ -43,7 +43,7 @@ const guildWith = (id: string, bitfield: bigint | null) =>
   ({ id, members: { me: bitfield === null ? null : { permissions: { bitfield } } } }) as unknown as Guild;
 
 test("Otto's permissions are reported as a string", () => {
-  expect(botPermissions(guildWith("a", BigInt(309237861376)))).toBe("309237861376");
+  expect(botPermissions(guildWith("a", BigInt(309238909952)))).toBe("309238909952");
   expect(botPermissions(guildWith("a", null))).toBeUndefined();
 });
 

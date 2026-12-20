@@ -33,9 +33,9 @@ export function guild(world: DemoWorld, guildId: string): DemoGuild {
 const managed = (world: DemoWorld) => world.guilds.filter((g) => g.canManage)
 
 const PERIOD_SCALE: Record<Period, number> = { all: 1, year: 0.8, month: 0.34, week: 0.12, day: 0.03 }
-const TRACKER_BASE = [140, 360, 90, 40]
+const TRACKER_BASE = [140, 360, 90, 40, 120]
 /** The signed-in person does better on some trackers than others, so ranks differ. */
-const VIEWER_BOOST = [1, 2.1, 0.6, 2.4]
+const VIEWER_BOOST = [1, 2.1, 0.6, 2.4, 1.3]
 
 /** How many times each person counted on a tracker in a period, most first. */
 function standings(g: DemoGuild, t: Tracker, period: Period) {
@@ -57,7 +57,17 @@ const publicTracker = (t: Tracker) => ({
   emojiImageUrl: t.emojiImageUrl,
   emojis: t.emojis,
   showTopReactors: t.showTopReactors,
+  showTopSounds: t.kind === "soundboard",
 })
+
+/** The sounds on the demo soundboard, most played first, with each one's share of the plays. */
+const DEMO_SOUNDS = [
+  { id: "1000000000000000701", name: "airhorn", emoji: "📣", share: 0.34 },
+  { id: "1000000000000000702", name: "sad trombone", emoji: "🎺", share: 0.22 },
+  { id: "1", name: "quack", emoji: "🦆", share: 0.17 },
+  { id: "1000000000000000703", name: "rimshot", emoji: undefined, share: 0.11 },
+  { id: "other", name: "Sounds from other servers", emoji: undefined, share: 0.08 },
+]
 
 function bucketOf(world: DemoWorld, g: DemoGuild, period: Period, date?: string) {
   const day = date ? undefined : localDate(world.now, g.settings.timezone)
@@ -252,9 +262,11 @@ query(api.leaderboards.get, ({ guildId, tracker: key, period, date, limit, view 
   const { bucket, label } = bucketOf(world, g, period, date)
   const multi = t.emojis.length > 1
   const rows = standings(g, t, period).slice(0, limit ?? 25)
+  const showSounds = view === "sounds" && t.kind === "soundboard"
+  const plays = rows.reduce((sum, r) => sum + r.count, 0)
   return {
     tracker: publicTracker(t),
-    view: view ?? "top",
+    view: showSounds ? "sounds" : view === "reactors" ? "reactors" : "top",
     catchingUp: false,
     period,
     bucket,
@@ -274,6 +286,21 @@ query(api.leaderboards.get, ({ guildId, tracker: key, period, date, limit, view 
           }))
         : undefined,
     })),
+    sounds: showSounds
+      ? DEMO_SOUNDS.slice(0, limit ?? 25).map((s, i) => ({
+          rank: i + 1,
+          id: s.id,
+          name: s.name,
+          emoji: s.emoji,
+          count: Math.round(plays * s.share),
+          players: rows.slice(0, 3).map(({ person, count }, n) => ({
+            userId: person.id,
+            displayName: person.name,
+            avatarUrl: person.avatarUrl,
+            count: Math.max(1, Math.round(count * s.share * (1 - n * 0.2))),
+          })),
+        }))
+      : null,
     emojiTotals: multi
       ? t.emojis.map((e, n) => ({
           emoji: e.emoji,
@@ -433,6 +460,8 @@ mutation(api.trackers.create, ({ guildId, ...input }, world) => {
     emojis: (input.emojis?.length ? input.emojis : [emoji.emojiDisplay]).map(emojiFromText),
     matchCase: input.matchCase ?? false,
     countReactions: input.countReactions ?? false,
+    sounds: [],
+    voiceSeat: null,
     ...emoji,
     emojiImageUrl: undefined,
     access: input.access ?? "everyone",

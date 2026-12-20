@@ -11,10 +11,23 @@ export const vTrackerAccess = v.union(v.literal("everyone"), v.literal("roles"))
 export const vActorSource = v.union(v.literal("discord"), v.literal("dashboard"));
 /**
  * What a tracker counts: emoji reactions a message gets ("reaction", points go
- * to the author), a phrase in messages ("phrase"), or an emoji people use in
- * their messages ("emojiUse", points go to whoever uses it).
+ * to the author), a phrase in messages ("phrase"), an emoji people use in
+ * their messages ("emojiUse", points go to whoever uses it), or soundboard
+ * sounds played in voice channels ("soundboard", points go to whoever plays them).
  */
-export const vTrackerKind = v.union(v.literal("reaction"), v.literal("phrase"), v.literal("emojiUse"));
+export const vTrackerKind = v.union(
+  v.literal("reaction"),
+  v.literal("phrase"),
+  v.literal("emojiUse"),
+  v.literal("soundboard"),
+);
+/** A soundboard sound a tracker counts: its id, and its name and emoji for showing it. */
+export const vSound = v.object({ id: v.string(), name: v.string(), emoji: v.optional(v.string()) });
+/**
+ * Where Otto sits in voice for a soundboard tracker: one voice channel a
+ * manager picks, or "busiest" to follow the busiest voice channel it counts in.
+ */
+export const vVoiceSeat = v.union(v.literal("busiest"), v.object({ channelId: v.string() }));
 /** Who can open a server's leaderboard. See lib/visibility.ts. */
 export const vLeaderboardVisibility = v.union(v.literal("public"), v.literal("members"), v.literal("managers"));
 /** How often a scheduled summary runs. */
@@ -492,6 +505,10 @@ export default defineSchema({
      * counts too, once per message. Default: only message text counts.
      */
     countReactions: v.optional(v.boolean()),
+    /** Soundboard trackers: the sounds that count. Missing or empty = every sound. */
+    sounds: v.optional(v.array(vSound)),
+    /** Soundboard trackers: where Otto sits in voice to hear sounds. Missing = "busiest". */
+    voiceSeat: v.optional(vVoiceSeat),
     /** "everyone", or "roles": only `roleIds` + bot managers. */
     access: vTrackerAccess,
     roleIds: v.array(v.string()),
@@ -535,7 +552,8 @@ export default defineSchema({
   /**
    * One row per counted reaction or message. Source of truth for rebuilding
    * totals. Phrase and emoji use events use the author as both reactor and
-   * target; emoji use events from a reaction use the reactor as both.
+   * target; emoji use events from a reaction use the reactor as both, and
+   * soundboard events whoever played the sound.
    */
   trackerEvents: defineTable({
     guildId: v.string(),
@@ -566,6 +584,13 @@ export default defineSchema({
      * their message's text. Editing the message never uncounts these.
      */
     reacted: v.optional(v.boolean()),
+    /** Soundboard events: the sound that was played. Their `messageId` is made up, so it's unique. */
+    soundId: v.optional(v.string()),
+    /**
+     * Soundboard events: the sound came from another server, so it can't be
+     * named reliably. It counts, and shows as "Sounds from other servers" in breakdowns.
+     */
+    otherSound: v.optional(v.boolean()),
   })
     .index("by_tracker_message_reactor", ["trackerId", "messageId", "reactorId"])
     .index("by_tracker", ["trackerId", "at"]),
@@ -637,9 +662,62 @@ export default defineSchema({
      * `trackers.fillEmojiBreakdowns`) and on phrase trackers.
      */
     emojis: v.optional(v.array(v.object({ emoji: v.string(), count: v.number() }))),
+    /**
+     * Soundboard trackers: how many of `count` were each sound, by sound id.
+     * Sounds from other servers add up under "other". Adds up to `count`.
+     */
+    sounds: v.optional(v.array(v.object({ id: v.string(), count: v.number() }))),
   })
     .index("by_board", ["trackerId", "period", "bucket", "count"])
     .index("by_board_user", ["trackerId", "period", "bucket", "userId"])
+    .index("by_tracker", ["trackerId"]),
+
+  /**
+   * Soundboard sounds Otto has heard played in a server, by id: the server's
+   * own and Discord's built-in ones, with the name and emoji they had last.
+   * Names the per-sound breakdown on soundboard leaderboards.
+   */
+  soundboardSounds: defineTable({
+    guildId: v.string(),
+    soundId: v.string(),
+    name: v.string(),
+    /** A unicode emoji Discord shows with it. */
+    emoji: v.optional(v.string()),
+  }).index("by_guild_sound", ["guildId", "soundId"]),
+
+  /**
+   * The "Top sounds" side of a soundboard tracker's leaderboard: one row per
+   * (tracker, period, bucket, sound), counting its plays. `soundId` is the
+   * sound's id, or "other" for sounds Otto can't name (other servers').
+   */
+  trackerSoundTotals: defineTable({
+    guildId: v.string(),
+    trackerId: v.id("trackers"),
+    period: vPeriod,
+    bucket: v.string(),
+    soundId: v.string(),
+    count: v.number(),
+  })
+    .index("by_board", ["trackerId", "period", "bucket", "count"])
+    .index("by_board_sound", ["trackerId", "period", "bucket", "soundId"])
+    .index("by_tracker", ["trackerId"]),
+
+  /**
+   * Who played each sound on a soundboard tracker's board: one row per
+   * (tracker, period, bucket, sound, player), so "Top sounds" can name the
+   * people behind each sound without reading every play.
+   */
+  trackerSoundPlayers: defineTable({
+    guildId: v.string(),
+    trackerId: v.id("trackers"),
+    period: vPeriod,
+    bucket: v.string(),
+    soundId: v.string(),
+    userId: v.string(),
+    count: v.number(),
+  })
+    .index("by_sound", ["trackerId", "period", "bucket", "soundId", "count"])
+    .index("by_sound_user", ["trackerId", "period", "bucket", "soundId", "userId"])
     .index("by_tracker", ["trackerId"]),
 
   /**
