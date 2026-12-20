@@ -357,7 +357,7 @@ export function EmojiBreakdown({ emojis, counts }: { emojis: TrackerEmoji[]; cou
 
 /**
  * The sounds someone played most, as each sound's emoji (or its name without
- * one) and count. Sounds from other servers come last, as one "Other sounds".
+ * one) and count. Sounds from other servers come last, as one "Other servers' sounds".
  */
 function SoundBreakdown({ sounds }: { sounds: { id: string; name: string; emoji?: string; count: number }[] }) {
   if (sounds.length === 0) return null

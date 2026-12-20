@@ -62,7 +62,7 @@ async function fetchBuiltIn(client: Client) {
 /**
  * A played sound's name and emoji, when it's one of Discord's or this
  * server's. Undefined for sounds from other servers: they still count, as
- * "Other sounds", since Otto can't name them reliably.
+ * "Other servers' sounds", since Otto can't name them reliably.
  */
 async function nameSound(guild: Guild, soundId: string): Promise<NamedSound | undefined> {
   if (!builtIn || Date.now() - builtIn.at > 24 * HOUR) {

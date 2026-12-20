@@ -1359,7 +1359,7 @@ export const recordSound = botMutation({
     soundId: v.string(),
     /**
      * The sound's name and emoji, when it's this server's or one of Discord's.
-     * Missing for sounds from other servers: those count, as "Other sounds".
+     * Missing for sounds from other servers: those count, as "Other servers' sounds".
      */
     sound: v.optional(v.object({ name: v.string(), emoji: v.optional(v.string()) })),
     player: vProfile,

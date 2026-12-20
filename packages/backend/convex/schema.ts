@@ -588,7 +588,7 @@ export default defineSchema({
     soundId: v.optional(v.string()),
     /**
      * Soundboard events: the sound came from another server, so it can't be
-     * named reliably. It counts, and shows as "Other sounds" in breakdowns.
+     * named reliably. It counts, and shows as "Other servers' sounds" in breakdowns.
      */
     otherSound: v.optional(v.boolean()),
   })
