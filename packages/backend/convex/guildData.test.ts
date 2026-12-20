@@ -92,6 +92,16 @@ async function seedEverything(t: Backend, guildId: string) {
       emojis: [{ emoji: "🙌", count: 1 }],
       complete: true,
     });
+    await ctx.db.insert("trackerSoundTotals", { guildId, trackerId, period: "all", bucket: "all", soundId: "1", count: 1 });
+    await ctx.db.insert("trackerSoundPlayers", {
+      guildId,
+      trackerId,
+      period: "all",
+      bucket: "all",
+      soundId: "1",
+      userId: "u1",
+      count: 1,
+    });
     await ctx.db.insert("backfills", {
       guildId,
       trackerId,

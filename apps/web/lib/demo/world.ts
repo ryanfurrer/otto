@@ -247,6 +247,11 @@ function trackersFor(guildId: string): Tracker[] {
       allowSelf: false,
       pileOns: true,
     }),
+    tracker(5, "soundboard", "Soundboard", "🔊", {
+      description: "Who can't stop hitting the airhorn.",
+      kind: "soundboard",
+      voiceSeat: "busiest",
+    }),
   ]
 }
 

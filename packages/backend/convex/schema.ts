@@ -686,6 +686,41 @@ export default defineSchema({
   }).index("by_guild_sound", ["guildId", "soundId"]),
 
   /**
+   * The "Top sounds" side of a soundboard tracker's leaderboard: one row per
+   * (tracker, period, bucket, sound), counting its plays. `soundId` is the
+   * sound's id, or "other" for sounds Otto can't name (other servers').
+   */
+  trackerSoundTotals: defineTable({
+    guildId: v.string(),
+    trackerId: v.id("trackers"),
+    period: vPeriod,
+    bucket: v.string(),
+    soundId: v.string(),
+    count: v.number(),
+  })
+    .index("by_board", ["trackerId", "period", "bucket", "count"])
+    .index("by_board_sound", ["trackerId", "period", "bucket", "soundId"])
+    .index("by_tracker", ["trackerId"]),
+
+  /**
+   * Who played each sound on a soundboard tracker's board: one row per
+   * (tracker, period, bucket, sound, player), so "Top sounds" can name the
+   * people behind each sound without reading every play.
+   */
+  trackerSoundPlayers: defineTable({
+    guildId: v.string(),
+    trackerId: v.id("trackers"),
+    period: vPeriod,
+    bucket: v.string(),
+    soundId: v.string(),
+    userId: v.string(),
+    count: v.number(),
+  })
+    .index("by_sound", ["trackerId", "period", "bucket", "soundId", "count"])
+    .index("by_sound_user", ["trackerId", "period", "bucket", "soundId", "userId"])
+    .index("by_tracker", ["trackerId"]),
+
+  /**
    * The "Top reactors" side of a reaction tracker's leaderboard: one row per
    * (tracker, period, bucket, reactor), counting the reactions they gave. Same
    * shape as `trackerTotals`. Only kept while the tracker's `showTopReactors` is on.

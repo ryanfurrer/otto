@@ -411,11 +411,13 @@ export const GUILD_TABLES: Record<string, "erased" | { kept: string }> = {
   permissionCache: "erased",
   auditLog: "erased",
   trackers: "erased",
-  // The four below go with their tracker (trackers.purge).
+  // The six below go with their tracker (trackers.purge).
   trackerEvents: "erased",
   trackerTotals: "erased",
   trackerReactorTotals: "erased",
   trackerEmojiTotals: "erased",
+  trackerSoundTotals: "erased",
+  trackerSoundPlayers: "erased",
   backfills: "erased",
   streamSubscriptions: "erased",
   summaryUsage: "erased",

@@ -15,6 +15,7 @@ import { countsInChannel, MAX_FILTER_CHANNELS, type ChannelMode } from "./lib/ch
 import { audit } from "./lib/audit";
 import { noteLimitReached } from "./lib/noticeCenter";
 import { adjustRows, applyEmojiDeltas, boardEmojiTotals, eachEmoji, type EmojiDeltas, type SoundDeltas } from "./lib/boards";
+import { addSoundPlay } from "./lib/soundBoards";
 import { adjustReactorTotals, topReactorsCatchingUp, liveReactorRun, startTopReactors, stopTopReactors } from "./lib/topReactors";
 import { normalizeEmoji, parseEmoji, type ParsedEmoji } from "./lib/emoji";
 import { countReaction, vEmojiInfo } from "./lib/emojiStats";
@@ -1393,6 +1394,7 @@ export const recordSound = botMutation({
         ...(otherSound ? { otherSound } : {}),
       });
       await adjustTotals(ctx, tracker, args.player.userId, buckets, 1, {}, undefined, { [key]: 1 });
+      await addSoundPlay(ctx, tracker, args.player.userId, key, buckets);
       counted.push(tracker.name);
     }
     if (counted.length > 0) {
@@ -1431,8 +1433,17 @@ export const purge = internalMutation({
       .query("trackerEmojiTotals")
       .withIndex("by_board", (q) => q.eq("trackerId", trackerId))
       .take(PAGE);
-    for (const row of [...totals, ...reactorTotals, ...events, ...backfills, ...boards]) await ctx.db.delete(row._id);
-    if ([totals, reactorTotals, events, backfills, boards].some((rows) => rows.length === PAGE)) {
+    const soundTotals = await ctx.db
+      .query("trackerSoundTotals")
+      .withIndex("by_tracker", (q) => q.eq("trackerId", trackerId))
+      .take(PAGE);
+    const soundPlayers = await ctx.db
+      .query("trackerSoundPlayers")
+      .withIndex("by_tracker", (q) => q.eq("trackerId", trackerId))
+      .take(PAGE);
+    const all = [totals, reactorTotals, events, backfills, boards, soundTotals, soundPlayers];
+    for (const row of all.flat()) await ctx.db.delete(row._id);
+    if (all.some((rows) => rows.length === PAGE)) {
       await ctx.scheduler.runAfter(0, internal.trackers.purge, { trackerId });
     }
   },
@@ -1474,10 +1485,20 @@ export const rebuildTracker = internalMutation({
         .query("trackerEmojiTotals")
         .withIndex("by_board", (q) => q.eq("trackerId", trackerId))
         .take(PAGE);
-      for (const row of [...totals, ...boards]) await ctx.db.delete(row._id);
+      // "Top sounds" is counted again from the events too.
+      const soundTotals = await ctx.db
+        .query("trackerSoundTotals")
+        .withIndex("by_tracker", (q) => q.eq("trackerId", trackerId))
+        .take(PAGE);
+      const soundPlayers = await ctx.db
+        .query("trackerSoundPlayers")
+        .withIndex("by_tracker", (q) => q.eq("trackerId", trackerId))
+        .take(PAGE);
+      const cleared = [totals, boards, soundTotals, soundPlayers];
+      for (const row of cleared.flat()) await ctx.db.delete(row._id);
       await ctx.scheduler.runAfter(0, internal.trackers.rebuildTracker, {
         trackerId,
-        phase: totals.length === PAGE || boards.length === PAGE ? "clear" : "count",
+        phase: cleared.some((rows) => rows.length === PAGE) ? "clear" : "count",
         cursor: null,
       });
       return;
@@ -1496,6 +1517,7 @@ export const rebuildTracker = internalMutation({
       await ctx.db.patch(event._id, { buckets, ...(hasEmojis ? { emojis } : {}) });
       const sounds = isSound ? { [soundKey(event)]: 1 } : {};
       await adjustTotals(ctx, tracker, event.targetId, buckets, 1, eachEmoji(emojis, 1), boards, sounds);
+      if (isSound) await addSoundPlay(ctx, tracker, event.targetId, soundKey(event), buckets);
     }
     await flushBoardChanges(ctx, boards);
     if (!page.isDone) {

@@ -305,6 +305,97 @@ test("recounting a soundboard tracker keeps the sound breakdown", async () => {
   }
 });
 
+const topSounds = (t: Backend, guildId: string, period: "all" | "week" = "all") =>
+  t.query(api.leaderboards.get, { botSecret: SECRET, guildId, tracker: "dj", period, view: "sounds" });
+
+test("Top sounds ranks sounds by plays and names who played each one", async () => {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  await t.mutation(api.trackers.create, { guildId, bot: admin, kind: "soundboard", name: "DJ", voiceSeat: "busiest" });
+  for (const who of ["sam", "sam", "sam", "maya", "maya", "lee", "kai"]) await play(t, guildId, AIRHORN, who);
+  await play(t, guildId, BRUH, "maya");
+  await play(t, guildId, BRUH, "sam");
+  await play(t, guildId, ELSEWHERE, "lee");
+
+  const board = await topSounds(t, guildId);
+  expect(board.view).toBe("sounds");
+  expect(board.tracker.showTopSounds).toBe(true);
+  expect(board.entries).toEqual([]);
+  expect(board.sounds?.map((s) => [s.rank, s.name, s.count])).toEqual([
+    [1, "airhorn", 7],
+    [2, "bruh", 2],
+    [3, "Other sounds", 1],
+  ]);
+  expect(board.sounds?.[0].emoji).toBe("📯");
+  // Most plays first, and at most three people named (lee and kai tie for third).
+  const players = board.sounds![0].players;
+  expect(players.slice(0, 2).map((p) => [p.userId, p.count])).toEqual([
+    ["sam", 3],
+    ["maya", 2],
+  ]);
+  expect(players).toHaveLength(3);
+  expect(board.sounds?.[1].players.map((p) => p.userId).sort()).toEqual(["maya", "sam"]);
+});
+
+test("Top sounds counts each period, and leaves out people who hide themselves", async () => {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  await t.mutation(api.trackers.create, { guildId, bot: admin, kind: "soundboard", name: "DJ", voiceSeat: "busiest" });
+  await play(t, guildId, AIRHORN, "sam");
+  await play(t, guildId, AIRHORN, "maya");
+  await t.run((ctx) => ctx.db.insert("users", { discordId: "maya", name: "maya", username: "maya", avatarUrl: "", hideFromLeaderboards: true }));
+  for (const period of ["all", "week"] as const) {
+    const board = await topSounds(t, guildId, period);
+    expect(board.sounds?.[0].count).toBe(2);
+    expect(board.sounds?.[0].players.map((p) => p.userId)).toEqual(["sam"]);
+  }
+});
+
+test("Top sounds is only there for soundboard trackers, and a recount keeps it", async () => {
+  vi.useFakeTimers();
+  try {
+    const t = newBackend();
+    const guildId = await addGuild(t);
+    await t.mutation(api.trackers.create, { guildId, bot: admin, kind: "soundboard", name: "DJ", voiceSeat: "busiest" });
+    await t.mutation(api.trackers.create, { guildId, bot: admin, kind: "reaction", name: "Kudos", emoji: "🙌" });
+    await play(t, guildId, AIRHORN, "sam");
+    await play(t, guildId, AIRHORN, "maya");
+    await t.mutation(internal.trackers.rebuildGuild, { guildId });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const board = await topSounds(t, guildId);
+    expect(board.sounds?.map((s) => [s.name, s.count])).toEqual([["airhorn", 2]]);
+    expect(board.sounds?.[0].players).toHaveLength(2);
+
+    const other = await t.query(api.leaderboards.get, {
+      botSecret: SECRET,
+      guildId,
+      tracker: "kudos",
+      period: "all",
+      view: "sounds",
+    });
+    expect(other.view).toBe("top");
+    expect(other.sounds).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("deleting a soundboard tracker deletes its sound boards", async () => {
+  vi.useFakeTimers();
+  try {
+    const t = newBackend();
+    const guildId = await addGuild(t);
+    const board = await t.mutation(api.trackers.create, { guildId, bot: admin, kind: "soundboard", name: "DJ", voiceSeat: "busiest" });
+    await play(t, guildId, AIRHORN);
+    await t.mutation(api.trackers.remove, { guildId, bot: admin, trackerId: board._id });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await t.run((ctx) => ctx.db.query("trackerSoundTotals").collect())).toEqual([]);
+    expect(await t.run((ctx) => ctx.db.query("trackerSoundPlayers").collect())).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("Discord's sounds become picker entries, keeping unicode emoji only", () => {
   expect(toSound({ name: "airhorn", sound_id: 2, emoji_name: "📯" }, false)).toEqual({
     id: "2",

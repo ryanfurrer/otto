@@ -58,6 +58,7 @@ import type * as lib_ratings from "../lib/ratings.js";
 import type * as lib_reminderTime from "../lib/reminderTime.js";
 import type * as lib_replies from "../lib/replies.js";
 import type * as lib_schedule from "../lib/schedule.js";
+import type * as lib_soundBoards from "../lib/soundBoards.js";
 import type * as lib_streamTemplates from "../lib/streamTemplates.js";
 import type * as lib_streams from "../lib/streams.js";
 import type * as lib_summaryEmbed from "../lib/summaryEmbed.js";
@@ -143,6 +144,7 @@ declare const fullApi: ApiFromModules<{
   "lib/reminderTime": typeof lib_reminderTime;
   "lib/replies": typeof lib_replies;
   "lib/schedule": typeof lib_schedule;
+  "lib/soundBoards": typeof lib_soundBoards;
   "lib/streamTemplates": typeof lib_streamTemplates;
   "lib/streams": typeof lib_streams;
   "lib/summaryEmbed": typeof lib_summaryEmbed;

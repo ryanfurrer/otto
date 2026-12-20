@@ -12,11 +12,12 @@ import { emojiCounts, emojiTotalsLine } from "./emoji-counts";
 import { watchTrackers, type LiveTracker } from "./live";
 import { PERIOD_CHOICES, medal, trackerLabel, type PeriodValue } from "./shared";
 
-type View = "top" | "reactors";
+type View = "top" | "reactors" | "sounds";
 
 /**
  * One leaderboard command per enabled tracker: /kudos, /bans, ... Reaction
- * trackers that show top reactors get a `view` option too.
+ * trackers that show top reactors get a `view` option too, and so do soundboard
+ * trackers (top players, or the sounds played the most).
  */
 function leaderboardCommand(tracker: LiveTracker): SlashCommand {
   const data = new SlashCommandBuilder()
@@ -37,6 +38,14 @@ function leaderboardCommand(tracker: LiveTracker): SlashCommand {
         .addChoices({ name: "Top", value: "top" }, { name: "Top reactors", value: "reactors" }),
     );
   }
+  if (tracker.kind === "soundboard") {
+    data.addStringOption((o) =>
+      o
+        .setName("view")
+        .setDescription("Who plays the most, or which sounds are played the most (default: top players)")
+        .addChoices({ name: "Top players", value: "top" }, { name: "Top sounds", value: "sounds" }),
+    );
+  }
   return { data, execute: (interaction) => showLeaderboard(interaction, tracker) };
 }
 
@@ -52,10 +61,11 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
     view: (interaction.options.getString("view") ?? "top") as View,
   });
   const reactors = board.view === "reactors";
+  const sounds = board.view === "sounds";
   // Opens the web leaderboard on this same tracker, period and view.
   const url =
     `${env.dashboardUrl}/hub/${interaction.guildId}` +
-    `?tracker=${encodeURIComponent(board.tracker.key)}&period=${period}${reactors ? "&view=reactors" : ""}`;
+    `?tracker=${encodeURIComponent(board.tracker.key)}&period=${period}${reactors ? "&view=reactors" : sounds ? "&view=sounds" : ""}`;
 
   // Trackers that count more than one emoji show which, and each person's breakdown.
   const emojis = board.tracker.emojis;
@@ -75,12 +85,21 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
       const parts = !withBreakdown ? "" : "sounds" in e ? bySound(e.sounds) : emojiCounts(emojis, e.emojis);
       return parts ? `${line}\n-# ${parts}` : line;
     });
+  // Top sounds: each sound's plays, and the people who played it the most.
+  const soundRows = (withPlayers: boolean) =>
+    (board.sounds ?? []).map((s) => {
+      const line = `${medal(s.rank)} ${s.emoji ? `${s.emoji} ` : ""}${s.name} (**${s.count}**)`;
+      const who = s.players.map((p) => `<@${p.userId}> ${p.count}`).join("  ");
+      return withPlayers && who ? `${line}\n-# ${who}` : line;
+    });
   // Lots of server emoji or long sound names could pass Discord's 4096-character limit: drop the breakdowns then.
-  let lines = rows(breakdown || tracker.kind === "soundboard");
-  if (lines.join("\n").length > 3500) lines = rows(false);
+  let lines = sounds ? soundRows(true) : rows(breakdown || tracker.kind === "soundboard");
+  if (lines.join("\n").length > 3500) lines = sounds ? soundRows(false) : rows(false);
   if (lines.length === 0) {
     lines.push(
-      reactors
+      sounds
+        ? "No sounds yet. Play a soundboard sound in voice to get started!"
+        : reactors
         ? `Nobody has reacted with ${board.tracker.emojiDisplay} yet.`
         : tracker.kind === "phrase"
           ? tracker.pattern
@@ -103,11 +122,12 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
     .setDescription(
       [
         ...(reactors ? ["-# Top reactors: who reacted the most"] : []),
+        ...(sounds ? ["-# Top sounds: the sounds played the most, and who played them"] : []),
         ...(board.catchingUp ? ["-# Still counting reactions from before this was turned on."] : []),
         ...(board.tracker.description ? [`-# ${board.tracker.description}`] : []),
         ...(breakdown ? [`-# Counts ${emojis.map((e) => e.emojiDisplay).join(" ")}`] : []),
         ...(totals ? [totals] : []),
-        ...(reactors || board.tracker.description || breakdown ? [""] : []),
+        ...(reactors || sounds || board.tracker.description || breakdown ? [""] : []),
         ...lines,
       ].join("\n"),
     )
