@@ -257,7 +257,7 @@ test("soundboard leaderboards break each person's plays down by sound", async ()
     { id: AIRHORN, name: "airhorn", emoji: "📯", count: 3 },
     { id: BRUH, name: "bruh", emoji: "😐", count: 1 },
     { id: QUACK, name: "quack", count: 1 },
-    { id: "other", name: "Other servers' sounds", count: 2 },
+    { id: "other", name: "Sounds from other servers", count: 2 },
   ]);
   expect(soundsOf(board.entries[1])).toEqual([{ id: BRUH, name: "bruh", emoji: "😐", count: 1 }]);
   // Renamed sounds show their newest name.
@@ -324,7 +324,7 @@ test("Top sounds ranks sounds by plays and names who played each one", async () 
   expect(board.sounds?.map((s) => [s.rank, s.name, s.count])).toEqual([
     [1, "airhorn", 7],
     [2, "bruh", 2],
-    [3, "Other servers' sounds", 1],
+    [3, "Sounds from other servers", 1],
   ]);
   expect(board.sounds?.[0].emoji).toBe("📯");
   // Most plays first, and at most three people named (lee and kai tie for third).

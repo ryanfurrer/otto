@@ -66,7 +66,7 @@ const DEMO_SOUNDS = [
   { id: "1000000000000000702", name: "sad trombone", emoji: "🎺", share: 0.22 },
   { id: "1", name: "quack", emoji: "🦆", share: 0.17 },
   { id: "1000000000000000703", name: "rimshot", emoji: undefined, share: 0.11 },
-  { id: "other", name: "Other servers' sounds", emoji: undefined, share: 0.08 },
+  { id: "other", name: "Sounds from other servers", emoji: undefined, share: 0.08 },
 ]
 
 function bucketOf(world: DemoWorld, g: DemoGuild, period: Period, date?: string) {

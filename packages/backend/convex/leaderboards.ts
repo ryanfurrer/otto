@@ -182,7 +182,7 @@ async function rankedEntries(
   });
 }
 
-/** Most sounds shown under each person. Sounds from other servers come after, as one "Other servers' sounds". */
+/** Most sounds shown under each person. Sounds from other servers come after, as one "Sounds from other servers". */
 export const SOUNDS_SHOWN = 5;
 
 export type SoundCount = { id: string; name: string; emoji?: string; count: number };
@@ -203,7 +203,7 @@ async function soundNames(ctx: QueryCtx, tracker: Doc<"trackers">) {
 }
 
 /**
- * Someone's sounds, most played first, then "Other servers' sounds" for ones from other
+ * Someone's sounds, most played first, then "Sounds from other servers" for ones from other
  * servers (and any Otto can't name). At most SOUNDS_SHOWN named ones.
  */
 export function namedSounds(
@@ -219,13 +219,13 @@ export function namedSounds(
   }
   named.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   const shown = named.slice(0, SOUNDS_SHOWN);
-  return other > 0 ? [...shown, { id: OTHER_SOUNDS, name: "Other servers' sounds", count: other }] : shown;
+  return other > 0 ? [...shown, { id: OTHER_SOUNDS, name: "Sounds from other servers", count: other }] : shown;
 }
 
 /**
  * The sounds played the most on one board, with shared ranks for ties and the
  * people who played each one the most. Sounds Otto can't name (other servers')
- * are one "Other servers' sounds" row.
+ * are one "Sounds from other servers" row.
  */
 async function soundRanking(
   ctx: QueryCtx,
@@ -248,7 +248,7 @@ async function soundRanking(
     return {
       rank,
       id: row.soundId,
-      name: row.soundId === OTHER_SOUNDS ? "Other servers' sounds" : (known?.name ?? "Unknown sound"),
+      name: row.soundId === OTHER_SOUNDS ? "Sounds from other servers" : (known?.name ?? "Unknown sound"),
       emoji: known?.emoji,
       count: row.count,
       /** Who played it the most, most first. */
