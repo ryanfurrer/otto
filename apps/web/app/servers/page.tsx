@@ -42,6 +42,7 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { useIsMobile } from "@/hooks/use-mobile"
+import { track } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
 import { useLastPlace } from "@/lib/last-place"
 import { DISCORD_CALLBACK_PATH, serverListUrl } from "@/lib/site"
@@ -319,6 +320,7 @@ function AddOttoPanel() {
       const state = crypto.randomUUID().replaceAll("-", "")
       const redirectUri = `${window.location.origin}${DISCORD_CALLBACK_PATH}`
       await begin({ state, redirectUri })
+      track("server_list_shared")
       const url = serverListUrl(state, redirectUri)
       if (url) window.location.href = url
     } catch {

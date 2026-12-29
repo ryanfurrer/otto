@@ -29,6 +29,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
+import { track } from "@/lib/analytics"
 
 const TITLES: Record<string, string> = {
   "/staff": "Home",
@@ -163,7 +164,7 @@ function StaffSignIn() {
             event.preventDefault()
             setError(null)
             const result = await signIn({ username: email.trim().toLowerCase(), password })
-            if (result.status === "complete") return
+            if (result.status === "complete") return track("sign_in_completed", { method: "password" })
             const userError = result.userError
             setError(signInError(userError.error, "retryAfterMs" in userError ? userError.retryAfterMs : undefined))
           }}

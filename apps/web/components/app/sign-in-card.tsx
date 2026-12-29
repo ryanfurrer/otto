@@ -10,6 +10,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
+import { track } from "@/lib/analytics"
 
 function flowErrorMessage(error: NonNullable<ReturnType<typeof useOauth>["flowError"]>) {
   switch (error.error) {
@@ -55,6 +56,7 @@ export function SignInCard({ title = "Sign in", description }: { title?: string;
           onClick={async () => {
             setStartError(null)
             setPending(true)
+            track("sign_in_started", { from: "card" })
             const result = await signIn()
             if (result.status === "redirect") return
             console.error("Discord sign-in failed to start", result.userError)

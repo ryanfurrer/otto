@@ -70,6 +70,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
+import { track } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
 import { useControlledOpen } from "@/lib/use-controlled-open"
 import { cn } from "@/lib/utils"
@@ -280,6 +281,7 @@ function ReplyRow({ reply }: { reply: Reply }) {
   const toggle = async (enabled: boolean) => {
     try {
       await setEnabled({ guildId, replyId: reply._id, enabled })
+      track("saved_reply_toggled", { on: enabled })
     } catch (error) {
       toast.add({ title: "Couldn't update", description: errorMessage(error), type: "error" })
     }
@@ -378,6 +380,7 @@ function SuggestPhrases({
             reply: draft.reply,
             current: draft.triggers,
           })
+          track("saved_reply_triggers_suggested", { suggested: phrases.length })
           if (phrases.length === 0) toast.add({ title: "No new phrases to suggest", type: "info" })
           onSuggested(phrases)
         } catch (error) {
@@ -641,6 +644,7 @@ function ReplyDialog({
         // Back to everyone: the server drops the member settings.
         ...(forMembers ? { members, chance, cooldownMinutes } : { members: [] }),
       })
+      track(reply ? "saved_reply_edited" : "saved_reply_created", { triggers: triggers.length })
       toast.add({ title: reply ? "Saved" : "Reply added", type: "success" })
       setOpen(false)
     } catch (error) {
@@ -887,6 +891,7 @@ function RemoveReply({
             onClick={async () => {
               try {
                 await remove({ guildId, replyId: reply._id })
+                track("saved_reply_deleted")
                 toast.add({ title: `Deleted ${reply.name}`, type: "success" })
               } catch (error) {
                 toast.add({ title: "Couldn't delete", description: errorMessage(error), type: "error" })

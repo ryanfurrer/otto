@@ -19,6 +19,8 @@ type CopyToast = {
   description?: string
   /** Default: "Couldn't copy". */
   failTitle?: string
+  /** Runs once the clipboard write has succeeded. */
+  onCopied?: () => void
 }
 
 async function pngBlob(src: string) {
@@ -46,6 +48,7 @@ export function useCopy() {
           ? navigator.clipboard.writeText(content)
           : navigator.clipboard.write([new ClipboardItem({ "image/png": pngBlob(content.image) })])
       await write
+      message.onCopied?.()
       toast.add({ title: message.title, description: message.description, type: "success" })
       setCopied(true)
       clearTimeout(reset.current)

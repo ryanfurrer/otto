@@ -5,11 +5,13 @@ import { ConvexReactClient } from "convex/react"
 import { ConvexAuthProvider } from "@convex-dev/auth/react"
 import { api } from "@repo/backend/convex/_generated/api"
 
+import { Analytics } from "@/components/analytics"
 import { SubmitShortcut } from "@/components/submit-shortcut"
 import { ThemeProvider } from "@/components/theme-provider"
 import { ThemeSync } from "@/components/theme-sync"
 import { Toaster } from "@/components/ui/toast"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { ANALYTICS_ENABLED } from "@/lib/analytics"
 
 // Demo mode (screenshots and design review) swaps in a client that answers from fixtures.
 // It is off unless NEXT_PUBLIC_DEMO_MODE=1, and refused in production. See lib/demo/guard.ts.
@@ -46,6 +48,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
         <TooltipProvider>
           <Toaster>{children}</Toaster>
           <SubmitShortcut />
+          {ANALYTICS_ENABLED && <Analytics />}
         </TooltipProvider>
       </ThemeProvider>
     </ConvexAuthProvider>

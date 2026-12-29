@@ -11,6 +11,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel, FieldSeparator } from 
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
+import { track } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
 
 /**
@@ -54,7 +55,8 @@ export function StaffSetUpCard({
           try {
             const result = await setUp({ email, password, code: needsCode ? code : undefined })
             if (!result.ok) setError(result.message)
-            else if (change) {
+            else track("staff_sign_in_saved", { change: !!change })
+            if (result.ok && change) {
               setPassword("")
               toast.add({ title: "Sign-in saved", type: "success" })
             }

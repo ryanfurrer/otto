@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 
 import { ContactEmail, Lead, LegalLink, LegalList, LegalPage, LegalSection } from "@/components/app/legal-page"
+import { ANALYTICS_ENABLED } from "@/lib/analytics/config"
 import { SITE } from "@/lib/site"
 
 export const metadata: Metadata = {
@@ -33,7 +34,7 @@ export default function PrivacyPage() {
     <LegalPage
       title="Privacy Policy"
       intro={`What ${SITE.name} collects when it's in your Discord server or you use this website, why, and how to have it deleted. ${SITE.name} is run by Ryan Furrer, and keeps as little as it can.`}
-      updated="December 18, 2026"
+      updated="December 29, 2026"
       sections={SECTIONS}
     >
       <LegalSection id="short-version" title="The short version">
@@ -253,6 +254,12 @@ export default function PrivacyPage() {
             <Lead>Anthropic.</Lead>
             Runs Claude, for the AI features above.
           </li>
+          {ANALYTICS_ENABLED && (
+            <li>
+              <Lead>PostHog.</Lead>
+              Counts how the website and the bot&apos;s commands are used, as described under Analytics.
+            </li>
+          )}
           <li>
             <Lead>Linear.</Lead>
             Where feedback is filed as issues for the people who make {SITE.name}.
@@ -327,11 +334,43 @@ export default function PrivacyPage() {
 
       {/* Analytics on the website lands with PostHog (PR #55). Update this section when it does. */}
       <LegalSection id="analytics" title="Analytics">
-        <p>
-          This website doesn&apos;t use analytics or tracking cookies today. If that changes, we&apos;ll say what we
-          count here first.
-        </p>
-        <p>The only cookies and browser storage it uses keep you signed in and remember choices like your theme.</p>
+        {ANALYTICS_ENABLED ? (
+          <>
+            <p>
+              To see what to improve, this website counts how it&apos;s used, with PostHog set up so nobody is
+              identified.
+            </p>
+            <LegalList>
+              <li>
+                <Lead>Page views.</Lead>
+                Pages are counted by type, like a server&apos;s trackers page, never by which server.
+              </li>
+              <li>
+                <Lead>Feature use.</Lead>
+                When someone creates a tracker, turns a setting on or copies a Server Hub link, we count that it
+                happened. Not what it was called or who did it.
+              </li>
+              <li>
+                <Lead>Bot command totals.</Lead>
+                How often each command is used. Not which server, channel or person used it.
+              </li>
+            </LegalList>
+            <p>
+              There are no cookies and nothing is stored in your browser for this. We never send names, Discord
+              usernames, emails or server names, and we don&apos;t record your screen, your clicks or what you type. If
+              your browser sends Do Not Track or Global Privacy Control, the website doesn&apos;t load analytics at all.
+            </p>
+            <p>The only cookies and browser storage it uses keep you signed in and remember choices like your theme.</p>
+          </>
+        ) : (
+          <>
+            <p>
+              This website doesn&apos;t use analytics or tracking cookies today. If that changes, we&apos;ll say what we
+              count here first.
+            </p>
+            <p>The only cookies and browser storage it uses keep you signed in and remember choices like your theme.</p>
+          </>
+        )}
       </LegalSection>
 
       <LegalSection id="children" title="Children">

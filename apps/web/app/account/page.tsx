@@ -30,6 +30,7 @@ import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "@/components/ui/toast"
+import { trackSettings } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
 import { cn } from "@/lib/utils"
 import { useScrollToHash } from "@/lib/use-scroll-to-hash"
@@ -58,6 +59,7 @@ export default function AccountSettingsPage() {
   const save = async (changes: Parameters<typeof update>[0], message: string) => {
     try {
       await update(changes)
+      trackSettings("account", changes)
       toast.add({ title: message, type: "success" })
     } catch (error) {
       toast.add({ title: "Couldn't save", description: errorMessage(error), type: "error" })
