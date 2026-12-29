@@ -106,7 +106,7 @@ export function ScheduleFields({ value, onChange }: { value: ScheduleForm; onCha
         <FieldDescription>
           {limits?.postChannels != null &&
             `Up to ${limits.postChannels} ${limits.postChannels === 1 ? "channel" : "channels"}. `}
-          {channelNeedsText("summaries")}
+          Leave it empty to post in the channel being summarized. {channelNeedsText("summaries")}
         </FieldDescription>
       </Field>
       <Field>
