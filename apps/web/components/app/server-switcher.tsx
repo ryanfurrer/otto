@@ -153,7 +153,7 @@ export function ServerSwitcher({
       <ComboboxPrimitive.Trigger
         render={<SidebarMenuButton size="lg" />}
         className="data-popup-open:bg-sidebar-accent"
-        aria-label="Switch server"
+        aria-label={current ? `Switch server (current: ${current.name})` : "Switch server"}
       >
         {trigger}
         <Icon icon={UnfoldMoreIcon} className="ms-auto text-muted-foreground" />
@@ -216,7 +216,7 @@ function HubLink({ guildId, name }: { guildId: string; name: string }) {
     <Link
       href={hubHref(guildId)}
       target={newTab ? "_blank" : undefined}
-      aria-label={`${name} Server Hub${newTab ? " (opens in a new tab)" : ""}`}
+      aria-label={`Open ${name}'s Server Hub${newTab ? " (opens in a new tab)" : ""}`}
       onClick={stop}
       onPointerDown={stop}
       onPointerUp={stop}

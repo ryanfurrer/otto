@@ -24,10 +24,10 @@ type Item = Queue["items"][number]
 
 /** What each way of closing an answer means. All three delete its text. */
 const OUTCOMES: { outcome: ReviewOutcome; label: string; help: string; done: string }[] = [
-  { outcome: "fixPrompt", label: "Fix prompt", help: "the prompt needs work", done: "Marked as needing a prompt fix" },
+  { outcome: "fixPrompt", label: "Needs prompt fix", help: "the prompt needs work", done: "Marked as needing a prompt fix" },
   {
     outcome: "savedReply",
-    label: "Add saved reply",
+    label: "Needs saved reply",
     help: "a saved reply should answer this",
     done: "Marked as needing a saved reply",
   },
@@ -48,10 +48,11 @@ export function NotUsefulQueue() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Not-useful answers to review</CardTitle>
+        <CardTitle>AI answers to review</CardTitle>
         <CardDescription className="text-pretty">
           AI answers members marked 👎 in servers with rating on. Otto keeps the question (names and mentions removed) and
-          the answer for {queue.keptDays} days, or until you review it. What members are told is in the{" "}
+          the answer for {queue.keptDays} days, or until you review it. Choosing an outcome deletes the text at once. What
+          members are told is in the{" "}
           <Link href="/privacy#ai" className={TEXT_LINK}>
             Privacy Policy
           </Link>
@@ -74,7 +75,7 @@ export function NotUsefulQueue() {
           <p className="text-xs text-muted-foreground">More are waiting. They show up as you review these.</p>
         )}
         <p className="text-xs text-muted-foreground text-pretty">
-          {OUTCOMES.map((o) => `${o.label}: ${o.help}`).join(", ")}. Each deletes the text, and only a count is kept.
+          {OUTCOMES.map((o) => `${o.label}: ${o.help}`).join(", ")}. Only a count is kept.
           {reviewed + outcomes.expired > 0 &&
             ` Last 30 days: ${outcomes.fixPrompt} to fix, ${outcomes.savedReply} for saved replies, ${outcomes.ignore} ignored, ${outcomes.expired} deleted unreviewed.`}
         </p>
@@ -135,18 +136,18 @@ function QueueItem({ item }: { item: Item }) {
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label="Open in Discord"
+                  aria-label="Open this answer in Discord"
                   render={<a href={item.url} target="_blank" rel="noreferrer" />}
                 />
               }
             >
               <Icon icon={LinkSquare02Icon} />
             </TooltipTrigger>
-            <TooltipContent>Open in Discord</TooltipContent>
+            <TooltipContent>Open this answer in Discord</TooltipContent>
           </Tooltip>
         )}
         <span className="ms-auto text-xs text-muted-foreground" title={fullTime.format(item.deleteAt)}>
-          Deleted {timeAgo(item.deleteAt)}
+          Deletes {timeAgo(item.deleteAt)}
         </span>
       </div>
     </li>

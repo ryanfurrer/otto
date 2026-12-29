@@ -59,12 +59,12 @@ function describePrefs(prefs: Prefs, changed: boolean) {
     changed ? "**Saved your reminder settings**" : "**Your reminder settings**",
     `Where they go off: ${prefs.deliver === "dm" ? "by DM" : "in the channel you set them in"}`,
     `Who sees Otto's reply when you set one: ${prefs.confirm === "me" ? "only you" : "everyone in the channel"}`,
-    `Hide the note when it goes off (channel reminders only): ${
+    `Hide your note in channel reminders: ${
       prefs.confirm === "everyone"
-        ? "off while Otto's reply is for everyone, since it already shows your note"
+        ? "no, because Otto's reply is for everyone and already shows it"
         : prefs.private
-          ? "on, so Otto only pings you"
-          : "off"
+          ? "yes, so Otto only pings you"
+          : "no"
     }`,
     `-# Change them with \`/remind settings\`, or on the [dashboard](<${env.dashboardUrl}/account#reminders>). "@Otto remind me" always replies for everyone.`,
   ].join("\n");
@@ -98,7 +98,7 @@ const remind: SlashCommand = {
         .addStringOption((o) =>
           o
             .setName("reply")
-            .setDescription("Who sees Otto's reply. Everyone also shows your note when it goes off (default: your setting)")
+            .setDescription("Who sees Otto's reply. If everyone, your note also shows when it goes off (default: your setting)")
             .addChoices(...CONFIRM_CHOICES),
         ),
     )
@@ -113,7 +113,7 @@ const remind: SlashCommand = {
         .addStringOption((o) =>
           o
             .setName("reply")
-            .setDescription("Who sees Otto's reply when you set one. Everyone also shows your note when it goes off")
+            .setDescription("Who sees Otto's reply. If everyone, your note also shows when the reminder goes off.")
             .addChoices(...CONFIRM_CHOICES),
         )
         .addBooleanOption((o) =>
@@ -127,7 +127,7 @@ const remind: SlashCommand = {
         .setName("cancel")
         .setDescription("Cancel a reminder.")
         .addStringOption((o) =>
-          o.setName("reminder").setDescription("Which one").setRequired(true).setAutocomplete(true),
+          o.setName("reminder").setDescription("The reminder").setRequired(true).setAutocomplete(true),
         ),
     ),
 

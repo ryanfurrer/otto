@@ -43,7 +43,6 @@ import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -88,7 +87,7 @@ export default function StreamsPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <p className="max-w-prose text-sm text-muted-foreground">
           Post an alert when a Twitch or YouTube channel goes live. Twitch alerts arrive within seconds. YouTube alerts
-          usually take a minute or two, and at most about five.
+          usually take a minute or two.
         </p>
         <StreamDialog
           open={newOpen}
@@ -116,8 +115,8 @@ export default function StreamsPage() {
             <EmptyMedia variant="icon">
               <Icon icon={LiveStreaming01Icon} />
             </EmptyMedia>
-            <EmptyTitle>No live alerts</EmptyTitle>
-            <EmptyDescription>Add a Twitch or YouTube channel to get notified when it goes live.</EmptyDescription>
+            <EmptyTitle>No live alerts yet</EmptyTitle>
+            <EmptyDescription>Add a Twitch or YouTube channel and Otto posts in Discord when it goes live.</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             <StreamDialog trigger={<Button>New live alert</Button>} />
@@ -255,7 +254,18 @@ function StreamDialog({
           template: template || undefined,
         })
         track("live_alert_added", { platform: result.platform, ping_roles: pingRoleIds.length })
-        toast.add({ title: `Following ${result.displayName} on ${PLATFORM_NAMES[result.platform]}`, type: "success" })
+        if (result.alreadyFollowing) {
+          toast.add({
+            title: `Updated ${result.displayName}`,
+            description: "Already following it, so its channel, pings and message were replaced.",
+            type: "success",
+          })
+        } else {
+          toast.add({
+            title: `Following ${result.displayName} on ${PLATFORM_NAMES[result.platform]}`,
+            type: "success",
+          })
+        }
       }
       setOpen(false)
     } catch (error) {
@@ -272,7 +282,6 @@ function StreamDialog({
         <form onSubmit={submit} className="flex flex-col gap-6">
           <DialogHeader>
             <DialogTitle>{subscription ? `Edit ${subscription.source?.displayName}` : "New live alert"}</DialogTitle>
-            <DialogDescription>An alert is posted each time the channel goes live.</DialogDescription>
           </DialogHeader>
           <FieldGroup>
             <LiveAlertFields
@@ -332,7 +341,8 @@ function RemoveStream({
         <AlertDialogHeader>
           <AlertDialogTitle>Remove {name}?</AlertDialogTitle>
           <AlertDialogDescription>
-            Otto stops posting when {name} goes live. You can add the channel again at any time.
+            Otto stops posting when {name} goes live. Its channel, pings and message aren&apos;t kept if you add it
+            again.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

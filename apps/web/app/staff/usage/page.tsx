@@ -7,6 +7,7 @@ import type { FunctionReturnType } from "convex/server"
 import { api } from "@repo/backend/convex/_generated/api"
 
 import { TEXT_LINK } from "@/components/app/links"
+import { useStaffRole } from "@/components/app/staff-role"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Icon } from "@/components/ui/icon"
@@ -45,6 +46,12 @@ function labelOf(feature: string) {
 }
 
 const number = new Intl.NumberFormat()
+const dayName = new Intl.DateTimeFormat(undefined, {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+})
 
 /** How much each command and feature is used, across every server. Counts only, never who. */
 export default function UsagePage() {
@@ -154,7 +161,7 @@ function Daily({ daily, days, name }: { daily: number[]; days: string[]; name: s
   return (
     <div className="flex h-6 items-end gap-px" role="img" aria-label={`${name}, each of the last 30 days`}>
       {daily.map((count, i) => (
-        <div key={days[i]} title={`${days[i]}: ${number.format(count)}`} className="flex h-full flex-1 items-end">
+        <div key={days[i]} title={`${dayName.format(new Date(days[i]))}: ${number.format(count)}`} className="flex h-full flex-1 items-end">
           <div
             className="w-full rounded-t-[2px] bg-primary/70 hover:bg-primary"
             style={{
@@ -191,6 +198,7 @@ function monthName(month: string) {
 
 /** What Otto paid for AI this month, against the budget, by feature and model. */
 function AiSpendCard({ spend }: { spend: AiSpend }) {
+  const { role } = useStaffRole()
   const share = spend.budget ? spend.total / spend.budget : null
   return (
     <Card>
@@ -212,10 +220,15 @@ function AiSpendCard({ spend }: { spend: AiSpend }) {
             ) : (
               <>
                 {" "}
-                with no budget.{" "}
-                <Link href="/staff/limits" className={TEXT_LINK}>
-                  Set one
-                </Link>
+                with no budget.
+                {role === "owner" && (
+                  <>
+                    {" "}
+                    <Link href="/staff/limits" className={TEXT_LINK}>
+                      Set one
+                    </Link>
+                  </>
+                )}
               </>
             )}
           </p>

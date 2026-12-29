@@ -77,7 +77,7 @@ export function CopyLeaderboardLink({
           <Button
             variant="ghost"
             size={size === "sm" ? "icon-sm" : "icon"}
-            aria-label={hint}
+            aria-label="Copy the Server Hub link"
             disabled={!shareable}
             onClick={copy}
           >

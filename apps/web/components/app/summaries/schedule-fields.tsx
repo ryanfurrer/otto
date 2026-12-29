@@ -11,6 +11,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { cn } from "@/lib/utils"
 
 /** A scheduled summary's form, as the New summary dialog and Ask Otto's draft fill it in. */
 export type ScheduleForm = {
@@ -48,6 +49,7 @@ const DAY_ITEMS = WEEKDAYS.map((label, value) => ({ label, value }))
 export function ScheduleFields({ value, onChange }: { value: ScheduleForm; onChange: (value: ScheduleForm) => void }) {
   const { guildId } = useGuild()
   const limits = useQuery(api.guilds.listLimits, { guildId })
+  const settings = useQuery(api.guilds.getSettings, { guildId })
   const validMin = validMinMessages(value)
   return (
     <FieldGroup>
@@ -88,6 +90,7 @@ export function ScheduleFields({ value, onChange }: { value: ScheduleForm; onCha
             value={value.hour}
             onChange={(hour) => onChange({ ...value, hour })}
           />
+          {settings && <FieldDescription>Server timezone: {settings.timezone}</FieldDescription>}
         </Field>
       </div>
       <Field>
@@ -121,7 +124,11 @@ export function ScheduleFields({ value, onChange }: { value: ScheduleForm; onCha
           />
           <span className="text-sm text-muted-foreground">new messages</span>
         </div>
-        <FieldDescription>Skipped messages are included in the next summary.</FieldDescription>
+        <FieldDescription className={cn(!validMin && "text-destructive")}>
+          {validMin
+            ? "When it's quieter than that, Otto doesn't post and counts those messages in the next one."
+            : "Enter a whole number from 1 to 500."}
+        </FieldDescription>
       </Field>
     </FieldGroup>
   )

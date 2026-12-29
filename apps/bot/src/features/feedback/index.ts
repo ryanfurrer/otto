@@ -20,19 +20,18 @@ import { authorName } from "../../core/members";
 import type { Feature, MentionCommand, MessageMenuCommand, SlashCommand } from "../../core/types";
 import { command } from "../help";
 import { ADDED_TO_EXISTING, followFiling } from "./follow";
-import { FEEDBACK_PATTERN, IDEA_VS_IMPROVEMENT, kindOf, SUGGESTION_PATTERN, guessKind, type Kind } from "./intent";
+import { FEEDBACK_PATTERN, kindOf, SUGGESTION_PATTERN, guessKind, type Kind } from "./intent";
 import { offerFeedback } from "./offer";
 import { addedText, contextBefore, quotedText, sendFromMessage, sentText } from "./send";
 
 const NOTICE =
   "This goes to the people who make Otto, with your Discord name and this server's name. " +
-  "Please don't include anything private.";
+  "Leave out anything private.";
 const THANKS = "Thanks! Your feedback is on its way to the people who make Otto.";
 
 function kindPicker(defaultKind: Kind) {
   return new LabelBuilder()
     .setLabel("What is it?")
-    .setDescription(IDEA_VS_IMPROVEMENT)
     .setStringSelectMenuComponent(
       new StringSelectMenuBuilder().setCustomId("kind").addOptions(
         {
@@ -144,8 +143,8 @@ function waysToSend(message: Message<true>) {
     "- Say it here, like `@Otto bug: what went wrong`, `@Otto idea: something new` or `@Otto improvement: what could be better`.",
     "- Reply to a message with `@Otto this is a bug` to send that message along.",
     `- Use ${command(message.guild, "feedback")} to fill in a form only you can see.`,
-    "- Right-click any message, then **Apps → Send as feedback to Otto**.",
-    `- Or pick **Send feedback** in your account menu on the [dashboard ↗](${env.dashboardUrl}).`,
+    "- Right-click or long-press any message, open Apps, and pick **Send as feedback to Otto**.",
+    `- Or pick **Send feedback** in your account menu on the [dashboard](${env.dashboardUrl}).`,
   ].join("\n");
 }
 

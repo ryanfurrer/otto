@@ -112,11 +112,11 @@ export default function GuildLayout({ children }: { children: React.ReactNode })
         <title>Server dashboard</title>
         <Empty>
           <EmptyHeader>
-            <EmptyTitle>No access</EmptyTitle>
+            <EmptyTitle>{"error" in access ? "Couldn't open this server" : "No access"}</EmptyTitle>
             <EmptyDescription>
               {"error" in access
                 ? access.error
-                : "Only the server owner, members with Manage Server, and bot manager roles can manage the bot here."}
+                : "You need Manage Server, Administrator or a bot manager role to manage Otto here. Ask the server owner or an admin."}
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>

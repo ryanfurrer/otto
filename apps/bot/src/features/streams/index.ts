@@ -51,12 +51,12 @@ const streams: SlashCommand = {
     .addSubcommand((s) =>
       s
         .setName("remove")
-        .setDescription("Stop alerts for a channel.")
+        .setDescription("Remove a streamer's live alerts.")
         .addStringOption((o) =>
-          o.setName("streamer").setDescription("Which one").setRequired(true).setAutocomplete(true),
+          o.setName("streamer").setDescription("The streamer").setRequired(true).setAutocomplete(true),
         ),
     )
-    .addSubcommand((s) => s.setName("list").setDescription("List followed channels.")),
+    .addSubcommand((s) => s.setName("list").setDescription("List streamers with live alerts.")),
 
   async autocomplete(interaction) {
     const typed = interaction.options.getFocused().toLowerCase();
@@ -103,9 +103,9 @@ const streams: SlashCommand = {
             if (postsHere && missing.length === 0) {
               channel = fallback;
             } else if (missing.length > 0) {
-              note = ` ${cantPostInText(`<#${fallback.id}>`, missing)} That's the default live alert channel, so I used this one.`;
+              note = ` The default live alert channel is <#${fallback.id}>, so Otto used this channel instead. ${cantPostInText(`<#${fallback.id}>`, missing)}`;
             } else {
-              note = ` I can't post in <#${fallback.id}>, the default live alert channel, so I used this one.`;
+              note = ` Otto can't post in <#${fallback.id}>, the default live alert channel, so it used this channel instead.`;
             }
           }
         }
@@ -125,7 +125,7 @@ const streams: SlashCommand = {
           template: interaction.options.getString("message") ?? undefined,
         });
         return interaction.editReply(
-          `${result.alreadyFollowing ? "Updated" : "Following"} **${result.displayName}** on ${PLATFORM_NAMES[result.platform]}: alerts go to <#${channel.id}>` +
+          `${result.alreadyFollowing ? "Updated" : "Added"} **${result.displayName}** on ${PLATFORM_NAMES[result.platform]}: alerts go to <#${channel.id}>` +
             (pingRoleIds.length ? `, pinging ${mentions(pingRoleIds, interaction.guildId)}` : "") +
             "." +
             note,
@@ -137,7 +137,7 @@ const streams: SlashCommand = {
         if (!sub) throw new UserError(`This server isn't following "${login.replace(/^(twitch|youtube):/, "")}".`);
         await convex().mutation(api.streams.remove, { ...base, subscriptionId: sub._id });
         return interaction.reply({
-          content: `Stopped alerts for **${sub.source?.displayName ?? login}**.`,
+          content: `Removed **${sub.source?.displayName ?? login}** from live alerts.`,
           flags: MessageFlags.Ephemeral,
         });
       }
@@ -145,11 +145,11 @@ const streams: SlashCommand = {
         const subs = await convex().query(api.streams.list, base);
         const lines = subs.map(
           (s) =>
-            `${s.source?.isLive ? "🔴" : "⚫"} [${s.source?.displayName}](<${s.source?.isLive ? s.source.liveUrl : s.source?.url}>) (${s.source ? PLATFORM_NAMES[s.source.platform] : "?"}) → <#${s.channelId}>` +
+            `${s.source?.isLive ? "🔴 Live" : "⚫ Offline"} [${s.source?.displayName}](<${s.source?.isLive ? s.source.liveUrl : s.source?.url}>) (${s.source ? PLATFORM_NAMES[s.source.platform] : "?"}), posts in <#${s.channelId}>` +
             (s.pingRoleIds.length ? ` (pings ${mentions(s.pingRoleIds, interaction.guildId)})` : ""),
         );
         return interaction.reply({
-          content: lines.length ? lines.join("\n") : "Not following anyone yet. Try `/streams add`.",
+          content: lines.length ? lines.join("\n") : "No live alerts yet. Try `/streams add`.",
           flags: MessageFlags.Ephemeral,
           allowedMentions: { parse: [] },
         });

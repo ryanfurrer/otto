@@ -233,7 +233,7 @@ export function CommandPalette({
       >
         <Command items={paletteGroups} itemToStringValue={(item: PaletteItem) => item.search}>
           <CommandInput placeholder="Search pages, servers and actions" />
-          <CommandEmpty>Nothing matches that.</CommandEmpty>
+          <CommandEmpty>No pages, servers or actions match.</CommandEmpty>
           <CommandList className="max-h-[min(24rem,60svh)]">
             {(group: PaletteGroup) => (
               <CommandGroup key={group.value} heading={group.value} items={group.items}>

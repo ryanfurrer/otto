@@ -17,11 +17,11 @@ function flowErrorMessage(error: NonNullable<ReturnType<typeof useOauth>["flowEr
     case "ACCESS_DENIED":
       return "Sign-in was cancelled."
     case "EXPIRED":
-      return "That sign-in took too long. Please try again."
+      return "That sign-in timed out. Try again."
     case "INVALID_FLOW":
-      return "This sign-in can't be completed here. Please try again."
+      return "This sign-in can't be completed here. Try again."
     default:
-      return "Something went wrong during sign-in. Please try again."
+      return "Couldn't finish signing in. Try again."
   }
 }
 
@@ -38,7 +38,7 @@ export function SignInCard({ title = "Sign in", description }: { title?: string;
       <CardHeader>
         <CardTitle>{title}</CardTitle>
         <CardDescription>
-          {description ?? "Use your Discord account. You'll see the servers you can manage."}
+          {description ?? "Use your Discord account to see your servers."}
         </CardDescription>
       </CardHeader>
       {error && (
@@ -60,7 +60,7 @@ export function SignInCard({ title = "Sign in", description }: { title?: string;
             const result = await signIn()
             if (result.status === "redirect") return
             console.error("Discord sign-in failed to start", result.userError)
-            setStartError("Couldn't start Discord sign-in. Please try again.")
+            setStartError("Couldn't start Discord sign-in. Try again.")
             setPending(false)
           }}
         >

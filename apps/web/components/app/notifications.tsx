@@ -26,6 +26,12 @@ export type Notice = FunctionReturnType<typeof api.notifications.recent>[number]
 export const NOTIFICATIONS_PATH = "/account/notifications"
 export const NOTIFICATION_SETTINGS_PATH = `${NOTIFICATIONS_PATH}#dms`
 
+export const NOTICES_EMPTY = {
+  title: "You're all caught up",
+  description:
+    "When Otto can't do something on a server you manage, or is removed from a server where you saved messages, it shows here.",
+}
+
 /**
  * The bell in the top bar, before the account menu, in every mode. The count is everything unread, from every
  * server, so a problem on a server you manage shows while you're somewhere else. Over 9 it says "9+". The label
@@ -131,10 +137,8 @@ export function NoticesEmpty() {
       <span className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
         <Icon icon={Notification03Icon} />
       </span>
-      <p className="trim-y font-medium">You&apos;re all caught up</p>
-      <p className="trim-y text-sm text-pretty text-muted-foreground">
-        When Otto can&apos;t do something on a server you manage, or leaves a server where you saved messages, it shows here.
-      </p>
+      <p className="trim-y font-medium">{NOTICES_EMPTY.title}</p>
+      <p className="trim-y text-sm text-pretty text-muted-foreground">{NOTICES_EMPTY.description}</p>
     </div>
   )
 }
@@ -230,11 +234,16 @@ export function NoticeRow({
   }
 
   const label = unread ? "Mark as read" : "Mark as unread"
+  const toggleName = unread ? `Mark ${notice.title} as read` : `Mark ${notice.title} as unread`
   const toggle = async () => {
     try {
       await (unread ? markRead : markUnread)({ id: notice._id })
     } catch (error) {
-      toast.add({ title: "Couldn't change it", description: errorMessage(error), type: "error" })
+      toast.add({
+        title: unread ? "Couldn't mark it as read" : "Couldn't mark it as unread",
+        description: errorMessage(error),
+        type: "error",
+      })
     }
   }
   return (
@@ -251,6 +260,7 @@ export function NoticeRow({
             onClick={() => {
               if (unread) void markRead({ id: notice._id }).catch(() => {})
             }}
+            aria-label={`Open ${notice.title}`}
             className="font-medium text-foreground underline-offset-4 hover:underline"
           >
             Open
@@ -261,7 +271,7 @@ export function NoticeRow({
         <span className="text-xs text-muted-foreground tabular-nums">{shortTime(notice.lastAt)}</span>
         <UnreadDot unread={unread} />
         <Tooltip>
-          <TooltipTrigger render={<Button variant="ghost" size="icon-sm" aria-label={label} onClick={() => void toggle()} />}>
+          <TooltipTrigger render={<Button variant="ghost" size="icon-sm" aria-label={toggleName} onClick={() => void toggle()} />}>
             <Icon icon={unread ? Tick02Icon : MailOpen01Icon} />
           </TooltipTrigger>
           <TooltipContent>{label}</TooltipContent>

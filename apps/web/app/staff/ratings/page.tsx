@@ -107,8 +107,7 @@ export default function RatingsPage() {
           <CardHeader>
             <CardTitle>{area.title}</CardTitle>
             <CardDescription>
-              By prompt. The prompt&apos;s code changes whenever its text does, so a new prompt or model gets its own
-              row next to the last one.
+              A new prompt, model or effort gets its own row.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -118,7 +117,7 @@ export default function RatingsPage() {
       ))}
       <Card>
         <CardHeader>
-          <CardTitle>Recently not useful</CardTitle>
+          <CardTitle>Recently voted not useful</CardTitle>
           <CardDescription>The latest replies someone voted 👎. Open one to see what went wrong.</CardDescription>
         </CardHeader>
         <CardContent>
@@ -245,14 +244,14 @@ function NotUsefulTable({ replies }: { replies: Ratings["notUseful"] }) {
                       <Button
                         variant="ghost"
                         size="icon-sm"
-                        aria-label="Open in Discord"
+                        aria-label="Open this reply in Discord"
                         render={<a href={reply.url} target="_blank" rel="noreferrer" />}
                       />
                     }
                   >
                     <Icon icon={LinkSquare02Icon} />
                   </TooltipTrigger>
-                  <TooltipContent>Open in Discord</TooltipContent>
+                  <TooltipContent>Open this reply in Discord</TooltipContent>
                 </Tooltip>
               </TableCell>
             </TableRow>

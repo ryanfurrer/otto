@@ -36,7 +36,7 @@ export default function AuditPage() {
           <EmptyMedia variant="icon">
             <Icon icon={Clock01Icon} />
           </EmptyMedia>
-          <EmptyTitle>Nothing yet</EmptyTitle>
+          <EmptyTitle>No changes yet</EmptyTitle>
           <EmptyDescription>Changes made from Discord or this dashboard show up here.</EmptyDescription>
         </EmptyHeader>
       </Empty>

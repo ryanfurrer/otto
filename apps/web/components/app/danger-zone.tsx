@@ -33,7 +33,7 @@ export function DangerZone({
         <CardAction className="row-[1/span_2] self-center">
           <Collapsible.Trigger
             render={
-              <Button variant="outline">
+              <Button variant="outline" aria-label={open ? "Hide danger zone" : "Show danger zone"}>
                 {open ? "Hide" : "Show"}
                 <Icon
                   icon={ArrowDown01Icon}

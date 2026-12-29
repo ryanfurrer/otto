@@ -53,7 +53,7 @@ export function PhraseInput({
     if (leftOut > 0) {
       toast.add({
         title: `${leftOut} ${leftOut === 1 ? "phrase" : "phrases"} didn't fit`,
-        description: `A reply can listen for ${max} phrases at most.`,
+        description: `You can have ${max} phrases at most.`,
         type: "info",
       })
     }

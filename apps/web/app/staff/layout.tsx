@@ -145,7 +145,7 @@ function signInError(error: string, retryAfterMs?: number) {
       return `Too many tries. Wait ${seconds} ${seconds === 1 ? "second" : "seconds"} and try again.`
     }
     default:
-      return "Couldn't sign in. Please try again."
+      return "Couldn't sign in. Try again."
   }
 }
 
@@ -196,10 +196,7 @@ function StaffSignIn() {
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={pending}
                 />
-                <FieldDescription>
-                  After 5 wrong tries, wait a minute between tries. Forgot it? Sign in with Discord, or ask an admin
-                  for a new setup code.
-                </FieldDescription>
+                <FieldDescription>Forgot it? Sign in with Discord, then set a new one under Staff.</FieldDescription>
               </Field>
               {error && (
                 <Alert variant="destructive">

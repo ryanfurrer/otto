@@ -6,7 +6,7 @@ import { api } from "@repo/backend/convex/_generated/api"
 import type { FunctionReturnType } from "convex/server"
 import { Alert02Icon, Notification03Icon, Tick02Icon } from "@hugeicons/core-free-icons"
 
-import { NoticeRow, useMarkAllRead } from "@/components/app/notifications"
+import { NOTICES_EMPTY, NoticeRow, useMarkAllRead } from "@/components/app/notifications"
 import { useScrollToHash } from "@/lib/use-scroll-to-hash"
 import { TEXT_LINK } from "@/components/app/links"
 import { SECTION_SCROLL_MARGIN } from "@/components/app/section-nav"
@@ -46,20 +46,17 @@ export default function NotificationsPage() {
     <div className="flex flex-col gap-10">
       <section className="flex flex-col gap-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="flex max-w-prose flex-col gap-3">
-            <p className="trim-y text-sm text-pretty text-muted-foreground">
-              What Otto told you about the servers you manage, and about servers where you saved messages. Problems stay here until they&apos;re fixed, and the rest for 30 days.
-            </p>
-            <p className="trim-y text-sm text-pretty text-muted-foreground">
-              Some also come by DM, or in a channel on the server.{" "}
-              <a href="#dms" className={TEXT_LINK}>
-                Choose which DMs below.
-              </a>
-            </p>
-          </div>
+          <p className="trim-y max-w-prose text-sm text-pretty text-muted-foreground">
+            What Otto told you about servers you manage and servers where you saved messages. Problems stay until
+            they&apos;re fixed and the rest for 30 days. Some also come by DM or in a server channel;{" "}
+            <a href="#dms" className={TEXT_LINK}>
+              choose which DMs below
+            </a>
+            .
+          </p>
           <div className="flex flex-wrap items-center gap-2">
             <SegmentedControl
-              aria-label="Show"
+              aria-label="Show notifications"
               value={show}
               onValueChange={setShow}
               options={[
@@ -87,12 +84,8 @@ export default function NotificationsPage() {
               <EmptyMedia variant="icon">
                 <Icon icon={Notification03Icon} />
               </EmptyMedia>
-              <EmptyTitle>{show === "unread" ? "Nothing unread" : "You're all caught up"}</EmptyTitle>
-              <EmptyDescription>
-                {show === "unread"
-                  ? "Everything Otto told you is marked read."
-                  : "When Otto can't do something on a server you manage, or leaves a server where you saved messages, it shows here."}
-              </EmptyDescription>
+              <EmptyTitle>{show === "unread" ? "Nothing unread" : NOTICES_EMPTY.title}</EmptyTitle>
+              {show !== "unread" && <EmptyDescription>{NOTICES_EMPTY.description}</EmptyDescription>}
             </EmptyHeader>
           </Empty>
         ) : (
@@ -155,7 +148,6 @@ function DmSettings() {
         <CardTitle>Discord DMs</CardTitle>
         <CardDescription>
           Everything shows under the bell either way. Pick what Otto also sends you by DM, never more than one an hour.
-          Problems on a server only go to people who manage it.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
@@ -165,7 +157,7 @@ function DmSettings() {
             <AlertTitle>Otto couldn&apos;t DM you</AlertTitle>
             <AlertDescription>
               Your DMs are closed to Otto. In Discord, open a server&apos;s Privacy Settings and turn on Direct
-              Messages. Otto tries again tomorrow.
+              Messages. Otto won&apos;t DM you for a day, then tries again with the next notification.
             </AlertDescription>
           </Alert>
         )}
@@ -173,8 +165,8 @@ function DmSettings() {
           <DmGroup legend="For you" kinds={kinds.filter((k) => k.audience === "members")} onChange={(kind, on, label) => void save(kind, on, label)} />
           {managed.length === 0 ? (
             <p className="text-sm text-pretty text-muted-foreground">
-              Problems on a server are about servers you manage. When you manage one, you can choose here which of them
-              Otto DMs you.
+              Problems on a server only go to people who manage it. When you manage one, you can choose here which
+              problems Otto DMs you.
             </p>
           ) : (
             <DmGroup

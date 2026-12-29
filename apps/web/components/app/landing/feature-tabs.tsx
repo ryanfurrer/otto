@@ -40,7 +40,7 @@ const FEATURES: Feature[] = [
     body: "Pick an emoji, or a few, and Otto counts every reaction. Or count a phrase, like your server's favorite inside joke.",
     points: [
       "Reaction trackers count one emoji or several, your server's own included.",
-      "Phrase trackers count messages that say something. They can count past messages too, so the board starts full.",
+      "Phrase trackers count messages that contain a phrase you choose. They can count past messages too, so the board starts full.",
       "Boards for today, this week, this month, this year and all time.",
       "Choose which channels count and which roles can take part.",
     ],
@@ -108,7 +108,7 @@ const FEATURES: Feature[] = [
     label: "Summaries",
     icon: AiMagicIcon,
     title: "Catch up on a busy channel",
-    body: "Ask Otto to sum up what you missed, or have it post a summary every day or week.",
+    body: "Have Otto sum up what you missed, or have it post a summary every day or week.",
     points: [
       <>
         Use /summarize, say @Otto summarize, or right-click a message and pick{" "}

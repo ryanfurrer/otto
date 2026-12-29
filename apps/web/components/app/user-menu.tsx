@@ -54,7 +54,7 @@ export function UserMenu() {
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="Account" />}>
+        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="Open account menu" />}>
           <UserAvatar name={me.name} avatarUrl={me.avatarUrl} className="size-7" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-48">

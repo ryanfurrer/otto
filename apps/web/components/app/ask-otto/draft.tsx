@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { useAction, useMutation, useQuery } from "convex/react"
+import { useAction, useMutation } from "convex/react"
 import type { FunctionReturnType } from "convex/server"
 import { api } from "@repo/backend/convex/_generated/api"
 import type { Id } from "@repo/backend/convex/_generated/dataModel"
@@ -141,7 +141,6 @@ export function DraftCard({
 }) {
   const { guildId, channelName } = useGuild()
   const liveAlertDefault = useLiveAlertDefault()
-  const settings = useQuery(api.guilds.getSettings, { guildId })
   const createTracker = useMutation(api.trackers.create)
   const addStream = useAction(api.streams.add)
   const saveSchedule = useAction(api.autoSummaries.save)
@@ -180,7 +179,18 @@ export function DraftCard({
           pingRoleIds: form.pingRoleIds,
         })
         saved = { href: `/g/${guildId}/streams`, linkText: "See it on Live alerts" }
-        toast.add({ title: `Following ${result.displayName} on ${PLATFORM_NAMES[result.platform]}`, type: "success" })
+        if (result.alreadyFollowing) {
+          toast.add({
+            title: `Updated ${result.displayName}`,
+            description: "Already following it, so its channel, pings and message were replaced.",
+            type: "success",
+          })
+        } else {
+          toast.add({
+            title: `Following ${result.displayName} on ${PLATFORM_NAMES[result.platform]}`,
+            type: "success",
+          })
+        }
       } else {
         await saveSchedule({
           guildId,
@@ -232,7 +242,7 @@ export function DraftCard({
                   : "Counts emoji reactions."
               : form.kind === "alert"
                 ? "Posts when the channel goes live."
-                : `Posts an AI summary of the channel. Times are in the server's timezone${settings ? ` (${settings.timezone})` : ""}.`}
+                : "Posts an AI summary of the channel."}
           </CardDescription>
           <CardAction>
             <Badge variant="outline">Draft {kindName}</Badge>

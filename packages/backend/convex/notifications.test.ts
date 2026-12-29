@@ -454,7 +454,7 @@ test("a refused post notifies once however often it fails, adds what's missing, 
   expect(rows[0]).toMatchObject({ kind: "postFailure", title: "Otto can't post live alerts", href: "/g/g1/streams", count: 1 });
 
   await t.mutation(internal.postFailures.setMissing, { ...where, missing: ["Send Messages", "Embed Links"] });
-  expect((await rowsOf(t, "100"))[0].body).toBe("Open the channel's settings, go to Permissions, and allow Otto's role to Send Messages and Embed Links.");
+  expect((await rowsOf(t, "100"))[0].body).toBe("Open the channel's settings, go to Permissions, and allow Otto's role to Send Messages and Embed Links. The Live alerts page shows which channel.");
   expect((await countsOf(t, "100"))?.unread).toBe(1);
 
   await t.mutation(internal.postFailures.clear, where);
@@ -603,7 +603,7 @@ test("permission problems post once in the notices channel with an Update permis
   expect(posts).toHaveLength(1);
   expect(posts[0].channel).toBe(CHANNEL);
   expect(posts[0].body.content).toBe(
-    "Otto needs more permissions. Missing: View Channels. Someone with Manage Server can update them.",
+    "Otto needs more permissions. Missing: View Channels. Someone with Manage Server can approve them.",
   );
   const button = (posts[0].body.components as { components: { label: string; url: string; style: number }[] }[])[0].components[0];
   expect(button).toMatchObject({ label: "Update permissions", style: 5 });

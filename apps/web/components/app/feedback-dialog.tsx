@@ -70,8 +70,8 @@ function followFiling(convex: ConvexReactClient, id: Id<"feedback">, thanksToast
     if (!filing.addedToExisting) return
     toast.close(thanksToast)
     toast.add({
-      title: "Sent",
-      description: "It matched an existing request, so we added yours to it.",
+      title: "Added to an existing request",
+      description: "It matched one the team already has.",
       type: "success",
     })
   }
@@ -109,7 +109,7 @@ const id = await send({ kind, note, guildId: params.guildId })
       onOpenChange(false)
     } catch (error) {
       toast.add({
-        title: "Couldn't send it",
+        title: "Couldn't send feedback",
         description: errorMessage(error),
         type: "error",
       })
@@ -125,14 +125,15 @@ const id = await send({ kind, note, guildId: params.guildId })
           <DialogHeader>
             <DialogTitle>Send feedback</DialogTitle>
             <DialogDescription>
-              Ideas, improvements, bugs, anything at all. It goes to the people who make Otto, with your Discord name.
+              It goes to the people who make Otto, with your Discord name and, on a server&apos;s pages, that
+              server&apos;s name.
             </DialogDescription>
           </DialogHeader>
           <FieldGroup>
             <Field>
               <FieldLabel>What is it?</FieldLabel>
               <SegmentedControl aria-label="What is it?" value={kind} onValueChange={setKind} options={KINDS} />
-              <FieldDescription>Idea: something new. Improvement: make something that exists better.</FieldDescription>
+              <FieldDescription>Idea: something new. Improvement: something that exists, made better.</FieldDescription>
             </Field>
             <Field>
               <FieldLabel htmlFor="feedback-note">Tell us about it</FieldLabel>
@@ -145,9 +146,6 @@ const id = await send({ kind, note, guildId: params.guildId })
                 onChange={(e) => setNote(e.target.value)}
                 placeholder={PLACEHOLDER[kind]}
               />
-              <FieldDescription>
-                In Discord, use /feedback, or right-click a message and pick Apps, then Send as feedback to Otto.
-              </FieldDescription>
             </Field>
           </FieldGroup>
           <DialogFooter>

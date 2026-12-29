@@ -16,8 +16,8 @@ export function defaultAnnounceTemplate(kind: string) {
   return kind === "emojiUse" ? DEFAULT_USE_TEMPLATE : DEFAULT_ANNOUNCE_TEMPLATE;
 }
 
-/** Posted when someone takes their reaction back: "@Maya has rescinded one 🔨 Bans from @Sam." */
-export const DEFAULT_RESCIND_TEMPLATE = "{reactor} has rescinded one {emoji} {name} from {target}.";
+/** Posted when someone takes their reaction back: "@Maya took back one 🔨 Bans from @Sam." */
+export const DEFAULT_RESCIND_TEMPLATE = "{reactor} took back one {emoji} {name} from {target}.";
 
 /**
  * Posted for a pile-on, when the tracker counts pile-ons against the reactor:

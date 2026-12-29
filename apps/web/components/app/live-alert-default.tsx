@@ -143,8 +143,8 @@ export function LiveAlertDefaultSetting({
               <AlertDialogHeader>
                 <AlertDialogTitle>Move all alerts to {channelName(value.channelId)}?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  {elsewhere} {elsewhere === 1 ? "alert posts" : "alerts post"} in another channel now. Every alert will
-                  post in {channelName(value.channelId)}. Their pings and messages stay the same.
+                  {elsewhere} {elsewhere === 1 ? "alert posts" : "alerts post"} in another channel now. Each alert
+                  keeps its pings and message.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

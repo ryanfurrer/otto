@@ -69,7 +69,7 @@ function SignedOut({ loading, children }: { loading: boolean; children: React.Re
       ) : (
         <SignInCard
           title="Sign in to your account settings"
-          description="Use your Discord account to change your timezone, reminders and appearance everywhere Otto is."
+          description="Use Discord to change your timezone, reminders and appearance in every server."
         />
       )}
     </div>

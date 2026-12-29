@@ -27,7 +27,7 @@ function leaderboardCommand(tracker: LiveTracker): SlashCommand {
     .addStringOption((o) =>
       o
         .setName("period")
-        .setDescription("Time period (default: all-time)")
+        .setDescription("Time period (default: all time)")
         .addChoices(...PERIOD_CHOICES),
     );
   if (tracker.showTopReactors) {
@@ -95,6 +95,10 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
   // Lots of server emoji or long sound names could pass Discord's 4096-character limit: drop the breakdowns then.
   let lines = sounds ? soundRows(true) : rows(breakdown || tracker.kind === "soundboard");
   if (lines.join("\n").length > 3500) lines = sounds ? soundRows(false) : rows(false);
+  if (lines.length === 0 && period !== "all") {
+    const when = PERIOD_CHOICES.find((choice) => choice.value === period)!.name.toLowerCase();
+    lines.push(`Nothing counted ${when} yet. Choose All time to see the full board.`);
+  }
   if (lines.length === 0) {
     lines.push(
       sounds
@@ -113,7 +117,7 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
     );
   }
   // Everyone here is a member, so the link works unless only managers can see it.
-  if (board.leaderboardVisibility !== "managers") lines.push("", `[Full leaderboard ↗](${url})`);
+  if (board.leaderboardVisibility !== "managers") lines.push("", `[Full leaderboard on the dashboard](${url})`);
 
   const embed = new EmbedBuilder()
     // The period sits in small text above the title, e.g. "Week of Dec 14, 2026".

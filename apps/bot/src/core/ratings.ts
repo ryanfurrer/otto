@@ -141,6 +141,9 @@ async function vote(interaction: ButtonInteraction<"cached">, vote: Vote) {
   if (result.status === "counted" && result.keep) await keepNotUseful(interaction.message);
 }
 
+const undoneText = (vote: Vote | null) =>
+  vote === null ? "Undone. You haven't voted on this reply." : `Undone. Your vote is back to ${vote === "up" ? "Useful" : "Not useful"}.`;
+
 /** Undo under the private "Thanks": put the vote back, and the counts on the reply's buttons. */
 async function undo(interaction: ButtonInteraction<"cached">, messageId: string, to: Vote | null) {
   await interaction.deferUpdate();
@@ -151,7 +154,7 @@ async function undo(interaction: ButtonInteraction<"cached">, messageId: string,
     vote: to,
   });
   await interaction.editReply({
-    content: result.status === "counted" ? "Undone." : pressReply(result),
+    content: result.status === "counted" ? undoneText(result.vote) : pressReply(result),
     components: [],
   });
   if (result.status !== "counted") return;

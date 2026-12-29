@@ -142,8 +142,10 @@ function ServerList() {
               <EmptyMedia variant="icon">
                 <Icon icon={ServerStack01Icon} />
               </EmptyMedia>
-              <EmptyTitle>No shared servers</EmptyTitle>
-              <EmptyDescription>Add Otto to one of the servers you manage to get started.</EmptyDescription>
+              <EmptyTitle>No servers with Otto yet</EmptyTitle>
+              <EmptyDescription>
+                Add Otto to a server you manage, or ask a server&apos;s admins to add it.
+              </EmptyDescription>
             </EmptyHeader>
           </Empty>
         )}
@@ -151,7 +153,7 @@ function ServerList() {
         {guilds &&
           guilds.length > 0 &&
           (shown.length === 0 ? (
-            <p className="trim-y text-sm text-muted-foreground">No servers match &quot;{search}&quot;.</p>
+            <p className="trim-y text-sm text-muted-foreground">No servers match “{search}”.</p>
           ) : (
             <ul className={TILE_GRID}>
               {shown.map((guild) => (
@@ -298,8 +300,8 @@ function serverActions(guild: ManagedGuild) {
     hub: guild.canManage || !managersOnly,
     share: !managersOnly,
     hiddenHint: guild.canManage
-      ? "Only managers can see its Server Hub. Change who can see it in Settings to share it."
-      : "Only managers can see its Server Hub.",
+      ? "Only bot managers can see its Server Hub. Change who can see it in Settings to share it."
+      : "Only bot managers can see its Server Hub.",
   }
 }
 
@@ -336,7 +338,7 @@ function AddOttoPanel() {
         <CardTitle>Add Otto</CardTitle>
         <CardDescription>
           {addable === null
-            ? "See every server you manage here, then add Otto to any of them in one click."
+            ? "Discord asks you to share your server list with Otto. Then you can add Otto to any server you manage."
             : "Servers you manage that don't have Otto yet. Confirm on Discord and you'll land on its dashboard."}
         </CardDescription>
       </CardHeader>
@@ -366,7 +368,7 @@ function AddOttoPanel() {
           {addable.guilds.length === 0 ? (
             <p className="trim-y text-sm text-muted-foreground">Otto is already in every server you manage.</p>
           ) : shown.length === 0 ? (
-            <p className="trim-y text-sm text-muted-foreground">No servers match &quot;{search}&quot;.</p>
+            <p className="trim-y text-sm text-muted-foreground">No servers match “{search}”.</p>
           ) : (
             <ul className="flex min-h-0 flex-col gap-3 overflow-y-auto pe-2">
               {shown.map((guild) => (

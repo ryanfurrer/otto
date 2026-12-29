@@ -128,11 +128,11 @@ export const LIMIT_SUBJECTS = {
   aiAnswersPerDay: { noun: "AI answers", daily: true, path: "settings" },
   summariesPerDay: { noun: "AI summaries", daily: true, path: "summaries" },
   agentConversationsPerDay: { noun: "Ask Otto conversations", daily: true, path: "ask" },
-  trackers: { noun: "trackers", daily: false, path: "trackers" },
-  liveAlertChannels: { noun: "live alert channels", daily: false, path: "streams" },
-  schedulesPerServer: { noun: "scheduled summaries", daily: false, path: "summaries" },
-  savedRepliesPerServer: { noun: "saved replies", daily: false, path: "replies" },
-} as const satisfies Record<string, { noun: string; daily: boolean; path: string }>;
+  trackers: { noun: "trackers", daily: false, path: "trackers", clear: "Delete" },
+  liveAlertChannels: { noun: "live alert channels", daily: false, path: "streams", clear: "Remove" },
+  schedulesPerServer: { noun: "scheduled summaries", daily: false, path: "summaries", clear: "Remove" },
+  savedRepliesPerServer: { noun: "saved replies", daily: false, path: "replies", clear: "Delete" },
+} as const satisfies Record<string, { noun: string; daily: boolean; path: string; clear?: "Delete" | "Remove" }>;
 export type LimitSubject = keyof typeof LIMIT_SUBJECTS;
 
 // ------------------------------------------------------------ kinds
@@ -142,6 +142,12 @@ const POST_FEATURE_PATHS: Record<PostFeature, string> = {
   liveAlerts: "streams",
   summaries: "summaries",
   announcements: "trackers",
+};
+
+const POST_FEATURE_PAGES: Record<PostFeature, string> = {
+  liveAlerts: "Live alerts",
+  summaries: "Summaries",
+  announcements: "Trackers",
 };
 
 export const NOTICE_KINDS = {
@@ -155,7 +161,7 @@ export const NOTICE_KINDS = {
     dmDefault: false,
     build: ({ labels }) => ({
       title: "Otto needs more permissions",
-      body: `Missing: ${listWords(labels)}. Someone with Manage Server can update them.`,
+      body: `Missing: ${listWords(labels)}. Someone with Manage Server can approve them.`,
       path: "",
       updatePermissions: true,
     }),
@@ -176,9 +182,10 @@ export const NOTICE_KINDS = {
         title: deleted ? `Otto can't post ${what}: a channel was deleted` : `Otto can't post ${what}`,
         body: deleted
           ? "Pick another channel."
-          : needs
+          : (needs
             ? allowOttoText(needs)
-            : "It's missing a permission in the channel. Open the channel's settings and go to Permissions.",
+            : "It's missing a permission in the channel. Open the channel's settings and go to Permissions.") +
+          ` The ${POST_FEATURE_PAGES[feature]} page shows which channel.`,
         path: POST_FEATURE_PATHS[feature],
         discord: describePostProblem({ feature, reason, missing }, `<#${channelId}>`),
       };
@@ -193,7 +200,8 @@ export const NOTICE_KINDS = {
     dm: true,
     dmDefault: false,
     build: ({ subject, max }) => {
-      const { noun, daily, path } = LIMIT_SUBJECTS[subject];
+      const def: { noun: string; daily: boolean; path: string; clear?: "Delete" | "Remove" } = LIMIT_SUBJECTS[subject];
+      const { noun, daily, path, clear = "Delete" } = def;
       return daily
         ? {
             title: `This server used all ${max} ${noun} it gets a day`,
@@ -202,7 +210,7 @@ export const NOTICE_KINDS = {
           }
         : {
             title: `This server is at its limit of ${max} ${noun}`,
-            body: "Delete one to add another.",
+            body: `${clear} one to add another.`,
             path,
           };
     },
@@ -218,14 +226,14 @@ export const NOTICE_KINDS = {
     build: ({ server, eraseAt }) => ({
       title: `Otto was removed from ${server}`,
       body:
-        `Your saved messages from it are still on your Saved page. Otto erases the server's data on ${dateWords(eraseAt)} unless it's added back. ` +
-        "After that your saved text stays, but the server's name and picture are gone and files may stop loading. Open or copy what you need before then.",
+        `Your saved messages stay on your Saved page. On ${dateWords(eraseAt)} Otto erases the server's data unless it's added back. ` +
+        "Your saved text stays, but the server's name and picture go and files may stop loading. Open or copy what you need before then.",
       path: "",
       href: "/me/saved",
     }),
     resolved: ({ server }) => ({
       title: `Otto is back in ${server}`,
-      body: "Your saved messages from it are safe.",
+      body: "Otto won't erase the server's data.",
       path: "",
       href: "/me/saved",
     }),

@@ -100,12 +100,12 @@ export default function SavedRepliesPage() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex max-w-prose flex-col gap-2 text-sm text-pretty text-muted-foreground">
             <p>
-              When someone @mentions Otto, it checks your saved replies first. Each one listens for a few phrases and
-              always gives the same answer, with no AI. A reply can also be just for chosen members.
+              When someone @mentions Otto, it checks your saved replies first. Each one listens for phrases and answers
+              with text you wrote, with no AI. A reply can also be just for chosen members.
             </p>
             <p>
-              A saved reply only fires when the message starts with @Otto, or replies to one of Otto&apos;s own
-              messages. A mention in the middle of a message only sets off replies for chosen members.
+              Saved replies answer a message that starts with @Otto, or replies to one of Otto&apos;s answers. Replies
+              for chosen members also answer when @Otto comes mid-message.
             </p>
           </div>
           {data && data.replies.length > 0 && newButton}
@@ -226,7 +226,10 @@ function TryQuestion({ data }: { data: Data }) {
           {result}
         </p>
       ) : (
-        <FieldDescription>Type what a member might ask to see which reply Otto picks.</FieldDescription>
+        <FieldDescription>
+          Type what a member might ask to see which reply Otto picks. Replies for chosen members aren&apos;t tested
+          here.
+        </FieldDescription>
       )}
       {match && (
         <div className="flex flex-col gap-1.5 border-s-2 ps-3">
@@ -384,7 +387,7 @@ function SuggestPhrases({
           if (phrases.length === 0) toast.add({ title: "No new phrases to suggest", type: "info" })
           onSuggested(phrases)
         } catch (error) {
-          toast.add({ title: "Couldn't suggest any", description: errorMessage(error), type: "error" })
+          toast.add({ title: "Couldn't suggest phrases", description: errorMessage(error), type: "error" })
         } finally {
           setPending(false)
         }
@@ -427,7 +430,7 @@ function SuggestVariations({
           if (replies.length === 0) toast.add({ title: "No new replies to suggest", type: "info" })
           onSuggested(replies)
         } catch (error) {
-          toast.add({ title: "Couldn't suggest any", description: errorMessage(error), type: "error" })
+          toast.add({ title: "Couldn't suggest replies", description: errorMessage(error), type: "error" })
         } finally {
           setPending(false)
         }
@@ -665,7 +668,7 @@ function ReplyDialog({
             <DialogDescription>
               {forMembers
                 ? "Otto posts the reply when one of the chosen members @mentions it. Commands, like a reminder, still come first."
-                : "Otto posts the reply when an @Otto message includes one of its phrases."}
+                : "Otto posts the reply when an @Otto message has one of its phrases as whole words."}
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-6 md:grid-cols-2">
@@ -727,7 +730,7 @@ function ReplyDialog({
                     </Field>
                   </div>
                   <FieldDescription>
-                    So it stays a surprise and can&apos;t be spammed. The rest of the time, Otto answers as usual.
+                    The wait is shared by all the chosen members. The rest of the time, Otto answers as usual.
                   </FieldDescription>
                 </Field>
               )}
@@ -761,7 +764,7 @@ function ReplyDialog({
                 <FieldDescription>
                   {forMembers
                     ? "Optional. Leave it empty to reply to anything they say to Otto."
-                    : "Otto replies when an @Otto message includes one of these. Capitals and punctuation don't matter. To add many at once, paste a list with commas or one phrase per line."}
+                    : "Capitals and punctuation don't matter. Paste a list, with commas or one per line, to add many."}
                 </FieldDescription>
               </Field>
               <ReplyTextField
@@ -818,7 +821,6 @@ function ReplyDialog({
               <Field orientation="horizontal">
                 <FieldContent>
                   <FieldLabel htmlFor={`reply-on-${id}`}>On</FieldLabel>
-                  <FieldDescription>Otto only uses it while it&apos;s on.</FieldDescription>
                 </FieldContent>
                 <Switch
                   id={`reply-on-${id}`}
@@ -880,8 +882,8 @@ function RemoveReply({
           <AlertDialogTitle>Delete {reply.name}?</AlertDialogTitle>
           <AlertDialogDescription>
             {reply.members.length > 0
-              ? "Otto stops answering its members with it. Replies it already sent stay in Discord."
-              : "Otto stops answering its phrases. Replies it already sent stay in Discord."}
+              ? "Otto stops answering its members with it, and the reply text is gone for good. Replies it already sent stay in Discord."
+              : "Otto stops answering its phrases, and the reply text is gone for good. Replies it already sent stay in Discord."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

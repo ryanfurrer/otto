@@ -67,5 +67,5 @@ export function errorMessage(error: unknown): string {
     if (data?.message) return data.message;
   }
   console.error(error);
-  return "Something went wrong. Please try again.";
+  return "Something went wrong. Try again.";
 }

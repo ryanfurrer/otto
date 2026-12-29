@@ -73,8 +73,7 @@ export default function AccountSettingsPage() {
   return (
     <SectionNavLayout sections={SECTIONS} className="max-w-4xl">
       <p className="max-w-prose text-sm text-pretty text-muted-foreground">
-        These follow you into every server, whether you&apos;re managing it or a member. Each server&apos;s own settings
-        are on its Settings page.
+        These follow you into every server. Each server&apos;s own settings are on its Settings page.
       </p>
 
       <DiscordAccountCard />
@@ -91,7 +90,9 @@ export default function AccountSettingsPage() {
         </CardHeader>
         <CardContent>
           <Field>
-            <FieldLabel htmlFor="member-timezone">Timezone</FieldLabel>
+            <FieldLabel htmlFor="member-timezone" className="sr-only">
+              Timezone
+            </FieldLabel>
             <Combobox
               items={TIMEZONES}
               value={settings.timezone}
@@ -119,7 +120,7 @@ export default function AccountSettingsPage() {
                   className={cn(TEXT_LINK, "cursor-pointer")}
                   onClick={() => void save({ timezone: browserZone }, `Timezone set to ${browserZone}`)}
                 >
-                  Use this device&apos;s ({browserZone})
+                  Use this device&apos;s timezone ({browserZone})
                 </button>
               )}
               {settings.timezone && (
@@ -140,8 +141,8 @@ export default function AccountSettingsPage() {
         <CardHeader>
           <CardTitle>Reminders</CardTitle>
           <CardDescription>
-            For /remind, &quot;@Otto remind me&quot; and Remind me about this. Change them in Discord with /remind
-            settings.
+            These apply to /remind, &quot;@Otto remind me&quot; and Remind me about this. You can also change them with
+            /remind settings in Discord.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -222,7 +223,7 @@ export default function AccountSettingsPage() {
         <CardHeader>
           <CardTitle>Hide me from leaderboards</CardTitle>
           <CardDescription>
-            Leave you off every leaderboard in every server, on the web and in Discord. Your counts keep going, and you
+            Keeps you off every leaderboard in every server, on the web and in Discord. Your counts keep going, and you
             still see your own stats and ranks on{" "}
             <Link href="/me" className={TEXT_LINK}>
               Home
@@ -377,7 +378,7 @@ function FavoritesCard() {
           <Link href="/servers" className={TEXT_LINK}>
             Your servers
           </Link>{" "}
-          and in the server switcher. Star a server on either page to add it.
+          and in the server switcher. Star a server on Home or Your servers to add it.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -396,7 +397,7 @@ function FavoritesCard() {
                   <ItemTitle className="truncate">{server.name}</ItemTitle>
                 </ItemContent>
                 <ItemActions>
-                  <FavoriteButton guildId={server.guildId} favorite />
+                  <FavoriteButton guildId={server.guildId} name={server.name} favorite />
                 </ItemActions>
               </Item>
             ))}

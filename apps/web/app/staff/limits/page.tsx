@@ -4,6 +4,7 @@ import * as React from "react"
 import { useMutation, useQuery } from "convex/react"
 import type { FunctionReturnType } from "convex/server"
 import { api } from "@repo/backend/convex/_generated/api"
+import { BUDGET_ALERT_SHARE } from "@repo/backend/convex/lib/aiCost"
 import { Icon } from "@/components/ui/icon"
 import { Alert02Icon, Cancel01Icon, Add01Icon } from "@hugeicons/core-free-icons"
 
@@ -58,8 +59,9 @@ export default function LimitsPage() {
   return (
     <div className="flex flex-col gap-10">
       <p className="trim-y max-w-prose text-sm text-pretty text-muted-foreground">
-        Changes save right away and apply to every server unless a server has its own. Otto&apos;s owner skips every
-        limit.{readOnly && " You're a viewer, so you can see these limits and AI settings but can't change them."}
+        Changes save right away and apply to every server unless a server has its own. A change for one server also
+        shows in that server&apos;s audit log. Otto&apos;s owner skips every limit.
+        {readOnly && " You're a viewer, so you can see these limits and AI settings but can't change them."}
       </p>
       <AiCard />
       {groups.map((group) => (
@@ -124,7 +126,7 @@ function LimitRow({ limit, readOnly }: { limit: Limit; readOnly: string | null }
                 <>
                   {" "}
                   <button type="button" className={cn(TEXT_LINK, "cursor-pointer")} onClick={() => void save(null)}>
-                    Go back to it
+                    Reset to default
                   </button>
                 </>
               )}
@@ -319,6 +321,7 @@ const MODEL_LABELS: Record<AiModel, string> = {
   "claude-sonnet-5-5": "Sonnet 5.5",
   "claude-opus-5-5": "Opus 5.5",
 }
+const BUDGET_ALERT_PERCENT = Math.round(BUDGET_ALERT_SHARE * 100)
 const OWNER_ONLY = "Only Otto's owner can change AI models and the budget."
 const EFFORT_LABELS: Record<AiEffort, string> = { low: "Low", medium: "Medium", high: "High" }
 
@@ -398,7 +401,6 @@ function AiChoiceRow({
     <div className={VALUE_ROW}>
       <div className="flex flex-col gap-3">
         <span className="trim-y text-sm font-medium">{feature.label}</span>
-        <span className="trim-y text-sm text-muted-foreground">The model and how much effort it puts in.</span>
         {changed && canEdit && (
           <span className="trim-y text-xs text-muted-foreground">
             Otto&apos;s default is {MODEL_LABELS[feature.defaults.model]} at {feature.defaults.effort} effort.{" "}
@@ -407,7 +409,7 @@ function AiChoiceRow({
               className={cn(TEXT_LINK, "cursor-pointer")}
               onClick={() => void save(feature.defaults.model, feature.defaults.effort)}
             >
-              Go back to it
+              Reset to default
             </button>
           </span>
         )}
@@ -482,7 +484,7 @@ function BudgetRow({ budget, spent, canEdit }: { budget: number | null; spent: n
       <div className="flex flex-col gap-3">
         <span className="trim-y text-sm font-medium">Monthly AI budget (USD)</span>
         <span className="trim-y text-sm text-muted-foreground">
-          Otto&apos;s owner gets a DM the first time a month&apos;s AI spend passes 70% of it. Nothing stops at the
+          Otto&apos;s owner gets a DM the first time a month&apos;s AI spend passes {BUDGET_ALERT_PERCENT}% of it. Nothing stops at the
           budget. Leave it empty for no alert.
         </span>
         <span className="trim-y text-xs text-muted-foreground">

@@ -38,7 +38,7 @@ function trackerLine(guild: Guild, t: HelpInfo["trackers"][number]) {
         ? "counts who plays soundboard sounds in voice"
         : t.kind === "emojiUse"
           ? `counts who uses ${t.emojis.join(" or ")} in messages`
-          : `react to a message with ${t.emojis.join(" or ")}`;
+          : `counts reactions with ${t.emojis.join(" or ")}`;
   const who = t.restricted ? " (only some roles can use it)" : "";
   return `${t.emojiDisplay} **${t.name}**: ${how}${who}. Leaderboard: ${command(guild, t.key)}`;
 }
@@ -62,7 +62,7 @@ export function helpEmbed(guild: Guild, info: HelpInfo, { managers }: { managers
   if (info.summaries) {
     const parts = [
       `${command(guild, "summarize")} sums up recent messages in a channel.`,
-      "Or right-click a message and pick **Apps → Summarize from here**, or say `@Otto summarize`.",
+      "Or right-click or long-press a message, open Apps, and pick **Summarize from here** (it posts in the channel), or say `@Otto summarize`.",
     ];
     if (info.scheduledSummaries > 0) {
       parts.push(
@@ -83,14 +83,14 @@ export function helpEmbed(guild: Guild, info: HelpInfo, { managers }: { managers
     name: "Reminders",
     value:
       `${command(guild, "remind me")} sets one, or say \`@Otto remind me in 2 hours to stretch\`. ` +
-      "To be reminded about a message, right-click it and pick **Apps → Remind me about this**. " +
+      "To be reminded about a message, right-click or long-press it, open Apps, and pick **Remind me about this**. " +
       `${command(guild, "remind settings")} sets where they go off and who sees Otto's reply.`,
   });
 
   if (info.personalActions) {
     embed.addFields({
       name: "Saving messages",
-      value: `React 🔖 to a message to save it. Your saved messages are on [your saved board ↗](${env.dashboardUrl}/me/saved), from every server.`,
+      value: `React 🔖 to a message to save it. Your saved messages are on [your saved board](${env.dashboardUrl}/me/saved), from every server.`,
     });
   }
 
@@ -103,10 +103,10 @@ export function helpEmbed(guild: Guild, info: HelpInfo, { managers }: { managers
 
   const links = [
     `${command(guild, "dashboard")} links to this server's pages.`,
-    `[Privacy Policy ↗](${env.dashboardUrl}/privacy) and [Terms of Service ↗](${env.dashboardUrl}/terms).`,
+    `[Privacy policy](${env.dashboardUrl}/privacy) and [Terms of service](${env.dashboardUrl}/terms).`,
   ];
   if (info.leaderboardVisibility !== "managers") {
-    links.unshift(`[This server's Server Hub ↗](${env.dashboardUrl}/hub/${guild.id}) has its leaderboards.`);
+    links.unshift(`[Server Hub](${env.dashboardUrl}/hub/${guild.id}) has this server's leaderboards.`);
   }
   embed.addFields({ name: "Links", value: links.join("\n") });
 
@@ -118,7 +118,7 @@ export function helpEmbed(guild: Guild, info: HelpInfo, { managers }: { managers
         `${command(guild, "streams add")} sets up live alerts.`,
         `${command(guild, "auto-summary add")} schedules summaries, and ${command(guild, "settings view")} shows the server's settings.`,
         `Or say \`@Otto set up …\` (or use ${command(guild, "setup")}) and set it up with Otto in a thread.`,
-        `Or do all of it on the [dashboard ↗](${env.dashboardUrl}/g/${guild.id}).`,
+        `Or do all of it on the [dashboard](${env.dashboardUrl}/g/${guild.id}).`,
       ].join("\n"),
     });
   }

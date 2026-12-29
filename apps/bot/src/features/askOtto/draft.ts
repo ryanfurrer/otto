@@ -64,7 +64,7 @@ export function draftEmbed(guild: Guild, draft: Draft) {
   } else if (draft.kind === "alert") {
     embed.setTitle(`Live alert for ${streamerFrom(draft.url)} (draft)`.slice(0, 256));
     embed.addFields(
-      { name: "Channel", value: draft.url.slice(0, 1024) },
+      { name: "Streamer", value: draft.url.slice(0, 1024) },
       { name: "Posts in", value: `<#${draft.channelId}>` },
       { name: "Pings", value: draft.pingRoleIds.length ? roles(draft.pingRoleIds, guild.id) : "Nobody" },
     );
@@ -75,7 +75,7 @@ export function draftEmbed(guild: Guild, draft: Draft) {
     embed.addFields(
       { name: "Summarizes", value: `<#${draft.channelId}>` },
       { name: "Posts in", value: draft.postChannelIds.length ? channels(draft.postChannelIds) : `<#${draft.channelId}>` },
-      { name: "When", value: `${when.charAt(0).toUpperCase()}${when.slice(1)} (server time)` },
+      { name: "When", value: `${when.charAt(0).toUpperCase()}${when.slice(1)} (server timezone)` },
       { name: "Skips", value: `When there are fewer than ${draft.minMessages} new messages` },
     );
   }

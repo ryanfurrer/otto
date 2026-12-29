@@ -73,16 +73,8 @@ export default function TrackersPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex max-w-prose flex-col gap-1 text-sm text-muted-foreground">
           <p>
-            Trackers decide what gets counted. <span className="text-foreground">Reaction trackers</span> give a
-            message&apos;s author a point for each person who reacts with their emoji.{" "}
-            <span className="text-foreground">Phrase trackers</span> give a point for each message that says their
-            phrase. <span className="text-foreground">Emoji use trackers</span> give a point for each message that
-            uses their emoji, to whoever sent it. <span className="text-foreground">Soundboard trackers</span> give a
-            point for each soundboard sound someone plays in voice.
-          </p>
-          <p>
-            Otto only counts in channels it can see. Discord doesn&apos;t tell Otto about channels hidden from it, so
-            they don&apos;t show up anywhere here.
+            Trackers count what happens in your server: reactions, phrases, emoji use or soundboard sounds. Otto only
+            counts in channels it can see.
           </p>
           <p>
             See who&apos;s winning on{" "}
@@ -117,8 +109,8 @@ export default function TrackersPage() {
             <EmptyMedia variant="icon">
               <Icon icon={TallyFiveIcon} />
             </EmptyMedia>
-            <EmptyTitle>No trackers</EmptyTitle>
-            <EmptyDescription>Create one to start counting reactions, phrases, emoji or soundboard sounds.</EmptyDescription>
+            <EmptyTitle>No trackers yet</EmptyTitle>
+            <EmptyDescription>Make one to count something, like 🙌 reactions for a Kudos tracker.</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             <NewTrackerDialog trigger={<Button>New tracker</Button>} />
@@ -251,7 +243,7 @@ function NewTrackerDialog({
         ...(isSound && form.voiceSeat ? { voiceSeat: form.voiceSeat } : {}),
       })
       track("tracker_created", { kind: form.kind })
-      toast.add({ title: `Created ${trackerLabel(created)}`, type: "success" })
+      toast.add({ title: "Tracker added", description: trackerLabel(created), type: "success" })
       setOpen(false)
       router.push(`/g/${guildId}/trackers/${encodeURIComponent(created.key)}`)
     } catch (error) {
@@ -269,14 +261,14 @@ function NewTrackerDialog({
           <DialogHeader>
             <DialogTitle>New tracker</DialogTitle>
             <DialogDescription>
-              Pick what it counts and give it a name. You can set up who counts, channels and announcements next.
+              Everything else is set up on its page next.
             </DialogDescription>
           </DialogHeader>
           <FieldGroup>
             <Field>
-              <FieldLabel>Count</FieldLabel>
+              <FieldLabel>What it counts</FieldLabel>
               <ChoiceCards
-                aria-label="Count"
+                aria-label="What it counts"
                 value={form.kind}
                 onValueChange={(kind) =>
                   setForm({
@@ -299,7 +291,7 @@ function NewTrackerDialog({
                   {
                     value: "emojiUse",
                     label: "Emoji use",
-                    description: "Members earn a point for each message where they use its emoji. Shows who uses it most.",
+                    description: "Members earn a point for each message where they use its emoji, and for reacting with it.",
                   },
                   {
                     value: "soundboard",

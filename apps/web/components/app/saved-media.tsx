@@ -337,7 +337,7 @@ export function SavedFiles({ item, ctx }: { item: Saved; ctx: MediaContext }) {
             <li>
               <a href={item.url} target="_blank" rel="noreferrer" title="Open the message to see them" className={CHIP}>
                 <Icon icon={Attachment01Icon} className="size-3.5 shrink-0" />
-                {item.files.length > 0 ? `${unnamed} more` : unnamed === 1 ? "1 file" : `${unnamed} files`}
+                {item.files.length > 0 ? `${unnamed} more ${unnamed === 1 ? "file" : "files"}` : unnamed === 1 ? "1 file" : `${unnamed} files`}
               </a>
             </li>
           )}

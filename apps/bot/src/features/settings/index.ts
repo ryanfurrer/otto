@@ -33,7 +33,7 @@ const settings: SlashCommand = {
     .addSubcommand((s) =>
       s
         .setName("timezone")
-        .setDescription("Timezone used for daily/weekly/monthly/yearly leaderboards.")
+        .setDescription("Set the timezone for leaderboard periods and scheduled summaries.")
         .addStringOption((o) =>
           o.setName("timezone").setDescription("e.g. America/Chicago").setRequired(true).setAutocomplete(true),
         ),
@@ -43,7 +43,7 @@ const settings: SlashCommand = {
         .setName("week-start")
         .setDescription("Which day weekly leaderboards start on.")
         .addStringOption((o) =>
-          o.setName("day").setDescription("Monday or Sunday").setRequired(true).addChoices(
+          o.setName("day").setDescription("First day of the week").setRequired(true).addChoices(
             { name: "Monday", value: "monday" },
             { name: "Sunday", value: "sunday" },
           ),
@@ -64,14 +64,14 @@ const settings: SlashCommand = {
     .addSubcommand((s) =>
       s
         .setName("summaries")
-        .setDescription("Turn AI summaries (/summarize) on or off. Message text is sent to an AI provider.")
-        .addBooleanOption((o) => o.setName("enabled").setDescription("On or off").setRequired(true)),
+        .setDescription("Turn AI summaries on or off, scheduled ones too. Message text is sent to Anthropic's Claude.")
+        .addBooleanOption((o) => o.setName("enabled").setDescription("Turn it on or off").setRequired(true)),
     )
     .addSubcommand((s) =>
       s
         .setName("personal-actions")
-        .setDescription("Let members react 🔖 to save a message to their saved board, or turn it off.")
-        .addBooleanOption((o) => o.setName("enabled").setDescription("On or off").setRequired(true)),
+        .setDescription("Turn the 🔖 reaction that saves a message to a member's saved board on or off.")
+        .addBooleanOption((o) => o.setName("enabled").setDescription("Turn it on or off").setRequired(true)),
     )
     .addSubcommand((s) =>
       s
@@ -102,6 +102,7 @@ const settings: SlashCommand = {
       interaction.reply({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
 
     let addedRoleId: string | undefined;
+    let managerRoleChange = "";
     if (sub !== "view") {
       let changes: {
         timezone?: string;
@@ -123,6 +124,7 @@ const settings: SlashCommand = {
         const role = interaction.options.getRole("role", true);
         const adding = interaction.options.getString("action", true) === "add";
         if (adding) addedRoleId = role.id;
+        managerRoleChange = adding ? `Added <@&${role.id}> as a manager role` : `Removed <@&${role.id}> from the manager roles`;
         changes = {
           managerRoleIds:
             adding
@@ -134,9 +136,17 @@ const settings: SlashCommand = {
     }
 
     const s = await convex().query(api.guilds.getSettings, base);
+    const changed: Record<string, string> = {
+      timezone: `Timezone set to ${s.timezone}`,
+      "week-start": `Weeks now start on ${s.weekStart === "monday" ? "Monday" : "Sunday"}`,
+      leaderboard: `Leaderboard set to ${VISIBILITY_LABELS[s.leaderboardVisibility]}`,
+      summaries: `AI summaries are ${s.summaries ? "on" : "off"}`,
+      "personal-actions": `Personal actions are ${s.personalActions ? "on" : "off"}`,
+      "manager-role": managerRoleChange,
+    };
     return reply(
       [
-        sub === "view" ? "**Settings**" : "**Saved.** Current settings:",
+        sub === "view" ? "**Settings**" : `**${changed[sub]}.** Current settings:`,
         `Timezone: \`${s.timezone}\``,
         `Weeks start on: ${s.weekStart === "monday" ? "Monday" : "Sunday"}`,
         `Leaderboard: ${VISIBILITY_LABELS[s.leaderboardVisibility]} (Server Hub: ${env.dashboardUrl}/hub/${s.guildId})`,

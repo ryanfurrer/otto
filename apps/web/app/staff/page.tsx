@@ -82,7 +82,13 @@ function NeedsALook({ home }: { home: Home }) {
                 ? "1 piece of feedback hasn't reached Linear"
                 : `${feedback.count} pieces of feedback haven't reached Linear`
             }
-            description={`${feedback.error ?? "Otto tries again every hour."} The oldest is from ${timeAgo(feedback.oldestAt)}.`}
+            description={[
+              `The oldest is from ${timeAgo(feedback.oldestAt)}.`,
+              feedback.error,
+              feedback.canRetry && "Otto tries again every hour.",
+            ]
+              .filter(Boolean)
+              .join(" ")}
             action={
               feedback.canRetry && (
                 <DisabledReason reason={canChange ? null : "Viewers can't retry feedback."}>
@@ -164,7 +170,7 @@ function Attention({ title, description, action }: { title: string; description:
 
 function LastWeek({ home }: { home: Home }) {
   const figures = [
-    { label: "Things Otto did", daily: home.did },
+    { label: "Features", daily: home.did },
     { label: "AI summaries", daily: home.summaries },
     { label: "AI suggestions", daily: home.suggestions },
   ]

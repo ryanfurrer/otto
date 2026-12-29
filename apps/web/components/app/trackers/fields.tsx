@@ -93,7 +93,7 @@ export function ChannelFilterField({
       <FieldDescription>
         {voice
           ? "Otto needs View Channel and Connect in a voice channel to count sounds there, whichever you pick. Changing this keeps counts already made."
-          : "Channels hidden from Otto aren't counted, whichever you pick. Changing this keeps counts already made."}
+          : "Changing this keeps counts already made."}
       </FieldDescription>
     </Field>
   )
@@ -165,7 +165,7 @@ export function TrackerAccessField({
           { value: "everyone", label: "Everyone", description: "Anyone in the server." },
           {
             value: "roles",
-            label: "Managers + roles",
+            label: "Managers and roles",
             description: "Bot managers, plus the roles you pick.",
             reveal: (
               <>
@@ -279,7 +279,7 @@ export function AnnounceEditor({
         <FieldContent>
           <FieldLabel htmlFor="tracker-announce-ping">Ping them</FieldLabel>
           <FieldDescription>
-            Notify the person who got the point. Off, their name still shows, just without a notification.
+            Notify the person who got the point. Off, their name still shows without a notification.
           </FieldDescription>
         </FieldContent>
         <Switch
@@ -292,9 +292,9 @@ export function AnnounceEditor({
         <FieldContent>
           <FieldLabel htmlFor="tracker-announce-quote">Quote the message</FieldLabel>
           <FieldDescription>
-            Show the message that {isUse ? "counted" : "got the reaction"} under the announcement, with who wrote it. Messages from channels not
-            everyone can see aren&apos;t quoted, so private text stays private. Every announcement has a button that
-            jumps to the message either way.
+            Show the message that {isUse ? "counted" : "got the reaction"} under the announcement, with who wrote it.
+            Messages from channels not everyone can see aren&apos;t quoted. Announcements always have a Jump to message
+            button.
           </FieldDescription>
         </FieldContent>
         <Switch

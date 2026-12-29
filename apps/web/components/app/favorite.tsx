@@ -49,15 +49,18 @@ export function StarGlyph({
 /** An icon button that stars or unstars a server, with a tooltip saying which. */
 export function FavoriteButton({
   guildId,
+  name,
   favorite,
   className,
 }: {
   guildId: string
+  name: string
   favorite: boolean
   className?: string
 }) {
   const { favorite: on, toggle } = useFavorite(guildId, favorite)
   const label = on ? "Remove from favorites" : "Add to favorites"
+  const accessibleName = on ? `Remove ${name} from favorites` : `Add ${name} to favorites`
   return (
     <Tooltip>
       <TooltipTrigger
@@ -65,7 +68,7 @@ export function FavoriteButton({
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={label}
+            aria-label={accessibleName}
             aria-pressed={on}
             onClick={toggle}
             className={className}

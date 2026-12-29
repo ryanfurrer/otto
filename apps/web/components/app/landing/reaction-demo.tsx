@@ -60,7 +60,7 @@ export function ReactionDemo() {
     last === "phrase-hit"
       ? `Otto counted it. ${PHRASE_TRACKER} is at ${phraseCount} now.`
       : last === "phrase-miss"
-        ? `That one didn't say "${PHRASE}", so it doesn't count. Try again.`
+        ? `That one didn't say "${PHRASE}", so it doesn't count.`
         : reacted
           ? "Otto counted it. Press 🙌 again to take it back, and the count goes down too."
           : `Try it: give maya a 🙌, or say "${PHRASE}" in #general.`

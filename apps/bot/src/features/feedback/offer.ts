@@ -34,7 +34,7 @@ export async function offerFeedback(message: Message<true>, text: string, guess:
   );
   const offer = await message.reply({
     content: [
-      "Sounds like a suggestion for Otto. Want me to send it to the people who make Otto?",
+      "Sounds like a suggestion. Send it to the people who make Otto?",
       `-# ${IDEA_VS_IMPROVEMENT} It goes with your Discord name and this server's name.`,
     ].join("\n"),
     components: [row],

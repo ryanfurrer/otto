@@ -80,7 +80,7 @@ export function HubClient() {
             <GuildHeading
               name={guild.name}
               iconUrl={guild.iconUrl}
-              description={`Days and weeks follow ${guild.timezone} time`}
+              description={`Days and weeks follow the server's timezone (${guild.timezone}).`}
             />
             <LeaderboardView guildId={guildId} trackers={guild.trackers} />
             {guild.viewer ? <YourStats guildId={guildId} viewer={guild.viewer} /> : <SignInForStats />}
@@ -221,7 +221,7 @@ function YourStats({ guildId, viewer }: { guildId: string; viewer: { discordId: 
           Your stats
         </CardTitle>
         <CardDescription>
-          {stats.displayName ? `${stats.displayName} (you)` : "You"}, for the current day, week, month and year
+          Your counts for today, this week, this month and this year.
         </CardDescription>
       </CardHeader>
       <CardContent>

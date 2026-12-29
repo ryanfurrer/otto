@@ -247,7 +247,7 @@ function Spoiler({ children }: { children: React.ReactNode }) {
     <span
       role="button"
       tabIndex={0}
-      aria-label="Spoiler, select to show"
+      aria-label="Show spoiler"
       onClick={() => setShown(true)}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {

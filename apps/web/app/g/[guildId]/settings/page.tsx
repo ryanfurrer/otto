@@ -64,9 +64,9 @@ const SECTIONS: Section[] = [
 ]
 
 const VISIBILITY_SAVED: Record<LeaderboardVisibility, string> = {
-  public: "Leaderboard is public",
-  members: "Leaderboard is members only",
-  managers: "Leaderboard is managers only",
+  public: "Server Hub is public",
+  members: "Server Hub is members only",
+  managers: "Server Hub is managers only",
 }
 
 /**
@@ -249,7 +249,7 @@ export default function SettingsPage() {
             <div className="flex flex-col gap-3 text-sm text-pretty text-muted-foreground">
               <p className="trim-t">
                 To answer, Otto reads the last 10 messages in the channel, which are sent to Anthropic, Otto&apos;s AI
-                provider. Up to {settings.aiPerDay.toLocaleString()} answers a day. While this is off, Otto shows what
+                provider. Up to {settings.aiPerDay.toLocaleString()} answers a day for the whole server. While this is off, Otto shows what
                 it can do instead.
               </p>
               <p className="trim-b">
@@ -263,7 +263,10 @@ export default function SettingsPage() {
             <Field orientation="horizontal" data-disabled={!settings.aiAnswers}>
               <FieldContent>
                 <FieldLabel htmlFor="ai-answers-replies">Use your saved replies</FieldLabel>
-                <FieldDescription>AI answers can use your saved replies as facts about this server.</FieldDescription>
+                <FieldDescription>
+                  AI answers can use your saved replies as facts about this server. They&apos;re sent to Anthropic with
+                  the question.
+                </FieldDescription>
               </FieldContent>
               <Switch
                 id="ai-answers-replies"
@@ -355,12 +358,11 @@ export default function SettingsPage() {
               for the details.
             </p>
             <p>
-              Each member has one vote per reply. Pressing the other button switches it, and pressing the same one again
-              takes it back. The buttons show the counts, never who voted.
+              Each member gets one vote per reply and can change it or take it back.
             </p>
             <p>
-              Turning this off removes the buttons from recent replies. Older replies rated with reactions lose Otto&apos;s
-              👍 and 👎 instead.
+              Turning this off removes the buttons from replies still open for voting, and Otto&apos;s own 👍 and 👎 from
+              older replies that used reactions.
             </p>
           </CardContent>
         </Card>

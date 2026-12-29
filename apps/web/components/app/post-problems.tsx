@@ -64,7 +64,7 @@ export function PostProblems({ feature, className }: { feature?: PostFeature; cl
 
 /** What else can be done about a refused post, under the problem (which already says how to fix the channel). */
 export function PostProblemHint() {
-  return <p>You can also pick another channel. This goes away once a post there works.</p>
+  return <p>You can also pick another channel. This goes away once a post works, or once nothing posts in that channel.</p>
 }
 
 /**

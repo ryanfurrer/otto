@@ -87,8 +87,7 @@ export default function SummariesPage() {
     <div className="flex max-w-3xl flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <p className="max-w-prose text-sm text-muted-foreground">
-          Post an AI summary of a channel every day or week. Each one covers everything since the last, and quiet
-          stretches roll into the next one instead of posting.
+          Post an AI summary of a channel every day or week.
           {data && <> Times are in the server&apos;s timezone ({data.timezone}).</>}
         </p>
         {newButton("New summary", true)}
@@ -123,7 +122,7 @@ export default function SummariesPage() {
             <EmptyMedia variant="icon">
               <Icon icon={AiMagicIcon} />
             </EmptyMedia>
-            <EmptyTitle>No scheduled summaries</EmptyTitle>
+            <EmptyTitle>No scheduled summaries yet</EmptyTitle>
             <EmptyDescription>
               For example, a daily recap of #general at 9 PM, so people can catch up in the morning.
             </EmptyDescription>
@@ -139,7 +138,7 @@ export default function SummariesPage() {
           </ItemGroup>
           <ListLimitFooter count={data.schedules.length} max={limits?.summaries} things="scheduled summaries">
             These don&apos;t count toward the server&apos;s
-            {limits?.summariesPerDay != null && ` ${limits.summariesPerDay}`} daily summaries.
+            {limits?.summariesPerDay != null && ` ${limits.summariesPerDay}`} summaries a day from /summarize.
           </ListLimitFooter>
         </>
       )}
@@ -175,6 +174,8 @@ function ScheduleItem({ schedule }: { schedule: Schedule }) {
   const posts = schedule.postChannelIds.length
     ? schedule.postChannelIds.map(channelName).join(", ")
     : "the same channel"
+  const postsIn = schedule.postChannelIds.length ? posts : channelName(schedule.channelId)
+  const minMessages = `${schedule.minMessages} new ${schedule.minMessages === 1 ? "message" : "messages"}`
 
   const toggle = async (enabled: boolean) => {
     try {
@@ -190,9 +191,13 @@ function ScheduleItem({ schedule }: { schedule: Schedule }) {
     try {
       await runNow({ guildId, scheduleId: schedule._id })
       track("summary_run_started")
-      toast.add({ title: "Summarizing now", description: `It'll post in ${posts} in a moment.`, type: "success" })
+      toast.add({
+        title: "Summarizing now",
+        description: `It posts in ${postsIn} in a moment, if there are at least ${minMessages}.`,
+        type: "success",
+      })
     } catch (error) {
-      toast.add({ title: "Couldn't run it", description: errorMessage(error), type: "error" })
+      toast.add({ title: "Couldn't start the summary", description: errorMessage(error), type: "error" })
     }
   }
 
@@ -249,7 +254,7 @@ function ScheduleDialog({
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }) {
-  const { guildId } = useGuild()
+  const { guildId, channelName } = useGuild()
   const save = useAction(api.autoSummaries.save)
   const [open, setOpen] = useControlledOpen(control)
   const [pending, setPending] = React.useState(false)
@@ -312,7 +317,7 @@ function ScheduleDialog({
       <DialogContent>
         <form onSubmit={submit} className="flex flex-col gap-6">
           <DialogHeader>
-            <DialogTitle>{schedule ? "Edit scheduled summary" : "New summary"}</DialogTitle>
+            <DialogTitle>{schedule ? `Edit summary of ${channelName(schedule.channelId)}` : "New summary"}</DialogTitle>
             <DialogDescription>
               Otto reads the channel&apos;s new messages, has Claude summarize them, and posts the summary.
             </DialogDescription>
@@ -347,7 +352,9 @@ function RemoveSchedule({
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Remove {name}?</AlertDialogTitle>
-          <AlertDialogDescription>Summaries it already posted stay in Discord.</AlertDialogDescription>
+          <AlertDialogDescription>
+            Otto stops posting it. Summaries it already posted stay in Discord.
+          </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>

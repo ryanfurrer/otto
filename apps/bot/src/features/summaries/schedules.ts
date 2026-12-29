@@ -35,7 +35,7 @@ function line(s: ScheduleRow) {
 }
 
 const scheduleOption = (o: import("discord.js").SlashCommandStringOption) =>
-  o.setName("schedule").setDescription("Which one").setRequired(true).setAutocomplete(true);
+  o.setName("schedule").setDescription("The scheduled summary").setRequired(true).setAutocomplete(true);
 
 export const autoSummary: SlashCommand = {
   data: new SlashCommandBuilder()
@@ -66,7 +66,7 @@ export const autoSummary: SlashCommand = {
         .addChannelOption((o) =>
           o
             .setName("post-in")
-            .setDescription("Where to post it (default: the summarized channel). More on the dashboard.")
+            .setDescription("Where to post it (default: the summarized channel). The dashboard can post in several.")
             .addChannelTypes(...TEXT_CHANNELS),
         )
         .addIntegerOption((o) =>
@@ -83,7 +83,7 @@ export const autoSummary: SlashCommand = {
     )
     .addSubcommand((s) => s.setName("pause").setDescription("Stop one for now.").addStringOption(scheduleOption))
     .addSubcommand((s) => s.setName("resume").setDescription("Start a paused one again.").addStringOption(scheduleOption))
-    .addSubcommand((s) => s.setName("remove").setDescription("Delete one.").addStringOption(scheduleOption)),
+    .addSubcommand((s) => s.setName("remove").setDescription("Remove a scheduled summary.").addStringOption(scheduleOption)),
 
   async autocomplete(interaction) {
     const typed = interaction.options.getFocused().toLowerCase();
@@ -112,7 +112,7 @@ export const autoSummary: SlashCommand = {
       const frequency = interaction.options.getString("every", true) as "daily" | "weekly";
       const hour = interaction.options.getInteger("time", true);
       const weekday = interaction.options.getInteger("day") ?? undefined;
-      await convex().action(api.autoSummaries.save, {
+      const { scheduleId } = await convex().action(api.autoSummaries.save, {
         ...base,
         channelId,
         postChannelIds: postIn ? [postIn.id] : [],
@@ -121,10 +121,13 @@ export const autoSummary: SlashCommand = {
         weekday,
         minMessages: interaction.options.getInteger("min-messages") ?? undefined,
       });
+      const { schedules } = await convex().query(api.autoSummaries.list, base);
+      const minMessages = schedules.find((s) => s._id === scheduleId)?.minMessages;
       return interaction.editReply({
         content:
           `Scheduled: a summary of <#${channelId}> ${describeSchedule({ frequency, hour, weekday }).replace(/^Every/, "every").replace(/^(\w+days)/, "on $1")}` +
           `${postIn && postIn.id !== channelId ? `, posted in <#${postIn.id}>` : ""}. ` +
+          (minMessages ? `It's skipped when fewer than ${minMessages} new messages came in. ` : "") +
           "Times are in the server's timezone (`/settings timezone`). Try `/auto-summary run` to see one now.",
         allowedMentions: { parse: [] },
       });
@@ -141,7 +144,7 @@ export const autoSummary: SlashCommand = {
 
     const id = interaction.options.getString("schedule", true);
     const schedule = schedules.find((s) => s._id === id);
-    if (!schedule) throw new UserError("Pick one of the suggestions. That schedule wasn't found.");
+    if (!schedule) throw new UserError("That schedule wasn't found. Pick one from the suggestions.");
     const scheduleId = schedule._id;
     switch (sub) {
       case "run":

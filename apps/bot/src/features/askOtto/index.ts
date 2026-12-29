@@ -53,7 +53,7 @@ type Auth = ReturnType<typeof memberAuth>;
 
 const NO_PINGS = { parse: [], repliedUser: false } as const;
 const EXAMPLE = "`@Otto set up a tracker for 🔥 reactions`";
-const NEW_ONE = `To set up something else, say ${EXAMPLE} in a channel, or use /setup.`;
+const newOne = (guild: Guild) => `To set up something else, say ${EXAMPLE} in a channel, or use ${command(guild, "setup")}.`;
 /** How long to wait for Otto's turn before giving up on posting it. */
 const WAIT_MS = 10 * 60 * 1000;
 /** How long the typing dots show while Otto thinks. */
@@ -330,7 +330,7 @@ async function show(thread: AnyThreadChannel, c: Conversation) {
   }
 
   const counter =
-    !c.unsupported && c.questions > 0 ? `\n-# Question ${c.questions} of ${c.maxQuestions} at most` : "";
+    !c.unsupported && c.questions > 0 ? `\n-# Question ${c.questions} (${c.maxQuestions} at most)` : "";
   const sent = await thread.send({
     content: `${last.text}${counter}`,
     components: c.unsupported ? [unsupportedRow(c, index)] : choiceRows(c, index),
@@ -518,7 +518,7 @@ async function threadMessage(message: Message<true>): Promise<boolean> {
     return true;
   }
   if (info.status === "saved" || info.status === "closed") {
-    await reply(`This conversation is over. ${NEW_ONE}`);
+    await reply(`This conversation is over. ${newOne(message.guild)}`);
     await archive(thread);
     return true;
   }
@@ -590,7 +590,7 @@ async function saveDraft(interaction: ButtonInteraction<"cached">, draft: Draft)
     minMessages: draft.minMessages,
   });
   return saved(
-    `Otto will post a summary of <#${draft.channelId}> ${scheduleText(draft)} (server time).`,
+    `Otto will post a summary of <#${draft.channelId}> ${scheduleText(draft)} (server timezone).`,
     `${dashboard}/summaries`,
   );
 }
@@ -612,14 +612,14 @@ const pressButton = on(Events.InteractionCreate, async (interaction) => {
     if (!thread?.isThread()) return;
     const info = await forThread(interaction.guildId, thread.id);
     if (!info || info._id !== parsed.conversationId) {
-      return await note("This conversation is gone. " + NEW_ONE);
+      return await note("This conversation is gone. " + newOne(interaction.guild));
     }
     if (interaction.user.id !== info.userId) {
-      return await note(`Only <@${info.userId}> can answer Otto here. ${NEW_ONE}`);
+      return await note(`Only <@${info.userId}> can answer Otto here. ${newOne(interaction.guild)}`);
     }
     if (info.status === "saved" || info.status === "closed") {
       await interaction.update({ components: disabledRows(interaction.message.components) });
-      return await note("This conversation is over. " + NEW_ONE);
+      return await note("This conversation is over. " + newOne(interaction.guild));
     }
     if (parsed.action === "change") {
       return await note('Type what to change here, like "only count in #general" or "ping the Mods role too".');
@@ -628,8 +628,8 @@ const pressButton = on(Events.InteractionCreate, async (interaction) => {
     const auth = memberAuth(interaction.member);
     const base = { guildId: interaction.guildId, bot: auth, conversationId: info._id };
     const c = await convex().query(api.agent.get, base);
-    if (!c) return await note("This conversation is gone. " + NEW_ONE);
-    if (c.status === "thinking") return await note("Otto is still thinking. One moment.");
+    if (!c) return await note("This conversation is gone. " + newOne(interaction.guild));
+    if (c.status === "thinking") return await note("Otto is still thinking.");
     if (parsed.index !== c.messages.length - 1) {
       await interaction.update({ components: disabledRows(interaction.message.components) });
       return await note("That was an earlier message. Answer Otto's latest one.");
@@ -666,10 +666,10 @@ const pressButton = on(Events.InteractionCreate, async (interaction) => {
         kind: "idea",
         note: `Asked Otto for: ${asked}`.slice(0, 1000),
       });
-      return await note(`Thanks! Your idea is on its way to the people who make Otto. ${NEW_ONE}`);
+      return await note(`Thanks! Your idea is on its way to the people who make Otto. ${newOne(interaction.guild)}`);
     }
 
-    if (busy.has(c._id)) return await note("One moment, Otto is on it.");
+    if (busy.has(c._id)) return await note("Otto is already on it.");
     busy.add(c._id);
     try {
       if (parsed.action === "cancel") {

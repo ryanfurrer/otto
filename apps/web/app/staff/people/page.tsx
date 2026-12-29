@@ -45,6 +45,7 @@ import { track } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
 
 type Person = FunctionReturnType<typeof api.staff.people>["people"][number]
+type SetupCode = { code: string; name: string; ready: boolean }
 
 /**
  * Who's on Otto's staff, and each one's role. Admins and the owner add and remove people and change roles, for
@@ -53,7 +54,7 @@ type Person = FunctionReturnType<typeof api.staff.people>["people"][number]
 export default function StaffPeoplePage() {
   const data = useQuery(api.staff.people)
   const status = useQuery(api.staff.status)
-  const [code, setCode] = React.useState<{ code: string; name: string } | null>(null)
+  const [code, setCode] = React.useState<SetupCode | null>(null)
   // When the page opened, to tell expired setup codes apart. Codes last a day, so this doesn't need to tick.
   const [now] = React.useState(() => Date.now())
 
@@ -62,11 +63,16 @@ export default function StaffPeoplePage() {
   return (
     <div className="flex flex-col gap-10">
       <div className="flex flex-col gap-6">
-        <p className="max-w-prose text-sm text-muted-foreground">
-          Viewers see everything in the staff area and change nothing. Editors also change limits and retry feedback.
-          Admins also add and remove staff and change roles, for everyone but the owner. Only the owner picks AI
-          models and skips limits.
-        </p>
+        <dl className="grid max-w-prose grid-cols-[4rem_1fr] gap-3 text-sm text-muted-foreground">
+          {ROLE_ITEMS.map((item) => (
+            <React.Fragment key={item.value}>
+              <dt className="font-medium text-foreground">{item.label}</dt>
+              <dd>{ROLE_HELP[item.value]}</dd>
+            </React.Fragment>
+          ))}
+          <dt className="font-medium text-foreground">{ROLE_LABELS.owner}</dt>
+          <dd>{ROLE_HELP.owner}</dd>
+        </dl>
         <ItemGroup>
           {data.people.map((person) => (
             <PersonRow key={person.staffId} person={person} now={now} onCode={setCode} />
@@ -87,7 +93,7 @@ function PersonRow({
 }: {
   person: Person
   now: number
-  onCode: (code: { code: string; name: string }) => void
+  onCode: (code: SetupCode) => void
 }) {
   const newCode = useMutation(api.staff.newSetupCode)
   const remove = useMutation(api.staff.remove)
@@ -99,7 +105,7 @@ function PersonRow({
     try {
       const { code } = await newCode({ staffId: person.staffId })
       track("staff_setup_code_created")
-      onCode({ code, name: person.name })
+      onCode({ code, name: person.name, ready: person.ready })
     } catch (error) {
       toast.add({ title: "Couldn't make a code", description: errorMessage(error), type: "error" })
     }
@@ -159,7 +165,7 @@ function PersonRow({
               <AlertDialogHeader>
                 <AlertDialogTitle>Remove {person.name}?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  They lose the staff area right away, and their staff email and password stop working.
+                  They lose the staff area right away, and their email and password stop working. Their past changes stay in the audit log. You can add them again.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
@@ -217,7 +223,7 @@ function RolePicker({
   )
 }
 
-function AddStaff({ onCode }: { onCode: (code: { code: string; name: string }) => void }) {
+function AddStaff({ onCode }: { onCode: (code: SetupCode) => void }) {
   const add = useMutation(api.staff.add)
   const [who, setWho] = React.useState("")
   const [email, setEmail] = React.useState("")
@@ -239,9 +245,9 @@ function AddStaff({ onCode }: { onCode: (code: { code: string; name: string }) =
             event.preventDefault()
             setPending(true)
             try {
-const { code } = await add({ who, email, role })
+              const { code } = await add({ who, email, role })
               track("staff_member_added")
-              onCode({ code, name: who.trim().replace(/^@/, "") })
+              onCode({ code, name: who.trim().replace(/^@/, ""), ready: false })
               setWho("")
               setEmail("")
               setRole("editor")
@@ -255,10 +261,9 @@ const { code } = await add({ who, email, role })
           <FieldGroup>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field>
-                <FieldLabel htmlFor="add-who">Discord username</FieldLabel>
+                <FieldLabel htmlFor="add-who">Discord username or ID</FieldLabel>
                 <Input
                   id="add-who"
-                  placeholder="username or user id"
                   required
                   value={who}
                   onChange={(e) => setWho(e.target.value)}
@@ -300,7 +305,7 @@ const { code } = await add({ who, email, role })
   )
 }
 
-function CodeDialog({ code, onClose }: { code: { code: string; name: string } | null; onClose: () => void }) {
+function CodeDialog({ code, onClose }: { code: SetupCode | null; onClose: () => void }) {
   const staffUrl = typeof window === "undefined" ? "/staff" : `${window.location.host}/staff`
   return (
     <Dialog open={!!code} onOpenChange={(open) => !open && onClose()}>
@@ -308,8 +313,9 @@ function CodeDialog({ code, onClose }: { code: { code: string; name: string } | 
         <DialogHeader>
           <DialogTitle>Setup code for {code?.name}</DialogTitle>
           <DialogDescription>
-            Send it to them however you like. It works once, for 24 hours, and this is the only time it shows. Making a
-            new code cancels this one.
+            {code?.ready
+              ? `${code.name} is already set up, so they can sign in with Discord without a code. A new code cancels the old one.`
+              : "It works once, for 24 hours, and it's only shown now. A new code cancels this one."}
           </DialogDescription>
         </DialogHeader>
         <div className="flex items-center justify-center gap-2 rounded-xl border bg-muted px-4 py-3">
@@ -321,10 +327,12 @@ function CodeDialog({ code, onClose }: { code: { code: string; name: string } | 
             toast={{ title: "Copied the setup code", onCopied: () => track("staff_setup_code_copied") }}
           />
         </div>
-        <p className="text-sm text-muted-foreground">
-          They sign in with Discord at <span className="font-medium text-foreground">{staffUrl}</span>, then enter their
-          email, this code and a new password.
-        </p>
+        {!code?.ready && (
+          <p className="text-sm text-muted-foreground">
+            They sign in with Discord at <span className="font-medium text-foreground">{staffUrl}</span>, then enter
+            their email, this code and a new password.
+          </p>
+        )}
         <DialogFooter>
           <Button onClick={onClose}>Done</Button>
         </DialogFooter>
