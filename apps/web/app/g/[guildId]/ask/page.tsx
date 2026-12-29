@@ -250,7 +250,7 @@ function AskOtto() {
                   <EmptyHeader>
                     <EmptyTitle>No draft yet</EmptyTitle>
                     <EmptyDescription>
-                      Otto fills in the form here once it knows enough, so you can see what each answer changes.
+                      Otto fills this in once it knows enough.
                     </EmptyDescription>
                   </EmptyHeader>
                 </Empty>
@@ -299,7 +299,7 @@ function Thread({
                       {message.text}
                       {i === lastOtto && asking && !conversation.unsupported && message.choices?.length ? (
                         <span className="ms-2 text-xs text-muted-foreground">
-                          Question {conversation.questions} of {conversation.maxQuestions} at most
+                          Question {conversation.questions} of up to {conversation.maxQuestions}
                         </span>
                       ) : null}
                     </p>
@@ -417,7 +417,7 @@ function SendAsIdea({ request }: { request: string }) {
       }}
     >
       {state === "sending" && <Spinner data-icon="inline-start" />}
-      Send it as an idea
+      Send it to Otto&apos;s team as an idea
     </Button>
   )
 }
@@ -482,12 +482,12 @@ function Composer({
 }
 
 /**
- * "2 of 20 conversations today." The limit is the server's, shared by everyone who manages it.
+ * "2 of 20 conversations in the last 24 hours." The limit is the server's, shared by everyone who manages it.
  * It shows on the start screen, and under the message box once few are left.
  */
 function UsageLine({ usage }: { usage: Usage }) {
   return (
-    <ListLimitFooter count={usage.usedToday} max={usage.perDay} things="conversations today">
+    <ListLimitFooter count={usage.usedToday} max={usage.perDay} things="conversations in the last 24 hours">
       {usage.nextAt ? `The next one can start ${untilText(usage.nextAt)}.` : "Everyone who manages this server shares them."}
     </ListLimitFooter>
   )
@@ -511,7 +511,6 @@ function SavedNotice({ saved, onNew }: { saved: Saved; onNew: () => void }) {
           <Link href={saved.href} className={TEXT_LINK}>
             {saved.linkText}
           </Link>
-          , or ask Otto for something else.
         </p>
         <Button variant="outline" size="sm" onClick={onNew}>
           New conversation
