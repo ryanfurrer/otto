@@ -1,3 +1,6 @@
+import type { Infer } from "convex/values"
+import type { vTrackerKind } from "@repo/backend/convex/schema"
+
 /**
  * Every custom event the dashboard sends to PostHog, with its properties.
  * Names are snake_case `noun_verb`, like `saved_reply_created`.
@@ -48,7 +51,7 @@ export type AnalyticsEvents = {
 
   // Trackers
   /** A manager created a tracker. */
-  tracker_created: { kind: "reaction" | "phrase" | "emojiUse" }
+  tracker_created: { kind: Infer<typeof vTrackerKind> }
   /** A manager saved changes to a tracker. `fields`: which settings changed, comma-separated keys. */
   tracker_edited: { fields: string }
   /** A manager turned a tracker on or off. */

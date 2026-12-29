@@ -73,7 +73,7 @@ checks that this table lists every one.
 | `server_hub_link_copied` | A Server Hub link is copied | `with_tracker`: it opens on one tracker |
 | `server_hub_access_checked` | Someone asks the Server Hub to check their membership again | none |
 | `server_favorite_toggled` | A server is starred or unstarred | `on` |
-| `tracker_created` | A manager creates a tracker | `kind`: `reaction`, `phrase` or `emojiUse` |
+| `tracker_created` | A manager creates a tracker | `kind`: the tracker's kind, like `reaction` or `phrase` |
 | `tracker_edited` | A manager saves a tracker's settings | `fields`: the changed setting keys |
 | `tracker_toggled` | A manager turns a tracker on or off | `on` |
 | `tracker_deleted` | A manager deletes a tracker | none |
