@@ -2,13 +2,16 @@
 
 import * as React from "react"
 import { Cancel01Icon } from "@hugeicons/core-free-icons"
+import { splitPhrases } from "@repo/backend/convex/lib/replies"
 
 import { Badge } from "@/components/ui/badge"
 import { Icon } from "@/components/ui/icon"
+import { toast } from "@/components/ui/toast"
 
 /**
  * Phrases as removable chips, with a text box to add more. Enter or a comma
- * adds one, so typing or pasting "clanker, clanka," adds both. Used by saved replies and
+ * adds one, so typing or pasting "clanker, clanka," adds both. Pasting a list
+ * with one phrase per line adds them all at once. Used by saved replies and
  * phrase trackers.
  */
 export function PhraseInput({
@@ -38,18 +41,28 @@ export function PhraseInput({
   /** Add finished phrases, and leave `rest` in the box to keep typing. */
   const add = (pieces: string[], rest = "") => {
     const next = [...value]
+    let leftOut = 0
     for (const raw of pieces) {
       const phrase = raw.replace(/\s+/g, " ").trim().slice(0, maxLength)
       const key = sameAs(phrase)
-      if (phrase && key && next.length < max && !next.some((p) => sameAs(p) === key)) next.push(phrase)
+      if (!phrase || !key || next.some((p) => sameAs(p) === key)) continue
+      if (next.length < max) next.push(phrase)
+      else leftOut += 1
     }
     if (next.length !== value.length) onChange(next)
+    if (leftOut > 0) {
+      toast.add({
+        title: `${leftOut} ${leftOut === 1 ? "phrase" : "phrases"} didn't fit`,
+        description: `A reply can listen for ${max} phrases at most.`,
+        type: "info",
+      })
+    }
     setText(rest)
   }
 
   return (
     <div
-      className="flex min-h-8 w-full flex-wrap items-center gap-1.5 border border-field-border bg-input/50 px-1.5 py-1.5 transition-[color,box-shadow] duration-200 has-focus-visible:ring-3 has-focus-visible:ring-ring/30 has-[input:focus-visible]:border-ring"
+      className="flex max-h-48 min-h-8 w-full flex-wrap items-center gap-1.5 overflow-y-auto border border-field-border bg-input/50 px-1.5 py-1.5 transition-[color,box-shadow] duration-200 has-focus-visible:ring-3 has-focus-visible:ring-ring/30 has-[input:focus-visible]:border-ring"
       onClick={(e) => {
         if (e.target === e.currentTarget) e.currentTarget.querySelector("input")?.focus()
       }}
@@ -83,6 +96,13 @@ export function PhraseInput({
             const pieces = e.target.value.split(",")
             if (pieces.length > 1) add(pieces.slice(0, -1), pieces.at(-1)!.trimStart())
             else setText(e.target.value)
+          }}
+          onPaste={(e) => {
+            // A pasted list ("one per line" or "a, b, c") adds every phrase, not a mashed-together one.
+            const pasted = e.clipboardData.getData("text")
+            if (!/[,\r\n]/.test(pasted.trim())) return
+            e.preventDefault()
+            add(splitPhrases(`${text}${pasted}`))
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter") {

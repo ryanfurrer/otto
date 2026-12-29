@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { chanceLabel, cooldownLabel, matchReply, memberReplyCandidates } from "./lib/replies";
+import { chanceLabel, cooldownLabel, matchReply, memberReplyCandidates, REPLY_LIMITS } from "./lib/replies";
 import { addGuild, newBackend } from "./test.setup";
 
 const SECRET = "test-bot-secret";
@@ -255,4 +255,34 @@ test("a member reply firing brings the member's saved name up to date", async ()
     await t.mutation(api.replies.fireMemberReply, { secret: SECRET, guildId, userId: MEMBER, text: "hey", name: "Newer" }),
   ).toBeNull();
   expect(await savedNames(t, replyId)).toEqual(["New name"]);
+});
+
+test("a reply keeps up to the phrase limit, trimmed and deduped, and the last one still matches", async () => {
+  const { t, guildId } = await setup();
+  const triggers = [
+    "  Artist   role ",
+    "artist role!",
+    ...Array.from({ length: REPLY_LIMITS.triggers + 10 }, (_, i) => `phrase number ${i} here`),
+  ];
+  const id = await save(t, guildId, { triggers, members: [] });
+  const saved = await t.run((ctx) => ctx.db.get(id));
+  expect(saved?.triggers).toHaveLength(REPLY_LIMITS.triggers);
+  expect(saved?.triggers[0]).toBe("Artist role");
+  expect(saved?.triggers.at(-1)).toBe(`phrase number ${REPLY_LIMITS.triggers - 2} here`);
+  const { replies } = await t.query(api.replies.list, { guildId, bot: manager });
+  expect(matchReply(`phrase number ${REPLY_LIMITS.triggers - 2} here`, replies)?.reply.name).toBe("The essay");
+});
+
+test("emoji in a reply are stored as written and count by UTF-16 code units", async () => {
+  const { t, guildId } = await setup();
+  const custom = "<:kudos:123456789012345678>";
+  const text = `Thanks ${custom} 🙂 🧑‍💻`;
+  const id = await save(t, guildId, { triggers: ["thanks"], members: [], reply: text });
+  expect((await t.run((ctx) => ctx.db.get(id)))?.reply).toBe(text);
+
+  // Exactly at the limit saves, one over doesn't. 🙂 is two code units.
+  const atLimit = "a".repeat(REPLY_LIMITS.reply - 2) + "🙂";
+  await save(t, guildId, { triggers: ["limit"], members: [], reply: atLimit });
+  const over = "a".repeat(REPLY_LIMITS.reply - 1) + "🙂";
+  await expect(save(t, guildId, { triggers: ["over"], members: [], reply: over })).rejects.toThrow(/2000 characters/);
 });
