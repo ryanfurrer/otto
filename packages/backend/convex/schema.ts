@@ -1410,10 +1410,24 @@ export default defineSchema({
     question: v.string(),
     answer: v.string(),
     keptAt: v.number(),
+    /** The theme the last weekly review put it in. Missing = on its own. */
+    themeId: v.optional(v.id("answerThemes")),
   })
     .index("by_message", ["messageId"])
     .index("by_guild", ["guildId", "keptAt"])
-    .index("by_kept", ["keptAt"]),
+    .index("by_kept", ["keptAt"])
+    .index("by_theme", ["themeId", "keptAt"]),
+
+  /**
+   * What several kept answers have in common, written by Claude in the weekly
+   * review. Replaced by the next review, and deleted with its answers: a theme
+   * never outlives them (lib/keptStore.ts deleteKept).
+   */
+  answerThemes: defineTable({
+    title: v.string(),
+    problem: v.string(),
+    fix: v.string(),
+  }),
 
   /** How kept answers ended, per UTC day, with no text and no server on them. */
   keptAnswerOutcomes: defineTable({

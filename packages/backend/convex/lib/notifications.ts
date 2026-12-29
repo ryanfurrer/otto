@@ -250,7 +250,7 @@ export const NOTICE_KINDS = {
       title: "Otto now keeps AI answers members mark Not useful",
       body:
         `Otto keeps the question (names and mentions removed) and its answer for up to ${days} days, so Otto's developer can improve it. ` +
-        "It goes no further than Otto's staff. To stop this, turn off Rating buttons in Settings.",
+        "Otto's staff review it, with help from Anthropic's Claude. To stop this, turn off Rating buttons in Settings.",
       path: "settings#rating-buttons",
     }),
   }),

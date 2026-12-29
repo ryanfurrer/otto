@@ -9,6 +9,7 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalAction, internalMutation, internalQuery, type ActionCtx } from "./_generated/server";
+import { optionalEnv } from "./lib/env";
 import { DiscordApiError, discordRequest, postMessage, type DiscordMessage } from "./lib/discord";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -65,6 +66,29 @@ export async function sendDm(ctx: ActionCtx, userId: string, message: DiscordMes
     if (!isClosedDm(error)) throw error;
     await ctx.runMutation(internal.notify.rememberDms, { userId, closed: true });
     return false;
+  }
+}
+
+/**
+ * DM Otto's owner about something on the staff pages, with a link to `page`.
+ * Never throws: if it can't be sent it's only logged, with `about` saying what was missed.
+ */
+export async function dmOwner(
+  ctx: ActionCtx,
+  message: { about: string; lines: string[]; link: { label: string; page: string } },
+) {
+  const owner = optionalEnv("OTTO_OWNER_DISCORD_ID");
+  if (!owner) {
+    console.warn(`Couldn't DM the owner about ${message.about}: OTTO_OWNER_DISCORD_ID isn't set`);
+    return;
+  }
+  const site = optionalEnv("SITE_URL")?.replace(/\/$/, "");
+  const lines = site ? [...message.lines, `[${message.link.label}](<${site}${message.link.page}>)`] : message.lines;
+  try {
+    const sent = await sendDm(ctx, owner, { content: lines.join("\n"), allowed_mentions: { parse: [] } });
+    if (!sent) console.warn(`Couldn't DM the owner about ${message.about}: their DMs are closed to Otto`);
+  } catch (error) {
+    console.error(`Couldn't DM the owner about ${message.about}`, error);
   }
 }
 

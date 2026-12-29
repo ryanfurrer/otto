@@ -75,6 +75,12 @@ crons.daily(
   internal.keptAnswers.prune,
 );
 
+crons.weekly(
+  "group not-useful answers and remind the owner",
+  { dayOfWeek: "monday", hourUTC: 15, minuteUTC: 0 },
+  internal.keptAnswers.weeklyReview,
+);
+
 crons.hourly(
   "file waiting feedback in linear",
   { minuteUTC: 15 },

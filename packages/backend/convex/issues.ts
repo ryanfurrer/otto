@@ -18,7 +18,7 @@ import {
   teamLabels,
   type CachedIssue,
 } from "./lib/linear";
-import { requireStaff, staffLog, staffQuery, type StaffRole } from "./staff";
+import { closeKept, requireStaff, staffLog, staffQuery, type StaffRole } from "./staff";
 
 /** Who can file issues: Editors and up. Viewers can see them but not file. `list`, `create` and the page's New issue button all go through here. */
 export function canFileIssues(role: StaffRole) {
@@ -140,8 +140,8 @@ export const refresh = action({
 
 /** A new issue: in the staff audit log, and in the copy so it shows right away. */
 export const recordCreated = internalMutation({
-  args: { actorId: v.string(), issue: vCachedIssue },
-  handler: async (ctx, { actorId, issue }) => {
+  args: { actorId: v.string(), issue: vCachedIssue, closes: v.optional(v.array(v.id("keptAnswers"))) },
+  handler: async (ctx, { actorId, issue, closes }) => {
     await staffLog(ctx, actorId, "linear.create", `${issue.identifier}: ${issue.title}`);
     const existing = await ctx.db
       .query("linearIssues")
@@ -149,6 +149,7 @@ export const recordCreated = internalMutation({
       .unique();
     if (existing) await ctx.db.replace(existing._id, issue);
     else await ctx.db.insert("linearIssues", issue);
+    if (closes) await closeKept(ctx, actorId, closes, "fixPrompt");
   },
 });
 
@@ -170,6 +171,8 @@ export const create = action({
     kind: vKind,
     /** 0 none, 1 urgent, 2 high, 3 medium, 4 low. */
     priority: v.number(),
+    /** Not-useful answers this fixes: once it's filed, they're closed and their text is deleted. */
+    closes: v.optional(v.array(v.id("keptAnswers"))),
   },
   handler: async (ctx, args): Promise<{ identifier: string; title: string; url: string }> => {
     const me = await ctx.runQuery(internal.issues.staffMember, {});
@@ -184,6 +187,9 @@ export const create = action({
       fail("INVALID", `Keep the description under ${ISSUE_LIMITS.descriptionMax.toLocaleString("en-US")} characters.`);
     }
     if (!Number.isInteger(args.priority) || args.priority < 0 || args.priority > 4) fail("INVALID", "Pick a priority.");
+    if (args.closes && !(await ctx.runQuery(internal.keptAnswers.anyWaiting, { ids: args.closes }))) {
+      fail("GONE", "These answers aren't waiting anymore. Someone may have already reviewed them.");
+    }
 
     const labels = await teamLabels(config.apiKey, config.teamId).catch(() => []);
     const labelIds = kindLabels(labels, args.kind);
@@ -201,7 +207,7 @@ export const create = action({
       console.error("Creating a Linear issue failed", error);
       fail("LINEAR", `Linear said no: ${errorText(error)}`);
     }
-    await ctx.runMutation(internal.issues.recordCreated, { actorId: me.discordId, issue });
+    await ctx.runMutation(internal.issues.recordCreated, { actorId: me.discordId, issue, closes: args.closes });
     return { identifier: issue.identifier, title: issue.title, url: issue.url };
   },
 });

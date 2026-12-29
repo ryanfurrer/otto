@@ -16,8 +16,7 @@ import {
   type AiChoice,
   type AiChoiceFeature,
 } from "./lib/aiCost";
-import { optionalEnv } from "./lib/env";
-import { sendDm } from "./notify";
+import { dmOwner } from "./notify";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -110,23 +109,14 @@ export const record = internalMutation({
 export const alertOwner = internalAction({
   args: { spent: v.number(), budget: v.number() },
   handler: async (ctx, { spent, budget }) => {
-    const owner = optionalEnv("OTTO_OWNER_DISCORD_ID");
-    if (!owner) {
-      console.warn("AI spend passed 70% of the monthly budget, but OTTO_OWNER_DISCORD_ID isn't set");
-      return;
-    }
-    const site = optionalEnv("SITE_URL")?.replace(/\/$/, "");
-    const lines = [
-      `Otto has spent ${formatUsd(spent)} on AI this month, ${Math.round((spent / budget) * 100)}% of the ${formatUsd(budget)} monthly budget.`,
-      "Nothing is paused. This is the only alert this month.",
-    ];
-    if (site) lines.push(`[See AI spend](<${site}/staff/usage>)`);
-    try {
-      const sent = await sendDm(ctx, owner, { content: lines.join("\n"), allowed_mentions: { parse: [] } });
-      if (!sent) console.warn("Couldn't DM the owner about AI spend: their DMs are closed to Otto");
-    } catch (error) {
-      console.error("Couldn't DM the owner about AI spend", error);
-    }
+    await dmOwner(ctx, {
+      about: "AI spend",
+      lines: [
+        `Otto has spent ${formatUsd(spent)} on AI this month, ${Math.round((spent / budget) * 100)}% of the ${formatUsd(budget)} monthly budget.`,
+        "Nothing is paused. This is the only alert this month.",
+      ],
+      link: { label: "See AI spend", page: "/staff/usage" },
+    });
   },
 });
 

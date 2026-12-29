@@ -204,6 +204,11 @@ export default function PrivacyPage() {
             Your feedback, and the message you sent as feedback with a few before it, so Claude can write it up clearly.
             A server&apos;s managers can turn this off.
           </li>
+          <li>
+            <Lead>Not-useful answer reviews.</Lead>
+            Once a week, the questions and answers kept after someone marked an AI answer Not useful (names and mentions
+            removed), so Claude can point out what they have in common.
+          </li>
         </LegalList>
         <p>
           Anthropic&apos;s API terms say it doesn&apos;t train its models on this data. AI can get things wrong, so
@@ -213,8 +218,10 @@ export default function PrivacyPage() {
           When a member marks an AI answer Not useful, {SITE.name} keeps the question (names and mentions removed) and
           the answer for up to 30 days, so {SITE.name}&apos;s developer can review it and improve {SITE.name}. It&apos;s
           deleted as soon as it&apos;s reviewed, or after 30 days, or with the server&apos;s data if that&apos;s
-          erased first. Summaries and Ask Otto drafts aren&apos;t kept this way. Managers can turn this off with the
-          Rating buttons switch in a server&apos;s Settings (open a server from{" "}
+          erased first. Claude&apos;s notes on what several answers have in common are deleted along with them. The
+          developer may file an issue in Linear about what to fix, in their own words or Claude&apos;s, without copying
+          in the question or answer. Summaries and Ask Otto drafts aren&apos;t kept this way. Managers can turn this off
+          with the Rating buttons switch in a server&apos;s Settings (open a server from{" "}
           <LegalLink href="/servers">Servers</LegalLink>). With it off, nothing is kept.
         </p>
       </LegalSection>
@@ -262,7 +269,8 @@ export default function PrivacyPage() {
           )}
           <li>
             <Lead>Linear.</Lead>
-            Where feedback is filed as issues for the people who make {SITE.name}.
+            Where feedback, and fixes for Not-useful AI answers, are filed as issues for the people who make{" "}
+            {SITE.name}.
           </li>
         </LegalList>
         <p>

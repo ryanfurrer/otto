@@ -17,8 +17,17 @@ off with the **Rating buttons** switch on Settings (on by default; the stored fi
   messages, not the message the asker replied to. Convex strips mention tokens and the asker's
   names (`scrubText` in `lib/keptAnswers.ts`, names are sent only for that and never stored) and
   caps the question at 500 and the answer at 2,000 characters.
-- **How long.** Staff review each one on the staff Ratings page (Needs prompt fix, Needs saved reply,
-  Ignore). Any of the three deletes the text at once and adds to an anonymous per-day count
+- **The weekly review (FB-136).** Every Monday at 15:00 UTC, `keptAnswers.weeklyReview` sends the
+  waiting answers (oldest first, at most `REVIEW_MAX`) and the current answer prompt to Claude, which
+  groups two or more that share a cause into a theme with a suggested fix (`answerThemes`). Otto then
+  DMs its owner. Nothing waiting means no call and no DM. Each review replaces the last one's
+  themes, and a theme is deleted once fewer than two of its answers are left, so every delete of a
+  kept answer goes through `deleteKept` (`lib/keptStore.ts`).
+- **Acting on one.** Staff close an answer, or a whole theme, on the staff Ratings page. "File a
+  prompt fix" opens the New issue dialog and closes the answers once Linear has the issue. A theme
+  fills the dialog in; a single answer only fills in its version. The question and answer are
+  never copied in. "Needs saved reply" and "Ignore" only close them.
+- **How long.** Any of the three deletes the text at once and adds to an anonymous per-day count
   (`keptAnswerOutcomes`). Unreviewed rows are deleted 30 days after they were kept
   (`keptAnswers.prune`, daily), when the last Not-useful vote comes off, and with the server's
   data (`GUILD_TABLES` in `guildData.ts`; deleting a server's data deletes them at once).

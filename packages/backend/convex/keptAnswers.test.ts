@@ -2,7 +2,7 @@
  * Not-useful AI answers kept for review: only a Not-useful vote on an AI
  * answer, only with the server's rating switch on, names and mentions taken
  * out, deleted when reviewed, after KEPT_DAYS, and with the server's data; the
- * staff queue and version table; and the one-time heads-up to managers.
+ * staff queue and version table; filing a prompt fix; the weekly review; and the one-time heads-up to managers.
  */
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
@@ -26,6 +26,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 function registerReply(t: Backend, messageId = "m1", feature: "ai answer" | "summary" = "ai answer", guildId = "g1") {
@@ -293,15 +295,15 @@ test("only staff can see or review the queue and the versions", async () => {
 
   await expect(member.as.query(api.staff.notUsefulQueue, {})).rejects.toThrow(/Otto staff/);
   await expect(member.as.query(api.staff.answerVersions, {})).rejects.toThrow(/Otto staff/);
-  await expect(member.as.mutation(api.staff.reviewKept, { id: row._id, outcome: "ignore" })).rejects.toThrow(/Otto staff/);
+  await expect(member.as.mutation(api.staff.reviewKept, { ids: [row._id], outcome: "ignore" })).rejects.toThrow(/Otto staff/);
   await expect(t.query(api.staff.notUsefulQueue, {})).rejects.toThrow();
-  await expect(t.mutation(api.staff.reviewKept, { id: row._id, outcome: "ignore" })).rejects.toThrow();
+  await expect(t.mutation(api.staff.reviewKept, { ids: [row._id], outcome: "ignore" })).rejects.toThrow();
 
   // Viewers read it, but changing it takes an editor.
   const viewer = await addStaff(t, "3000", "viewer");
   await viewer.as.query(api.staff.notUsefulQueue, {});
   await viewer.as.query(api.staff.answerVersions, {});
-  await expect(viewer.as.mutation(api.staff.reviewKept, { id: row._id, outcome: "ignore" })).rejects.toThrow(/Viewers can't change/);
+  await expect(viewer.as.mutation(api.staff.reviewKept, { ids: [row._id], outcome: "ignore" })).rejects.toThrow(/Viewers can't change/);
   expect(await kept(t)).toHaveLength(1);
 });
 
@@ -310,26 +312,208 @@ test("reviewing deletes the text right away and counts how it ended", async () =
   await addGuild(t);
   for (const id of ["a", "b", "c", "d"]) await keptAnswer(t, id);
   const editor = await addStaff(t, "4000", "editor");
-  const rows = await kept(t);
-  const idOf = (messageId: string) => rows.find((row) => row.messageId === messageId)!._id;
+  const [a, b, c] = (await kept(t)).map((row) => row._id);
 
-  expect(await editor.as.mutation(api.staff.reviewKept, { id: idOf("a"), outcome: "fixPrompt" })).toEqual({ reviewed: true });
-  await editor.as.mutation(api.staff.reviewKept, { id: idOf("b"), outcome: "savedReply" });
-  await editor.as.mutation(api.staff.reviewKept, { id: idOf("c"), outcome: "ignore" });
-  // Two people reviewing the same one: the second finds it gone.
-  expect(await editor.as.mutation(api.staff.reviewKept, { id: idOf("c"), outcome: "ignore" })).toEqual({ reviewed: false });
+  await editor.as.mutation(api.staff.reviewKept, { ids: [a], outcome: "savedReply" });
+  // Two people reviewing at once: only what's still there counts.
+  await editor.as.mutation(api.staff.reviewKept, { ids: [b], outcome: "ignore" });
+  expect(await editor.as.mutation(api.staff.reviewKept, { ids: [b, c], outcome: "ignore" })).toEqual({ reviewed: 1 });
 
   expect((await kept(t)).map((row) => row.messageId)).toEqual(["d"]);
   const queue = await editor.as.query(api.staff.notUsefulQueue, {});
   expect(queue.items).toHaveLength(1);
-  expect(queue.outcomes).toEqual({ fixPrompt: 1, savedReply: 1, ignore: 1, expired: 0 });
+  expect(queue.outcomes).toEqual({ fixPrompt: 0, savedReply: 1, ignore: 2, expired: 0 });
   // The staff log says what was decided, never the text.
   const log = await t.run((ctx) => ctx.db.query("staffAudit").collect());
   expect(log.map((entry) => `${entry.action}:${entry.details}`)).toEqual([
-    "answer.review:fixPrompt",
     "answer.review:savedReply",
     "answer.review:ignore",
+    "answer.review:ignore",
   ]);
+});
+
+// ------------------------------------------------------------ filing a prompt fix
+
+/** Fakes Claude, Linear and Discord. Returns what was sent to each. */
+function fakeServices(options: { themes?: object[]; claudeFails?: boolean; linearFails?: boolean } = {}) {
+  vi.stubEnv("ANTHROPIC_API_KEY", "sk-test");
+  vi.stubEnv("LINEAR_API_KEY", "lin-test");
+  vi.stubEnv("LINEAR_TEAM_ID", "team");
+  vi.stubEnv("DISCORD_BOT_TOKEN", "discord-test");
+  vi.stubEnv("SITE_URL", "https://otto.test");
+  const sent = { claude: [] as any[], issues: [] as any[], dms: [] as string[] };
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input instanceof Request ? input.url : input);
+    const json = (body: unknown, status = 200) =>
+      new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+    const body = JSON.parse(String(init?.body ?? "{}"));
+    if (url.includes("anthropic.com")) {
+      sent.claude.push(body);
+      if (options.claudeFails) return json({ type: "error", error: { type: "invalid_request_error", message: "no" } }, 400);
+      return json({
+        id: "msg_1",
+        type: "message",
+        role: "assistant",
+        model: body.model,
+        content: [{ type: "text", text: JSON.stringify({ themes: options.themes ?? [] }) }],
+        stop_reason: "end_turn",
+        stop_sequence: null,
+        usage: { input_tokens: 300, output_tokens: 10 },
+      });
+    }
+    if (url.includes("linear.app")) {
+      if (!body.query.includes("issueCreate")) return json({ data: { team: { labels: { nodes: [] } } } });
+      if (options.linearFails) return json({ errors: [{ message: "down" }] }, 400);
+      sent.issues.push(body.variables.input);
+      const issue = {
+        id: "issue-1",
+        identifier: "FB-1",
+        title: body.variables.input.title,
+        url: "https://linear.app/otto/issue/FB-1",
+        priority: 0,
+        priorityLabel: "No priority",
+        updatedAt: START.toISOString(),
+        completedAt: null,
+        state: { name: "Todo", type: "unstarted", color: "#e2e2e2" },
+        labels: { nodes: [] },
+      };
+      return json({ data: { issueCreate: { success: true, issue } } });
+    }
+    if (url.endsWith("/users/@me/channels")) return json({ id: "dm-1" });
+    if (url.includes("/channels/dm-1/messages")) {
+      sent.dms.push(body.content);
+      return json({ id: "sent-1" });
+    }
+    throw new Error(`Unexpected request to ${url}`);
+  });
+  return sent;
+}
+
+const promptFix = { title: "Say when Otto isn't sure", description: "It guesses.", kind: "improvement" as const, priority: 0 };
+
+test("filing a prompt fix closes its answers, and sends Linear only what was written", async () => {
+  const sent = fakeServices();
+  const t = newBackend();
+  await addGuild(t);
+  for (const id of ["a", "b", "c"]) await keptAnswer(t, id);
+  const editor = await addStaff(t, "4000", "editor");
+  const [a, b] = (await kept(t)).map((row) => row._id);
+
+  await editor.as.action(api.issues.create, { ...promptFix, closes: [a, b] });
+  expect(sent.issues).toHaveLength(1);
+  expect(JSON.stringify(sent.issues)).not.toContain("tracker");
+  expect((await kept(t)).map((row) => row.messageId)).toEqual(["c"]);
+  expect((await editor.as.query(api.staff.notUsefulQueue, {})).outcomes.fixPrompt).toBe(2);
+
+  // Someone else had the same ones open: no second issue.
+  await expect(editor.as.action(api.issues.create, { ...promptFix, closes: [a, b] })).rejects.toThrow(/aren't waiting/);
+  expect(sent.issues).toHaveLength(1);
+});
+
+test("the answers stay when a prompt fix isn't filed", async () => {
+  fakeServices({ linearFails: true });
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const t = newBackend();
+  await addGuild(t);
+  await keptAnswer(t);
+  const [row] = await kept(t);
+  const editor = await addStaff(t, "4000", "editor");
+  const viewer = await addStaff(t, "3000", "viewer");
+
+  await expect(editor.as.action(api.issues.create, { ...promptFix, closes: [row._id] })).rejects.toThrow(/Linear said no/);
+  await expect(viewer.as.action(api.issues.create, { ...promptFix, closes: [row._id] })).rejects.toThrow(/Viewers can't file/);
+  expect(await kept(t)).toHaveLength(1);
+});
+
+// ------------------------------------------------------------ the weekly review
+
+const theme = (title: string, answers: number[]) => ({ title, problem: "It guesses.", fix: "Say so.", answers });
+const themes = (t: Backend) => t.run((ctx) => ctx.db.query("answerThemes").collect());
+
+test("the weekly review groups answers into themes and tells the owner", async () => {
+  // Claude also reuses an answer, makes up a number and makes a theme of one.
+  const sent = fakeServices({ themes: [theme("Guesses", [1, 2, 99]), theme("Too long", [2, 3]), theme("Both", [3, 4])] });
+  const t = newBackend();
+  await addGuild(t);
+  for (const id of ["a", "b", "c", "d", "e"]) await keptAnswer(t, id);
+  const viewer = await addStaff(t, "3000", "viewer");
+
+  await t.action(internal.keptAnswers.weeklyReview, {});
+  const queue = await viewer.as.query(api.staff.notUsefulQueue, {});
+  const messageOf = (item: { url: string | null }) => item.url!.split("/").pop();
+  expect(queue.themes.map((found) => [found.title, found.items.map(messageOf)])).toEqual([
+    ["Guesses", ["a", "b"]],
+    ["Both", ["c", "d"]],
+  ]);
+  expect(queue.items.map(messageOf)).toEqual(["e"]);
+  expect(sent.dms).toHaveLength(1);
+  expect(sent.dms[0]).toContain("5 AI answers marked Not useful are waiting");
+  expect(sent.dms[0]).toContain("2 problems");
+  expect(sent.dms[0]).toContain("https://otto.test/staff/ratings");
+  // The DM has no member text, and the cost is recorded.
+  expect(sent.dms[0]).not.toContain("tracker");
+  expect((await t.run((ctx) => ctx.db.query("aiCalls").collect())).map((call) => call.feature)).toEqual(["answerReview"]);
+
+  // The next review starts over.
+  fakeServices({ themes: [theme("New", [4, 5])] });
+  await t.action(internal.keptAnswers.weeklyReview, {});
+  const next = await viewer.as.query(api.staff.notUsefulQueue, {});
+  expect(next.themes.map((found) => found.title)).toEqual(["New"]);
+  expect(next.items.map(messageOf)).toEqual(["a", "b", "c"]);
+});
+
+test("nothing waiting: no DM and no Claude call. One waiting: a DM, but no Claude call", async () => {
+  const sent = fakeServices();
+  const t = newBackend();
+  await addGuild(t);
+  await t.action(internal.keptAnswers.weeklyReview, {});
+  expect(sent).toMatchObject({ claude: [], dms: [] });
+
+  await keptAnswer(t);
+  await t.action(internal.keptAnswers.weeklyReview, {});
+  expect(sent.claude).toEqual([]);
+  expect(sent.dms).toEqual([expect.stringContaining("1 AI answer marked Not useful is waiting")]);
+});
+
+test("if Claude fails, last week's themes stay and the owner still hears", async () => {
+  fakeServices({ themes: [theme("Guesses", [1, 2])] });
+  const t = newBackend();
+  await addGuild(t);
+  for (const id of ["a", "b"]) await keptAnswer(t, id);
+  await t.action(internal.keptAnswers.weeklyReview, {});
+
+  const sent = fakeServices({ claudeFails: true });
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await t.action(internal.keptAnswers.weeklyReview, {});
+  expect((await themes(t)).map((found) => found.title)).toEqual(["Guesses"]);
+  expect(sent.dms).toHaveLength(1);
+});
+
+test("a theme is deleted with its answers, however they go", async () => {
+  const ways: Record<string, (t: Backend) => Promise<unknown>> = {
+    "vote taken back": (t) => press(t, "u1", "down", "a"),
+    expired: (t) => {
+      vi.setSystemTime(START.getTime() + (KEPT_DAYS + 1) * DAY);
+      return t.mutation(internal.keptAnswers.prune, {});
+    },
+    "server data deleted": async (t) => {
+      vi.setSystemTime(START.getTime() + DAY);
+      await t.mutation(api.guildData.deleteData, { guildId: "g1", bot: asAdmin });
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+    },
+  };
+  for (const [way, remove] of Object.entries(ways)) {
+    vi.setSystemTime(START);
+    fakeServices({ themes: [theme("Guesses", [1, 2])] });
+    const t = newBackend();
+    await addGuild(t);
+    for (const id of ["a", "b"]) await keptAnswer(t, id);
+    await t.action(internal.keptAnswers.weeklyReview, {});
+    expect(await themes(t), way).toHaveLength(1);
+    await remove(t);
+    expect(await themes(t), way).toEqual([]);
+    expect((await kept(t)).every((row) => row.themeId === undefined), way).toBe(true);
+  }
 });
 
 test("a version needs enough votes before it gets a rate", async () => {
