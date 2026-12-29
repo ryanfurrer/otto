@@ -25,7 +25,8 @@ and empty state sit in the middle of the page.
 **Header.** The shell shows the page title (h1). Pages don't repeat it, in any area
 (admin, member or staff). A page starts with an intro paragraph:
 `max-w-prose text-sm text-muted-foreground`, saying what the feature does in one or two
-sentences. A control for the whole page (a period, a server filter) sits beside it, in
+sentences. A rule that decides how the feature behaves and that nothing else on the page says
+(when a saved reply fires) may go in a second short paragraph. A control for the whole page (a period, a server filter) sits beside it, in
 the same `flex flex-wrap items-end justify-between gap-4` row as a list's New button. A
 list with search puts its filters in the search row instead (see Search).
 
@@ -164,7 +165,7 @@ that row: `flex flex-col gap-3 sm:flex-row sm:items-center`, search first with
 - `InputGroup` with `SearchIcon` at the start (a `Spinner` while it searches) and a
   clear button (`Cancel01Icon`, "Clear search") at the end once something is typed.
   Escape clears it too.
-- The placeholder says what it looks in ("Search by text, author or server").
+- The placeholder lists everything it looks in ("Search by text, author, server or channel").
 - It searches once typing pauses (300ms), and keeps the search in the URL as `?q=`, so
   it survives a reload and can be shared.
 - Results use the list's own rows. No matches: `<Empty className="border">` with
@@ -331,7 +332,8 @@ Toasts (`toast.add`):
 
 | When | Title |
 | --- | --- |
-| Saved | "Saved" |
+| A form saved with a Save button | "Saved" |
+| A setting that saves the moment it changes | The new state: "Weeks now start on Sunday", "Timezone set to Europe/Paris" |
 | Created | "*Thing* added" |
 | Removed or deleted | "Removed *name*" or "Deleted *name*" |
 | Failed | "Couldn't *verb*", with the error as the description |
