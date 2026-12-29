@@ -55,6 +55,9 @@ and for a card on its own, like sign-in.
 | Boxed (`TabsList`) | Switches the view, period or mode of the same thing | Leaderboard period, Admin and Member |
 | Boxed (`SegmentedControl`) | Holds a setting's value | Theme, Weeks start on |
 
+In all three, the marker slides to what was picked (200ms) and the content switches at once. A new control
+like these uses `useSlidingSelection` and `SELECTION_MARKER`, so they all move the same way.
+
 Tabs never scroll the page to a section. Links that do (legal pages) don't look like tabs.
 
 **Settings in tabs.** A settings page too long to take in at once uses `PageTabs`

@@ -39,7 +39,7 @@ export function ModeTabs({ mode, guildId }: { mode: Mode | null; guildId?: strin
         if (next !== mode) router.push(target(next))
       }}
     >
-      <TabsList aria-label="Mode" className="w-full">
+      <TabsList aria-label="Mode" slideAcrossPages="mode" className="w-full">
         {MODES.map((m) => (
           <TabsTrigger key={m} value={m}>
             {MODE_LABEL[m]}
