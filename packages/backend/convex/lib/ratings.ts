@@ -167,11 +167,14 @@ export type PressResult =
 export function pressReply(result: PressResult) {
   switch (result.status) {
     case "counted":
-      return result.vote ? "Thanks, that helps tune Otto." : "Took your vote back.";
+      if (!result.vote) return "Took your vote back.";
+      return result.keep
+        ? "Thanks. Otto's developer can read this answer and the question it replied to, with names removed."
+        : "Thanks, that helps tune Otto.";
     case "closed":
       return `Voting on this reply closed ${VOTER_DAYS} days after it was posted.`;
     case "off":
-      return "Rating replies is off in this server.";
+      return "Rating is turned off in this server.";
     case "unknown":
       return "This reply can't be rated.";
   }

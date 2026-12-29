@@ -341,7 +341,7 @@ export const listForBot = botQuery({
 function checkEmoji(input: string) {
   const parsed = parseEmoji(input);
   if (!parsed) {
-    fail("INVALID", "That doesn't look like an emoji. Use a unicode emoji or one of this server's custom emoji.");
+    fail("INVALID", "That doesn't look like an emoji. Use a standard emoji or one of this server's custom emoji.");
   }
   // Using an animated emoji needs Discord Nitro, so most members couldn't use it.
   if (parsed.emojiDisplay.startsWith("<a:")) {

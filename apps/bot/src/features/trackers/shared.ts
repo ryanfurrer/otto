@@ -34,7 +34,7 @@ export async function autocompleteTracker(
       .slice(0, 25)
       .map((t) => ({
         // Autocomplete can't render custom emoji, so show those by name only.
-        name: `${trackerLabel(t)}${t.enabled ? "" : " (disabled)"}`,
+        name: `${trackerLabel(t)}${t.enabled ? "" : " (off)"}`,
         value: t.key,
       })),
   );

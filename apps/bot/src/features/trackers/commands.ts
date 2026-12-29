@@ -21,6 +21,7 @@ import {
   DEFAULT_RESCIND_TEMPLATE,
   defaultAnnounceTemplate,
 } from "@repo/backend/convex/lib/announce";
+import { allowOttoText } from "@repo/backend/convex/lib/postProblems";
 import { matchText, PATTERN_MAX } from "@repo/backend/convex/lib/pattern";
 import { DESCRIPTION_MAX, splitEmojis, splitPhrases } from "@repo/backend/convex/lib/trackerLists";
 import { autocompleteTracker } from "./shared";
@@ -49,7 +50,7 @@ const stats: SlashCommand = {
     for (const { tracker, counts } of result.stats) {
       embed.addFields({
         name: `${tracker.emojiDisplay} ${tracker.name}`,
-        value: `**${counts.day}** today, **${counts.week}** this week, **${counts.month}** this month, **${counts.year}** this year, **${counts.all}** all-time`,
+        value: `**${counts.day}** today, **${counts.week}** this week, **${counts.month}** this month, **${counts.year}** this year, **${counts.all}** all time`,
       });
     }
     await interaction.reply({ embeds: [embed] });
@@ -59,7 +60,7 @@ const stats: SlashCommand = {
 const tracker: SlashCommand = {
   data: new SlashCommandBuilder()
     .setName("tracker")
-    .setDescription("Manage trackers (bot managers).")
+    .setDescription("Manage trackers. Needs Manage Server.")
     .setContexts(InteractionContextType.Guild)
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addSubcommand((s) => s.setName("list").setDescription("List this server's trackers."))
@@ -67,23 +68,23 @@ const tracker: SlashCommand = {
       s
         .setName("create")
         .setDescription("Create a tracker that gives a message's author a point when someone reacts with its emoji.")
-        .addStringOption((o) => o.setName("name").setDescription("e.g. Kudos").setRequired(true).setMaxLength(32))
+        .addStringOption((o) => o.setName("name").setDescription("Tracker name, e.g. Kudos (up to 32 characters)").setRequired(true).setMaxLength(32))
         .addStringOption((o) =>
-          o.setName("emoji").setDescription("One or more unicode or server emoji, e.g. 🙌 👏 (up to 10)").setRequired(true),
+          o.setName("emoji").setDescription("One or more standard or this server's custom emoji, e.g. 🙌 👏 (up to 10)").setRequired(true),
         )
         .addStringOption((o) =>
           o.setName("description").setDescription("What it's for, shown with its leaderboard").setMaxLength(DESCRIPTION_MAX),
         )
         .addBooleanOption((o) =>
-          o.setName("restricted").setDescription("Only managers and chosen roles can use it (default: no)"),
+          o.setName("restricted").setDescription("Only managers and roles added with /tracker role can react (default: no)"),
         )
-        .addBooleanOption((o) => o.setName("allow-self").setDescription("Count reactions to your own messages (default: no)")),
+        .addBooleanOption((o) => o.setName("allow-self").setDescription("Count people reacting to their own messages (default: no)")),
     )
     .addSubcommand((s) =>
       s
         .setName("create-phrase")
         .setDescription("Create a tracker that counts messages containing a phrase.")
-        .addStringOption((o) => o.setName("name").setDescription("e.g. Ayo WTF").setRequired(true).setMaxLength(32))
+        .addStringOption((o) => o.setName("name").setDescription("Tracker name, e.g. Ayo WTF (up to 32 characters)").setRequired(true).setMaxLength(32))
         .addStringOption((o) =>
           o
             .setName("phrase")
@@ -94,7 +95,7 @@ const tracker: SlashCommand = {
         .addStringOption((o) =>
           o
             .setName("pattern")
-            .setDescription("A regular expression to look for, with or without phrases, e.g. \\bclank(a|er)s?\\b")
+            .setDescription("Advanced: a regular expression, used with or without phrases")
             .setMaxLength(PATTERN_MAX),
         )
         .addStringOption((o) => o.setName("emoji").setDescription("Shown with its name (default: 💬)"))
@@ -107,9 +108,9 @@ const tracker: SlashCommand = {
       s
         .setName("create-emoji-use")
         .setDescription("Create a tracker that counts who uses an emoji most in their messages.")
-        .addStringOption((o) => o.setName("name").setDescription("e.g. Skull").setRequired(true).setMaxLength(32))
+        .addStringOption((o) => o.setName("name").setDescription("Tracker name, e.g. Skull (up to 32 characters)").setRequired(true).setMaxLength(32))
         .addStringOption((o) =>
-          o.setName("emoji").setDescription("One or more unicode or server emoji, e.g. 💀 😭 (up to 10)").setRequired(true),
+          o.setName("emoji").setDescription("One or more standard or this server's custom emoji, e.g. 💀 😭 (up to 10)").setRequired(true),
         )
         .addStringOption((o) =>
           o.setName("description").setDescription("What it's for, shown with its leaderboard").setMaxLength(DESCRIPTION_MAX),
@@ -124,7 +125,7 @@ const tracker: SlashCommand = {
       s
         .setName("create-soundboard")
         .setDescription("Create a tracker that counts who plays soundboard sounds most in voice channels.")
-        .addStringOption((o) => o.setName("name").setDescription("e.g. DJ").setRequired(true).setMaxLength(32))
+        .addStringOption((o) => o.setName("name").setDescription("Tracker name, e.g. DJ (up to 32 characters)").setRequired(true).setMaxLength(32))
         .addStringOption((o) =>
           o
             .setName("sounds")
@@ -138,7 +139,7 @@ const tracker: SlashCommand = {
             .addChannelTypes(ChannelType.GuildVoice),
         )
         .addBooleanOption((o) =>
-          o.setName("follow-busiest").setDescription("Instead, Otto follows the busiest voice channel it counts in"),
+          o.setName("follow-busiest").setDescription("Join whichever counted voice channel is busiest, instead of a fixed one"),
         )
         .addStringOption((o) => o.setName("emoji").setDescription("Shown with its name (default: 🔊)"))
         .addStringOption((o) =>
@@ -177,7 +178,7 @@ const tracker: SlashCommand = {
         )
         .addBooleanOption((o) => o.setName("match-case").setDescription("Phrase trackers: only count exact capitalization"))
         .addBooleanOption((o) =>
-          o.setName("count-reactions").setDescription("Emoji use trackers: reactions they add with it count too"),
+          o.setName("count-reactions").setDescription("Emoji use trackers: also count reactions people add with it"),
         )
         .addStringOption((o) =>
           o
@@ -192,14 +193,14 @@ const tracker: SlashCommand = {
             .addChannelTypes(ChannelType.GuildVoice),
         )
         .addBooleanOption((o) =>
-          o.setName("follow-busiest").setDescription("Soundboard trackers: Otto follows the busiest voice channel it counts in"),
+          o.setName("follow-busiest").setDescription("Soundboard trackers: join whichever counted voice channel is busiest"),
         )
-        .addBooleanOption((o) => o.setName("restricted").setDescription("Reaction trackers: only managers and chosen roles can use it"))
-        .addBooleanOption((o) => o.setName("allow-self").setDescription("Reaction trackers: count reactions to your own messages"))
+        .addBooleanOption((o) => o.setName("restricted").setDescription("Reaction trackers: only managers and roles added with /tracker role can react"))
+        .addBooleanOption((o) => o.setName("allow-self").setDescription("Reaction trackers: count people reacting to their own messages"))
         .addBooleanOption((o) =>
-          o.setName("show-top-reactors").setDescription("Reaction trackers: add a board of who reacts with them the most"),
+          o.setName("show-top-reactors").setDescription("Reaction trackers: add a Top reactors view to the leaderboard"),
         )
-        .addBooleanOption((o) => o.setName("enabled").setDescription("Turn counting on or off")),
+        .addBooleanOption((o) => o.setName("enabled").setDescription("Turn the tracker on or off. Off also removes its leaderboard command.")),
     )
     .addSubcommand((s) =>
       s
@@ -213,9 +214,9 @@ const tracker: SlashCommand = {
         .setDescription("Allow or disallow a role to use a restricted tracker.")
         .addStringOption((o) => o.setName("tracker").setDescription("Which tracker").setRequired(true).setAutocomplete(true))
         .addStringOption((o) =>
-          o.setName("action").setDescription("Add or remove").setRequired(true).addChoices(
-            { name: "add", value: "add" },
-            { name: "remove", value: "remove" },
+          o.setName("action").setDescription("Whether to add or remove the role").setRequired(true).addChoices(
+            { name: "Add", value: "add" },
+            { name: "Remove", value: "remove" },
           ),
         )
         .addRoleOption((o) => o.setName("role").setDescription("The role").setRequired(true)),
@@ -248,8 +249,8 @@ const tracker: SlashCommand = {
         )
         .addStringOption((o) =>
           o.setName("action").setDescription("Add or remove the channel (default: add)").addChoices(
-            { name: "add", value: "add" },
-            { name: "remove", value: "remove" },
+            { name: "Add", value: "add" },
+            { name: "Remove", value: "remove" },
           ),
         ),
     )
@@ -267,7 +268,7 @@ const tracker: SlashCommand = {
           ),
         )
         .addStringOption((o) =>
-          o.setName("notify").setDescription("How to say it's done (default: DM me)").addChoices(
+          o.setName("notify").setDescription("Where to tell you it's done (default: DM me)").addChoices(
             { name: "DM me", value: "dm" },
             { name: "Post in a channel", value: "channel" },
             { name: "Don't notify", value: "off" },
@@ -275,7 +276,7 @@ const tracker: SlashCommand = {
         )
         .addChannelOption((o) =>
           o
-            .setName("notify_channel")
+            .setName("notify-channel")
             .setDescription("Where to post when it's done (default: this channel)")
             .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
         ),
@@ -283,7 +284,7 @@ const tracker: SlashCommand = {
     .addSubcommand((s) =>
       s
         .setName("announce")
-        .setDescription("Post in a channel every time an emoji tracker counts one. Leave the options empty to see the setup.")
+        .setDescription("Post in a channel each time a reaction or emoji use counts. Leave options empty to see the setup.")
         .addStringOption((o) => o.setName("tracker").setDescription("Which tracker").setRequired(true).setAutocomplete(true))
         .addChannelOption((o) =>
           o
@@ -294,18 +295,18 @@ const tracker: SlashCommand = {
         .addStringOption((o) =>
           o
             .setName("message")
-            .setDescription("Use {emoji} {name} {target} {reactor} {count} {link}")
+            .setDescription("What to post. Placeholders: {emoji} {name} {target} {reactor} {count} {link}")
             .setMaxLength(ANNOUNCE_TEMPLATE_MAX),
         )
         .addStringOption((o) =>
           o
-            .setName("rescind-message")
+            .setName("take-back-message")
             .setDescription("Posted when someone takes their reaction back. Same placeholders.")
             .setMaxLength(ANNOUNCE_TEMPLATE_MAX),
         )
         .addBooleanOption((o) => o.setName("ping").setDescription("Ping the person who got the point (default: no)"))
         .addBooleanOption((o) =>
-          o.setName("quote").setDescription("Quote the message that got the reaction (skipped for private channels)"),
+          o.setName("quote").setDescription("Quote the message that got the reaction (skipped for channels not everyone can see)"),
         )
         .addBooleanOption((o) => o.setName("off").setDescription("Turn announcements off")),
     )
@@ -314,7 +315,7 @@ const tracker: SlashCommand = {
         .setName("delete")
         .setDescription("Delete a tracker and all of its counts.")
         .addStringOption((o) => o.setName("tracker").setDescription("Which tracker").setRequired(true).setAutocomplete(true))
-        .addBooleanOption((o) => o.setName("confirm").setDescription("Yes, delete all its counts").setRequired(true)),
+        .addBooleanOption((o) => o.setName("confirm").setDescription("Set to true to delete the tracker and all its counts").setRequired(true)),
     ),
   autocomplete: (interaction) => autocompleteTracker(interaction),
   async execute(interaction) {
@@ -326,7 +327,9 @@ const tracker: SlashCommand = {
     const find = () => {
       const key = interaction.options.getString("tracker", true);
       const found = trackers.find((t) => t.key === key);
-      if (!found) throw new UserError(`No tracker called "${key}".`);
+      if (!found) {
+        throw new UserError(`No tracker called "${key}". Pick one from the list that shows as you type, or run \`/tracker list\`.`);
+      }
       return found;
     };
     const describe = (t: (typeof trackers)[number]) =>
@@ -338,7 +341,7 @@ const tracker: SlashCommand = {
 
     switch (sub) {
       case "list":
-        return reply(trackers.length ? trackers.map(describe).join("\n") : "No trackers yet. Try `/tracker create`.");
+        return reply(trackers.length ? trackers.map(describe).join("\n") : "No trackers yet. Make one with `/tracker create` (reactions), `/tracker create-phrase`, `/tracker create-emoji-use` or `/tracker create-soundboard`.");
       case "create": {
         const created = await convex().mutation(api.trackers.create, {
           ...base,
@@ -348,7 +351,12 @@ const tracker: SlashCommand = {
           access: interaction.options.getBoolean("restricted") ? "roles" : "everyone",
           allowSelf: interaction.options.getBoolean("allow-self") ?? false,
         });
-        return reply(`Created ${describe(created)}`);
+        return reply(
+          `Created ${describe(created)}` +
+            (created.access === "roles" && created.roleIds.length === 0
+              ? "\n-# Only managers can react with it. Add roles with `/tracker role`."
+              : ""),
+        );
       }
       case "create-phrase": {
         const phrase = interaction.options.getString("phrase");
@@ -382,7 +390,7 @@ const tracker: SlashCommand = {
         const voiceSeat = seatFromOptions(interaction);
         if (!voiceSeat) {
           return reply(
-            "Pick where Otto sits in voice to hear sounds: a `voice-channel`, or `follow-busiest` to follow the busiest voice channel it counts in.",
+            "Choose where Otto listens: set `voice-channel`, or set `follow-busiest` to true.",
           );
         }
         const created = await convex().mutation(api.trackers.create, {
@@ -396,12 +404,15 @@ const tracker: SlashCommand = {
         });
         return reply(
           `Created ${describe(created)}\n` +
-            "-# Discord only tells Otto about sounds played in the voice channel it's in, so Otto joins (muted and deafened) while people are there, and leaves when everyone has.",
+            "-# Discord only tells Otto about sounds played in the voice channel it's in, so Otto joins (muted and deafened) while people are there, and leaves when everyone has.\n" +
+            `-# ${soundboardPermissionsText(created.voiceSeat)}`,
         );
       }
       case "edit": {
         const restricted = interaction.options.getBoolean("restricted");
         const t = find();
+        const given = interaction.options.data[0]?.options?.filter((option) => option.name !== "tracker") ?? [];
+        if (given.length === 0) throw new UserError("Nothing to change. Set at least one option.");
         const emoji = interaction.options.getString("emoji");
         const phrase = interaction.options.getString("phrase");
         const sounds = interaction.options.getString("sounds");
@@ -446,8 +457,11 @@ const tracker: SlashCommand = {
           // Adding a role only makes sense on a restricted tracker.
           access: roleIds.length > 0 ? "roles" : undefined,
         });
+        const nowRestricted = t.kind === "reaction" && t.access === "everyone" && updated.access === "roles";
         return interaction.reply({
-          content: `Updated ${describe(updated)}`,
+          content:
+            `Updated ${describe(updated)}` +
+            (nowRestricted ? "\n-# It was open to everyone. Now only managers and the roles above can react with it." : ""),
           flags: MessageFlags.Ephemeral,
           allowedMentions: { parse: [] },
         });
@@ -477,7 +491,8 @@ const tracker: SlashCommand = {
           throw new UserError("Pick a `mode` too: only the chosen channels, or all except them.");
         }
         // Removing the last channel means it counts everywhere again.
-        if (nextMode !== "all" && ids.length === 0) nextMode = "all";
+        const emptied = nextMode !== "all" && ids.length === 0;
+        if (emptied) nextMode = "all";
         const updated = await convex().mutation(api.trackers.update, {
           ...base,
           trackerId: t._id,
@@ -486,22 +501,25 @@ const tracker: SlashCommand = {
         });
         return reply(
           `${updated.emojiDisplay} **${updated.name}** now counts ${channelsText(updated, true)}.\n` +
+            (emptied ? "-# No channels are chosen, so it counts in all channels.\n" : "") +
             (updated.kind === "soundboard"
-              ? "-# Counts made so far stay. Otto needs View Channel and Connect in a voice channel to count sounds there."
+              ? `-# Counts made so far stay. ${soundboardPermissionsText(updated.voiceSeat)}`
               : "-# Counts made so far stay. To count past messages in newly included channels, use `/tracker backfill`."),
         );
       }
       case "backfill": {
         const t = find();
         const range = (interaction.options.getString("range") ?? "90d") as "30d" | "90d" | "1y" | "all";
-        const channel = interaction.options.getChannel("notify_channel");
+        const channel = interaction.options.getChannel("notify-channel");
         // Picking a channel implies posting there.
         const notify = (interaction.options.getString("notify") ?? (channel ? "channel" : "dm")) as "dm" | "channel" | "off";
         const notifyChannelId = notify === "channel" ? (channel?.id ?? interaction.channelId) : undefined;
         const jobId = await convex().mutation(api.backfill.start, { ...base, trackerId: t._id, range, notify, notifyChannelId });
-        const where = notify === "dm" ? "I'll DM you" : notify === "channel" ? `I'll post in <#${notifyChannelId}>` : "";
+        const where = notify === "dm" ? "Otto will DM you" : notify === "channel" ? `Otto will post in <#${notifyChannelId}>` : "";
         const note =
-          (range === "all" ? "\n-# All time can take a while on a busy server. I'll keep this message updated." : "") +
+          (range === "all"
+            ? "\n-# All time can take a while on a busy server. Otto will keep this message updated for up to 14 minutes."
+            : "") +
           (where ? `\n-# ${where} when it's done.` : "");
         await reply(`Counting past messages for ${t.emojiDisplay} **${t.name}**...${note}`);
         followBackfill(interaction, base, jobId, `${t.emojiDisplay} **${t.name}**`, note);
@@ -510,16 +528,20 @@ const tracker: SlashCommand = {
       case "announce": {
         const t = find();
         if (t.kind === "phrase" || t.kind === "soundboard") {
-          throw new UserError("Announcements are for emoji reaction and emoji use trackers.");
+          throw new UserError(
+            `Announcements work for reaction and emoji use trackers. ${t.emojiDisplay} **${t.name}** is a ${t.kind} tracker.`,
+          );
         }
         const channel = interaction.options.getChannel("channel");
         const message = interaction.options.getString("message");
-        const rescind = interaction.options.getString("rescind-message");
+        const rescind = interaction.options.getString("take-back-message");
         const ping = interaction.options.getBoolean("ping");
         const quote = interaction.options.getBoolean("quote");
         if (interaction.options.getBoolean("off")) {
           await convex().mutation(api.trackers.update, { ...base, trackerId: t._id, announce: null });
-          return reply(`${t.emojiDisplay} **${t.name}** won't announce anymore.`);
+          return reply(
+            `${t.emojiDisplay} **${t.name}** won't announce anymore. Its message settings are cleared, so turning it on again starts from the default messages.`,
+          );
         }
         if (!channel && message === null && rescind === null && ping === null && quote === null) {
           if (!t.announce) {
@@ -548,8 +570,10 @@ const tracker: SlashCommand = {
         return reply(announceText(updated, updated.announce!, undefined));
       }
       case "delete": {
-        if (!interaction.options.getBoolean("confirm", true)) return reply("Not deleted.");
         const t = find();
+        if (!interaction.options.getBoolean("confirm", true)) {
+          return reply(`Nothing deleted. Set \`confirm\` to true to delete ${t.emojiDisplay} **${t.name}** and its counts.`);
+        }
         await convex().mutation(api.trackers.remove, { ...base, trackerId: t._id });
         return reply(`Deleted ${t.emojiDisplay} **${t.name}** and its counts.`);
       }
@@ -585,13 +609,14 @@ async function suggestDescription(
       new ButtonBuilder().setCustomId("use").setLabel("Use it").setStyle(ButtonStyle.Primary).setDisabled(disabled),
       new ButtonBuilder().setCustomId("again").setLabel("Try another").setStyle(ButtonStyle.Secondary).setDisabled(disabled),
     );
-  const show = (suggestion: string) =>
-    interaction.editReply({
-      content:
-        `Suggested description for ${label}:\n> ${suggestion}` +
-        (tracker.description ? `\n-# Now: ${tracker.description}` : ""),
-      components: [buttons()],
-    });
+  let shown = "";
+  const show = (suggestion: string) => {
+    shown =
+      `Suggested description for ${label}:\n> ${suggestion}` +
+      (tracker.description ? `\n-# Now: ${tracker.description}` : "") +
+      "\n-# Only the tracker's name, emoji, phrases and pattern go to the AI.";
+    return interaction.editReply({ content: shown, components: [buttons()] });
+  };
 
   let suggestion = await ask(tracker.description);
   let message = await show(suggestion);
@@ -604,7 +629,9 @@ async function suggestDescription(
       })
       .catch(() => null);
     if (!click) {
-      await interaction.editReply({ components: [buttons(true)] }).catch(() => {});
+      await interaction
+        .editReply({ content: `${shown}\n-# This suggestion expired. Run \`/tracker describe\` again.`, components: [buttons(true)] })
+        .catch(() => {});
       return;
     }
     if (click.customId === "use") {
@@ -645,7 +672,13 @@ function followBackfill(
     clearTimeout(timeout);
     unsubscribe?.();
   };
-  const timeout = setTimeout(stop, 14 * 60 * 1000);
+  const timeout = setTimeout(
+    () => {
+      interaction.editReply({ content: `Still counting past messages for ${label}. This message won't update anymore.` }).catch(() => {});
+      stop();
+    },
+    14 * 60 * 1000,
+  );
   unsubscribe = convexLive().onUpdate(
     api.backfill.latest,
     base,
@@ -656,7 +689,8 @@ function followBackfill(
       // Edits are rate limited, so at most one every few seconds until it ends.
       if (!finished && Date.now() - lastEdit < 4000) return;
       lastEdit = Date.now();
-      const found = `**${job.counted}** new from **${job.scanned.toLocaleString("en-US")}** messages`;
+      const countedOf = `**${job.counted}** from **${job.scanned.toLocaleString("en-US")}** messages`;
+      const found = `**${job.counted}** counted from **${job.scanned.toLocaleString("en-US")}** messages checked`;
       const skipped = job.skipped.length ? `\nSkipped (no access): ${channelList(job.skipped)}` : "";
       const limited = job.stoppedAtLimit
         ? `\n-# Stopped at this server's limit of ${(job.maxMessages ?? job.scanned).toLocaleString("en-US")} messages, so it didn't read everything.`
@@ -670,7 +704,7 @@ function followBackfill(
             ? `Done counting past messages for ${label}: ${found}.${skipped}${limited}`
             : job.status === "cancelled"
               ? `Stopped counting past messages for ${label}: ${found}.`
-              : `Counting past messages for ${label} failed: ${job.error ?? "unknown error"}`;
+              : `Couldn't finish counting past messages for ${label}: ${job.error ?? "something went wrong"}\nCounted ${countedOf} before it stopped. Run \`/tracker backfill\` again to retry.`;
       interaction.editReply({ content }).catch(() => {});
       if (finished) stop();
     },
@@ -703,7 +737,7 @@ function countsText(t: FunctionReturnType<typeof api.trackers.list>[number]) {
         (t.emojis.length > 1 ? `counts ${t.emojis.map((e) => e.emojiDisplay).join(" ")}, ` : "") +
         (t.access === "everyone"
           ? "anyone can react"
-          : `managers${t.roleIds.length ? " + " + t.roleIds.map((r) => `<@&${r}>`).join(" ") : " only"}`) +
+          : `managers${t.roleIds.length ? " and " + t.roleIds.map((r) => `<@&${r}>`).join(" ") : " only"}`) +
         (t.allowSelf ? ", self-reactions count" : "") +
         (t.pileOns ? ", pile-ons count against the reactor" : "") +
         (t.showTopReactors ? ", shows top reactors" : "")
@@ -729,7 +763,7 @@ async function resolveSounds(base: { guildId: string; bot: ReturnType<typeof bot
   const available = await convex().action(api.soundboard.list, base);
   return splitPhrases(text).map((typed) => {
     const found = available.find((s) => s.name.toLowerCase() === typed.toLowerCase());
-    if (!found) throw new UserError(`There's no soundboard sound called "${typed}" here.`);
+    if (!found) throw new UserError(`There's no sound called "${typed}" in this server's soundboard. Names ignore capitals.`);
     return { id: found.id, name: found.name, ...(found.emoji ? { emoji: found.emoji } : {}) };
   });
 }
@@ -746,6 +780,12 @@ function channelsText(
     return `${standalone ? "" : ", "}${voice ? "in every voice channel" : "everywhere"} except ${list}`;
   }
   return standalone ? (voice ? "in all voice channels" : "in all channels") : "";
+}
+
+function soundboardPermissionsText(seat: "busiest" | { channelId: string } | null | undefined) {
+  const named = seat && seat !== "busiest" ? `<#${seat.channelId}>` : "each voice channel it counts in";
+  const settings = seat && seat !== "busiest" ? named : "each channel";
+  return `Otto needs View Channel and Connect in ${named}. ${allowOttoText(["View Channel", "Connect"], settings)}`;
 }
 
 /** "#a, #b, #c and 4 more" */
@@ -773,6 +813,6 @@ function announceText(
       ? ""
       : `\nWhen taken back: \`${(announce.rescindTemplate ?? DEFAULT_RESCIND_TEMPLATE).replace(/`/g, "'")}\``) +
     (error ? `\n⚠️ ${error}` : "") +
-    `\n-# ${ANNOUNCE_PLACEHOLDERS.map((p) => `{${p.key}} ${p.description}`).join(", ")}`
+    `\n-# ${ANNOUNCE_PLACEHOLDERS.map((p) => `{${p.key}} ${p.description}`).join("; ")}`
   );
 }
