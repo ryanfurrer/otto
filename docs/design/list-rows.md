@@ -20,7 +20,7 @@ can't wrap.
 
 | List | Where | Built with | Actions | Badges and controls | At 390px |
 | --- | --- | --- | --- | --- | --- |
-| Staff | Staff area, People (`app/staff/people/page.tsx`) | `Item` + `RowActions` | New setup code, Remove (owner only, not on the owner's row) | Owner, Invited, Code expired, Not set up yet | ⋯ on its own line under the text |
+| Staff | Staff area, People (`app/staff/people/page.tsx`) | `Item` + `RowActions` | New setup code (until they've set up), Remove (owner only, not on the owner's row) | Owner, Invited, Code expired, Not set up yet | ⋯ on its own line under the text |
 | Trackers | Manage, Trackers (`app/g/[guildId]/trackers/page.tsx`) | `Item` + its own `ItemActions` with `ROW_ACTIONS_BELOW_ON_PHONES` | Copy leaderboard link (icon), Manage (labelled, goes to the tracker's page); the name also links there | `/key`, Off, on/off switch, a warning line and backfill progress | Copy, switch and Manage on their own line |
 | Saved replies | Manage, Saved replies (`replies/page.tsx`) | `Item` + `RowActions` | Edit, Delete | Off, trigger badges, on/off switch | ⋯ and switch on their own line |
 | Live alerts | Manage, Live alerts (`streams/page.tsx`) | `Item` + `RowActions` | Edit, Remove; the name links to the channel | Twitch or YouTube, Live (a link), Pings, Custom message | ⋯ on its own line; the name gets squeezed by the badges |

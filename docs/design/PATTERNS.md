@@ -328,7 +328,7 @@ in ⋯.
 | Saved replies and member replies | Switch, Edit | Delete |
 | Reminders (no list yet) | Edit, once reminders can be edited | Open in Discord, Cancel |
 | Saved messages | Open in Discord | Remove |
-| Staff People | Role picker | New setup code, Remove |
+| Staff People | Role picker | New setup code (until they've set up), Remove |
 
 **Layout.**
 - **The same on every screen.** The end has no breakpoints; the buttons stay icon buttons
