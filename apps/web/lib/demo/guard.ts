@@ -5,9 +5,10 @@
  * and start, `enabled.ts` runs it again in the browser bundle, and a test covers it.
  *
  * - `NEXT_PUBLIC_DEMO_MODE=1` turns it on.
- * - Any Vercel build or preview (`VERCEL`, `VERCEL_ENV`) refuses it, production or not.
- * - A production build or start (`NODE_ENV=production`) refuses it too, unless
- *   `NEXT_PUBLIC_DEMO_ALLOW_PRODUCTION=1` says it's a local `next build` check.
+ * - A production build or start (`NODE_ENV=production`) refuses it, unless
+ *   `NEXT_PUBLIC_DEMO_ALLOW_PRODUCTION=1` says it's a local `next build` check or a labelled preview.
+ * - Vercel (`VERCEL`, `VERCEL_ENV`) refuses it, except a preview with that same switch, which
+ *   `.github/workflows/preview.yml` sets. Vercel production always refuses it.
  */
 
 export type DemoEnv = Record<string, string | undefined>
@@ -23,8 +24,10 @@ export function demoModeRequested(env: DemoEnv) {
 /** Why demo mode can't run with this environment, or null when it's fine (or off). */
 export function demoModeProblem(env: DemoEnv): string | null {
   if (!demoModeRequested(env)) return null
-  if (env.VERCEL || env.VERCEL_ENV) {
-    return `${DEMO_FLAG}=1 can't be used in a Vercel build or deployment (VERCEL_ENV=${env.VERCEL_ENV ?? "unset"}). Demo mode is for local screenshots only.`
+  const onVercel = Boolean(env.VERCEL || env.VERCEL_ENV)
+  const markedPreview = env.VERCEL_ENV === "preview" && env[DEMO_PRODUCTION_FLAG] === "1"
+  if (onVercel && !markedPreview) {
+    return `${DEMO_FLAG}=1 can't be used in this Vercel build or deployment (VERCEL_ENV=${env.VERCEL_ENV ?? "unset"}). Only a preview that also sets ${DEMO_PRODUCTION_FLAG}=1 can use it.`
   }
   if (env.NODE_ENV === "production" && env[DEMO_PRODUCTION_FLAG] !== "1") {
     return `${DEMO_FLAG}=1 can't be used in a production build or server (NODE_ENV=production). For a local \`next build\` check, also set ${DEMO_PRODUCTION_FLAG}=1.`
