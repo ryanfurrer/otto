@@ -33,7 +33,7 @@ export default function TermsPage() {
     <LegalPage
       title="Terms of Service"
       intro={`The rules for using ${SITE.name}, the Discord bot and this website. ${SITE.name} is run by Ryan Furrer. By adding ${SITE.name} to a server, using it in Discord, or signing in here, you agree to them, and they're an agreement between you and Ryan Furrer.`}
-      updated="December 18, 2026"
+      updated="December 29, 2026"
       sections={SECTIONS}
     >
       <LegalSection id="what-otto-is" title="What Otto is">
@@ -101,8 +101,8 @@ export default function TermsPage() {
           They aren&apos;t professional advice, and they don&apos;t speak for us.
         </p>
         <p>
-          Rate {SITE.name}&apos;s AI replies with 👍 or 👎 to tell us how they did. Ask Otto only drafts things; nothing
-          is saved until you check it and save it yourself.
+          Mark {SITE.name}&apos;s AI replies Useful or Not useful to tell us how they did. Ask Otto only drafts things;
+          nothing is saved until you check it and save it yourself.
         </p>
       </LegalSection>
 
