@@ -6,6 +6,7 @@ import { useAction, useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import { Icon } from "@/components/ui/icon"
 import { Delete02Icon, Logout03Icon, RotateClockwiseIcon } from "@hugeicons/core-free-icons"
+import { listWords } from "@repo/backend/convex/lib/postProblems"
 
 import { useGuild } from "@/components/app/guild-context"
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -32,6 +33,8 @@ import { errorMessage } from "@/lib/errors"
 /** Matches RESTORE_DAYS in the backend. */
 const RESTORE_DAYS = 30
 const dateFormat = new Intl.DateTimeFormat(undefined, { month: "long", day: "numeric" })
+const ERASED_AFTER_LEAVING_DAYS = 30
+const DATA_ITEMS = ["trackers", "counts", "live alerts", "saved replies", "scheduled summaries"]
 const ADMIN_ONLY = "Only the server owner and members with Administrator or Manage Server can do this."
 
 /** Settings' last section: remove Otto, delete data. */
@@ -48,8 +51,8 @@ export function DangerZone({ guildName, id, className }: { guildName: string; id
           <FieldContent>
             <FieldLabel>Remove Otto</FieldLabel>
             <FieldDescription>
-              Otto leaves {guildName}. Its data stays unless you choose to delete it, so adding Otto back picks up where
-              you left off.
+              Otto leaves {guildName}. Its data is kept for {ERASED_AFTER_LEAVING_DAYS} days. Add Otto back in that time
+              and it picks up where you left off, or delete the data now.
             </FieldDescription>
           </FieldContent>
           <RemoveOttoDialog guildName={guildName} disabled={!isAdmin} />
@@ -66,6 +69,11 @@ export function DangerZone({ guildName, id, className }: { guildName: string; id
       </FieldGroup>
     </FoldedDangerZone>
   )
+}
+
+function dataList(...more: string[]) {
+  const text = listWords([...DATA_ITEMS, ...more])
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`
 }
 
 function purgeDate() {
@@ -117,7 +125,8 @@ function RemoveOttoDialog({ guildName, disabled }: { guildName: string; disabled
         <AlertDialogHeader>
           <AlertDialogTitle>Remove Otto from {guildName}?</AlertDialogTitle>
           <AlertDialogDescription>
-            Otto leaves the server and its commands go away. Live alerts stop until Otto is back.
+            Otto leaves the server. Its commands, live alerts and counting stop until Otto is back. Data you don&apos;t
+            delete is erased {ERASED_AFTER_LEAVING_DAYS} days after Otto leaves, unless Otto is added back.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <Field orientation="horizontal">
@@ -130,8 +139,7 @@ function RemoveOttoDialog({ guildName, disabled }: { guildName: string; disabled
           <FieldContent>
             <FieldLabel htmlFor="remove-delete-data">Also delete this server&apos;s data</FieldLabel>
             <FieldDescription>
-              Trackers, counts, live alerts and the audit log. If you add Otto back before {purgeDate()}, you can
-              restore them.
+              {dataList("settings", "the audit log")}. Add Otto back before {purgeDate()} to restore them.
             </FieldDescription>
           </FieldContent>
         </Field>
@@ -184,8 +192,9 @@ function DeleteDataDialog({ guildName, disabled }: { guildName: string; disabled
         <AlertDialogHeader>
           <AlertDialogTitle>Delete {guildName}&apos;s data?</AlertDialogTitle>
           <AlertDialogDescription>
-            Trackers, counts, live alerts, settings and the audit log are cleared, and Otto starts over with the default
-            trackers. The old data is erased on {purgeDate()}. Until then you can restore it from Settings.
+            {dataList("the audit log")} are cleared. Settings go back to their defaults, including a public Server Hub,
+            and Otto starts over with the default trackers. The old data is erased on {purgeDate()}. Until then an admin
+            can restore it from Settings.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -252,10 +261,10 @@ export function RestoreDataNotice() {
             />
             <AlertDialogContent>
               <AlertDialogHeader>
-                <AlertDialogTitle>Restore the earlier data?</AlertDialogTitle>
+                <AlertDialogTitle>Restore deleted data?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Trackers, counts, live alerts and settings go back to how they were before the deletion. Trackers and
-                  alerts set up since then are deleted. Audit log entries from both are kept.
+                  {dataList("settings")} go back to how they were before the deletion. Any of those you set up since are
+                  deleted. Audit log entries from both are kept.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

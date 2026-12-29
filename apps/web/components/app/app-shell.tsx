@@ -200,7 +200,12 @@ function AppSidebar({
                     >
                       <Icon icon={item.icon} />
                       <span>{item.label}</span>
-                      {item.newTab && <Icon icon={ArrowUpRight01Icon} className="ms-auto text-muted-foreground" />}
+                      {item.newTab && (
+                        <>
+                          <Icon icon={ArrowUpRight01Icon} className="ms-auto text-muted-foreground" />
+                          <span className="sr-only">(opens in a new tab)</span>
+                        </>
+                      )}
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 ))}

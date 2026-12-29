@@ -68,7 +68,7 @@ export default function OverviewPage() {
             <CardContent className="text-sm text-muted-foreground">
               No trackers are on.{" "}
               <Link href={`${base}/trackers`} className={TEXT_LINK}>
-                Set one up
+                Turn one on or set one up
               </Link>{" "}
               to start a leaderboard.
             </CardContent>
@@ -89,7 +89,7 @@ export default function OverviewPage() {
                       variant="ghost"
                       size="icon-sm"
                       className={GHOST_BLEED.iconSmEnd}
-                      aria-label={`${tracker.name} leaderboard`}
+                      aria-label={`Open the ${tracker.name} leaderboard`}
                       render={
                         <Link href={`${base}/leaderboards?tracker=${encodeURIComponent(tracker.key)}&period=week`} />
                       }
@@ -147,7 +147,7 @@ export default function OverviewPage() {
           </CardHeader>
           <CardContent>
             {data.live.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Nobody is live right now.</p>
+              <p className="text-sm text-muted-foreground">Nobody is live.</p>
             ) : (
               <ItemGroup>
                 {data.live.map((s) => (
@@ -237,8 +237,8 @@ function Suggestions({ data, base }: { data: Overview; base: string }) {
     },
     data.leaderboardVisibility === "managers" && {
       icon: Globe02Icon,
-      title: "Share the leaderboard",
-      description: "Let members see it on the web, and link it from /kudos and friends.",
+      title: "Open the Server Hub to members",
+      description: "Let members see leaderboards on the web, and link it from /kudos and friends.",
       href: `${base}/settings`,
     },
   ].filter((t) => t !== false)

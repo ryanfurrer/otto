@@ -43,7 +43,7 @@ export const OTTO_PERMISSIONS: readonly OttoPermission[] = [
   { key: "sendMessages", bit: bit(11), label: "Send Messages", feature: "replies and posts", relevant: "always" },
   { key: "embedLinks", bit: bit(14), label: "Embed Links", feature: "live alerts and summaries", relevant: "always" },
   { key: "readMessageHistory", bit: bit(16), label: "Read Message History", feature: "counting past messages and replies", relevant: "always" },
-  { key: "mentionEveryone", bit: bit(17), label: "Mention Everyone", feature: "pinging roles in live alerts", relevant: "alerts" },
+  { key: "mentionEveryone", bit: bit(17), label: "Mention Everyone", feature: "pinging roles and @everyone in live alerts", relevant: "alerts" },
   { key: "connect", bit: bit(20), label: "Connect", feature: "soundboard trackers, which listen from a voice channel", relevant: "soundboard" },
   { key: "createPublicThreads", bit: bit(35), label: "Create Public Threads", feature: "Ask Otto in Discord", relevant: "askOtto" },
   { key: "sendMessagesInThreads", bit: bit(38), label: "Send Messages in Threads", feature: "Ask Otto in Discord", relevant: "askOtto" },

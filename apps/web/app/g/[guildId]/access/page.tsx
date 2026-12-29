@@ -6,6 +6,7 @@ import { api } from "@repo/backend/convex/_generated/api"
 import type { FunctionReturnType } from "convex/server"
 
 import { useGuild } from "@/components/app/guild-context"
+import { MenuPath } from "@/components/app/menu-path"
 import { RolePicker } from "@/components/app/pickers"
 import { SaveFooter } from "@/components/app/save-footer"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -68,19 +69,19 @@ function ManagersCard({ settings }: { settings: Settings }) {
             <Field data-disabled={!isAdmin}>
               <FieldLabel htmlFor="manager-roles">Also these roles</FieldLabel>
               <RolePicker id="manager-roles" value={roleIds} onChange={setDraft} disabled={!isAdmin} />
-              <FieldDescription>
-                {isAdmin
-                  ? "Members with any of these roles become bot managers."
-                  : "Only the owner and members with Manage Server can change this."}
-              </FieldDescription>
+              {!isAdmin && (
+                <FieldDescription>
+                  Only the server owner and members with Administrator or Manage Server can change this.
+                </FieldDescription>
+              )}
             </Field>
             {roleIds.length > 0 && (
               <Alert variant="info">
                 <AlertTitle>Show them the commands in Discord</AlertTitle>
                 <AlertDescription>
                   Discord only shows the configuration commands to members with Manage Server. To show them to these
-                  roles too, open Server Settings in Discord, then Integrations, then Otto, and add the roles to
-                  /tracker, /streams, /settings and /auto-summary.
+                  roles too, open <MenuPath steps={["Server Settings", "Integrations", "Otto"]} /> in Discord and add the
+                  roles to /tracker, /streams, /settings and /auto-summary.
                 </AlertDescription>
               </Alert>
             )}

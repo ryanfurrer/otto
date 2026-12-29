@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import { Alert02Icon } from "@hugeicons/core-free-icons"
+import { allowOttoText, POST_PERMISSIONS } from "@repo/backend/convex/lib/postProblems"
 
 import { useGuild } from "@/components/app/guild-context"
 import { TEXT_LINK } from "@/components/app/links"
@@ -62,9 +63,8 @@ export function NoticesChannelCard() {
       <CardHeader>
         <CardTitle>Notices channel</CardTitle>
         <CardDescription className="text-pretty">
-          Pick one channel for Otto to post in when something it does here isn&apos;t working: it&apos;s missing a permission, a
-          post was refused, or the server used up a limit. Otto posts one short message per problem, and again only if
-          it&apos;s still broken a day later. Off until you pick a channel.
+          Otto posts here when something it does in this server isn&apos;t working: a missing permission, a refused post,
+          or a reached limit. One short message per problem, and again only if it&apos;s still broken a day later.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -81,7 +81,7 @@ export function NoticesChannelCard() {
           </div>
           <FieldDescription className="max-w-prose">
             {channelId
-              ? "Everything else stays the same: managers still see each problem under the bell."
+              ? "Managers still see each problem under the bell."
               : "Otto doesn't post these anywhere. Managers still see each problem under the bell."}
           </FieldDescription>
         </Field>
@@ -91,7 +91,7 @@ export function NoticesChannelCard() {
             <AlertTitle>{problem}</AlertTitle>
             <AlertDescription>
               {channel
-                ? "Give Otto Send Messages and Embed Links there, or pick another channel. Otto doesn't make a notice about this."
+                ? `${allowOttoText(Object.keys(POST_PERMISSIONS), channelName(channel.id))} Or pick another channel. Otto won't send a notification about this.`
                 : "Pick another one, or clear it."}
             </AlertDescription>
           </Alert>
