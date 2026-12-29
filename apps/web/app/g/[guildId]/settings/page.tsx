@@ -349,9 +349,9 @@ export default function SettingsPage() {
             <p className="text-pretty">
               <span className="text-foreground">When someone marks an AI answer Not useful, Otto keeps the question and
               its answer for {KEPT_DAYS} days to help make Otto better.</span> Names and mentions are taken out of the
-              question, and nothing else from the channel is kept. It goes no further than Otto&apos;s staff, and it&apos;s
-              deleted once they&apos;ve looked at it. Summaries and drafts aren&apos;t kept. Turn this switch off and
-              nothing is kept. See the{" "}
+              question, and nothing else from the channel is kept. Otto&apos;s staff review it, with help from
+              Anthropic&apos;s Claude, and it&apos;s deleted once they have. Summaries and drafts aren&apos;t
+              kept. Turn this switch off and nothing is kept. See the{" "}
               <Link href="/privacy#ai" className={TEXT_LINK}>
                 Privacy Policy
               </Link>{" "}

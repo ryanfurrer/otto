@@ -81,6 +81,7 @@ export type DemoWorld = {
   staff: StaffStatus | null
   /** The staff Ratings page's review queue, and how many were closed each way in the last 30 days. */
   kept: {
+    themes: { id: string; title: string; problem: string; fix: string; items: DemoKeptAnswer[] }[]
     items: DemoKeptAnswer[]
     outcomes: { fixPrompt: number; savedReply: number; ignore: number; expired: number }
   }
@@ -633,10 +634,40 @@ function notice<K extends NoticeKind>(
 
 function keptFor(scenario: DemoScenario, now: number): DemoWorld["kept"] {
   const outcomes = { fixPrompt: 4, savedReply: 2, ignore: 5, expired: 1 }
-  if (scenario === "staff-empty") return { items: [], outcomes }
+  if (scenario === "staff-empty") return { themes: [], items: [], outcomes }
   const chan = "1000000000000000512"
+  const version = { prompt: "a3f9c2d1", model: "claude-haiku-5-5", effort: "low" }
   return {
     outcomes,
+    themes: [
+      {
+        id: "demo_theme_1",
+        title: "Otto guesses at server rules",
+        problem:
+          "These answers state a rule as fact when nothing Otto was given covers it, so people act on something a moderator never said.",
+        fix: 'Add to the prompt: "If the server facts don\'t mention a rule, say you don\'t know it and point to a moderator. Don\'t describe what servers usually do."',
+        items: [
+          {
+            ...version,
+            id: "demo_kept_4",
+            guildName: "Demo Server",
+            question: "am I allowed to post my own art in here?",
+            answer: "Yes! Most servers are happy to see your art, as long as you don't post it more than once a day.",
+            keptAt: now - 9 * DAY,
+            url: `https://discord.com/channels/${DEMO_IDS.guild}/${chan}/1000000000000000904`,
+          },
+          {
+            ...version,
+            id: "demo_kept_5",
+            guildName: "Moonlight Club",
+            question: "how long do timeouts last?",
+            answer: "Timeouts here are usually 10 minutes for a first warning, then an hour.",
+            keptAt: now - 6 * DAY,
+            url: `https://discord.com/channels/${DEMO_IDS.guild2}/${chan}/1000000000000000905`,
+          },
+        ],
+      },
+    ],
     items: [
       {
         id: "demo_kept_1",

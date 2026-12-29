@@ -37,8 +37,9 @@ import { optionalEnv } from "./lib/env";
 import { botMutation, fail, getGuild } from "./lib/functions";
 import { isLimitKey, isOwner, LIMIT_KEYS, LIMITS, limit } from "./lib/limits";
 import { bucketForDate, localDate, parseDate } from "./lib/periods";
-import { KEPT_DAYS, MIN_VERSION_VOTES, vReviewOutcome } from "./lib/keptAnswers";
-import { countOutcome } from "./lib/keptStore";
+import { KEPT_DAYS, MAX_THEMES, MIN_VERSION_VOTES, REVIEW_MAX, type ReviewOutcome } from "./lib/keptAnswers";
+import { countOutcome, deleteKept } from "./lib/keptStore";
+import { linearConfig } from "./lib/linear";
 import { FEATURE_AREAS, RATING_AREAS, type RatingArea } from "./lib/ratings";
 import { countUse, usageDay } from "./lib/usage";
 
@@ -1045,18 +1046,17 @@ export const answerVersions = staffQuery({
 });
 
 /**
- * The Not-useful AI answers Otto kept for review (see keptAnswers.ts), the
- * ones closest to being deleted first, and how the ones already dealt with
- * ended over the last 30 days (counts only).
+ * The Not-useful AI answers Otto kept for review (see keptAnswers.ts): the
+ * weekly review's themes with their answers, then the rest, the ones closest
+ * to being deleted first. And how the ones already dealt with ended over the
+ * last 30 days (counts only).
  */
 export const notUsefulQueue = staffQuery({
   args: {},
   handler: async (ctx) => {
     const now = Date.now();
-    const rows = await ctx.db.query("keptAnswers").withIndex("by_kept").order("asc").take(QUEUE_SHOW + 1);
     const guildNames = new Map<string, string>();
-    const items = [];
-    for (const row of rows.slice(0, QUEUE_SHOW)) {
+    const toItem = async (row: Doc<"keptAnswers">) => {
       if (!guildNames.has(row.guildId)) {
         guildNames.set(row.guildId, (await getGuild(ctx, row.guildId))?.name ?? "A server Otto left");
       }
@@ -1064,7 +1064,7 @@ export const notUsefulQueue = staffQuery({
         .query("ratedReplies")
         .withIndex("by_message", (q) => q.eq("messageId", row.messageId))
         .unique();
-      items.push({
+      return {
         id: row._id,
         guildName: guildNames.get(row.guildId)!,
         question: row.question,
@@ -1075,8 +1075,25 @@ export const notUsefulQueue = staffQuery({
         keptAt: row.keptAt,
         deleteAt: row.keptAt + KEPT_DAYS * DAY_MS,
         url: reply ? `https://discord.com/channels/${row.guildId}/${reply.channelId}/${row.messageId}` : null,
-      });
+      };
+    };
+    const inTheme = (themeId: Id<"answerThemes"> | undefined, limit: number) =>
+      ctx.db
+        .query("keptAnswers")
+        .withIndex("by_theme", (q) => q.eq("themeId", themeId))
+        .order("asc")
+        .take(limit);
+
+    const themes = [];
+    for (const { _id, title, problem, fix } of await ctx.db.query("answerThemes").take(MAX_THEMES)) {
+      const items = [];
+      for (const row of await inTheme(_id, REVIEW_MAX)) items.push(await toItem(row));
+      themes.push({ id: _id, title, problem, fix, items });
     }
+    const rows = await inTheme(undefined, QUEUE_SHOW + 1);
+    const items = [];
+    for (const row of rows.slice(0, QUEUE_SHOW)) items.push(await toItem(row));
+
     const outcomes = { fixPrompt: 0, savedReply: 0, ignore: 0, expired: 0 };
     const days = await ctx.db
       .query("keptAnswerOutcomes")
@@ -1088,26 +1105,44 @@ export const notUsefulQueue = staffQuery({
       outcomes.ignore += day.ignore;
       outcomes.expired += day.expired;
     }
-    return { items, more: rows.length > QUEUE_SHOW, keptDays: KEPT_DAYS, outcomes };
+    return {
+      themes,
+      items,
+      more: rows.length > QUEUE_SHOW,
+      keptDays: KEPT_DAYS,
+      outcomes,
+      /** Whether a prompt fix can be filed: Linear is set up. */
+      canFile: linearConfig() !== null,
+    };
   },
 });
 
 /**
- * Staff reviewed a kept answer: delete its text now and count how it ended
- * (the prompt needs fixing, a saved reply should cover it, or nothing to do).
- * Reviewing one that's already gone changes nothing.
+ * Close kept answers: delete their text now and count how each ended. Ones
+ * already gone are skipped. Returns how many were closed.
+ */
+export async function closeKept(ctx: MutationCtx, actorId: string, ids: Id<"keptAnswers">[], outcome: ReviewOutcome) {
+  let closed = 0;
+  for (const id of ids) {
+    const row = await ctx.db.get(id);
+    if (!row) continue;
+    await deleteKept(ctx, row);
+    // What was decided, never the text or the server.
+    await staffLog(ctx, actorId, "answer.review", outcome);
+    closed++;
+  }
+  if (closed > 0) await countOutcome(ctx, outcome, closed);
+  return closed;
+}
+
+/**
+ * Staff reviewed one kept answer, or all of a theme's: a saved reply should
+ * cover it, or there's nothing to do. One that needs a prompt fix is closed by
+ * filing its Linear issue instead (issues.create).
  */
 export const reviewKept = editorMutation({
-  args: { id: v.id("keptAnswers"), outcome: vReviewOutcome },
-  handler: async (ctx, { id, outcome }) => {
-    const row = await ctx.db.get(id);
-    if (!row) return { reviewed: false };
-    await ctx.db.delete(id);
-    await countOutcome(ctx, outcome);
-    // What was decided, never the text or the server.
-    await staffLog(ctx, ctx.me.discordId, "answer.review", outcome);
-    return { reviewed: true };
-  },
+  args: { ids: v.array(v.id("keptAnswers")), outcome: v.union(v.literal("savedReply"), v.literal("ignore")) },
+  handler: async (ctx, { ids, outcome }) => ({ reviewed: await closeKept(ctx, ctx.me.discordId, ids, outcome) }),
 });
 
 type Tally = { replies: number; up: number; down: number };

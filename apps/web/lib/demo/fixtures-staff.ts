@@ -1,12 +1,12 @@
 import { api } from "@repo/backend/convex/_generated/api"
 import type { Id } from "@repo/backend/convex/_generated/dataModel"
 import { AI_CHOICE_DEFAULTS, AI_FEATURES } from "@repo/backend/convex/lib/aiCost"
-import { KEPT_DAYS, MIN_VERSION_VOTES } from "@repo/backend/convex/lib/keptAnswers"
+import { KEPT_DAYS, MIN_THEME_ANSWERS, MIN_VERSION_VOTES } from "@repo/backend/convex/lib/keptAnswers"
 import { LIMIT_KEYS, LIMITS } from "@repo/backend/convex/lib/limits"
 
 import { PEOPLE, VIEWER } from "./people"
 import { action, mutation, paginate, query } from "./registry"
-import type { DemoWorld } from "./world"
+import type { DemoKeptAnswer, DemoWorld } from "./world"
 
 /**
  * Fixtures for the Otto staff area (`/staff`). Only the `staff` scenario signs in as staff,
@@ -325,24 +325,41 @@ query(api.staff.ratingTrend, (_args, world) => {
   }
 })
 
+const keptItem = (item: DemoKeptAnswer) => ({
+  ...item,
+  id: item.id as Id<"keptAnswers">,
+  deleteAt: item.keptAt + KEPT_DAYS * DAY,
+})
+
 query(api.staff.notUsefulQueue, (_args, world) => ({
-  items: world.kept.items.map((item) => ({
-    ...item,
-    id: item.id as Id<"keptAnswers">,
-    deleteAt: item.keptAt + KEPT_DAYS * DAY,
+  themes: world.kept.themes.map((theme) => ({
+    ...theme,
+    id: theme.id as Id<"answerThemes">,
+    items: theme.items.map(keptItem),
   })),
+  items: world.kept.items.map(keptItem),
   more: false,
   keptDays: KEPT_DAYS,
   outcomes: world.kept.outcomes,
+  canFile: true,
 }))
 
-mutation(api.staff.reviewKept, ({ id, outcome }, world) => {
-  const before = world.kept.items.length
-  world.kept.items = world.kept.items.filter((item) => item.id !== id)
-  if (world.kept.items.length === before) return { reviewed: false }
-  world.kept.outcomes[outcome] += 1
-  return { reviewed: true }
-})
+/** Close kept answers the way the backend does: a theme left with one answer goes, and that answer stands alone. */
+function closeKept(world: DemoWorld, ids: string[], outcome: "fixPrompt" | "savedReply" | "ignore") {
+  const { kept } = world
+  const count = () => kept.items.length + kept.themes.reduce((sum, theme) => sum + theme.items.length, 0)
+  const before = count()
+  const stays = (item: DemoKeptAnswer) => !ids.includes(item.id)
+  const themes = kept.themes.map((theme) => ({ ...theme, items: theme.items.filter(stays) }))
+  const isTheme = (theme: { items: DemoKeptAnswer[] }) => theme.items.length >= MIN_THEME_ANSWERS
+  kept.themes = themes.filter(isTheme)
+  kept.items = [...kept.items.filter(stays), ...themes.filter((theme) => !isTheme(theme)).flatMap((theme) => theme.items)]
+  const closed = before - count()
+  kept.outcomes[outcome] += closed
+  return closed
+}
+
+mutation(api.staff.reviewKept, ({ ids, outcome }, world) => ({ reviewed: closeKept(world, ids, outcome) }))
 
 query(api.staff.answerVersions, (_args, world) => {
   const day = (ago: number) => new Date(world.now - ago * DAY).toISOString().slice(0, 10)
@@ -391,4 +408,7 @@ query(api.issues.list, (_args, world) => ({
     labels: [{ name: label as string, color: "#6e56cf" }],
   })),
 }))
-action(api.issues.create, ({ title }) => ({ identifier: "FB-999", title, url: "https://linear.app/demo/issue/FB-999" }))
+action(api.issues.create, ({ title, closes }, world) => {
+  if (closes) closeKept(world, closes, "fixPrompt")
+  return { identifier: "FB-999", title, url: "https://linear.app/demo/issue/FB-999" }
+})

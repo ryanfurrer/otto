@@ -3,6 +3,7 @@
 import * as React from "react"
 import { useAction } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
+import type { Id } from "@repo/backend/convex/_generated/dataModel"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -46,12 +47,36 @@ const PRIORITY_ITEMS = PRIORITIES.map((p) => ({ value: String(p.value), label: p
 const TITLE_MAX = 200
 const DESCRIPTION_MAX = 10_000
 
-/** File a new issue in Otto's Linear team, from the staff Issues page. */
-export function NewIssueDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+/** An issue started from Not-useful answers: what the form opens with, and the answers that filing it closes. */
+export type IssueDraft = {
+  title: string
+  description: string
+  kind: Kind
+  closes: Id<"keptAnswers">[]
+}
+
+const BLANK = { title: "", description: "", kind: "idea" as Kind }
+
+/**
+ * File a new issue in Otto's Linear team, from the staff Issues page or from Not-useful answers on Ratings
+ * (`draft`, with the answer itself as `children`). Give it a `key` per draft.
+ */
+export function NewIssueDialog({
+  open,
+  onOpenChange,
+  draft,
+  children,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  draft?: IssueDraft
+  children?: React.ReactNode
+}) {
+  const initial = draft ?? BLANK
   const create = useAction(api.issues.create)
-  const [title, setTitle] = React.useState("")
-  const [description, setDescription] = React.useState("")
-  const [kind, setKind] = React.useState<Kind>("idea")
+  const [title, setTitle] = React.useState(initial.title)
+  const [description, setDescription] = React.useState(initial.description)
+  const [kind, setKind] = React.useState(initial.kind)
   const [priority, setPriority] = React.useState("0")
   const [pending, setPending] = React.useState(false)
 
@@ -60,7 +85,7 @@ export function NewIssueDialog({ open, onOpenChange }: { open: boolean; onOpenCh
     if (!title.trim()) return
     setPending(true)
     try {
-      const issue = await create({ title, description, kind, priority: Number(priority) })
+      const issue = await create({ title, description, kind, priority: Number(priority), closes: draft?.closes })
       toast.add({
         title: "Issue added",
         description: `${issue.identifier}: ${issue.title}`,
@@ -70,9 +95,9 @@ export function NewIssueDialog({ open, onOpenChange }: { open: boolean; onOpenCh
           onClick: () => window.open(issue.url, "_blank", "noopener,noreferrer"),
         },
       })
-      setTitle("")
-      setDescription("")
-      setKind("idea")
+      setTitle(initial.title)
+      setDescription(initial.description)
+      setKind(initial.kind)
       setPriority("0")
       onOpenChange(false)
     } catch (error) {
@@ -90,8 +115,13 @@ export function NewIssueDialog({ open, onOpenChange }: { open: boolean; onOpenCh
             <DialogTitle>New issue</DialogTitle>
             <DialogDescription>
               Files it in Otto&apos;s Linear team, with your name, and notes it in the audit log.
+              {draft &&
+                (draft.closes.length === 1
+                  ? " Otto then deletes its copy of the answer."
+                  : ` Otto then deletes its copies of the ${draft.closes.length} answers.`)}
             </DialogDescription>
           </DialogHeader>
+          {children}
           <FieldGroup>
             <Field>
               <FieldLabel htmlFor="issue-title">Title</FieldLabel>
@@ -101,7 +131,7 @@ export function NewIssueDialog({ open, onOpenChange }: { open: boolean; onOpenCh
                 maxLength={TITLE_MAX}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="Sort the leaderboard by streak"
+                placeholder={draft ? "Don't guess at server rules" : "Sort the leaderboard by streak"}
               />
             </Field>
             <Field>

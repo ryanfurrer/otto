@@ -2,7 +2,9 @@
  * Reads and deletes on the kept Not-useful answers (convex/keptAnswers.ts),
  * shared by the ratings code, the staff review and the server erase.
  */
+import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { MIN_THEME_ANSWERS } from "./keptAnswers";
 import { usageDay } from "./usage";
 
 const byMessage = (ctx: Pick<QueryCtx, "db">, messageId: string) =>
@@ -16,10 +18,24 @@ export async function hasKept(ctx: Pick<QueryCtx, "db">, messageId: string) {
   return (await byMessage(ctx, messageId)) !== null;
 }
 
+/** Delete a kept answer, and its theme once too few answers are left to make one. Every delete goes through here. */
+export async function deleteKept(ctx: MutationCtx, row: Doc<"keptAnswers">) {
+  await ctx.db.delete(row._id);
+  const theme = row.themeId && (await ctx.db.get(row.themeId));
+  if (!theme) return;
+  const left = await ctx.db
+    .query("keptAnswers")
+    .withIndex("by_theme", (q) => q.eq("themeId", theme._id))
+    .take(MIN_THEME_ANSWERS);
+  if (left.length >= MIN_THEME_ANSWERS) return;
+  for (const answer of left) await ctx.db.patch(answer._id, { themeId: undefined });
+  await ctx.db.delete(theme._id);
+}
+
 /** Delete what's kept for a reply (its last Not-useful vote came off). Nothing is counted: nobody reviewed it. */
 export async function dropKept(ctx: MutationCtx, messageId: string) {
   const row = await byMessage(ctx, messageId);
-  if (row) await ctx.db.delete(row._id);
+  if (row) await deleteKept(ctx, row);
 }
 
 /** Add to today's anonymous count of how kept answers ended. */

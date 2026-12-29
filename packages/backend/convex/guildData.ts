@@ -31,6 +31,7 @@ import { releaseSource } from "./lib/streams";
 import { deleteReply } from "./replies";
 import { leaderboardVisibility } from "./lib/visibility";
 import { type Actor, fail, managerAction, managerMutation, managerQuery } from "./lib/functions";
+import { deleteKept } from "./lib/keptStore";
 
 export const RESTORE_DAYS = 30;
 /** How long after Otto leaves a server its data is erased. Re-adding Otto in that time starts over. */
@@ -171,7 +172,7 @@ export const moveHistory = internalMutation({
       .query("keptAnswers")
       .withIndex("by_guild", (q) => q.eq("guildId", from).lt("keptAt", before))
       .take(BATCH);
-    for (const row of kept) await ctx.db.delete(row._id);
+    for (const row of kept) await deleteKept(ctx, row);
     // Votes hang off the message id, so they follow their reply.
     const rated = await ctx.db
       .query("ratedReplies")
@@ -531,7 +532,7 @@ async function eraseKey(ctx: MutationCtx, key: string): Promise<boolean> {
       .withIndex("by_guild", (q) => q.eq("guildId", key))
       .take(BATCH),
   )) {
-    await ctx.db.delete(row._id);
+    await deleteKept(ctx, row);
   }
 
   // Only a server's own key has these: they stay put when its data is archived.

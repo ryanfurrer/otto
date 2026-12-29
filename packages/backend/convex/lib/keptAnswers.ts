@@ -8,8 +8,6 @@
  * Plain functions only (no Convex imports), so the tests and the dashboard can
  * use them.
  */
-import { v } from "convex/values";
-
 /** How long a kept answer waits for review. The one place to change it: the prune, the tests and the dashboard's copy read it. */
 export const KEPT_DAYS = 30;
 /** The most of each that's kept. The question is a message; the answer fits a Discord message. */
@@ -18,10 +16,16 @@ export const ANSWER_MAX = 2000;
 /** The fewest votes a version needs before the Ratings page says how useful it is. */
 export const MIN_VERSION_VOTES = 30;
 
+/** The fewest similar answers that make a theme. */
+export const MIN_THEME_ANSWERS = 2;
+/** The most waiting answers one weekly review reads, oldest first. */
+export const REVIEW_MAX = 60;
+/** The most themes one weekly review makes. */
+export const MAX_THEMES = 10;
+
 /** What a reviewer decided. The text is deleted either way; only the count is kept. */
 export const REVIEW_OUTCOMES = ["fixPrompt", "savedReply", "ignore"] as const;
 export type ReviewOutcome = (typeof REVIEW_OUTCOMES)[number];
-export const vReviewOutcome = v.union(v.literal("fixPrompt"), v.literal("savedReply"), v.literal("ignore"));
 
 /** What replaces a mention or a name, so the sentence still reads. */
 const SOMEONE = "[someone]";
