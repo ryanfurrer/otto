@@ -79,6 +79,11 @@ export default function PrivacyPage() {
             the message text.
           </li>
           <li>
+            <Lead>Soundboard trackers.</Lead>
+            For each counted sound: who played it, which sound, the voice channel, and when. {SITE.name} sits in the
+            voice channel muted and deafened, and doesn&apos;t record anything.
+          </li>
+          <li>
             <Lead>People on leaderboards.</Lead>
             Discord username, display name and avatar, so leaderboards and the audit log can show names.
           </li>
@@ -114,7 +119,13 @@ export default function PrivacyPage() {
           <li>
             <Lead>Your settings.</Lead>
             Your timezone (filled in from your browser the first time, until you pick one), theme, favorite servers,
-            reminder settings, and whether you&apos;re hidden from leaderboards.
+            reminder settings, which notifications you also want by DM, and whether you&apos;re hidden from
+            leaderboards.
+          </li>
+          <li>
+            <Lead>Notifications.</Lead>
+            What {SITE.name} told you under the bell on this website, like a channel it can&apos;t post in, which server
+            it was about, and whether you read it.
           </li>
           <li>
             <Lead>Feedback.</Lead>
@@ -123,14 +134,15 @@ export default function PrivacyPage() {
           </li>
           <li>
             <Lead>Ratings.</Lead>
-            When you rate one of {SITE.name}&apos;s AI replies with 👍 or 👎, your vote and Discord ID, so you can
-            change it.
+            When you mark one of {SITE.name}&apos;s AI replies Useful or Not useful, your vote and Discord ID, so you
+            can change it.
           </li>
           <li>
-            <Lead>Not-useful AI answers.</Lead>
-            When a member marks an AI answer Not useful, the question that was asked (with names and mentions removed)
-            and the answer, with which version of {SITE.name}&apos;s AI wrote it. Not who asked or who voted, and not
-            the messages around it. See <LegalLink href="#ai">AI features</LegalLink>.
+            <Lead>Not useful AI answers.</Lead>
+            When a member marks an AI answer Not useful, the question, the answer, and which version of the AI wrote it.
+            Mentions and the asker&apos;s own names are removed from both. Another person&apos;s name can stay if
+            someone typed it. We don&apos;t keep who asked, who voted or the messages around it. See{" "}
+            <LegalLink href="#ai">AI features</LegalLink>.
           </li>
           <li>
             <Lead>Ask Otto.</Lead>
@@ -179,7 +191,8 @@ export default function PrivacyPage() {
       <LegalSection id="ai" title="AI features">
         <p>
           {SITE.name}&apos;s AI features use Claude, made by Anthropic. Summaries and AI answers are off in every server
-          until a manager turns them on. When one runs, {SITE.name} sends Anthropic only what that request needs:
+          until a manager turns them on. When one runs, {SITE.name} sends Anthropic only what that request needs, which
+          can include the server&apos;s and channel&apos;s names:
         </p>
         <LegalList>
           <li>
@@ -189,25 +202,31 @@ export default function PrivacyPage() {
           </li>
           <li>
             <Lead>AI answers.</Lead>
-            The question, the last few messages in the channel for context, and the server&apos;s saved replies if its
-            managers allowed that.
+            The question and who asked it, the message it replies to, up to 10 messages from the last 30 minutes with
+            their authors&apos; names, and what the server&apos;s trackers count. Also the server&apos;s saved replies,
+            if its managers allowed that.
           </li>
           <li>
             <Lead>Ask Otto.</Lead>
-            Your messages in the conversation.
+            Your messages in the conversation, the server&apos;s timezone, and the names of the server and its channels,
+            roles and trackers.
           </li>
           <li>
-            <Lead>Write with AI.</Lead>A tracker&apos;s name, emoji and phrases. No members&apos; messages.
+            <Lead>AI suggestions for managers.</Lead>
+            What&apos;s in the form when a manager asks for one. For a tracker, that&apos;s its name, description,
+            emoji, phrases, pattern or sounds, or what they typed to build a pattern. For a saved reply, it&apos;s the
+            name, phrases and reply. No members&apos; messages.
           </li>
           <li>
             <Lead>Feedback write-ups.</Lead>
-            Your feedback, and the message you sent as feedback with a few before it, so Claude can write it up clearly.
-            A server&apos;s managers can turn this off.
+            Your feedback, the server&apos;s name, and the message you sent as feedback with a few before it, so Claude
+            can write it up clearly and check whether it&apos;s already in our issue tracker. A server&apos;s managers
+            can turn this off.
           </li>
           <li>
-            <Lead>Not-useful answer reviews.</Lead>
-            Once a week, the questions and answers kept after someone marked an AI answer Not useful (names and mentions
-            removed), so Claude can point out what they have in common.
+            <Lead>Not useful answer reviews.</Lead>
+            Once a week, the questions and answers kept after someone marked an AI answer Not useful, so Claude can
+            point out what they have in common.
           </li>
         </LegalList>
         <p>
@@ -215,13 +234,14 @@ export default function PrivacyPage() {
           check anything important.
         </p>
         <p>
-          When a member marks an AI answer Not useful, {SITE.name} keeps the question (names and mentions removed) and
-          the answer for up to 30 days, so {SITE.name}&apos;s developer can review it and improve {SITE.name}. It&apos;s
-          deleted as soon as it&apos;s reviewed, or after 30 days, or with the server&apos;s data if that&apos;s
-          erased first. Claude&apos;s notes on what several answers have in common are deleted along with them. The
-          developer may file an issue in Linear about what to fix, in their own words or Claude&apos;s, without copying
-          in the question or answer. Summaries and Ask Otto drafts aren&apos;t kept this way. Managers can turn this off
-          with the Rating buttons switch in a server&apos;s Settings (open a server from{" "}
+          When a member marks an AI answer Not useful, {SITE.name} keeps the question and the answer for up to 30 days,
+          so the people who make {SITE.name} can review them and improve it. Mentions and the asker&apos;s own names are
+          removed first, but another person&apos;s name can stay if someone typed it. Both are deleted as soon as
+          they&apos;re reviewed, after 30 days, when the last Not useful vote is taken back, or when the server&apos;s
+          data is deleted, whichever comes first. Claude&apos;s notes on what several answers have in common are deleted
+          along with them. The developer may file an issue in Linear about what to fix, in their own words or
+          Claude&apos;s, without copying in the question or answer. Summaries and Ask Otto drafts aren&apos;t kept this
+          way. Managers can turn this off with the Rating buttons switch in a server&apos;s Settings (open a server from{" "}
           <LegalLink href="/servers">Servers</LegalLink>). With it off, nothing is kept.
         </p>
       </LegalSection>
@@ -269,8 +289,8 @@ export default function PrivacyPage() {
           )}
           <li>
             <Lead>Linear.</Lead>
-            Where feedback, and fixes for Not-useful AI answers, are filed as issues for the people who make{" "}
-            {SITE.name}.
+            Where feedback, and fixes for Not useful AI answers, are filed as issues for the people who make {SITE.name}
+            .
           </li>
         </LegalList>
         <p>
@@ -286,7 +306,11 @@ export default function PrivacyPage() {
           <li>Who voted on an AI reply: forgotten 7 days after the reply was posted. The totals stay.</li>
           <li>
             The question and answer of an AI answer marked Not useful: deleted when they&apos;re reviewed, or 30 days
-            after they were kept, whichever comes first.
+            after they were kept, or sooner if the vote is taken back or the server&apos;s data is deleted.
+          </li>
+          <li>
+            Notifications: deleted 30 days after they last came up. If it&apos;s a problem that needs fixing, the 30
+            days start once it&apos;s fixed.
           </li>
           <li>
             Feedback: the text is cleared once it&apos;s filed in Linear, and the rest is deleted 90 days later. The
@@ -324,8 +348,9 @@ export default function PrivacyPage() {
             <Lead>A server&apos;s data.</Lead>
             The server owner, or anyone with Administrator or Manage Server, can use Delete server data or Remove{" "}
             {SITE.name} on the server&apos;s Settings page. That removes its trackers, counts, live alerts, saved
-            replies, scheduled summaries, audit log and any Not-useful answers kept for review. They can be restored for 30 days, then they&apos;re erased for
-            good. Messages members saved are theirs, so they stay.
+            replies, scheduled summaries and audit log. They can be restored for 30 days, then they&apos;re erased for
+            good. Any Not useful answers kept for review are deleted right away and can&apos;t be restored. Messages
+            members saved are theirs, so they stay.
           </li>
           <li>
             <Lead>Everything about you.</Lead>
@@ -335,7 +360,7 @@ export default function PrivacyPage() {
           <li>
             <Lead>Turn off AI.</Lead>
             Managers can turn off summaries, AI answers and feedback write-ups in the server&apos;s Settings. The Rating
-            buttons switch there also decides whether Not-useful answers are kept.
+            buttons switch there also decides whether Not useful answers are kept.
           </li>
         </LegalList>
       </LegalSection>
