@@ -3,7 +3,6 @@
 import * as React from "react"
 import { useParams } from "next/navigation"
 import { useAction, useConvexAuth, useQuery } from "convex/react"
-import { useSignInWithDiscord } from "@convex-dev/auth/methods/discord/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import { Icon } from "@/components/ui/icon"
 import { LockIcon, UserGroupIcon } from "@hugeicons/core-free-icons"
@@ -23,6 +22,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { toast } from "@/components/ui/toast"
+import { SIGN_IN_FAILED, useDiscordSignIn } from "@/hooks/use-discord-sign-in"
 import { track } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
 import { PERIODS } from "@/lib/periods"
@@ -271,8 +271,7 @@ function YourStats({ guildId, viewer }: { guildId: string; viewer: { discordId: 
 
 /** Public board, nobody signed in: a quiet nudge to see your own counts. */
 function SignInForStats() {
-  const { signIn } = useSignInWithDiscord(api.auth)
-  const [pending, setPending] = React.useState(false)
+  const { start, pending } = useDiscordSignIn("hub")
   return (
     <p className="text-sm text-muted-foreground">
       In this server?{" "}
@@ -281,10 +280,7 @@ function SignInForStats() {
         className="h-auto p-0 align-baseline"
         disabled={pending}
         onClick={async () => {
-          setPending(true)
-          track("sign_in_started", { from: "hub" })
-          const result = await signIn()
-          if (result.status !== "redirect") setPending(false)
+          if (!(await start())) toast.add({ ...SIGN_IN_FAILED, type: "error" })
         }}
       >
         Sign in with Discord

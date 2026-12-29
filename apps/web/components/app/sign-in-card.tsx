@@ -1,8 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { useOauth, useSignInWithDiscord } from "@convex-dev/auth/methods/discord/react"
-import { api } from "@repo/backend/convex/_generated/api"
+import { useOauth } from "@convex-dev/auth/methods/discord/react"
 import { Icon } from "@/components/ui/icon"
 import { DiscordIcon } from "@hugeicons/core-free-icons"
 
@@ -10,7 +9,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
-import { track } from "@/lib/analytics"
+import { SIGN_IN_FAILED, useDiscordSignIn } from "@/hooks/use-discord-sign-in"
 
 function flowErrorMessage(error: NonNullable<ReturnType<typeof useOauth>["flowError"]>) {
   switch (error.error) {
@@ -26,12 +25,11 @@ function flowErrorMessage(error: NonNullable<ReturnType<typeof useOauth>["flowEr
 }
 
 export function SignInCard({ title = "Sign in", description }: { title?: string; description?: string }) {
-  const { signIn } = useSignInWithDiscord(api.auth)
+  const { start, pending } = useDiscordSignIn("card")
+  const [failed, setFailed] = React.useState(false)
   const { flowError } = useOauth()
-  const [pending, setPending] = React.useState(false)
-  const [startError, setStartError] = React.useState<string | null>(null)
 
-  const error = startError ?? (flowError ? flowErrorMessage(flowError) : null)
+  const error = failed ? SIGN_IN_FAILED.description : flowError ? flowErrorMessage(flowError) : null
 
   return (
     <Card className="w-full max-w-sm">
@@ -52,14 +50,8 @@ export function SignInCard({ title = "Sign in", description }: { title?: string;
           className="w-full"
           disabled={pending}
           onClick={async () => {
-            setStartError(null)
-            setPending(true)
-            track("sign_in_started", { from: "card" })
-            const result = await signIn()
-            if (result.status === "redirect") return
-            console.error("Discord sign-in failed to start", result.userError)
-            setStartError("Couldn't start Discord sign-in. Try again.")
-            setPending(false)
+            setFailed(false)
+            setFailed(!(await start()))
           }}
         >
           {pending ? <Spinner data-icon="inline-start" /> : <Icon icon={DiscordIcon} data-icon="inline-start" />}
