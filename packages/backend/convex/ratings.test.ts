@@ -679,7 +679,7 @@ test("rating button ids, labels and rows", () => {
   );
   expect(pressReply({ status: "counted", vote: null, previous: "up", up: 0, down: 0 })).toBe("Took your vote back.");
   expect(pressReply({ status: "counted", vote: "down", previous: null, up: 0, down: 1, keep: true })).toContain(
-    "Otto's developer can read",
+    "The people who make Otto can read",
   );
   expect(pressReply({ status: "off" })).toBe("Rating is turned off in this server.");
   expect(pressReply({ status: "closed" })).toContain(`${VOTER_DAYS} days`);

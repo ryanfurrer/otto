@@ -217,7 +217,7 @@ test("a private reminder can be opened for 3 days, then it and its ping are dele
   vi.advanceTimersByTime(2 * HOUR);
   await t.finishInProgressScheduledFunctions();
   await expect(t.query(api.reminders.showHeld, { secret: SECRET, userId: "1000", id: heldId })).rejects.toThrow(
-    /more than 3 days old/,
+    /more than 3 days ago/,
   );
   expect(await t.run((ctx) => ctx.db.query("heldReminders").collect())).toEqual([]);
   expect(posts.deleted).toEqual(["c1/m1"]);

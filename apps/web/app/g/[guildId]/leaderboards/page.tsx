@@ -21,8 +21,8 @@ export default function LeaderboardsPage() {
     <div className="flex max-w-3xl flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <p className="max-w-prose text-sm text-muted-foreground">
-          Who&apos;s winning, for each tracker that&apos;s on. The same boards members see with{" "}
-          <code className="text-foreground">/{trackers.find((t) => t.enabled)?.key ?? "kudos"}</code> in Discord.
+          Who&apos;s winning on each tracker that&apos;s on. Members see the same in Discord with commands like{" "}
+          <code className="text-foreground">/{trackers.find((t) => t.enabled)?.key ?? "kudos"}</code>.
         </p>
         <div className="flex flex-wrap gap-2">
           <CopyLeaderboardLink

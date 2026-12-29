@@ -170,7 +170,7 @@ export function DraftCard({
         })
         const label = trackerLabel(created)
         saved = { href: `/g/${guildId}/trackers/${encodeURIComponent(created.key)}`, linkText: `Open ${label}` }
-        toast.add({ title: `Created ${label}`, type: "success" })
+        toast.add({ title: "Tracker added", description: label, type: "success" })
       } else if (form.kind === "alert") {
         const result = await addStream({
           guildId,
@@ -182,12 +182,13 @@ export function DraftCard({
         if (result.alreadyFollowing) {
           toast.add({
             title: `Updated ${result.displayName}`,
-            description: "Already following it, so its channel, pings and message were replaced.",
+            description: "This server already had an alert for it. Its channel, pings and message were replaced.",
             type: "success",
           })
         } else {
           toast.add({
-            title: `Following ${result.displayName} on ${PLATFORM_NAMES[result.platform]}`,
+            title: "Live alert added",
+            description: `${result.displayName} on ${PLATFORM_NAMES[result.platform]}`,
             type: "success",
           })
         }
@@ -259,7 +260,9 @@ export function DraftCard({
               />
             </FieldGroup>
           )}
-          {form.kind === "summary" && <ScheduleFields value={form} onChange={(next) => setForm({ ...form, ...next })} />}
+          {form.kind === "summary" && (
+            <ScheduleFields value={form} onChange={(next) => setForm({ ...form, ...next })} />
+          )}
         </CardContent>
         <CardFooter className="flex-wrap gap-2">
           <Button type="submit" disabled={pending || busy || !ready(form)}>
@@ -294,7 +297,11 @@ function TrackerDraftFields({ form, onChange }: { form: TrackerForm; onChange: (
         {isPhrase && (
           <Field>
             <FieldLabel htmlFor="draft-tracker-emoji">Emoji</FieldLabel>
-            <EmojiField id="draft-tracker-emoji" value={form.emoji} onChange={(emoji) => onChange({ ...form, emoji })} />
+            <EmojiField
+              id="draft-tracker-emoji"
+              value={form.emoji}
+              onChange={(emoji) => onChange({ ...form, emoji })}
+            />
           </Field>
         )}
       </div>
@@ -330,8 +337,7 @@ function TrackerDraftFields({ form, onChange }: { form: TrackerForm; onChange: (
         </FieldSet>
       )}
       <p className="text-sm text-pretty text-muted-foreground">
-        Its name is also its slash command. After saving, its page has the rest, like announcements and counting past
-        messages.
+        Its name is also its slash command. Once it&apos;s saved, you can set up more on its page, like announcements.
       </p>
     </FieldGroup>
   )

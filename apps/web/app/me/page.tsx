@@ -97,8 +97,7 @@ export default function MemberHome() {
               </EmptyMedia>
               <EmptyTitle>No servers with Otto yet</EmptyTitle>
               <EmptyDescription>
-                Otto isn&apos;t in any of your servers. Add it to a server you manage, or ask a server&apos;s admins to
-                add it.
+                Add Otto to a server you manage, or ask a server&apos;s admins to add it.
               </EmptyDescription>
             </EmptyHeader>
             <EmptyContent>

@@ -1,19 +1,20 @@
 "use client"
 
 import * as React from "react"
+import { ArrowDown01Icon } from "@hugeicons/core-free-icons"
 
 import { PageBar } from "@/components/app/page-bar"
-import { ScrollRow } from "@/components/app/scroll-row"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { Icon } from "@/components/ui/icon"
 import { cn } from "@/lib/utils"
 
 export type Section = { id: string; label: string }
 
-export { SECTION_SCROLL_MARGIN } from "@/components/app/section-scroll-margin"
-
 /**
- * A long settings-style page with a link to each of its cards: a sticky list beside
- * the cards on wide screens, and tabs under the top bar on phones. Each section's `id`
- * must be on an element in `children`, with `SECTION_SCROLL_MARGIN`.
+ * A long page of text with a link to each of its sections: a sticky list beside them on wide screens, and
+ * a menu under the top bar on phones. The links scroll, so they never look like tabs, which switch what a
+ * page shows (`PageTabs`). Each section's `id` must be on an element in `children`, with
+ * `SECTION_SCROLL_MARGIN`.
  */
 export function SectionNavLayout({
   sections,
@@ -47,8 +48,8 @@ function flash(id: string) {
 }
 
 /**
- * Links to each card, highlighting the one in view. Wide screens get a list
- * beside the cards; narrower ones get a tab bar that sticks to the top.
+ * Links to each section, highlighting the one in view. Wide screens get a list beside the sections;
+ * narrower ones get a menu that names the one in view and sticks to the top.
  */
 function SectionNav({ sections }: { sections: Section[] }) {
   const [active, setActive] = React.useState(sections[0]?.id)
@@ -115,26 +116,26 @@ function SectionNav({ sections }: { sections: Section[] }) {
   return (
     <>
       <PageBar>
-        <nav aria-label="Sections" className="min-w-0 border-b bg-background px-4 md:px-6 lg:hidden">
-          <ScrollRow activeKey={active}>
-            <ul className="flex gap-5">
+        <nav aria-label="Sections" className="border-b bg-background px-4 md:px-8 lg:hidden">
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger className="flex h-11 w-full cursor-pointer items-center gap-2 text-sm">
+              <span className="shrink-0 text-muted-foreground">On this page</span>
+              <span className="min-w-0 flex-1 truncate text-start">{sections.find((s) => s.id === active)?.label}</span>
+              <Icon icon={ArrowDown01Icon} className="size-4 shrink-0 text-muted-foreground" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent sideOffset={0}>
               {sections.map((s) => (
-                <li key={s.id} className="flex-none">
-                  <a
-                    href={`#${s.id}`}
-                    aria-current={active === s.id ? "location" : undefined}
-                    onClick={() => go(s.id)}
-                    className={cn(
-                      "block py-3 text-sm whitespace-nowrap text-muted-foreground hover:text-foreground",
-                      active === s.id && "text-foreground shadow-[inset_0_-2px_0_var(--primary)]"
-                    )}
-                  >
-                    {s.label}
-                  </a>
-                </li>
+                <DropdownMenuItem
+                  key={s.id}
+                  render={<a href={`#${s.id}`} aria-current={active === s.id ? "location" : undefined} />}
+                  onClick={() => go(s.id)}
+                  className={cn("min-h-10", active === s.id && "bg-muted")}
+                >
+                  {s.label}
+                </DropdownMenuItem>
               ))}
-            </ul>
-          </ScrollRow>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </nav>
       </PageBar>
       <nav aria-label="Sections" className="hidden lg:block">

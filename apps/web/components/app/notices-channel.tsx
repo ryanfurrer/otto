@@ -10,13 +10,11 @@ import { useGuild } from "@/components/app/guild-context"
 import { TEXT_LINK } from "@/components/app/links"
 import { NOTIFICATIONS_PATH } from "@/components/app/notifications"
 import { ChannelSelect } from "@/components/app/pickers"
+import { SettingRow } from "@/components/app/setting-row"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Icon } from "@/components/ui/icon"
 import { Skeleton } from "@/components/ui/skeleton"
 import { toast } from "@/components/ui/toast"
-import { SECTION_SCROLL_MARGIN } from "@/components/app/section-nav"
 import { errorMessage } from "@/lib/errors"
 import { cn } from "@/lib/utils"
 
@@ -24,16 +22,16 @@ import { cn } from "@/lib/utils"
 export const NOTICES_SETTINGS_ID = "notices"
 
 /**
- * The Settings card for the notices channel: the one channel where Otto posts about things it can't do here
+ * The Settings row for the notices channel: the one channel where Otto posts about things it can't do here
  * (missing permissions, refused posts, limits reached). Off until a manager picks one, and cleared with the
  * picker's clear button. Saves on pick. It links to where the notices show up, and those pages link back here
  * (`NoticesChannelLine`).
  */
-export function NoticesChannelCard() {
+export function NoticesChannelRow() {
   const { guildId, resources, channelName } = useGuild()
   const settings = useQuery(api.guilds.getSettings, { guildId })
   const update = useMutation(api.guilds.updateSettings)
-  if (settings === undefined) return <Skeleton className="h-48" />
+  if (settings === undefined) return <Skeleton className="h-8" />
 
   const channelId = settings.noticesChannelId
   const channel = channelId ? resources?.channels.find((c) => c.id === channelId) : undefined
@@ -59,34 +57,22 @@ export function NoticesChannelCard() {
   }
 
   return (
-    <Card variant="plain" id={NOTICES_SETTINGS_ID} className={SECTION_SCROLL_MARGIN}>
-      <CardHeader>
-        <CardTitle>Notices channel</CardTitle>
-        <CardDescription className="text-pretty">
-          Otto posts here when something it does in this server isn&apos;t working: a missing permission, a refused post,
-          or a reached limit. One short message per problem, and again only if it&apos;s still broken a day later.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <Field>
-          <FieldLabel htmlFor="notices-channel">Channel</FieldLabel>
-          <div className="max-w-sm">
-            <ChannelSelect
-              id="notices-channel"
-              clearable
-              // A deleted channel shows as none, not "#unknown channel".
-              value={channel ? channelId : null}
-              onChange={(next) => void save(next)}
-            />
-          </div>
-          <FieldDescription className="max-w-prose">
-            {channelId
-              ? "Managers still see each problem under the bell."
-              : "Otto doesn't post these anywhere. Managers still see each problem under the bell."}
-          </FieldDescription>
-        </Field>
-        {problem && (
-          <Alert variant="warning" className="max-w-prose">
+    <SettingRow
+      id={NOTICES_SETTINGS_ID}
+      controlId="notices-channel"
+      title="Notices channel"
+      help={
+        <>
+          Where Otto posts when something isn&apos;t working. Also in{" "}
+          <Link href={NOTIFICATIONS_PATH} className={TEXT_LINK}>
+            Notifications
+          </Link>
+          .
+        </>
+      }
+      below={
+        problem && (
+          <Alert variant="warning">
             <Icon icon={Alert02Icon} />
             <AlertTitle>{problem}</AlertTitle>
             <AlertDescription>
@@ -95,22 +81,24 @@ export function NoticesChannelCard() {
                 : "Pick another one, or clear it."}
             </AlertDescription>
           </Alert>
-        )}
-        <p className="text-sm text-pretty text-muted-foreground">
-          See what Otto has told you in{" "}
-          <Link href={NOTIFICATIONS_PATH} className={TEXT_LINK}>
-            Notifications
-          </Link>
-          , where you can also choose which ones Otto DMs you.
-        </p>
-      </CardContent>
-    </Card>
+        )
+      }
+      control="picker"
+    >
+      <ChannelSelect
+        id="notices-channel"
+        clearable
+        // A deleted channel shows as none, not "#unknown channel".
+        value={channel ? channelId : null}
+        onChange={(next) => void save(next)}
+      />
+    </SettingRow>
   )
 }
 
 /**
  * One muted line for the pages where a notice shows (the permissions banner, post problems): where Otto also
- * posts it, and a link to the setting. The setting's card links back.
+ * posts it, and a link to the setting. The setting links back.
  */
 export function NoticesChannelLine({ className }: { className?: string }) {
   const { guildId, channelName } = useGuild()
@@ -119,9 +107,7 @@ export function NoticesChannelLine({ className }: { className?: string }) {
   const channelId = settings.noticesChannelId
   return (
     <p className={cn("text-sm text-pretty text-muted-foreground", className)}>
-      {channelId
-        ? `Otto also posts this in ${channelName(channelId)}. `
-        : "Otto isn't posting this in Discord. "}
+      {channelId ? `Otto also posts this in ${channelName(channelId)}. ` : "Otto isn't posting this in Discord. "}
       <Link href={`/g/${guildId}/settings#${NOTICES_SETTINGS_ID}`} className={TEXT_LINK}>
         {channelId ? "Change the notices channel in Settings." : "Pick a notices channel in Settings."}
       </Link>

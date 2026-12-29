@@ -56,7 +56,7 @@ export const updateSettings = mutation({
     // Reminder settings live by Discord id, so /remind settings sees the same ones.
     if (Object.keys(reminderChanges).length > 0) await saveReminderPrefs(ctx, user.discordId, reminderChanges);
     if (typeof timezone === "string" && !isValidTimezone(timezone)) {
-      fail("INVALID", `"${timezone}" isn't a valid timezone, e.g. America/Chicago.`);
+      fail("INVALID", `"${timezone}" isn't a valid timezone. Try one like America/Chicago.`);
     }
     await ctx.db.patch(user._id, {
       ...(timezone !== undefined
@@ -87,7 +87,7 @@ export const setFavorite = mutation({
     const current = user.favoriteGuildIds ?? [];
     if (favorite === current.includes(guildId)) return;
     if (favorite && current.length >= FAVORITES_MAX) {
-      fail("LIMIT", `You can favorite up to ${FAVORITES_MAX} servers. Unstar one first.`);
+      fail("LIMIT", `You can favorite up to ${FAVORITES_MAX} servers. Remove one first.`);
     }
     await ctx.db.patch(user._id, {
       favoriteGuildIds: favorite ? [...current, guildId] : current.filter((id) => id !== guildId),

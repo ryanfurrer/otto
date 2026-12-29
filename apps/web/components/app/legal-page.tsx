@@ -18,8 +18,8 @@ const FOOTER_LINK = "underline-offset-4 transition-colors hover:text-foreground 
 export type LegalSectionInfo = { id: string; title: string; label?: string }
 
 /**
- * Terms of Service and Privacy Policy, laid out like Settings: the title and date over a sticky list of
- * sections beside the text on wide screens, and tabs under the top bar on phones (`SectionNavLayout`).
+ * Terms of Service and Privacy Policy, the title and date over a sticky list of sections beside
+ * the text on wide screens, and a section menu under the top bar on phones (`SectionNavLayout`).
  * Links to the other legal pages sit at the bottom. Public and rendered on the server, so Discord's
  * checks (and anyone signed out) can read them.
  */
@@ -76,7 +76,7 @@ export function LegalPage({
   )
 }
 
-/** One section: a plain card like Settings', with its heading (an h2) over the text at a readable width. */
+/** One section: a plain card with its heading (an h2) over the text at a readable width. */
 export function LegalSection({ id, title, children }: LegalSectionInfo & { children: React.ReactNode }) {
   return (
     <Card variant="plain" id={id} role="region" aria-labelledby={`${id}-title`} className={SECTION_SCROLL_MARGIN}>

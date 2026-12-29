@@ -106,7 +106,7 @@ export default function BrandAssets() {
       <BrandSection
         id="artwork"
         title="Artwork"
-        description={`Everything here is ${SITE.name}'s real artwork. Use it as it is (the Brand guide has the rules), and link people back to ${SITE.name} when you can.`}
+        description={`Use the artwork as it is, and link back to ${SITE.name} when you can. The Brand guide has the rules.`}
       >
         <div className="grid gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
           {ASSETS.map((asset) => (
@@ -167,7 +167,11 @@ export default function BrandAssets() {
         </div>
       </BrandSection>
 
-      <BrandSection id="words" title="Name and description" description="Copy these as they are.">
+      <BrandSection
+        id="words"
+        title="Name and description"
+        description={`Ready to paste when you write about ${SITE.name}.`}
+      >
         <dl className="flex flex-col gap-6 text-sm">
           {WORDS.map((words) => (
             <div key={words.label} className="flex flex-col gap-3">

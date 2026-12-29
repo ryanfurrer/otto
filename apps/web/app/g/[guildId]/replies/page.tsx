@@ -98,16 +98,10 @@ export default function SavedRepliesPage() {
     <div className="flex max-w-3xl flex-col gap-10">
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="flex max-w-prose flex-col gap-2 text-sm text-pretty text-muted-foreground">
-            <p>
-              When someone @mentions Otto, it checks your saved replies first. Each one listens for phrases and answers
-              with text you wrote, with no AI. A reply can also be just for chosen members.
-            </p>
-            <p>
-              Saved replies answer a message that starts with @Otto, or replies to one of Otto&apos;s answers. Replies
-              for chosen members also answer when @Otto comes mid-message.
-            </p>
-          </div>
+          <p className="max-w-prose text-sm text-pretty text-muted-foreground">
+            Answers you write yourself, with no AI. Otto checks them first when a message starts with @Otto or replies
+            to one of its answers.
+          </p>
           {data && data.replies.length > 0 && newButton}
         </div>
 
@@ -227,8 +221,7 @@ function TryQuestion({ data }: { data: Data }) {
         </p>
       ) : (
         <FieldDescription>
-          Type what a member might ask to see which reply Otto picks. Replies for chosen members aren&apos;t tested
-          here.
+          See which reply Otto picks. Replies for chosen members aren&apos;t tested here.
         </FieldDescription>
       )}
       {match && (
@@ -667,8 +660,8 @@ function ReplyDialog({
             <DialogTitle>{reply ? `Edit ${reply.name}` : "New reply"}</DialogTitle>
             <DialogDescription>
               {forMembers
-                ? "Otto posts the reply when one of the chosen members @mentions it. Commands, like a reminder, still come first."
-                : "Otto posts the reply when an @Otto message has one of its phrases as whole words."}
+                ? "Otto sends this when a chosen member @mentions it, anywhere in a message. Commands, like a reminder, still come first."
+                : "Otto sends this when an @Otto message includes one of its phrases, as whole words."}
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-6 md:grid-cols-2">
@@ -682,10 +675,10 @@ function ReplyDialog({
                   placeholder="Artist role"
                   onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                 />
-                <FieldDescription>For you. Members only see the reply.</FieldDescription>
+                <FieldDescription>Members don&apos;t see this.</FieldDescription>
               </Field>
               <Field>
-                <FieldTitle id={`reply-who-${id}`}>Who can set it off</FieldTitle>
+                <FieldTitle id={`reply-who-${id}`}>Who it answers</FieldTitle>
                 <SegmentedControl
                   aria-labelledby={`reply-who-${id}`}
                   value={draft.who}
@@ -730,7 +723,7 @@ function ReplyDialog({
                     </Field>
                   </div>
                   <FieldDescription>
-                    The wait is shared by all the chosen members. The rest of the time, Otto answers as usual.
+                    All the chosen members share the wait. When Otto skips this reply, it answers as usual.
                   </FieldDescription>
                 </Field>
               )}
@@ -763,8 +756,8 @@ function ReplyDialog({
                 />
                 <FieldDescription>
                   {forMembers
-                    ? "Optional. Leave it empty to reply to anything they say to Otto."
-                    : "Capitals and punctuation don't matter. Paste a list, with commas or one per line, to add many."}
+                    ? "Leave it empty to reply to anything they say to Otto."
+                    : "Capitals and punctuation don't matter. Paste a list to add many."}
                 </FieldDescription>
               </Field>
               <ReplyTextField
@@ -815,7 +808,7 @@ function ReplyDialog({
                   </span>
                 </div>
                 <FieldDescription>
-                  With more than one reply, Otto picks one at random each time, never the same one twice in a row.
+                  With several, Otto picks one at random, never the same one twice in a row.
                 </FieldDescription>
               </Field>
               <Field orientation="horizontal">
@@ -881,9 +874,7 @@ function RemoveReply({
         <AlertDialogHeader>
           <AlertDialogTitle>Delete {reply.name}?</AlertDialogTitle>
           <AlertDialogDescription>
-            {reply.members.length > 0
-              ? "Otto stops answering its members with it, and the reply text is gone for good. Replies it already sent stay in Discord."
-              : "Otto stops answering its phrases, and the reply text is gone for good. Replies it already sent stay in Discord."}
+            Otto stops sending it, and its text is gone for good. Replies it already sent stay in Discord.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

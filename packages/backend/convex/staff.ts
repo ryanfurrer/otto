@@ -371,9 +371,9 @@ export const add = staffManagerMutation({
   handler: async (ctx, args): Promise<{ code: string }> => {
     const who = args.who.trim().replace(/^@/, "").toLowerCase();
     if (!DISCORD_ID.test(who) && !DISCORD_USERNAME.test(who)) {
-      fail("INVALID", "Enter a Discord username or user id.");
+      fail("INVALID", "Enter a Discord username or user ID.");
     }
-    if (isOwner(who)) fail("INVALID", "That's you, the owner.");
+    if (isOwner(who)) fail("INVALID", "That's Otto's owner, who already has access.");
     const user =
       (await ctx.db
         .query("users")
@@ -383,7 +383,7 @@ export const add = staffManagerMutation({
         .query("users")
         .withIndex("by_username", (q) => q.eq("username", who))
         .first());
-    if (user && isOwner(user.discordId)) fail("INVALID", "That's you, the owner.");
+    if (user && isOwner(user.discordId)) fail("INVALID", "That's Otto's owner, who already has access.");
 
     const existing = user
       ? await ctx.db

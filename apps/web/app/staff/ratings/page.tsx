@@ -71,8 +71,7 @@ export default function RatingsPage() {
           </EmptyMedia>
           <EmptyTitle>No ratings yet</EmptyTitle>
           <EmptyDescription>
-            Otto adds 👍 Useful and 👎 Not useful buttons to the summaries and AI answers it posts. Votes show up here,
-            by UTC day.
+            Votes show up here when people press 👍 Useful or 👎 Not useful under Otto&apos;s summaries and AI answers.
           </EmptyDescription>
         </EmptyHeader>
       </Empty>
@@ -92,7 +91,7 @@ export default function RatingsPage() {
   return (
     <>
       <p className="text-sm text-muted-foreground">
-        Votes on Otto&apos;s AI replies across every server, by UTC day. Who voted isn&apos;t shown.
+        Votes on Otto&apos;s AI replies across every server, with days in UTC. You can&apos;t see who voted.
       </p>
       <div className="grid grid-cols-3 gap-3">
         <Stat label="Replies, 30 days" value={number.format(total.replies)} />
@@ -117,12 +116,12 @@ export default function RatingsPage() {
       ))}
       <Card>
         <CardHeader>
-          <CardTitle>Recently voted not useful</CardTitle>
-          <CardDescription>The latest replies someone voted 👎. Open one to see what went wrong.</CardDescription>
+          <CardTitle>Recently marked Not useful</CardTitle>
+          <CardDescription>The latest replies with a 👎 vote, summaries included.</CardDescription>
         </CardHeader>
         <CardContent>
           {ratings.notUseful.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nobody has voted 👎 yet.</p>
+            <p className="text-sm text-muted-foreground">No 👎 votes yet.</p>
           ) : (
             <NotUsefulTable replies={ratings.notUseful} />
           )}
@@ -151,7 +150,7 @@ function PromptTable({ groups }: { groups: Group[] }) {
           <TableHead>Prompt</TableHead>
           <TableHead className="hidden w-16 text-end sm:table-cell">Replies</TableHead>
           <TableHead className="hidden w-28 sm:table-cell">30 days</TableHead>
-          <TableHead className="w-28 text-end">This week</TableHead>
+          <TableHead className="w-28 text-end">7 days</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -191,12 +190,12 @@ function WeekChange({ week, lastWeek }: { week: Tally; lastWeek: Tally }) {
     <div className="flex flex-col items-end gap-1">
       <span className="tabular-nums">{now}%</span>
       {change === null ? (
-        <span className="text-xs text-muted-foreground">New this week</span>
+        <span className="text-xs text-muted-foreground">None the week before</span>
       ) : (
         <Badge
           variant={change > 0 ? "success" : change < 0 ? "destructive" : "secondary"}
           className="tabular-nums"
-          title={`Last week: ${before}%`}
+          title={`The week before: ${before}%`}
         >
           {change > 0 ? "+" : change < 0 ? "−" : ""}
           {Math.abs(change)} pts
@@ -213,7 +212,7 @@ function NotUsefulTable({ replies }: { replies: Ratings["notUseful"] }) {
         <TableRow>
           <TableHead>Reply</TableHead>
           <TableHead className="hidden w-28 sm:table-cell">Votes</TableHead>
-          <TableHead className="w-20 text-end">Voted</TableHead>
+          <TableHead className="w-20 text-end">Last 👎</TableHead>
           <TableHead className="w-10">
             <span className="sr-only">Open</span>
           </TableHead>

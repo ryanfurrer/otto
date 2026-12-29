@@ -41,9 +41,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     }
   }
 
-  const description = preview.board
-    ? previewDescription(preview.board)
-    : "No leaderboards yet."
+  const description = preview.board ? previewDescription(preview.board) : "No leaderboards yet."
   // A new image URL every few minutes, so apps that cache previews by URL pick up new standings.
   const version = Math.floor(Date.now() / (PREVIEW_REFRESH_SECONDS * 1000))
   const imageQuery = new URLSearchParams({ v: String(version) })

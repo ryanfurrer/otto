@@ -39,9 +39,9 @@ const FEATURES: Feature[] = [
     title: "Leaderboards for what your server loves",
     body: "Pick an emoji, or a few, and Otto counts every reaction. Or count a phrase, like your server's favorite inside joke.",
     points: [
-      "Reaction trackers count one emoji or several, your server's own included.",
-      "Phrase trackers count messages that contain a phrase you choose. They can count past messages too, so the board starts full.",
-      "Boards for today, this week, this month, this year and all time.",
+      "Use your server's own emoji. You can count soundboard sounds, too.",
+      "Count past reactions and messages, so a new board doesn't start empty.",
+      "See who's on top today, this week, this month, this year or of all time.",
       "Choose which channels count and which roles can take part.",
     ],
     commands: ["/kudos", "/stats", "/tracker"],
@@ -76,11 +76,11 @@ const FEATURES: Feature[] = [
     label: "Live alerts",
     icon: LiveStreaming01Icon,
     title: "Know when your streamers go live",
-    body: "Follow Twitch and YouTube channels. Otto posts the moment they go live, in the channel you pick.",
+    body: "Follow your streamers on Twitch and YouTube. When they go live, Otto posts in the channel you pick.",
     points: [
       "Ping one role, a few, or nobody.",
       "Write your own message with the streamer, title, game and link.",
-      "Twitch and YouTube on one list.",
+      "Twitch alerts arrive within seconds. YouTube alerts usually take a minute or two.",
     ],
     commands: ["/streams"],
     preview: (
@@ -108,14 +108,13 @@ const FEATURES: Feature[] = [
     label: "Summaries",
     icon: AiMagicIcon,
     title: "Catch up on a busy channel",
-    body: "Have Otto sum up what you missed, or have it post a summary every day or week.",
+    body: "Ask Otto what you missed, or have it post a summary every day or week.",
     points: [
       <>
-        Use /summarize, say @Otto summarize, or right-click a message and pick{" "}
-        <MenuPath steps={["Apps", "Summarize from here"]} />.
+        To start from a certain message, right-click it and pick <MenuPath steps={["Apps", "Summarize from here"]} />.
       </>,
       "Each topic links back to the messages it came from.",
-      "Off until a server turns it on. Messages go to an AI provider to be summarized, and aren't stored.",
+      "Off until you turn it on. Messages go to Anthropic to be summarized, and Otto doesn't store them.",
     ],
     commands: ["/summarize", "/auto-summary"],
     preview: (
@@ -151,16 +150,17 @@ const FEATURES: Feature[] = [
     value: "answers",
     label: "Saved replies",
     icon: Message01Icon,
-    title: "Saved replies",
-    body: "Managers save answers to the questions people ask most. Members ask @Otto and get the saved answer.",
+    title: "Answer the same question once",
+    body: "Save an answer to a question people keep asking. The next time someone asks @Otto, it replies for you.",
     points: [
-      "Saved replies match trigger phrases, with no AI involved.",
-      "Turn on AI answers and Otto answers the rest, using the channel's recent messages and the server's trackers.",
-      "AI answers are off until a server turns them on, with daily limits for each person and each server.",
+      "You choose the phrases that trigger each reply. No AI involved.",
+      "Turn on AI answers, and Otto takes the questions your saved replies don't cover.",
+      "AI answers have daily limits for each person and server. Each question goes to Anthropic with the channel's recent messages.",
     ],
     commands: ["@Otto"],
     preview: (
       <DiscordReplyPreview
+        time="12:38 PM"
         asker="riley"
         question="where do I post clips?"
         reply="Clips go in #clips! Add a short title so people know what's in it."
@@ -205,11 +205,11 @@ const FEATURES: Feature[] = [
     label: "Saved messages",
     icon: Bookmark02Icon,
     title: "Save a message for later",
-    body: "React 🔖 to any message and it lands on your own saved board on the web, from every server.",
+    body: "React 🔖 to a message, and it's waiting on your saved board on the web, along with saves from your other servers.",
     points: [
-      "Filter by server, and remove what you're done with.",
-      "Only you see your saved board.",
-      "Servers can turn it off.",
+      "Search it, filter by server, and remove what you're done with.",
+      "Only you can see your saved board.",
+      "Servers can turn saving off.",
     ],
     commands: ["🔖"],
     preview: (

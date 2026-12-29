@@ -267,7 +267,7 @@ export const upsertSubscription = internalMutation({
             .take(max)
         ).length;
         if (count >= max) {
-          fail("LIMIT", `A server can follow up to ${max} channels.`);
+          fail("LIMIT", `A server can have up to ${max} live alerts.`);
         }
         await noteLimitReached(ctx, args.guildId, "liveAlertChannels", max, count + 1);
       }
@@ -310,7 +310,7 @@ export const update = managerMutation({
   },
   handler: async (ctx, { guildId, subscriptionId, ...changes }) => {
     const sub = await ctx.db.get(subscriptionId);
-    if (!sub || sub.guildId !== guildId) fail("NOT_FOUND", "Subscription not found.");
+    if (!sub || sub.guildId !== guildId) fail("NOT_FOUND", "That live alert doesn't exist anymore.");
     checkTemplate(changes.template);
     const patch: Partial<Doc<"streamSubscriptions">> = {};
     if (changes.channelId !== undefined) patch.channelId = changes.channelId;
@@ -336,7 +336,7 @@ export const remove = managerMutation({
   args: { subscriptionId: v.id("streamSubscriptions") },
   handler: async (ctx, { guildId, subscriptionId }) => {
     const sub = await ctx.db.get(subscriptionId);
-    if (!sub || sub.guildId !== guildId) fail("NOT_FOUND", "Subscription not found.");
+    if (!sub || sub.guildId !== guildId) fail("NOT_FOUND", "That live alert doesn't exist anymore.");
     await ctx.db.delete(subscriptionId);
     const source = await ctx.db.get(sub.sourceId);
     await audit(

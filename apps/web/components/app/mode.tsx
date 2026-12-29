@@ -80,8 +80,8 @@ function useDeviceTimezone(isAuthenticated: boolean) {
       .then((set) => {
         if (set) {
           toast.add({
-            title: `Your timezone is ${set}`,
-            description: "Otto set it from this device, for reminders. You can change it in Account settings.",
+            title: `Timezone set to ${set}`,
+            description: "Otto took it from this device, for your reminders. Change it in Account settings.",
           })
         }
       })

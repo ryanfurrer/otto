@@ -16,7 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
@@ -125,15 +125,14 @@ const id = await send({ kind, note, guildId: params.guildId })
           <DialogHeader>
             <DialogTitle>Send feedback</DialogTitle>
             <DialogDescription>
-              It goes to the people who make Otto, with your Discord name and, on a server&apos;s pages, that
-              server&apos;s name.
+              It goes to the people who make Otto, with your Discord name. From a server&apos;s page, that server&apos;s
+              name goes too.
             </DialogDescription>
           </DialogHeader>
           <FieldGroup>
             <Field>
               <FieldLabel>What is it?</FieldLabel>
               <SegmentedControl aria-label="What is it?" value={kind} onValueChange={setKind} options={KINDS} />
-              <FieldDescription>Idea: something new. Improvement: something that exists, made better.</FieldDescription>
             </Field>
             <Field>
               <FieldLabel htmlFor="feedback-note">Tell us about it</FieldLabel>

@@ -77,9 +77,9 @@ export function cantPostInText(channel: string, missing: readonly string[]) {
   return `Otto can't post in ${channel}. ${allowOttoText(missing, channel)}`;
 }
 
-/** The standing note under a channel picker for `feature`: what Otto needs, and where to allow it. */
+/** The standing note under a channel picker for `feature`: what Otto needs there. */
 export function channelNeedsText(feature: PostFeature) {
-  return `Otto needs ${listWords(FEATURE_NEEDS[feature])} in the channel. If a post is refused, open the channel's settings, go to Permissions, and allow Otto's role.`;
+  return `Otto needs ${listWords(FEATURE_NEEDS[feature])} in the channel.`;
 }
 
 /** "Otto can't post live alerts in #live. Open #live's settings, go to Permissions, and allow Otto's role to Send Messages and Embed Links." */

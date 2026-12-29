@@ -72,7 +72,7 @@ function NeedsALook({ home }: { home: Home }) {
         {empty && (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
             <Icon icon={Tick02Icon} className="size-4" />
-            <span className="trim-y">Nothing needs you.</span>
+            <span className="trim-y">Nothing needs a look right now.</span>
           </p>
         )}
         {feedback && (
@@ -83,7 +83,7 @@ function NeedsALook({ home }: { home: Home }) {
                 : `${feedback.count} pieces of feedback haven't reached Linear`
             }
             description={[
-              `The oldest is from ${timeAgo(feedback.oldestAt)}.`,
+              `${feedback.count === 1 ? "It's" : "The oldest is"} from ${timeAgo(feedback.oldestAt)}.`,
               feedback.error,
               feedback.canRetry && "Otto tries again every hour.",
             ]
@@ -123,7 +123,7 @@ function NeedsALook({ home }: { home: Home }) {
             description={`${number.format(server.used)} of ${number.format(server.cap)} in the last 24 hours.`}
             action={
               <Button variant="outline" render={<Link href={`/staff/limits#${server.limitKey}`} />}>
-                {canChange ? "Set its limit" : "See its limit"}
+                {canChange ? "Change limit" : "See limit"}
               </Button>
             }
           />
@@ -170,7 +170,7 @@ function Attention({ title, description, action }: { title: string; description:
 
 function LastWeek({ home }: { home: Home }) {
   const figures = [
-    { label: "Features", daily: home.did },
+    { label: "Times used", daily: home.did },
     { label: "AI summaries", daily: home.summaries },
     { label: "AI suggestions", daily: home.suggestions },
   ]
@@ -179,7 +179,7 @@ function LastWeek({ home }: { home: Home }) {
       <CardHeader>
         <CardTitle>The last 7 days</CardTitle>
         <CardDescription>
-          Across every server, by UTC day. More on{" "}
+          Across every server, with days in UTC. More on{" "}
           <Link href="/staff/usage" className={TEXT_LINK}>
             Usage
           </Link>
@@ -234,7 +234,7 @@ function NewestServers({ home }: { home: Home }) {
         <CardTitle>Newest servers</CardTitle>
         <CardDescription>
           {number.format(count)} {count === 1 ? "server has" : "servers have"} Otto.{" "}
-          {addedThisWeek === 0 ? "None added this week." : `${addedThisWeek} added this week.`}
+          {addedThisWeek === 0 ? "None added in the last 7 days." : `${addedThisWeek} added in the last 7 days.`}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">

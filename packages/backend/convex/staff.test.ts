@@ -230,7 +230,7 @@ test("admins can't touch the owner or their own row", async () => {
   await expect(admin.as.mutation(api.staff.newSetupCode, { staffId: owner.staffId })).rejects.toThrow(/not found/);
   await expect(admin.as.mutation(api.staff.remove, { staffId: owner.staffId })).rejects.toThrow(/not found/);
   await expect(admin.as.mutation(api.staff.add, { who: "owner", email: "o2@example.com" })).rejects.toThrow(
-    /That's you, the owner/,
+    /That's Otto's owner/,
   );
 
   await expect(admin.as.mutation(api.staff.setRole, { staffId: admin.staffId, role: "viewer" })).rejects.toThrow(

@@ -226,19 +226,19 @@ function Suggestions({ data, base }: { data: Overview; base: string }) {
       !hasPhrase && {
         icon: BubbleChatIcon,
         title: "Track a catchphrase",
-        description: 'Count every time someone says a phrase, like "ayo wtf".',
+        description: 'Count messages that say a phrase, like "ayo wtf".',
         href: `${base}/trackers`,
       },
     data.alertCount === 0 && {
       icon: LiveStreaming01Icon,
-      title: "Announce streams",
-      description: "Post in a channel when someone goes live on Twitch or YouTube.",
+      title: "Add a live alert",
+      description: "Post in Discord when a Twitch or YouTube channel goes live.",
       href: `${base}/streams`,
     },
     data.leaderboardVisibility === "managers" && {
       icon: Globe02Icon,
       title: "Open the Server Hub to members",
-      description: "Let members see leaderboards on the web, and link it from /kudos and friends.",
+      description: "Members can see leaderboards on the web, and commands like /kudos link to them.",
       href: `${base}/settings`,
     },
   ].filter((t) => t !== false)

@@ -4,7 +4,7 @@ import { inviteLink } from "@repo/backend/convex/lib/permissions"
 export const SITE = {
   name: "Otto",
   /** One line on what Otto is. Used for link previews and search results. */
-  tagline: "A friendly Discord bot that celebrates your members and keeps your server in the loop.",
+  tagline: "A friendly Discord bot with emoji leaderboards, live alerts and channel summaries.",
   /** Browser tab and link preview title for the home page. */
   title: "Otto, a friendly bot for your Discord community",
   /** Used for link previews (og:image etc.), which need absolute URLs. */

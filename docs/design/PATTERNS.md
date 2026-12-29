@@ -16,8 +16,8 @@ and empty state sit in the middle of the page.
 | Page type | Width | Examples |
 | --- | --- | --- |
 | A list of things | `max-w-3xl` | Trackers, Live alerts, Summaries, Saved replies |
-| Settings | `max-w-2xl` | Settings, Access |
-| One thing's settings | `max-w-4xl` | A tracker |
+| Settings | `max-w-2xl` | Settings, Account settings, Access |
+| One thing's settings | `max-w-3xl` | A tracker |
 | Tables and logs | `max-w-4xl` | Audit log, staff audit |
 | Overview grids | `max-w-5xl` | Overview |
 | A chat | `max-w-3xl`, or `max-w-6xl` with a draft beside it | Ask Otto |
@@ -30,45 +30,59 @@ sentences. A rule that decides how the feature behaves and that nothing else on 
 the same `flex flex-wrap items-end justify-between gap-4` row as a list's New button. A
 list with search puts its filters in the search row instead (see Search).
 
-**Cards.** Sections of settings are `Card variant="plain"`, in every area. Bordered cards
-are for things side by side in a grid (Overview's leaderboards, Member Home's servers)
+**Setting rows.** A setting that saves the moment it changes is a `SettingRow`
+(`components/app/setting-row.tsx`): its name, a short sentence, and the control at the end.
+Space separates rows, never lines. Rows that belong together go in a `PageSection`
+(`components/app/page-section.tsx`), a heading over the group. When a tab holds only one group,
+`titleHidden` leaves the heading to screen readers, since the tab already says it.
+
+**Where an explanation goes.** In order, stopping at the first that's enough:
+1. The row's sentence: what someone needs to make the choice.
+2. `details` on the row, folded behind "Details": limits, what's sent or kept, and how it works
+   with other features. Only when it would be too much on the row. If most rows on a page have
+   one, fold less: the word itself becomes the clutter.
+3. The Privacy Policy, for the full data terms.
+
+**Cards.** A group of fields with its own Save is a `Card variant="plain"`, in every area. Bordered
+cards are for things side by side in a grid (Overview's leaderboards, Member Home's servers)
 and for a card on its own, like sign-in.
 
-**Groups of cards.** When several cards on a settings page belong together, put them
-in `PageSection` (`components/app/page-section.tsx`): an h2 (`text-lg font-semibold`)
-over the cards, `gap-6` below the heading and `gap-10` between the cards. Settings'
-"AI" section is the example. Cards that don't fit a group stay above the sections, and
-the Danger zone stays last.
+**Tabs.** How they look says what they do:
 
-**Section nav.** A settings-style page with five or more cards, where people come to
-change one thing, gets a link to each card: `SectionNavLayout`
-(`components/app/section-nav.tsx`). On wide screens it's a sticky list beside the cards;
-on phones it's a row of tabs in `PageBar` that scrolls sideways. The section in view (the
-last one whose top is past 30% of the window, or the last one at the bottom of the page) is
-highlighted, and a tapped one briefly gets an outline. Settings, the tracker page and the legal pages (Terms and
-Privacy) use it. To add it:
-- Wrap the cards in `<SectionNavLayout sections={...} className="max-w-4xl">`. It sets
-  the `gap-10` between the cards, so they go straight inside.
-- Give each card (or `PageSection`) an `id` and `SECTION_SCROLL_MARGIN`, so a jump
-  clears the tab bar on phones. `PageSection` has the margin already.
-- One entry per card, labeled like its title, shortened if it's long ("Server Hub" for
-  "Who can see the Server Hub"). A `PageSection` is one entry, named like its heading;
-  its cards don't get their own. The Danger zone is the last entry.
-- Notices like `RestoreDataNotice` go first inside the layout, with no entry.
+| Style | What it does | Examples |
+| --- | --- | --- |
+| Underlined (`LineTabsRow`) | Switches what the page shows | Settings, a tracker, the leaderboard's trackers, Brand |
+| Boxed (`TabsList`) | Switches the view, period or mode of the same thing | Leaderboard period, Admin and Member |
+| Boxed (`SegmentedControl`) | Holds a setting's value | Theme, Weeks start on |
 
-Lists, forms in a dialog and pages with three cards or fewer don't get one.
+Tabs never scroll the page to a section. Links that do (legal pages) don't look like tabs.
 
-**Legal pages.** Terms and Privacy (`components/app/legal-page.tsx`) are long-form text on the
-same layout: `max-w-4xl`, the page title, intro and date on top, then `SectionNavLayout` with one
-plain card per policy section (`LegalSection`). The section's heading is its h2. Long titles get a
+**Settings in tabs.** A settings page too long to take in at once uses `PageTabs`
+(`components/app/page-tabs.tsx`): underlined tabs in `PageBar`, on every screen size. Settings,
+Account settings and the tracker page use it.
+- Group by what people come to change, General first. The Danger zone is its own tab, last, so
+  nobody reaches it by scrolling, and nothing in it needs folding away.
+- The tab is in the URL (`?tab=ai`). A link to anything inside a tab by its id opens that tab.
+- Tabs stay mounted, so unsaved changes survive a look at another tab. `SaveFooter` puts a dot on
+  the tab while there are any.
+- In an area with centered pages, pass `centered` so the tabs line up with the content.
+- Notices like `RestoreDataNotice` go above `PageTabs`, so they show on every tab.
+
+Lists, forms in a dialog and pages with three cards or fewer don't get tabs.
+
+**Legal pages.** Terms and Privacy (`components/app/legal-page.tsx`) are long-form text on
+one long page: `max-w-4xl`, the page title, intro and date on top, then `SectionNavLayout`
+(`components/app/section-nav.tsx`) with one plain card per policy section (`LegalSection`). It links
+to each section: a sticky list beside the text on wide screens, and an "On this page" menu in
+`PageBar` on phones. The section's heading is its h2. Long titles get a
 shorter `label` for the nav. They sit outside the dashboard, so `PageBarFrame`
 (`components/app/page-bar.tsx`) gives them a sticky top bar with a slot for the phone tabs. Keep
 prose `max-w-prose text-pretty`.
 
-**Linking to a card.** Give the card an `id` and `SECTION_SCROLL_MARGIN`, and link to
-`page#id`. A page that shows a skeleton while it loads calls
-`useScrollToHash(loaded)` (`lib/use-scroll-to-hash.ts`), so the link still lands on the
-card. Saved replies links to `settings#ai-answers` this way.
+**Linking to a setting.** Give the row or card an `id` and `SECTION_SCROLL_MARGIN`, and link to
+`page#id`. `SettingRow` and `PageSection` have the margin already, and `PageTabs` opens the right tab.
+A page without tabs that shows a skeleton while it loads calls `useScrollToHash(loaded)`
+(`lib/use-scroll-to-hash.ts`), so the link still lands. Saved replies links to `settings#ai-answers` this way.
 
 **Link related pages both ways.** When a setting on one page shapes another page, link
 them in both directions, so a manager never has to hunt for it:
@@ -79,9 +93,9 @@ Add these whenever a feature's controls and its content live on different pages.
 
 **A bar under the top bar.** The top bar (sidebar button, page title, account) sticks as
 the page scrolls. On phones it slides away while you scroll down and comes back when you
-scroll up or reach the top (`useHideOnScroll`, `hooks/use-hide-on-scroll.ts`). A page's section tabs go in `PageBar` (`components/app/page-bar.tsx`): a
-full-width slot under the top bar that sticks with it. `SectionNavLayout`'s tabs on phones
-use it, and slide to the top while the top bar is away. Anything a link jumps to needs a
+scroll up or reach the top (`useHideOnScroll`, `hooks/use-hide-on-scroll.ts`). A page's tabs go in `PageBar` (`components/app/page-bar.tsx`): a
+full-width slot under the top bar that sticks with it. `PageTabs` and
+the legal pages' menu use it, and slide to the top on phones while the top bar is away. Anything a link jumps to needs a
 scroll margin that clears both bars, like `SECTION_SCROLL_MARGIN`, since the top bar can
 come back.
 
@@ -215,7 +229,7 @@ Work items (Linear issues) use `outline` until they're started, `info` in progre
 | --- | --- |
 | A small thing (a live alert, a scheduled summary) | A Dialog, for both New and Edit |
 | A small thing with a Discord preview (a saved reply) | A wide Dialog (`sm:max-w-4xl`), the preview beside the form on wider screens and under it on phones |
-| A big thing with several topics (a tracker) | A Dialog to create it, then its own page with a card per topic |
+| A big thing with several topics (a tracker) | A Dialog to create it, then its own page, in tabs, with a card per topic |
 | A setting | Saves the moment it changes (switches, segmented controls, pickers) |
 | A group of fields that only make sense together | A card with `SaveFooter`: Discard (while there are changes) and Save |
 
@@ -491,6 +505,9 @@ the page, on phones too. Only Ask Otto has one (`AskOttoLink`); don't add a seco
 - Never "·" as a separator. Use muted text, parentheses or a badge.
 - A tracker's name always starts with its emoji (`trackerLabel`).
 - Say what something does for the person, in plain words.
+- Aim for one short sentence per setting. Add a second when it could change someone's choice:
+  what's sent or kept, a limit, a needed permission, or what they'd lose. This is a guide, not
+  a limit: go longer when a setting needs it (Rating buttons explains what Otto keeps).
 
 ## Notifications
 

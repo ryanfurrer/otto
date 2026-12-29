@@ -123,7 +123,7 @@ function NotStaff() {
       <EmptyHeader>
         <EmptyTitle>This is for Otto staff</EmptyTitle>
         <EmptyDescription>
-          Your account isn&apos;t on Otto&apos;s staff. If you should be, ask an admin or Otto&apos;s owner to add you.
+          If you should have access, ask a staff admin or Otto&apos;s owner to add you.
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
@@ -157,7 +157,7 @@ function StaffSignIn() {
 
   return (
     <div className="flex w-full max-w-sm flex-col gap-4">
-      <SignInCard title="Otto staff" description="Sign in with Discord, or with the email and password you set up." />
+      <SignInCard title="Otto staff" description="Use Discord, or the email and password you set up." />
       <Card>
         <form
           onSubmit={async (event) => {

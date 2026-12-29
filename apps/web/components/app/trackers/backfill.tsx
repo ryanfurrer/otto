@@ -144,7 +144,7 @@ function waitText(ms: number) {
 function allowanceText(allowance: Allowance, now: number) {
   if (allowance.perWeek === 0) return "Turned off for this server"
   if (allowance.left > 0) return `${allowance.left} of ${allowance.perWeek} runs left this week`
-  return `All ${allowance.perWeek} used this week. Next one ${waitText((allowance.nextAt ?? now) - now)}`
+  return `No runs left this week. Next one ${waitText((allowance.nextAt ?? now) - now)}`
 }
 
 export type Notify = { notify: "dm" | "channel" | "off"; channelId: string | null }
@@ -263,18 +263,17 @@ export function BackfillDialog({
         <DialogHeader>
           <DialogTitle>Count past messages for {trackerLabel(tracker)}</DialogTitle>
           <DialogDescription>
-            Otto reads the server&apos;s message history and counts{" "}
-            {countedText(tracker)} it finds.
-            Nothing is counted twice, so it&apos;s safe to run again.
+            Otto looks through old messages for {countedText(tracker)}. Nothing is counted twice.
           </DialogDescription>
         </DialogHeader>
         <Field>
           <FieldLabel>How far back</FieldLabel>
           <SegmentedControl aria-label="How far back" value={range} onValueChange={setRange} options={RANGES} />
           <FieldDescription>
-            Every channel, thread, forum post and voice chat this tracker counts in, if Otto can read it. You can leave
-            this page while it runs.
-            {allowance && <> Each run reads up to {countFormat.format(allowance.maxMessages)} messages.</>}
+            You can leave this page while it runs.
+            {allowance && range !== "all" && (
+              <> Each run reads up to {countFormat.format(allowance.maxMessages)} messages.</>
+            )}
           </FieldDescription>
           {range === "all" && <AllTimeNotice maxMessages={allowance?.maxMessages} />}
         </Field>
@@ -301,8 +300,10 @@ export function AllTimeNotice({ maxMessages }: { maxMessages?: number }) {
       <AlertTitle>All time can take a while</AlertTitle>
       <AlertDescription>
         Otto reads the whole history
-        {maxMessages !== undefined && <>, up to this server&apos;s limit of {countFormat.format(maxMessages)} messages</>}.
-        Large servers can take a long time. Progress shows on the tracker, and you can cancel any time.
+        {maxMessages !== undefined && (
+          <>, up to this server&apos;s limit of {countFormat.format(maxMessages)} messages</>
+        )}
+        . You can cancel any time.
       </AlertDescription>
     </Alert>
   )

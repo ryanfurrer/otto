@@ -83,9 +83,9 @@ export function NotUsefulQueue() {
       <CardHeader>
         <CardTitle>AI answers to review</CardTitle>
         <CardDescription className="text-pretty">
-          AI answers members marked 👎 in servers with rating on. Every Monday, Claude groups the ones that went wrong in
-          the same way, and Otto DMs its owner if any are waiting. Otto keeps the question (names and mentions removed)
-          and the answer for {queue.keptDays} days, or until you review it. What members are told is in the{" "}
+          AI answers members marked 👎. Otto keeps each question and answer for {queue.keptDays} days, or until you
+          review it, with the asker&apos;s name and any mentions removed. Every Monday, Claude groups the ones with the same problem. See
+          what members are told in the{" "}
           <Link href="/privacy#ai" className={TEXT_LINK}>
             Privacy Policy
           </Link>
@@ -95,7 +95,7 @@ export function NotUsefulQueue() {
       <CardContent className="flex flex-col gap-8">
         {themes.length === 0 && items.length === 0 && (
           <p className="text-sm text-muted-foreground text-pretty">
-            Nothing to review. When a member marks an AI answer Not useful, it shows up here.
+            Nothing to review right now.
           </p>
         )}
         {themes.length > 0 && (
@@ -122,11 +122,10 @@ export function NotUsefulQueue() {
           <p className="text-xs text-muted-foreground">More are waiting. They show up as you review these.</p>
         )}
         <p className="text-xs text-muted-foreground text-pretty">
-          File a prompt fix opens a new Linear issue for you to edit, without the question or answer in it. Needs saved
-          reply means a saved reply should answer this. All three delete Otto&apos;s copy of the text and keep only a
-          count.
+          All three buttons delete Otto&apos;s copy of the question and answer, and keep only a count. File a prompt fix
+          starts a Linear issue first, without that text in it. Needs saved reply doesn&apos;t write the reply for you.
           {reviewed + outcomes.expired > 0 &&
-            ` Last 30 days: ${outcomes.fixPrompt} to fix, ${outcomes.savedReply} for saved replies, ${outcomes.ignore} ignored, ${outcomes.expired} deleted unreviewed.`}
+            ` Last 30 days: ${outcomes.fixPrompt} filed, ${outcomes.savedReply} for saved replies, ${outcomes.ignore} ignored, ${outcomes.expired} deleted before review.`}
         </p>
       </CardContent>
       {filing && (
@@ -163,7 +162,7 @@ function ThemeRow({ theme, canFile, onFile }: { theme: Theme; canFile: boolean; 
       <Collapsible.Trigger
         render={
           <Button variant="ghost" size="sm" className="self-start">
-            {open ? "Hide" : "Show"} the {count} answers
+            {open ? "Hide" : "Show"} {count} answers
             <Icon
               icon={ArrowDown01Icon}
               data-icon="inline-end"
@@ -253,7 +252,8 @@ function ReviewActions({
       await review({ ids, outcome })
       toast.add({
         title: done,
-        description: ids.length === 1 ? "The text is deleted." : `The text of ${allOf(ids.length)} answers is deleted.`,
+        description:
+          ids.length === 1 ? "Otto's copy is deleted." : `Otto's copies of ${allOf(ids.length)} answers are deleted.`,
         type: "success",
       })
     } catch (error) {

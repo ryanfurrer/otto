@@ -29,7 +29,7 @@ export const NOTIFICATION_SETTINGS_PATH = `${NOTIFICATIONS_PATH}#dms`
 export const NOTICES_EMPTY = {
   title: "You're all caught up",
   description:
-    "When Otto can't do something on a server you manage, or is removed from a server where you saved messages, it shows here.",
+    "Otto tells you here about problems on servers you manage, and if it leaves one you saved messages from.",
 }
 
 /**

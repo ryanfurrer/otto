@@ -99,7 +99,7 @@ test("it shares the AI suggestion cooldown and daily limit", async () => {
     // The server has used up its suggestions for the day.
     for (let i = 0; i < 100; i++) await ctx.db.insert("aiHelperUsage", { guildId, userId: "someone", at: Date.now() - 1000 });
   });
-  await expect(suggest(t, guildId, ["Hello!"])).rejects.toThrow(/AI suggestions for today/);
+  await expect(suggest(t, guildId, ["Hello!"])).rejects.toThrow(/AI suggestions for the last 24 hours/);
   expect(requests).toHaveLength(1);
 });
 

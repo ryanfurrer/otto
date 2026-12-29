@@ -58,8 +58,7 @@ function ManagersCard({ settings }: { settings: Settings }) {
         <CardHeader>
           <CardTitle>Bot managers</CardTitle>
           <CardDescription>
-            Bot managers can use this dashboard and the configuration commands (/tracker, /streams, /settings,
-            /auto-summary). They can also use restricted trackers like bans.
+            They can use this dashboard, Otto&apos;s setup commands, and trackers limited to managers, like Bans.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -81,9 +80,9 @@ function ManagersCard({ settings }: { settings: Settings }) {
               <Alert variant="info">
                 <AlertTitle>Show them the commands in Discord</AlertTitle>
                 <AlertDescription>
-                  Discord only shows the configuration commands to members with Manage Server. To show them to these
-                  roles too, open <MenuPath steps={["Server Settings", "Integrations", "Otto"]} /> in Discord and add the
-                  roles to /tracker, /streams, /settings and /auto-summary.
+                  Discord hides setup commands from members without Manage Server. To show them, open{" "}
+                  <MenuPath steps={["Server Settings", "Integrations", "Otto"]} /> in Discord and add these roles to
+                  /tracker, /streams, /settings and /auto-summary.
                 </AlertDescription>
               </Alert>
             )}

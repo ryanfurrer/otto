@@ -37,7 +37,7 @@ test("the bot is refused for a regular member", async () => {
   const guildId = await addGuild(t);
   await expect(
     t.query(api.guilds.getSettings, { guildId, bot: bot({ roleIds: ["role-other"] }) }),
-  ).rejects.toThrow(/don't have permission/);
+  ).rejects.toThrow(/bot managers can do this/);
 });
 
 test("a wrong bot secret is refused", async () => {
@@ -57,7 +57,7 @@ test("the dashboard needs a fresh permission check", async () => {
   const { as, discordId } = await signIn(t);
 
   // Never checked: the dashboard is told to refresh.
-  await expect(as.query(api.guilds.getSettings, { guildId })).rejects.toThrow(/expired/);
+  await expect(as.query(api.guilds.getSettings, { guildId })).rejects.toThrow(/needs a fresh check/);
 
   // Checked just now as a manager: allowed.
   await t.run((ctx) =>
@@ -87,7 +87,7 @@ test("the dashboard refuses a member who can't manage", async () => {
       checkedAt: Date.now(),
     }),
   );
-  await expect(as.query(api.guilds.getSettings, { guildId })).rejects.toThrow(/don't have permission/);
+  await expect(as.query(api.guilds.getSettings, { guildId })).rejects.toThrow(/bot managers can do this/);
 });
 
 test("signed-out visitors are refused", async () => {

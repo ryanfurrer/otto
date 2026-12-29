@@ -9,7 +9,7 @@ import { Alert02Icon, Notification03Icon, Tick02Icon } from "@hugeicons/core-fre
 import { NOTICES_EMPTY, NoticeRow, useMarkAllRead } from "@/components/app/notifications"
 import { useScrollToHash } from "@/lib/use-scroll-to-hash"
 import { TEXT_LINK } from "@/components/app/links"
-import { SECTION_SCROLL_MARGIN } from "@/components/app/section-nav"
+import { SECTION_SCROLL_MARGIN } from "@/components/app/section-scroll-margin"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -47,10 +47,10 @@ export default function NotificationsPage() {
       <section className="flex flex-col gap-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <p className="trim-y max-w-prose text-sm text-pretty text-muted-foreground">
-            What Otto told you about servers you manage and servers where you saved messages. Problems stay until
-            they&apos;re fixed and the rest for 30 days. Some also come by DM or in a server channel;{" "}
+            News about servers you manage, and servers you saved messages from. Problems stay until they&apos;re fixed,
+            and the rest for 30 days.{" "}
             <a href="#dms" className={TEXT_LINK}>
-              choose which DMs below
+              Choose what Otto also DMs you
             </a>
             .
           </p>
@@ -134,7 +134,11 @@ function DmSettings() {
   const save = async (kind: Parameters<typeof setDm>[0]["kind"], on: boolean, label: string) => {
     try {
       await setDm({ kind, on })
-      toast.add({ title: on ? `Otto will DM you: ${label}` : `Otto won't DM you: ${label}`, type: "success" })
+      toast.add({
+        title: on ? "Otto will DM you about this" : "Otto won't DM you about this",
+        description: label,
+        type: "success",
+      })
     } catch (error) {
       toast.add({ title: "Couldn't save", description: errorMessage(error), type: "error" })
     }
@@ -147,7 +151,7 @@ function DmSettings() {
       <CardHeader>
         <CardTitle>Discord DMs</CardTitle>
         <CardDescription>
-          Everything shows under the bell either way. Pick what Otto also sends you by DM, never more than one an hour.
+          What Otto also sends you by DM, at most one an hour. Everything still shows here.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
@@ -156,8 +160,8 @@ function DmSettings() {
             <Icon icon={Alert02Icon} />
             <AlertTitle>Otto couldn&apos;t DM you</AlertTitle>
             <AlertDescription>
-              Your DMs are closed to Otto. In Discord, open a server&apos;s Privacy Settings and turn on Direct
-              Messages. Otto won&apos;t DM you for a day, then tries again with the next notification.
+              In Discord, open the Privacy Settings of a server you share with Otto and turn on Direct Messages. Otto
+              waits a day, then tries again with your next notification.
             </AlertDescription>
           </Alert>
         )}
@@ -165,8 +169,7 @@ function DmSettings() {
           <DmGroup legend="For you" kinds={kinds.filter((k) => k.audience === "members")} onChange={(kind, on, label) => void save(kind, on, label)} />
           {managed.length === 0 ? (
             <p className="text-sm text-pretty text-muted-foreground">
-              Problems on a server only go to people who manage it. When you manage one, you can choose here which
-              problems Otto DMs you.
+              When you manage a server, you can get DMs about its problems too.
             </p>
           ) : (
             <DmGroup

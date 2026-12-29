@@ -217,7 +217,7 @@ export function EmojiField({
           </TabsList>
           <TabsContent value="standard">
             <EmojiPicker className="h-80 border-t" columns={9} onEmojiSelect={({ emoji }) => pick(emoji)}>
-              <EmojiPickerSearch placeholder="Search emoji…" autoFocus />
+              <EmojiPickerSearch placeholder="Search emoji" autoFocus />
               <EmojiPickerContent />
               <EmojiPickerFooter />
             </EmojiPicker>
@@ -228,7 +228,7 @@ export function EmojiField({
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search server emoji…"
+                placeholder="Search server emoji"
                 aria-label="Search server emoji"
                 autoFocus
                 className="flex h-10 w-full bg-transparent py-3 text-sm outline-hidden placeholder:text-muted-foreground"
@@ -240,7 +240,7 @@ export function EmojiField({
                   {serverEmojis.length === 0
                     ? animated
                       ? "This server has no custom emoji."
-                      : "This server has no custom emoji that can be used (animated ones need Nitro)."
+                      : "This server has no custom emoji you can use here. Animated ones need Nitro."
                     : "No emoji found."}
                 </p>
               ) : (

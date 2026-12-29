@@ -33,7 +33,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
   return (
     <AppShell
       mode="member"
-      place={title === "Saved" ? "your saved board" : "your home"}
+      place={title === "Saved" ? "your saved board" : "Home"}
       switcher={<ServerSwitcher mode="member" />}
       groups={memberGroups({ signedIn: true })}
       active={pathname}
@@ -53,10 +53,7 @@ function SignedOut({ loading, children }: { loading: boolean; children: React.Re
       {loading ? (
         <Spinner />
       ) : (
-        <SignInCard
-          title="Sign in to your member area"
-          description="Use your Discord account to see your ranks and saved messages across every server with Otto."
-        />
+        <SignInCard title="Sign in to Otto" description="See your ranks and saved messages from all your servers." />
       )}
     </div>
   )

@@ -137,8 +137,8 @@ export default function SummariesPage() {
             ))}
           </ItemGroup>
           <ListLimitFooter count={data.schedules.length} max={limits?.summaries} things="scheduled summaries">
-            These don&apos;t count toward the server&apos;s
-            {limits?.summariesPerDay != null && ` ${limits.summariesPerDay}`} summaries a day from /summarize.
+            These don&apos;t count toward the server&apos;s daily /summarize limit
+            {limits?.summariesPerDay != null && ` of ${limits.summariesPerDay}`}.
           </ListLimitFooter>
         </>
       )}
@@ -162,7 +162,7 @@ function LastRun({ run }: { run: NonNullable<Schedule["lastRun"]> }) {
     <p className="text-sm text-muted-foreground">
       {run.status === "posted"
         ? `Last posted ${timeAgo(run.at)} (${messages})`
-        : `Skipped ${timeAgo(run.at)} (only ${messages} so far, which roll into the next one)`}
+        : `Skipped ${timeAgo(run.at)} (only ${messages}, left for the next summary)`}
     </p>
   )
 }
@@ -319,7 +319,7 @@ function ScheduleDialog({
           <DialogHeader>
             <DialogTitle>{schedule ? `Edit summary of ${channelName(schedule.channelId)}` : "New summary"}</DialogTitle>
             <DialogDescription>
-              Otto reads the channel&apos;s new messages, has Claude summarize them, and posts the summary.
+              Otto sends the channel&apos;s new messages to Anthropic&apos;s Claude and posts the summary.
             </DialogDescription>
           </DialogHeader>
           <ScheduleFields value={form} onChange={setForm} />

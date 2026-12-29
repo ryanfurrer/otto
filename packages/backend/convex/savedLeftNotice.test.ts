@@ -118,10 +118,10 @@ test("the words say when the data is erased and what stays", async () => {
   await settle(t);
   const [row] = await rowsOf(t, "100");
   // Left on December 18, erased 30 days later.
-  expect(row.body).toContain("stay on your Saved page");
+  expect(row.body).toContain("keep their text");
   expect(row.body).toContain("January 17");
-  expect(row.body).toContain("unless it's added back");
-  expect(row.body).toContain("name and picture go");
+  expect(row.body).toContain("isn't added back");
+  expect(row.body).toContain("lose the server's name and picture");
 });
 
 test("hearing about the leave twice tells nobody twice, and it isn't sent for a server that comes straight back", async () => {

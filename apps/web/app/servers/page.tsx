@@ -300,7 +300,7 @@ function serverActions(guild: ManagedGuild) {
     hub: guild.canManage || !managersOnly,
     share: !managersOnly,
     hiddenHint: guild.canManage
-      ? "Only bot managers can see its Server Hub. Change who can see it in Settings to share it."
+      ? "Only bot managers can see its Server Hub. To share it, change that in Settings."
       : "Only bot managers can see its Server Hub.",
   }
 }
@@ -338,8 +338,8 @@ function AddOttoPanel() {
         <CardTitle>Add Otto</CardTitle>
         <CardDescription>
           {addable === null
-            ? "Discord asks you to share your server list with Otto. Then you can add Otto to any server you manage."
-            : "Servers you manage that don't have Otto yet. Confirm on Discord and you'll land on its dashboard."}
+            ? "Discord will ask to share your server list, so Otto can show the ones you manage."
+            : "Servers you manage that don't have Otto yet."}
         </CardDescription>
       </CardHeader>
 

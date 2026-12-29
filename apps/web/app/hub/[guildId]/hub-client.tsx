@@ -17,7 +17,7 @@ import { ServerSwitcher } from "@/components/app/server-switcher"
 import { SignInCard } from "@/components/app/sign-in-card"
 import { HubTopReactions } from "@/components/app/top-reactions"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
@@ -93,7 +93,7 @@ export function HubClient() {
               title={guild.name ? `Sign in to see ${guild.name}'s Server Hub` : "Sign in to see this Server Hub"}
               description={
                 guild.visibility === "members"
-                  ? "Only members of this server can see it. Sign in with Discord so Otto can check."
+                  ? "Only members can see it, so Otto checks that you're in the server."
                   : "Only this server's bot managers can see it."
               }
             />
@@ -107,7 +107,9 @@ export function HubClient() {
                 <Icon icon={guild.visibility === "members" ? UserGroupIcon : LockIcon} />
               </EmptyMedia>
               <EmptyTitle>
-                {guild.visibility === "members" ? `For ${guild.name} members` : "This Server Hub is private"}
+                {guild.visibility === "members"
+                  ? `Only ${guild.name} members can see this`
+                  : "This Server Hub is private"}
               </EmptyTitle>
               <EmptyDescription>
                 {guild.visibility === "members"
@@ -184,9 +186,9 @@ function CheckAgain({ guildId }: { guildId: string }) {
         try {
           track("server_hub_access_checked")
           const { isMember } = await refresh({ guildId })
-          if (!isMember) toast.add({ title: "Still not in this server", type: "error" })
+          if (!isMember) toast.add({ title: "Discord says you're still not in this server", type: "error" })
         } catch (error) {
-          toast.add({ title: "Couldn't check", description: errorMessage(error), type: "error" })
+          toast.add({ title: "Couldn't check your access", description: errorMessage(error), type: "error" })
         } finally {
           setPending(false)
         }
@@ -220,13 +222,10 @@ function YourStats({ guildId, viewer }: { guildId: string; viewer: { discordId: 
           <UserAvatar name={stats.displayName ?? "You"} avatarUrl={stats.avatarUrl} className="size-6" />
           Your stats
         </CardTitle>
-        <CardDescription>
-          Your counts for today, this week, this month and this year.
-        </CardDescription>
       </CardHeader>
       <CardContent>
         {stats.stats.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">No trackers yet.</p>
+          <p className="py-6 text-center text-sm text-muted-foreground">No leaderboards yet.</p>
         ) : (
           <Table>
             <TableHeader>

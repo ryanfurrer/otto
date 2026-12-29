@@ -40,14 +40,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
@@ -86,8 +79,7 @@ export default function StreamsPage() {
     <div className="flex max-w-3xl flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <p className="max-w-prose text-sm text-muted-foreground">
-          Post an alert when a Twitch or YouTube channel goes live. Twitch alerts arrive within seconds. YouTube alerts
-          usually take a minute or two.
+          Post an alert when a Twitch or YouTube channel goes live. YouTube alerts usually take a minute or two.
         </p>
         <StreamDialog
           open={newOpen}
@@ -116,7 +108,9 @@ export default function StreamsPage() {
               <Icon icon={LiveStreaming01Icon} />
             </EmptyMedia>
             <EmptyTitle>No live alerts yet</EmptyTitle>
-            <EmptyDescription>Add a Twitch or YouTube channel and Otto posts in Discord when it goes live.</EmptyDescription>
+            <EmptyDescription>
+              For example, a post in #streams whenever your own Twitch channel goes live.
+            </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             <StreamDialog trigger={<Button>New live alert</Button>} />
@@ -257,12 +251,13 @@ function StreamDialog({
         if (result.alreadyFollowing) {
           toast.add({
             title: `Updated ${result.displayName}`,
-            description: "Already following it, so its channel, pings and message were replaced.",
+            description: "This server already had an alert for it. Its channel, pings and message were replaced.",
             type: "success",
           })
         } else {
           toast.add({
-            title: `Following ${result.displayName} on ${PLATFORM_NAMES[result.platform]}`,
+            title: "Live alert added",
+            description: `${result.displayName} on ${PLATFORM_NAMES[result.platform]}`,
             type: "success",
           })
         }
@@ -341,8 +336,8 @@ function RemoveStream({
         <AlertDialogHeader>
           <AlertDialogTitle>Remove {name}?</AlertDialogTitle>
           <AlertDialogDescription>
-            Otto stops posting when {name} goes live. Its channel, pings and message aren&apos;t kept if you add it
-            again.
+            Otto stops posting when {name} goes live. If you add it back, you&apos;ll need to set its channel, pings and
+            message again.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
