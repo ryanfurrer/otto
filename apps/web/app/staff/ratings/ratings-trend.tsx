@@ -61,7 +61,7 @@ export function RatingsTrend() {
       <CardHeader className={CARD_ACTION_BELOW_ON_PHONES.header}>
         <CardTitle>Useful by week</CardTitle>
         <CardDescription>
-          The share of votes that said 👍, for the last 12 weeks (Monday to Sunday, Chicago time). Votes count toward
+          The share of votes that said 👍, for the last 12 weeks, Monday to Sunday by UTC day. Votes count toward
           the week the reply was posted.
         </CardDescription>
         <CardAction className={CARD_ACTION_BELOW_ON_PHONES.action}>

@@ -26,6 +26,17 @@ const ACTIONS: Record<string, string> = {
   "ai.model": "Changed an AI model",
   "ai.budget": "Changed the AI budget",
   "linear.create": "Filed a Linear issue",
+  "answer.review": "Reviewed a Not useful answer",
+}
+
+const REVIEW_OUTCOMES: Record<string, string> = {
+  fixPrompt: "Needs a prompt fix",
+  savedReply: "Needs a saved reply",
+  ignore: "Ignored",
+}
+
+function detailsOf(action: string, details: string) {
+  return action === "answer.review" ? (REVIEW_OUTCOMES[details] ?? details) : details
 }
 
 /** Everything changed in the staff area, newest first, 25 to a page. Same shape as a server's audit log. */
@@ -42,7 +53,7 @@ export default function StaffAuditPage() {
             <Icon icon={Clock01Icon} />
           </EmptyMedia>
           <EmptyTitle>Nothing yet</EmptyTitle>
-          <EmptyDescription>Changes to limits and staff, and issues filed from Issues, show up here.</EmptyDescription>
+          <EmptyDescription>Changes made in the staff area show up here: limits, AI settings, staff, reviewed answers and issues filed.</EmptyDescription>
         </EmptyHeader>
       </Empty>
     )
@@ -89,7 +100,7 @@ export default function StaffAuditPage() {
                   <TableCell className="w-full whitespace-normal max-sm:align-top sm:min-w-64">
                     <div className="flex flex-col">
                       <span>{ACTIONS[row.action] ?? row.action}</span>
-                      {row.details && <span className="text-muted-foreground">{row.details}</span>}
+                      {row.details && <span className="text-muted-foreground">{detailsOf(row.action, row.details)}</span>}
                       <div className="mt-1.5 flex min-w-0 items-center gap-2 sm:hidden">{actor}</div>
                     </div>
                   </TableCell>

@@ -78,8 +78,7 @@ export function AnswerVersions() {
         )}
         {early && (
           <p className="text-xs text-muted-foreground text-pretty">
-            Versions under {data.minVotes} votes show no rate yet. Votes are counted per person, so one reply can add more
-            than one.
+            Votes are counted per person, so one reply can add more than one.
           </p>
         )}
       </CardContent>

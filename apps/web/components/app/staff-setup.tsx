@@ -40,7 +40,7 @@ export function StaffSetUpCard({
         <CardTitle>{change ? "Your sign-in" : "Set up your staff sign-in"}</CardTitle>
         <CardDescription>
           {change
-            ? "You can get in here with Discord or this email and password. Change either one here."
+            ? "You can sign in with Discord or this email and password. Saving sets the email and a new password together."
             : needsCode
               ? "Use the email you were added with and the setup code you were given. After this, you can sign in with Discord or this email and password."
               : "You're Otto's owner, so there's no setup code. After this, you can sign in with Discord or this email and password."}
