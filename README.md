@@ -174,5 +174,6 @@ GitHub runs the type check and tests on every pull request.
 
 - **Backend:** `cd packages/backend && npx convex deploy`. Set the same env vars on the prod
   deployment, with `SITE_URL` set to the real dashboard URL.
-- **Dashboard:** Vercel or similar, root `apps/web`.
+- **Dashboard:** Vercel or similar, root `apps/web`. For a preview of a pull request, add the
+  `preview` label (see [docs/demo-mode.md](docs/demo-mode.md#preview-a-pull-request)).
 - **Bot:** any always-on host (Railway, Fly.io, a VPS) running `pnpm --filter @repo/bot start`.

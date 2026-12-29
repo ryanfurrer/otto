@@ -37,9 +37,16 @@ read. Reloading puts everything back. In the browser console, `__ottoDemo.setSce
 changes the scenario without reloading.
 
 It's turned on by `NEXT_PUBLIC_DEMO_MODE=1`. It's off by default, and it can't be on where real
-people sign in: `next.config.ts` refuses to build or start with it on in a Vercel build or preview,
-or when `NODE_ENV=production`. For a local `next build` check, also set
+people sign in: `next.config.ts` refuses to build or start with it on in Vercel production, whatever
+else is set. A Vercel preview or a local `next build` also needs
 `NEXT_PUBLIC_DEMO_ALLOW_PRODUCTION=1`. The rule is `apps/web/lib/demo/guard.ts`, with a test.
+
+## Preview a pull request
+
+Add the `preview` label to a pull request. `.github/workflows/preview.yml` deploys it to Vercel in
+demo mode and comments the link. New commits update it while the label is on. Nothing is deployed
+without the label, to stay under the Vercel plan's limit. It needs the `VERCEL_TOKEN`,
+`VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` repository secrets.
 
 ## Take screenshots
 
