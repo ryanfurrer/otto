@@ -41,6 +41,7 @@ function save(
     name: string;
     triggers: string[];
     reply: string;
+    alternatives: string[];
     enabled: boolean;
     members: { userId: string; name: string }[];
     chance: number;
@@ -285,4 +286,189 @@ test("emoji in a reply are stored as written and count by UTF-16 code units", as
   await save(t, guildId, { triggers: ["limit"], members: [], reply: atLimit });
   const over = "a".repeat(REPLY_LIMITS.reply - 1) + "🙂";
   await expect(save(t, guildId, { triggers: ["over"], members: [], reply: over })).rejects.toThrow(/2000 characters/);
+});
+
+// ------------------------------------------------------------ variations
+
+/** A fixed pseudo-random sequence, so runs repeat. */
+function seeded(seed: number) {
+  let x = seed;
+  return () => {
+    x = (x * 1664525 + 1013904223) % 4294967296;
+    return x / 4294967296;
+  };
+}
+
+const ask = (t: Backend, guildId: string, question: string) =>
+  t.action(api.replies.answer, {
+    secret: SECRET,
+    guildId,
+    channelName: "general",
+    userId: OTHER,
+    askerName: "Sam",
+    question,
+    recent: [],
+  });
+
+const fires = (t: Backend) => t.run((ctx) => ctx.db.query("replyFires").collect());
+
+test("alternatives are saved trimmed and deduped, and the list sends them to the dashboard", async () => {
+  const { t, guildId } = await setup();
+  const id = await save(t, guildId, {
+    members: [],
+    triggers: ["hello"],
+    reply: "Hello!",
+    alternatives: [" Hi there ", "", "Hello!", "Hi there", "Hey"],
+  });
+  expect((await t.run((ctx) => ctx.db.get(id)))?.alternatives).toEqual(["Hi there", "Hey"]);
+  const { replies } = await t.query(api.replies.list, { guildId, bot: manager });
+  expect(replies[0].alternatives).toEqual(["Hi there", "Hey"]);
+
+  // Editing them away leaves a plain reply with nothing stored.
+  await save(t, guildId, { replyId: id, members: [], triggers: ["hello"], reply: "Hello!" });
+  expect((await t.run((ctx) => ctx.db.get(id)))?.alternatives).toBeUndefined();
+});
+
+test("a reply can have 10 variations, the first included, and each is capped at 2,000 characters", async () => {
+  const { t, guildId } = await setup();
+  const nine = Array.from({ length: 9 }, (_, i) => `variation ${i}`);
+  await save(t, guildId, { members: [], triggers: ["ten"], alternatives: nine });
+  await expect(save(t, guildId, { members: [], triggers: ["eleven"], alternatives: [...nine, "too many"] })).rejects.toThrow(
+    /10 variations at most/,
+  );
+  const atLimit = "a".repeat(REPLY_LIMITS.reply - 2) + "🙂";
+  await save(t, guildId, { members: [], triggers: ["limit"], alternatives: [atLimit] });
+  await expect(
+    save(t, guildId, { members: [], triggers: ["over"], alternatives: ["a".repeat(REPLY_LIMITS.reply - 1) + "🙂"] }),
+  ).rejects.toThrow(/2000 characters/);
+});
+
+test("rows saved before variations existed still work", async () => {
+  const { t, guildId } = await setup();
+  await t.run((ctx) =>
+    ctx.db.insert("savedReplies", {
+      guildId,
+      name: "Old",
+      triggers: ["old question"],
+      reply: "Old answer.",
+      enabled: true,
+      updatedAt: 1,
+    }),
+  );
+  const { replies } = await t.query(api.replies.list, { guildId, bot: manager });
+  expect(replies[0]).toMatchObject({ reply: "Old answer.", alternatives: [] });
+  expect(await ask(t, guildId, "an old question?")).toEqual({ kind: "saved", text: "Old answer.", name: "Old" });
+});
+
+test("a reply with one variation answers as before and keeps nothing about it", async () => {
+  const { t, guildId } = await setup();
+  await save(t, guildId, { members: [], triggers: ["rules"], reply: "Be kind." });
+  for (let i = 0; i < 3; i++) expect(await ask(t, guildId, "the rules?")).toEqual({ kind: "saved", text: "Be kind.", name: "The essay" });
+  expect(await fires(t)).toHaveLength(0);
+});
+
+test("answers choose among the variations and never send the same one twice in a row", async () => {
+  const { t, guildId } = await setup();
+  const alternatives = ["Hey!", "Hi there!", "Howdy!"];
+  await save(t, guildId, { members: [], triggers: ["hello"], reply: "Hello!", alternatives });
+  vi.mocked(Math.random).mockImplementation(seeded(7));
+
+  const sent: string[] = [];
+  for (let i = 0; i < 40; i++) {
+    const result = await ask(t, guildId, "hello otto");
+    expect(result.kind).toBe("saved");
+    if (result.kind === "saved") sent.push(result.text);
+  }
+  for (let i = 1; i < sent.length; i++) expect(sent[i]).not.toBe(sent[i - 1]);
+  expect(new Set(sent)).toEqual(new Set(["Hello!", ...alternatives]));
+  // One small row remembers the last one, and it isn't the cooldown clock of a reply that has none.
+  const rows = await fires(t);
+  expect(rows).toHaveLength(1);
+  expect(rows[0].at).toBe(0);
+});
+
+test("answers count each use whether or not there are variations", async () => {
+  const { t, guildId } = await setup();
+  await save(t, guildId, { members: [], triggers: ["a"], reply: "A" });
+  await save(t, guildId, { name: "B", members: [], triggers: ["b"], reply: "B", alternatives: ["B2"] });
+  await ask(t, guildId, "a");
+  await ask(t, guildId, "b");
+  const uses = (await t.run((ctx) => ctx.db.query("usageDaily").collect())).filter((r) => r.feature === "saved reply");
+  expect(uses.reduce((sum, row) => sum + row.count, 0)).toBe(2);
+});
+
+test("editing variations down doesn't break the next pick", async () => {
+  const { t, guildId } = await setup();
+  const id = await save(t, guildId, { members: [], triggers: ["hello"], reply: "1", alternatives: ["2", "3", "4"] });
+  vi.mocked(Math.random).mockReturnValue(0.99);
+  await ask(t, guildId, "hello"); // last = 3
+  await save(t, guildId, { replyId: id, members: [], triggers: ["hello"], reply: "1", alternatives: ["2"] });
+  const result = await ask(t, guildId, "hello");
+  expect(result).toMatchObject({ kind: "saved" });
+  expect(["1", "2"]).toContain(result.kind === "saved" ? result.text : "");
+});
+
+test("the AI's facts and the answer's choice come from the same reply", async () => {
+  const { t, guildId } = await setup();
+  await save(t, guildId, { members: [], triggers: ["rules"], reply: "Be kind.", alternatives: ["Be nice."] });
+  const server = await t.query(internal.replies.forAnswer, { guildId });
+  expect(server?.replies[0]).toMatchObject({ reply: "Be kind.", extraReplies: 1 });
+});
+
+test("member replies choose among the variations too, never the same one twice in a row", async () => {
+  const { t, guildId } = await setup();
+  const alternatives = ["Two.", "Three."];
+  await save(t, guildId, { reply: "One.", alternatives, chance: 1, cooldownMinutes: 0 });
+  vi.mocked(Math.random).mockImplementation(seeded(11));
+  const sent: string[] = [];
+  for (let i = 0; i < 40; i++) sent.push((await fire(t, guildId, MEMBER))!.text);
+  for (let i = 1; i < sent.length; i++) expect(sent[i]).not.toBe(sent[i - 1]);
+  expect(new Set(sent)).toEqual(new Set(["One.", ...alternatives]));
+  expect(await fires(t)).toHaveLength(1);
+});
+
+test("member replies with variations still respect their cooldown and chance", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-17T12:00:00Z"));
+  const { t, guildId } = await setup();
+  await save(t, guildId, { reply: "One.", alternatives: ["Two."], chance: 3, cooldownMinutes: 10 });
+
+  // A missed roll sends nothing and remembers nothing.
+  vi.mocked(Math.random).mockReturnValue(0.5);
+  expect(await fire(t, guildId, MEMBER)).toBeNull();
+  expect(await fires(t)).toHaveLength(0);
+
+  // 0.2 hits the 1 in 3 roll and picks the first (any pick is fine when none went out yet).
+  vi.mocked(Math.random).mockReturnValue(0.2);
+  const first = await fire(t, guildId, MEMBER);
+  expect(first).not.toBeNull();
+  const [row] = await fires(t);
+  const remembered = row.lastVariant;
+
+  // Resting: no reply, and the remembered variation is untouched.
+  vi.setSystemTime(new Date("2026-12-17T12:09:00Z"));
+  expect(await fire(t, guildId, MEMBER)).toBeNull();
+  expect((await fires(t))[0]).toMatchObject({ lastVariant: remembered, at: row.at });
+
+  // Rested: it fires again, with the other one.
+  vi.setSystemTime(new Date("2026-12-17T12:10:01Z"));
+  const second = await fire(t, guildId, MEMBER);
+  expect(second).not.toBeNull();
+  expect(second!.text).not.toBe(first!.text);
+});
+
+test("a member reply with one variation stores no choice", async () => {
+  const { t, guildId } = await setup();
+  await save(t, guildId, { chance: 1, cooldownMinutes: 0 });
+  await fire(t, guildId, MEMBER);
+  expect((await fires(t))[0].lastVariant).toBeUndefined();
+});
+
+test("deleting a reply with variations deletes what it remembered", async () => {
+  const { t, guildId } = await setup();
+  const replyId = await save(t, guildId, { members: [], triggers: ["hi"], reply: "A", alternatives: ["B"] });
+  await ask(t, guildId, "hi");
+  expect(await fires(t)).toHaveLength(1);
+  await t.mutation(api.replies.remove, { guildId, bot: manager, replyId });
+  expect(await fires(t)).toHaveLength(0);
 });

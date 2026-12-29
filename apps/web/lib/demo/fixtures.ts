@@ -596,14 +596,17 @@ query(api.replies.list, ({ guildId }, world) => guild(world, guildId).replies)
 
 mutation(
   api.replies.save,
-  ({ guildId, replyId, name, triggers, reply, enabled, chance, cooldownMinutes, members }, world) => {
+  ({ guildId, replyId, name, triggers, reply, alternatives, enabled, chance, cooldownMinutes, members }, world) => {
     const g = guild(world, guildId)
     const existing = g.replies.replies.find((r) => r._id === replyId)
+    // The server trims them and drops empty ones and repeats of the first reply.
+    const extra = [...new Set((alternatives ?? []).map((t) => t.trim()))].filter((t) => t && t !== reply.trim())
     if (existing) {
       Object.assign(existing, {
         name,
         triggers,
         reply,
+        alternatives: extra,
         enabled: enabled ?? existing.enabled,
         chance,
         cooldownMinutes,
@@ -617,6 +620,7 @@ mutation(
       name,
       triggers,
       reply,
+      alternatives: extra,
       enabled: enabled ?? true,
       updatedAt: world.now,
       members: members ?? [],
@@ -660,6 +664,13 @@ mutation(api.agent.start, () => newId("conversation") as Id<"agentConversations"
 
 action(api.aiHelpers.replyTriggers, () => ({
   phrases: ["when's the stream", "what time is the stream", "stream today"],
+}))
+action(api.aiHelpers.replyVariations, () => ({
+  replies: [
+    "Tuesday and Thursday at 7pm Central. Come hang out! 🎮",
+    "Catch us live on Tuesdays and Thursdays, 7pm Central. Changes land in #live.",
+    "Stream nights are Tuesday and Thursday, 7pm Central. See you there.",
+  ],
 }))
 action(api.aiHelpers.trackerDescription, ({ name }) => ({
   description: `Counts every time someone earns a ${name}. Totals reset each period, so there's always a new race.`,

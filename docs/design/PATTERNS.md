@@ -224,6 +224,14 @@ text items (trigger phrases, a tracker's phrases) is a `PhraseInput`
 (commas or one per line) adding them all. A form with a phrase limit shows "3 of 25" beside the
 label (`REPLY_LIMITS.triggers`). A switch beside its label uses `Field orientation="horizontal"`.
 
+**Several versions of a text.** A text a manager can write more than one version of (a saved
+reply's variations) is a stack of fields, each with its own label ("Reply 2"), emoji button and a
+Remove button (`ReplyTextField` in the replies page). Below them: "Add another reply" (outline,
+disabled at the cap), "Suggest with AI" and a muted "3 of 10" counter, then one sentence saying
+how Otto chooses. A list row shows the first text and a muted "+2 more replies". Anywhere a
+variation is shown, a "Shuffle" ghost button picks another (`pickVariant`, never the same one
+twice in a row).
+
 **Emoji in text.** A text field that takes emoji (a saved reply) has a small "Add emoji" button
 in its label row: `EmojiField compact animated`, the same picker trackers use, with
 `insertAtCursor` (`lib/insert-at-cursor.ts`) putting the emoji where the cursor was and

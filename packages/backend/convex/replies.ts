@@ -31,7 +31,10 @@ import {
   matchReply,
   MEMBER_REPLY,
   memberReplyCandidates,
+  pickVariant,
   REPLY_LIMITS,
+  replyVariants,
+  cleanAlternatives,
 } from "./lib/replies";
 import { countUse } from "./lib/usage";
 import { trackerEmojis, trackerKind, trackerPhrases } from "./trackers";
@@ -60,6 +63,7 @@ function publicReply(reply: Doc<"savedReplies">) {
     name: reply.name,
     triggers: reply.triggers,
     reply: reply.reply,
+    alternatives: reply.alternatives ?? [],
     enabled: reply.enabled,
     updatedAt: reply.updatedAt,
     members: reply.members ?? [],
@@ -138,6 +142,8 @@ export const save = managerMutation({
     name: v.string(),
     triggers: v.array(v.string()),
     reply: v.string(),
+    /** More ways to say it, up to 9. The reply above is the first. */
+    alternatives: v.optional(v.array(v.string())),
     enabled: v.optional(v.boolean()),
     /** Only these members set it off. Empty or missing = anyone, by phrase. */
     members: v.optional(v.array(vMember)),
@@ -160,6 +166,9 @@ export const save = managerMutation({
     if (text.length > REPLY_LIMITS.reply) {
       fail("INVALID", `Discord messages can be ${REPLY_LIMITS.reply} characters at most. This one is ${text.length}.`);
     }
+    const more = cleanAlternatives(text, input.alternatives ?? []);
+    if (!more.ok) fail("INVALID", more.message);
+    const alternatives = more.value.length > 0 ? more.value : undefined;
 
     // Everyone's replies don't keep member settings, so switching back leaves nothing hidden behind.
     const who = forMembers
@@ -185,6 +194,7 @@ export const save = managerMutation({
         name,
         triggers,
         reply: text,
+        alternatives,
         enabled: input.enabled ?? existing.enabled,
         updatedAt: now,
         ...who,
@@ -202,6 +212,7 @@ export const save = managerMutation({
       name,
       triggers,
       reply: text,
+      ...(alternatives ? { alternatives } : {}),
       enabled: input.enabled ?? true,
       updatedAt: now,
       ...(forMembers ? who : {}),
@@ -265,18 +276,57 @@ export const forAnswer = internalQuery({
       setup,
       aiAnswers: guild.aiAnswers ?? false,
       useReplies: guild.aiAnswersUseReplies ?? false,
-      replies: replies.map((r) => ({ name: r.name, triggers: r.triggers, reply: r.reply, enabled: true })),
+      replies: replies.map((r) => ({
+        id: r._id,
+        name: r.name,
+        triggers: r.triggers,
+        reply: r.reply,
+        // Only the count: the text is picked in `pickSaved`, so the bot's answer has one source of truth.
+        extraReplies: r.alternatives?.length ?? 0,
+        enabled: true,
+      })),
     };
   },
 });
 
-/** Count a saved reply that was sent, for the staff Usage page. */
+/**
+ * Count a saved reply that was sent, for the staff Usage page. With
+ * `replyId` (given only for a reply with variations) it also picks which
+ * variation to send, never the one it sent last, and returns its text. Null
+ * means send the reply's own text (one variation, or the reply is gone).
+ */
 export const countSaved = internalMutation({
-  args: {},
-  handler: async (ctx) => {
+  args: { replyId: v.optional(v.id("savedReplies")) },
+  handler: async (ctx, { replyId }): Promise<string | null> => {
     await countUse(ctx, "saved reply");
+    if (!replyId) return null;
+    const reply = await ctx.db.get(replyId);
+    if (!reply) return null;
+    return await pickAndRemember(ctx, reply);
   },
 });
+
+/**
+ * One of a reply's variations, never the same as last time. Replies with one
+ * variation skip the lookup. The last choice is kept in `replyFires`, not on
+ * the reply: patching `savedReplies` would resend the bot's live list of
+ * member replies every time one fires, and Convex functions keep nothing in
+ * memory from one call to the next. It's one small row per reply that has
+ * variations, read and written only when one is sent.
+ */
+async function pickAndRemember(ctx: MutationCtx, reply: Doc<"savedReplies">): Promise<string> {
+  const variants = replyVariants(reply);
+  if (variants.length <= 1) return variants[0];
+  const fire = await ctx.db
+    .query("replyFires")
+    .withIndex("by_reply", (q) => q.eq("replyId", reply._id))
+    .unique();
+  const picked = pickVariant(variants.length, fire?.lastVariant);
+  // `at` is the member-reply cooldown clock, which only `fireMemberReply` moves. 0 = never fired.
+  if (fire) await ctx.db.patch(fire._id, { lastVariant: picked });
+  else await ctx.db.insert("replyFires", { replyId: reply._id, at: 0, lastVariant: picked });
+  return variants[picked];
+}
 
 /** Check the limits allow an AI answer, then record it. Null id = the owner, who skips them. */
 export const reserve = internalMutation({
@@ -372,8 +422,10 @@ export const answer = botAction({
 
     const match = matchReply(question, server.replies);
     if (match) {
-      await ctx.runMutation(internal.replies.countSaved, {});
-      return { kind: "saved", text: match.reply.reply, name: match.reply.name };
+      const picked = await ctx.runMutation(internal.replies.countSaved, {
+        replyId: match.reply.extraReplies > 0 ? match.reply.id : undefined,
+      });
+      return { kind: "saved", text: picked ?? match.reply.reply, name: match.reply.name };
     }
     if (!server.aiAnswers || !claudeConfigured()) return { kind: "none" };
 
@@ -454,11 +506,15 @@ export const fireMemberReply = botMutation({
       const chance = reply.chance ?? 1;
       if (chance > 1 && Math.random() >= 1 / chance) continue;
 
-      if (fire) await ctx.db.patch(fire._id, { at: now });
-      else await ctx.db.insert("replyFires", { replyId: reply._id, at: now });
+      // With variations, send one that isn't the last one sent. Remember it with the cooldown clock, in one write.
+      const variants = replyVariants(reply);
+      const picked = variants.length > 1 ? pickVariant(variants.length, fire?.lastVariant) : undefined;
+      const lastVariant = picked === undefined ? {} : { lastVariant: picked };
+      if (fire) await ctx.db.patch(fire._id, { at: now, ...lastVariant });
+      else await ctx.db.insert("replyFires", { replyId: reply._id, at: now, ...lastVariant });
       await countUse(ctx, "member reply");
       if (name) await renameMemberOnReplies(ctx, guildId, userId, name);
-      return { text: reply.reply, name: reply.name };
+      return { text: variants[picked ?? 0], name: reply.name };
     }
     return null;
   },

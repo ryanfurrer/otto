@@ -1,5 +1,14 @@
 import { describe, expect, test } from "vitest";
-import { cleanTriggers, matchReply, REPLY_LIMITS, sliceUnits, splitPhrases } from "./replies";
+import {
+  cleanAlternatives,
+  cleanTriggers,
+  matchReply,
+  pickVariant,
+  REPLY_LIMITS,
+  replyVariants,
+  sliceUnits,
+  splitPhrases,
+} from "./replies";
 
 describe("cleanTriggers", () => {
   test("caps at the phrase limit, keeping the first ones", () => {
@@ -77,5 +86,71 @@ describe("sliceUnits and the reply length", () => {
     expect("🙂".length).toBe(2);
     expect("🧑‍💻".length).toBe(5);
     expect("<:kudos:123456789012345678>".length).toBe(27);
+  });
+});
+
+describe("pickVariant", () => {
+  test("one variation, or none, is always the first", () => {
+    expect(pickVariant(1, undefined)).toBe(0);
+    expect(pickVariant(1, 0, () => 0.99)).toBe(0);
+    expect(pickVariant(0, undefined)).toBe(0);
+  });
+
+  test("never the one sent last, and every other one can come up", () => {
+    for (let count = 2; count <= REPLY_LIMITS.variants; count++) {
+      for (let last = 0; last < count; last++) {
+        const seen = new Set<number>();
+        // Every value `random` could land on, from just above 0 to just under 1.
+        for (let step = 0; step < count * 4; step++) {
+          const picked = pickVariant(count, last, () => (step + 0.5) / (count * 4));
+          expect(picked).not.toBe(last);
+          expect(picked).toBeGreaterThanOrEqual(0);
+          expect(picked).toBeLessThan(count);
+          seen.add(picked);
+        }
+        expect(seen.size).toBe(count - 1);
+      }
+    }
+  });
+
+  test("the first pick (nothing sent yet) can be any of them", () => {
+    const seen = new Set(Array.from({ length: 12 }, (_, i) => pickVariant(3, undefined, () => (i + 0.5) / 12)));
+    expect([...seen].sort()).toEqual([0, 1, 2]);
+  });
+
+  test("a remembered index that no longer exists is ignored", () => {
+    // The reply was edited down to 2 variations since index 5 went out.
+    expect(pickVariant(2, 5, () => 0.99)).toBe(1);
+    expect(pickVariant(2, -1, () => 0)).toBe(0);
+    expect(pickVariant(2, 1.5, () => 0)).toBe(0);
+  });
+});
+
+describe("replyVariants and cleanAlternatives", () => {
+  test("the reply is the first variation, and rows without alternatives have just it", () => {
+    expect(replyVariants({ reply: "a" })).toEqual(["a"]);
+    expect(replyVariants({ reply: "a", alternatives: ["b", "c"] })).toEqual(["a", "b", "c"]);
+  });
+
+  test("trims, drops empty ones and repeats, and repeats of the first reply", () => {
+    expect(cleanAlternatives("Hi", [" Hello ", "", "  ", "Hello", "Hi", " Hi ", "Hey"])).toEqual({
+      ok: true,
+      value: ["Hello", "Hey"],
+    });
+  });
+
+  test("9 alternatives plus the first is the most", () => {
+    const nine = Array.from({ length: 9 }, (_, i) => `variation ${i}`);
+    expect(cleanAlternatives("first", nine)).toEqual({ ok: true, value: nine });
+    const result = cleanAlternatives("first", [...nine, "one more"]);
+    expect(result).toEqual({ ok: false, message: "A reply can have 10 variations at most." });
+  });
+
+  test("a variation over the Discord limit is refused, saying which", () => {
+    const long = "a".repeat(REPLY_LIMITS.reply + 1);
+    const result = cleanAlternatives("first", ["fine", long]);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.message).toMatch(/Reply 3 is 2001/);
+    expect(cleanAlternatives("first", ["a".repeat(REPLY_LIMITS.reply)]).ok).toBe(true);
   });
 });
