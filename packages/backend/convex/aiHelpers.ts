@@ -168,7 +168,7 @@ export const trackerPattern = managerAction({
     const description = args.description.replace(/\s+/g, " ").trim();
     if (description.length < 2) fail("INVALID", "Describe what to count first.");
     if (description.length > PATTERN_REQUEST_MAX) {
-      fail("INVALID", `Keep the description under ${PATTERN_REQUEST_MAX} characters.`);
+      fail("INVALID", `Keep the description to ${PATTERN_REQUEST_MAX} characters or fewer.`);
     }
     await ctx.runMutation(internal.aiHelpers.reserve, { guildId: args.guildId, userId: ctx.actor.discordId });
     return await buildTrackerPattern(

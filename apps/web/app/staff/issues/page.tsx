@@ -68,6 +68,7 @@ function matches(issue: Issue, status: StatusFilter, priority: PriorityFilter, s
  */
 export default function StaffIssuesPage() {
   const data = useQuery(api.issues.list)
+  const staff = useQuery(api.staff.status)
   const refresh = useAction(api.issues.refresh)
   const [refreshing, setRefreshing] = React.useState(true)
   const [creating, setCreating] = React.useState(false)
@@ -84,7 +85,7 @@ export default function StaffIssuesPage() {
 
   const configured = data?.configured ?? true
   // Viewers see the issues but can't file them (`canFileIssues` in the backend's issues.ts).
-  const canFile = data?.canFile ?? true
+  const canFile = data?.canFile ?? staff?.canChange ?? false
   const shown = React.useMemo(
     () => (data?.issues ?? []).filter((issue) => matches(issue, status, priority, search.trim())),
     [data, status, priority, search]
@@ -101,12 +102,14 @@ export default function StaffIssuesPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <p className="max-w-prose text-sm text-pretty text-muted-foreground">
           Otto&apos;s open issues in Linear, and the ones done in the last 14 days.
-          {!canFile && " You're a viewer, so you can see issues but can't file them."}
+          {data && !canFile && " You're a viewer, so you can see issues but can't file them."}
         </p>
-        <Button disabled={!configured || !canFile} onClick={() => setCreating(true)}>
-          <Icon icon={Add01Icon} data-icon="inline-start" />
-          New issue
-        </Button>
+        {canFile && (
+          <Button disabled={!configured} onClick={() => setCreating(true)}>
+            <Icon icon={Add01Icon} data-icon="inline-start" />
+            New issue
+          </Button>
+        )}
       </div>
 
       {data && !data.configured && (
@@ -163,24 +166,28 @@ export default function StaffIssuesPage() {
               <Icon icon={TaskDaily01Icon} />
             </EmptyMedia>
             <EmptyTitle>{filtered ? "No issues match" : "No open issues"}</EmptyTitle>
-            <EmptyDescription>
-              {filtered
-                ? "Try another status or priority, or fewer words."
-                : "File a bug someone found, or an idea from a server."}
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            {filtered ? (
-              <Button variant="outline" onClick={clearFilters}>
-                Clear filters
-              </Button>
-            ) : (
-              <Button onClick={() => setCreating(true)}>
-                <Icon icon={Add01Icon} data-icon="inline-start" />
-                New issue
-              </Button>
+            {(filtered || canFile) && (
+              <EmptyDescription>
+                {filtered
+                  ? "Try another status or priority, or fewer words."
+                  : "File a bug someone found, or an idea from a server."}
+              </EmptyDescription>
             )}
-          </EmptyContent>
+          </EmptyHeader>
+          {(filtered || canFile) && (
+            <EmptyContent>
+              {filtered ? (
+                <Button variant="outline" onClick={clearFilters}>
+                  Clear filters
+                </Button>
+              ) : (
+                <Button onClick={() => setCreating(true)}>
+                  <Icon icon={Add01Icon} data-icon="inline-start" />
+                  New issue
+                </Button>
+              )}
+            </EmptyContent>
+          )}
         </Empty>
       ) : (
         <ItemGroup>

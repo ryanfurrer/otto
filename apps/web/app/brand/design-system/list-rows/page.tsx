@@ -280,7 +280,7 @@ const JORDAN: Row = {
   description: "jordan@example.com (@jblake)",
   truncate: true,
   role: "admin",
-  more: [newCode, remove],
+  more: [remove],
 }
 
 const RIVER: Row = {
@@ -564,7 +564,7 @@ const PRIMARY: { list: string; row: string; more: string }[] = [
   { list: "Member replies (#59)", row: "Switch, Edit", more: "Delete" },
   { list: "Reminders", row: "Edit, once reminders can be edited", more: "Open in Discord, Cancel" },
   { list: "Saved messages", row: "Open in Discord", more: "Remove" },
-  { list: "Staff People", row: "Role picker (#51)", more: "New setup code, Remove" },
+  { list: "Staff People", row: "Role picker (#51)", more: "New setup code (until they've set up), Remove" },
 ]
 
 function PrimaryActions() {

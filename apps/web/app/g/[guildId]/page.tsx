@@ -29,7 +29,8 @@ import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Skeleton } from "@/components/ui/skeleton"
-import { actionLabel, auditDetails } from "@/lib/audit"
+import { actionPhrase } from "@/lib/audit"
+import { nameMentions } from "@/lib/mentions"
 
 type Overview = FunctionReturnType<typeof api.guilds.overview>
 
@@ -136,18 +137,20 @@ export default function OverviewPage() {
         <Card>
           <CardHeader>
             <CardTitle>Live now</CardTitle>
-            <CardDescription>
-              {data.alertCount === 0
-                ? "No live alerts set up."
-                : `Watching ${data.alertCount} ${data.alertCount === 1 ? "streamer" : "streamers"}.`}
-            </CardDescription>
+            {data.alertCount > 0 && (
+              <CardDescription>
+                Watching {data.alertCount} {data.alertCount === 1 ? "streamer" : "streamers"}.
+              </CardDescription>
+            )}
             <CardAction>
               <MoreLink href={`${base}/streams`}>Live alerts</MoreLink>
             </CardAction>
           </CardHeader>
           <CardContent>
             {data.live.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Nobody is live.</p>
+              <p className="text-sm text-muted-foreground">
+                {data.alertCount === 0 ? "No live alerts set up." : "Nobody is live."}
+              </p>
             ) : (
               <ItemGroup>
                 {data.live.map((s) => (
@@ -188,11 +191,11 @@ export default function OverviewPage() {
                     <div className="flex min-w-0 flex-1 flex-col">
                       <span className="truncate">
                         {row.actor.displayName}{" "}
-                        <span className="text-muted-foreground">{actionLabel(row.action).toLowerCase()}</span>
+                        <span className="text-muted-foreground">{actionPhrase(row.action)}</span>
                       </span>
                       {row.details && (
                         <span className="truncate text-muted-foreground">
-                          {auditDetails(row.details, { channelName, roleName })}
+                          {nameMentions(row.details, { channelName, roleName })}
                         </span>
                       )}
                     </div>

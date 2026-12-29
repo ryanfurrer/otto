@@ -36,6 +36,7 @@ import {
   UserCircleIcon,
   ArrowLeft01Icon,
 } from "@hugeicons/core-free-icons"
+import { buildNotice, NOTICE_KINDS } from "@repo/backend/convex/lib/notifications"
 import { cn } from "cn"
 
 import { GuildAvatar, UserAvatar } from "@/components/app/guild-avatar"
@@ -84,13 +85,28 @@ export type Notice = {
   times?: number
 }
 
+const CANT_POST_ALERTS = buildNotice("postFailure", {
+  feature: "liveAlerts",
+  reason: "missingPermissions",
+  missing: ["Send Messages", "Embed Links"],
+  channelId: "1",
+})
+const CANT_POST_SUMMARIES = buildNotice("postFailure", {
+  feature: "summaries",
+  reason: "missingPermissions",
+  missing: [],
+  channelId: "2",
+})
+const AT_LIMIT = buildNotice("limitReached", { subject: "trackers", max: 10 })
+const LEFT_SERVER = buildNotice("savedMessagesLeft", { server: "Quiet Lake", eraseAt: Date.UTC(2027, 0, 17, 18) })
+
 export const SAMPLE: Notice[] = [
   {
     id: "post-live",
     area: "manage",
     server: "Pixel Club",
-    title: "Otto can't post live alerts in #live",
-    body: "Open #live's settings, go to Permissions, and allow Otto's role to Send Messages and Embed Links.",
+    title: CANT_POST_ALERTS.title,
+    body: CANT_POST_ALERTS.body,
     at: "5m",
     unread: true,
     times: 3,
@@ -117,8 +133,8 @@ export const SAMPLE: Notice[] = [
     id: "limit",
     area: "manage",
     server: "Night Owls",
-    title: "One tracker left",
-    body: "Night Owls has 9 of 10 trackers.",
+    title: AT_LIMIT.title,
+    body: AT_LIMIT.body,
     at: "4h",
     unread: false,
   },
@@ -126,8 +142,8 @@ export const SAMPLE: Notice[] = [
     id: "fixed",
     area: "manage",
     server: "Pixel Club",
-    title: "Otto can't post summaries in #recaps",
-    body: "It posted there again, so Otto marked this fixed.",
+    title: CANT_POST_SUMMARIES.title,
+    body: CANT_POST_SUMMARIES.body,
     at: "Yesterday",
     listAt: "6:12 PM",
     unread: false,
@@ -137,8 +153,8 @@ export const SAMPLE: Notice[] = [
     id: "saved-left",
     area: "member",
     server: "Quiet Lake",
-    title: "Otto was removed from Quiet Lake",
-    body: "Your saved messages from it are still on your Saved page. Otto erases the server's data on January 17 unless it's added back. After that your saved text stays, but the server's name and picture are gone and files may stop loading. Open or copy what you need before then.",
+    title: LEFT_SERVER.title,
+    body: LEFT_SERVER.body,
     at: "Yesterday",
     listAt: "9:40 AM",
     unread: true,
@@ -513,8 +529,8 @@ export function DmSettingsCard({ closed }: { closed?: boolean }) {
               />
               <DmField
                 id="dm-saved-left"
-                label="Otto left a server where you saved messages"
-                description="Once each time it happens. On unless you turn it off."
+                label={NOTICE_KINDS.savedMessagesLeft.label}
+                description={`${NOTICE_KINDS.savedMessagesLeft.frequency}.`}
                 on
               />
               <DmField
@@ -530,14 +546,14 @@ export function DmSettingsCard({ closed }: { closed?: boolean }) {
             <FieldGroup>
               <DmField
                 id="dm-post"
-                label="Otto can't post somewhere"
-                description="A live alert, summary or tracker announcement didn't post. Once per channel until it's fixed."
+                label={NOTICE_KINDS.postFailure.label}
+                description={`${NOTICE_KINDS.postFailure.frequency}.`}
                 on
               />
               <DmField
                 id="dm-limit"
-                label="A list is almost full"
-                description="Trackers, live alerts, summaries or saved replies have one spot left."
+                label={NOTICE_KINDS.limitReached.label}
+                description={`${NOTICE_KINDS.limitReached.frequency}.`}
                 on={false}
               />
             </FieldGroup>

@@ -67,7 +67,7 @@ async function submit(
   },
 ) {
   const note = args.note.trim();
-  if (note.length > FEEDBACK_LIMITS.noteMax) fail("INVALID", `Keep it under ${FEEDBACK_LIMITS.noteMax} characters.`);
+  if (note.length > FEEDBACK_LIMITS.noteMax) fail("INVALID", `Keep it to ${FEEDBACK_LIMITS.noteMax} characters or fewer.`);
   if (!note && !args.quote?.content.trim()) fail("INVALID", "Write a few words about it first.");
 
   if (!isOwner(args.userId)) {

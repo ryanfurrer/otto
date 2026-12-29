@@ -14,7 +14,8 @@ import { Card, CardContent, CardFooter } from "@/components/ui/card"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { actionLabel, auditDetails } from "@/lib/audit"
+import { actionLabel } from "@/lib/audit"
+import { nameMentions } from "@/lib/mentions"
 import { fullTime as formatter, shortTime } from "@/lib/time"
 
 const PAGE_SIZE = 25
@@ -88,7 +89,7 @@ export default function AuditPage() {
                       <span>{actionLabel(row.action)}</span>
                       {row.details && (
                         <span className="text-muted-foreground">
-                          {auditDetails(row.details, { channelName, roleName })}
+                          {nameMentions(row.details, { channelName, roleName })}
                         </span>
                       )}
                       <div className="mt-1.5 flex min-w-0 items-center gap-2 sm:hidden">

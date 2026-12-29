@@ -45,7 +45,7 @@ import { track } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
 
 type Person = FunctionReturnType<typeof api.staff.people>["people"][number]
-type SetupCode = { code: string; name: string; ready: boolean }
+type SetupCode = { code: string; name: string }
 
 /**
  * Who's on Otto's staff, and each one's role. Admins and the owner add and remove people and change roles, for
@@ -105,7 +105,7 @@ function PersonRow({
     try {
       const { code } = await newCode({ staffId: person.staffId })
       track("staff_setup_code_created")
-      onCode({ code, name: person.name, ready: person.ready })
+      onCode({ code, name: person.name })
     } catch (error) {
       toast.add({ title: "Couldn't make a setup code", description: errorMessage(error), type: "error" })
     }
@@ -154,7 +154,7 @@ function PersonRow({
         <>
           <RowActions
             actions={[
-              { label: "New setup code", icon: Key01Icon, onSelect: () => void makeCode() },
+              ...(person.ready ? [] : [{ label: "New setup code", icon: Key01Icon, onSelect: () => void makeCode() }]),
               { label: "Remove", icon: Delete02Icon, onSelect: () => setRemoving(true), destructive: true },
             ]}
           >
@@ -252,7 +252,7 @@ function AddStaff({ onCode }: { onCode: (code: SetupCode) => void }) {
             try {
               const { code } = await add({ who, email, role })
               track("staff_member_added")
-              onCode({ code, name: who.trim().replace(/^@/, ""), ready: false })
+              onCode({ code, name: who.trim().replace(/^@/, "") })
               setWho("")
               setEmail("")
               setRole("editor")
@@ -318,9 +318,7 @@ function CodeDialog({ code, onClose }: { code: SetupCode | null; onClose: () => 
         <DialogHeader>
           <DialogTitle>Setup code for {code?.name}</DialogTitle>
           <DialogDescription>
-            {code?.ready
-              ? `${code.name} is already set up and can sign in with Discord, so they don't need this code.`
-              : "Copy it now, because you won't see it again. It works once, within 24 hours. A newer code cancels it."}
+            Copy it now, because you won&apos;t see it again. It works once, within 24 hours. A newer code cancels it.
           </DialogDescription>
         </DialogHeader>
         <div className="flex items-center justify-center gap-2 rounded-xl border bg-muted px-4 py-3">
@@ -332,12 +330,10 @@ function CodeDialog({ code, onClose }: { code: SetupCode | null; onClose: () => 
             toast={{ title: "Copied the setup code", onCopied: () => track("staff_setup_code_copied") }}
           />
         </div>
-        {!code?.ready && (
-          <p className="text-sm text-muted-foreground">
-            They sign in with Discord at <span className="font-medium text-foreground">{staffUrl}</span>, then enter
-            their email, this code and a new password.
-          </p>
-        )}
+        <p className="text-sm text-muted-foreground">
+          They sign in with Discord at <span className="font-medium text-foreground">{staffUrl}</span>, then enter their
+          email, this code and a new password.
+        </p>
         <DialogFooter>
           <Button onClick={onClose}>Done</Button>
         </DialogFooter>

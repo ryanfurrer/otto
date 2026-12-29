@@ -78,7 +78,7 @@ function publicSubscription(sub: Doc<"streamSubscriptions">, source: Doc<"stream
 
 function checkTemplate(template: string | null | undefined) {
   if (template && template.trim().length > STREAM_TEMPLATE_MAX) {
-    fail("INVALID", `Keep the message under ${STREAM_TEMPLATE_MAX} characters.`);
+    fail("INVALID", `Keep the message to ${STREAM_TEMPLATE_MAX} characters or fewer.`);
   }
 }
 

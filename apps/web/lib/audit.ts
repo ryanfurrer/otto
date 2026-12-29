@@ -30,12 +30,8 @@ export function actionLabel(action: string) {
   return ACTION_LABELS[action] ?? action
 }
 
-/** Audit details store Discord mentions (<#channel>, <@&role>); swap in names. */
-export function auditDetails(
-  details: string,
-  names: { channelName: (id: string) => string; roleName: (id: string) => string }
-) {
-  return details
-    .replace(/<#(\d+)>/g, (_, id: string) => names.channelName(id))
-    .replace(/<@&(\d+)>/g, (_, id: string) => names.roleName(id))
+/** The action after someone's name, mid-sentence: "Mira removed Otto". */
+export function actionPhrase(action: string) {
+  const label = actionLabel(action)
+  return label.charAt(0).toLowerCase() + label.slice(1)
 }

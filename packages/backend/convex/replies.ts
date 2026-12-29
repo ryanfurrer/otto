@@ -159,7 +159,7 @@ export const save = managerMutation({
     const members = cleanMembers(input.members ?? []);
     const forMembers = members.length > 0;
     if (!name) fail("INVALID", "Give the reply a name.");
-    if (name.length > REPLY_LIMITS.name) fail("INVALID", `Keep the name under ${REPLY_LIMITS.name} characters.`);
+    if (name.length > REPLY_LIMITS.name) fail("INVALID", `Keep the name to ${REPLY_LIMITS.name} characters or fewer.`);
     // A member reply can answer anything its members say to Otto, so phrases are optional there.
     if (triggers.length === 0 && !forMembers) fail("INVALID", "Add at least one phrase to listen for.");
     if (!text) fail("INVALID", "Write the reply.");

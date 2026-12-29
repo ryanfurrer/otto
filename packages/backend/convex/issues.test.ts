@@ -315,7 +315,7 @@ test("new issues need a title and a real priority, and only staff can file or se
   ).rejects.toThrow(/title/);
   await expect(
     owner.as.action(api.issues.create, { title: "x".repeat(201), description: "", kind: "bug", priority: 0 }),
-  ).rejects.toThrow(/under 200/);
+  ).rejects.toThrow(/200 characters or fewer/);
   await expect(
     owner.as.action(api.issues.create, { title: "Ok", description: "", kind: "bug", priority: 5 }),
   ).rejects.toThrow(/priority/);

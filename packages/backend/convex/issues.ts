@@ -182,9 +182,9 @@ export const create = action({
 
     const title = args.title.trim().replace(/\s+/g, " ");
     if (!title) fail("INVALID", "Give it a title.");
-    if (title.length > ISSUE_LIMITS.titleMax) fail("INVALID", `Keep the title under ${ISSUE_LIMITS.titleMax} characters.`);
+    if (title.length > ISSUE_LIMITS.titleMax) fail("INVALID", `Keep the title to ${ISSUE_LIMITS.titleMax} characters or fewer.`);
     if (args.description.length > ISSUE_LIMITS.descriptionMax) {
-      fail("INVALID", `Keep the description under ${ISSUE_LIMITS.descriptionMax.toLocaleString("en-US")} characters.`);
+      fail("INVALID", `Keep the description to ${ISSUE_LIMITS.descriptionMax.toLocaleString("en-US")} characters or fewer.`);
     }
     if (!Number.isInteger(args.priority) || args.priority < 0 || args.priority > 4) fail("INVALID", "Pick a priority.");
     if (args.closes && !(await ctx.runQuery(internal.keptAnswers.anyWaiting, { ids: args.closes }))) {

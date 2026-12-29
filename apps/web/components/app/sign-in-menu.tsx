@@ -1,8 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { useSignInWithDiscord } from "@convex-dev/auth/methods/discord/react"
-import { api } from "@repo/backend/convex/_generated/api"
 import { Icon } from "@/components/ui/icon"
 import { ArrowDown01Icon, DiscordIcon } from "@hugeicons/core-free-icons"
 
@@ -10,7 +8,8 @@ import { MODE_HOME, type Mode } from "@/components/app/mode"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Spinner } from "@/components/ui/spinner"
-import { track } from "@/lib/analytics"
+import { toast } from "@/components/ui/toast"
+import { SIGN_IN_FAILED, useDiscordSignIn } from "@/hooks/use-discord-sign-in"
 
 const CHOICES: { mode: Mode; title: string; description: string }[] = [
   {
@@ -41,14 +40,10 @@ export function SignInMenu({
   variant?: React.ComponentProps<typeof Button>["variant"]
   here?: boolean
 }) {
-  const { signIn } = useSignInWithDiscord(api.auth)
-  const [pending, setPending] = React.useState(false)
+  const { start, pending } = useDiscordSignIn("menu")
 
   const go = async (path: string) => {
-    setPending(true)
-    track("sign_in_started", { from: "menu" })
-    const result = await signIn({ redirectTo: `${window.location.origin}${path}` })
-    if (result.status !== "redirect") setPending(false)
+    if (!(await start(`${window.location.origin}${path}`))) toast.add({ ...SIGN_IN_FAILED, type: "error" })
   }
 
   if (here) {
