@@ -155,7 +155,7 @@ export const NOTICE_KINDS = {
     severity: "high",
     audience: "managers",
     label: "Otto is missing permissions",
-    frequency: "Once when it's found, again if the list changes",
+    frequency: "Once, and again if what's missing changes",
     channel: true,
     dm: true,
     dmDefault: false,
@@ -170,7 +170,7 @@ export const NOTICE_KINDS = {
     severity: "high",
     audience: "managers",
     label: "Otto can't post somewhere",
-    frequency: "Once per channel until it's fixed, then a reminder each day it's still broken",
+    frequency: "At most once a day for each channel, until it's fixed",
     channel: true,
     dm: true,
     dmDefault: false,
@@ -181,7 +181,7 @@ export const NOTICE_KINDS = {
       return {
         title: deleted ? `Otto can't post ${what}: a channel was deleted` : `Otto can't post ${what}`,
         body: deleted
-          ? "Pick another channel."
+          ? `Pick another channel on the ${POST_FEATURE_PAGES[feature]} page.`
           : (needs
             ? allowOttoText(needs)
             : "It's missing a permission in the channel. Open the channel's settings and go to Permissions.") +
@@ -195,7 +195,7 @@ export const NOTICE_KINDS = {
     severity: "normal",
     audience: "managers",
     label: "A limit was reached",
-    frequency: "Once per limit, then a reminder after a day if it's reached again",
+    frequency: "At most once a day for each limit",
     channel: true,
     dm: true,
     dmDefault: false,
@@ -219,15 +219,15 @@ export const NOTICE_KINDS = {
     severity: "normal",
     audience: "members",
     label: "Otto left a server where you saved messages",
-    frequency: "Once each time Otto leaves a server you saved messages from",
+    frequency: "Once each time it happens",
     channel: false,
     dm: true,
     dmDefault: true,
     build: ({ server, eraseAt }) => ({
       title: `Otto was removed from ${server}`,
       body:
-        `Your saved messages stay on your Saved page. On ${dateWords(eraseAt)} Otto erases the server's data unless it's added back. ` +
-        "Your saved text stays, but the server's name and picture go and files may stop loading. Open or copy what you need before then.",
+        `If Otto isn't added back by ${dateWords(eraseAt)}, the server's data is erased. ` +
+        "Your saved messages keep their text, but lose the server's name and picture, and their files may stop loading. Copy any files you need before then.",
       path: "",
       href: "/me/saved",
     }),
@@ -241,7 +241,7 @@ export const NOTICE_KINDS = {
   notUsefulKept: kind<{ days: number }>({
     severity: "normal",
     audience: "managers",
-    label: "Otto keeps Not-useful AI answers",
+    label: "Otto keeps Not useful AI answers",
     frequency: "Once, when this started",
     channel: false,
     dm: false,
@@ -249,8 +249,8 @@ export const NOTICE_KINDS = {
     build: ({ days }) => ({
       title: "Otto now keeps AI answers members mark Not useful",
       body:
-        `Otto keeps the question (names and mentions removed) and its answer for up to ${days} days, so Otto's developer can improve it. ` +
-        "Otto's staff review it, with help from Anthropic's Claude. To stop this, turn off Rating buttons in Settings.",
+        `The question and answer are kept for up to ${days} days, with the asker's name and any mentions removed. ` +
+        "Otto's staff review them to improve Otto, with help from Anthropic's Claude. To stop this, turn off Rating buttons in Settings.",
       path: "settings#rating-buttons",
     }),
   }),

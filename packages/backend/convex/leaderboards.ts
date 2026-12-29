@@ -78,7 +78,7 @@ async function requireViewer(
   }
   const { access, visibility } = await viewerAccess(ctx, guild);
   if (access === "signin") fail("UNAUTHENTICATED", "Sign in to see this leaderboard.");
-  if (access === "check") fail("PERMISSION_STALE", "Permission check expired, refresh needed.");
+  if (access === "check") fail("PERMISSION_STALE", "Your access needs a fresh check. Reload the page and try again.");
   if (access === "denied") {
     fail(
       "FORBIDDEN",

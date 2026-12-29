@@ -76,7 +76,7 @@ export function UserMenu() {
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <Icon icon={PaintBoardIcon} />
-                Appearance
+                Theme
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
                 <DropdownMenuRadioGroup value={theme ?? "system"} onValueChange={(value) => setTheme(value)}>

@@ -45,7 +45,7 @@ export function LiveAlertFields({
             onChange={(e) => onChange({ ...value, url: e.target.value })}
             placeholder="https://twitch.tv/name"
           />
-          <FieldDescription>A Twitch link, or a YouTube link like https://www.youtube.com/@name.</FieldDescription>
+          <FieldDescription>For YouTube, a link like https://www.youtube.com/@name.</FieldDescription>
         </Field>
       )}
       <Field>

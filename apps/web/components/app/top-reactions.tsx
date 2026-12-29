@@ -54,7 +54,9 @@ function TopReactionsCard({
     <Card>
       <CardHeader>
         <CardTitle>Most-used reactions</CardTitle>
-        <CardDescription>{top ? `${top.label}, every reaction counted` : "Every reaction counted"}</CardDescription>
+        <CardDescription>
+          {top ? `${top.label}, with or without a tracker` : "With or without a tracker"}
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <Tabs className="mb-4" value={period} onValueChange={(value) => onPeriodChange(value as Period)}>

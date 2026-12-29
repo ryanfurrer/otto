@@ -104,7 +104,7 @@ function cleanMembers(members: { userId: string; name: string }[]) {
     seen.add(userId);
     out.push({ userId, name: cleanMemberName(m.name) || "Unknown member" });
   }
-  if (out.length > MEMBER_REPLY.members) fail("INVALID", `A reply can listen to ${MEMBER_REPLY.members} members at most.`);
+  if (out.length > MEMBER_REPLY.members) fail("INVALID", `A reply can have up to ${MEMBER_REPLY.members} chosen members.`);
   return out;
 }
 
@@ -189,7 +189,7 @@ export const save = managerMutation({
     const now = Date.now();
     if (replyId) {
       const existing = await ctx.db.get(replyId);
-      if (!existing || existing.guildId !== guildId) fail("NOT_FOUND", "That reply doesn't exist any more.");
+      if (!existing || existing.guildId !== guildId) fail("NOT_FOUND", "That reply doesn't exist anymore.");
       await ctx.db.patch(replyId, {
         name,
         triggers,
@@ -226,7 +226,7 @@ export const setEnabled = managerMutation({
   args: { replyId: v.id("savedReplies"), enabled: v.boolean() },
   handler: async (ctx, { guildId, replyId, enabled }) => {
     const reply = await ctx.db.get(replyId);
-    if (!reply || reply.guildId !== guildId) fail("NOT_FOUND", "That reply doesn't exist any more.");
+    if (!reply || reply.guildId !== guildId) fail("NOT_FOUND", "That reply doesn't exist anymore.");
     if (reply.enabled === enabled) return;
     await ctx.db.patch(replyId, { enabled, updatedAt: Date.now() });
     await audit(ctx, guildId, ctx.actor, enabled ? "reply.enable" : "reply.disable", reply.name);

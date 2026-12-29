@@ -85,7 +85,9 @@ export function LiveAlertDefaultSetting({
     try {
       await update({ guildId, liveAlertChannelId: channelId })
       toast.add({
-        title: channelId ? `Live alerts default to ${channelName(channelId)}` : "Live alerts have no default channel",
+        title: channelId
+          ? `New live alerts default to ${channelName(channelId)}`
+          : "New live alerts have no default channel",
         type: "success",
       })
     } catch (error) {
@@ -107,8 +109,8 @@ export function LiveAlertDefaultSetting({
           />
         </div>
         <FieldDescription className="max-w-prose">
-          New alerts start here, and <code className="text-foreground">/streams add</code> uses it when no channel is
-          given. Alerts you already have keep their channel.
+          For new alerts, here and with <code className="text-foreground">/streams add</code>. Existing alerts keep
+          their channel.
         </FieldDescription>
       </Field>
       {problem && (
@@ -133,18 +135,18 @@ export function LiveAlertDefaultSetting({
       {elsewhere > 0 && value.status === "ok" && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <p className="text-sm text-pretty text-muted-foreground">
-            {elsewhere} {elsewhere === 1 ? "alert posts" : "alerts post"} in another channel.
+            {elsewhere} {elsewhere === 1 ? "alert posts in another channel" : "alerts post in other channels"}.
           </p>
           <Button variant="outline" size="sm" onClick={() => setMoving(true)}>
-            Move all alerts here
+            Move all to the default channel
           </Button>
           <AlertDialog open={moving} onOpenChange={setMoving}>
             <AlertDialogContent>
               <AlertDialogHeader>
                 <AlertDialogTitle>Move all alerts to {channelName(value.channelId)}?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  {elsewhere} {elsewhere === 1 ? "alert posts" : "alerts post"} in another channel now. Each alert
-                  keeps its pings and message.
+                  {elsewhere} {elsewhere === 1 ? "alert posts in another channel" : "alerts post in other channels"}{" "}
+                  now. Each alert keeps its pings and message.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

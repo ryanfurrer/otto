@@ -106,7 +106,7 @@ export function ScheduleFields({ value, onChange }: { value: ScheduleForm; onCha
         <FieldDescription>
           {limits?.postChannels != null &&
             `Up to ${limits.postChannels} ${limits.postChannels === 1 ? "channel" : "channels"}. `}
-          Leave it empty to post in the channel being summarized. {channelNeedsText("summaries")}
+          {channelNeedsText("summaries")}
         </FieldDescription>
       </Field>
       <Field>
@@ -125,9 +125,7 @@ export function ScheduleFields({ value, onChange }: { value: ScheduleForm; onCha
           <span className="text-sm text-muted-foreground">new messages</span>
         </div>
         <FieldDescription className={cn(!validMin && "text-destructive")}>
-          {validMin
-            ? "When it's quieter than that, Otto doesn't post and counts those messages in the next one."
-            : "Enter a whole number from 1 to 500."}
+          {validMin ? "Skipped messages go in the next summary." : "Enter a whole number from 1 to 500."}
         </FieldDescription>
       </Field>
     </FieldGroup>

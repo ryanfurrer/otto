@@ -114,11 +114,11 @@ export function NewIssueDialog({
           <DialogHeader>
             <DialogTitle>New issue</DialogTitle>
             <DialogDescription>
-              Files it in Otto&apos;s Linear team, with your name, and notes it in the audit log.
+              This goes to Otto&apos;s Linear team with your name on it.
               {draft &&
                 (draft.closes.length === 1
-                  ? " Otto then deletes its copy of the answer."
-                  : ` Otto then deletes its copies of the ${draft.closes.length} answers.`)}
+                  ? " Otto then deletes its copy of the question and answer."
+                  : ` Otto then deletes its copies of the ${draft.closes.length} questions and answers.`)}
             </DialogDescription>
           </DialogHeader>
           {children}
@@ -137,7 +137,7 @@ export function NewIssueDialog({
             <Field>
               <FieldLabel>What is it?</FieldLabel>
               <SegmentedControl aria-label="What is it?" value={kind} onValueChange={setKind} options={KINDS} />
-              <FieldDescription>Added as a label, when the team has one by that name.</FieldDescription>
+              <FieldDescription>Becomes a label in Linear, if there&apos;s one that matches.</FieldDescription>
             </Field>
             <Field>
               <FieldLabel htmlFor="issue-priority">Priority</FieldLabel>
@@ -171,7 +171,7 @@ export function NewIssueDialog({
                   kind === "bug" ? "What happened, and what should have?" : "What should change, and why?"
                 }
               />
-              <FieldDescription>Markdown works, like in Linear.</FieldDescription>
+              <FieldDescription>Markdown works.</FieldDescription>
             </Field>
           </FieldGroup>
           <DialogFooter>

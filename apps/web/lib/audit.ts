@@ -1,18 +1,18 @@
 /** Audit log actions in words. */
 export const ACTION_LABELS: Record<string, string> = {
   "settings.update": "Changed settings",
-  "tracker.create": "Created tracker",
-  "tracker.update": "Edited tracker",
-  "tracker.delete": "Deleted tracker",
+  "tracker.create": "Created a tracker",
+  "tracker.update": "Edited a tracker",
+  "tracker.delete": "Deleted a tracker",
   "tracker.backfill": "Counted past messages",
-  "stream.add": "Added live alert",
-  "stream.update": "Edited live alert",
-  "stream.remove": "Removed live alert",
+  "stream.add": "Added a live alert",
+  "stream.update": "Edited a live alert",
+  "stream.remove": "Removed a live alert",
   "stream.moveAll": "Moved live alerts",
   "summary.schedule.create": "Scheduled a summary",
   "summary.schedule.update": "Edited a scheduled summary",
-  "summary.schedule.pause": "Paused a scheduled summary",
-  "summary.schedule.resume": "Resumed a scheduled summary",
+  "summary.schedule.pause": "Turned off a scheduled summary",
+  "summary.schedule.resume": "Turned on a scheduled summary",
   "summary.schedule.delete": "Removed a scheduled summary",
   "reply.create": "Added a saved reply",
   "reply.update": "Edited a saved reply",
@@ -23,7 +23,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "guild.removeAndDelete": "Removed Otto and deleted data",
   "guild.deleteData": "Deleted server data",
   "guild.restoreData": "Restored server data",
-  "limit.update": "Otto staff changed a limit",
+  "limit.update": "Changed a limit",
 }
 
 export function actionLabel(action: string) {

@@ -230,7 +230,7 @@ export const updateSettings = managerMutation({
     if (changes.managerRoleIds !== undefined) {
       // Manager roles can't grant themselves more: only real admins edit this.
       if (!actor.isAdmin) {
-        fail("FORBIDDEN", "Only the owner and members with Manage Server can change manager roles.");
+        fail("FORBIDDEN", "Only the server owner and members with Administrator or Manage Server can change manager roles.");
       }
       patch.managerRoleIds = [...new Set(changes.managerRoleIds)].slice(0, 25);
       notes.push(`manager roles → ${patch.managerRoleIds.length}`);

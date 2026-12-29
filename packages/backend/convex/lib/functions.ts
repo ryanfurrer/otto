@@ -66,7 +66,7 @@ export async function getGuild(ctx: QueryCtx, guildId: string) {
 
 export async function requireGuild(ctx: QueryCtx, guildId: string) {
   const guild = await getGuild(ctx, guildId);
-  if (!guild) fail("NOT_FOUND", "The bot hasn't been set up in this server.");
+  if (!guild) fail("NOT_FOUND", "Otto isn't set up in this server.");
   return guild;
 }
 
@@ -108,7 +108,7 @@ export async function resolveActor(
     )
     .unique();
   if (!cached || Date.now() - cached.checkedAt > PERMISSION_TTL_MS) {
-    fail("PERMISSION_STALE", "Permission check expired, refresh needed.");
+    fail("PERMISSION_STALE", "Your access needs a fresh check. Reload the page and try again.");
   }
   return {
     discordId,
@@ -127,7 +127,7 @@ async function requireManager(
   const actor = await resolveActor(ctx, guild, bot);
   if (!actor) fail("UNAUTHENTICATED", "Sign in first.");
   if (!actor.canManage) {
-    fail("FORBIDDEN", "You don't have permission to manage the bot here.");
+    fail("FORBIDDEN", "Only this server's bot managers can do this.");
   }
   return { guild, actor };
 }

@@ -4,7 +4,7 @@ import { loadOgAssets, OG_COLORS as C, OG_SIZE } from "@/lib/og"
 
 // The link-preview image for every page. Rendered once at build time.
 // Server Hub links get their own: app/hub/[guildId]/og/route.tsx.
-export const alt = "Otto, a friendly Discord bot with emoji leaderboards and live alerts"
+export const alt = "Otto, a friendly Discord bot with emoji leaderboards, live alerts and channel summaries"
 export const size = OG_SIZE
 export const contentType = "image/png"
 
@@ -52,7 +52,7 @@ export default async function Image() {
           <div style={{ fontSize: 156, fontWeight: 600, letterSpacing: -7, lineHeight: 1 }}>Otto</div>
         </div>
         <div style={{ fontSize: 36, lineHeight: 1.35, color: C.mutedForeground, marginTop: 28, maxWidth: 540 }}>
-          A friendly bot that celebrates your members and keeps your server in the loop.
+          A friendly bot with emoji leaderboards, live alerts and channel summaries.
         </div>
         <div style={{ display: "flex", marginTop: "auto", fontSize: 22, color: C.faint }}>
           otto-discord-bot.vercel.app

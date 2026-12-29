@@ -44,7 +44,7 @@ function Callback() {
       return (
         <Message
           title="Your servers weren't loaded"
-          description="You can try again, or add Otto from Discord."
+          description="Discord didn't share your server list. You can try again, or add Otto from Discord."
         />
       )
     }
@@ -113,7 +113,7 @@ function Joining({ guildId, code }: { guildId: string; code: string | null }) {
     return (
       <Message
         title="Still waiting for Otto"
-        description="Otto was added, but it hasn't checked in yet. If the bot is offline it'll set the server up when it's back."
+        description="Otto was added, but it hasn't finished setting up. It may be offline. Keep this page open and your dashboard will open when it's ready."
       />
     )
   }

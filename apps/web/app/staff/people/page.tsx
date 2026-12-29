@@ -107,7 +107,7 @@ function PersonRow({
       track("staff_setup_code_created")
       onCode({ code, name: person.name, ready: person.ready })
     } catch (error) {
-      toast.add({ title: "Couldn't make a code", description: errorMessage(error), type: "error" })
+      toast.add({ title: "Couldn't make a setup code", description: errorMessage(error), type: "error" })
     }
   }
 
@@ -115,7 +115,7 @@ function PersonRow({
     if (role === person.role) return
     try {
       await setRole({ staffId: person.staffId, role })
-      toast.add({ title: "Saved", type: "success" })
+      toast.add({ title: `${person.name} is now ${role === "viewer" ? "a" : "an"} ${role}`, type: "success" })
     } catch (error) {
       toast.add({ title: "Couldn't change their role", description: errorMessage(error), type: "error" })
     }
@@ -165,7 +165,8 @@ function PersonRow({
               <AlertDialogHeader>
                 <AlertDialogTitle>Remove {person.name}?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  They lose the staff area right away, and their email and password stop working. Their past changes stay in the audit log. You can add them again.
+                  They lose access to the staff area right away, and their staff email and password stop working. Their
+                  past changes stay in the audit log. You can add them again.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
@@ -178,7 +179,11 @@ function PersonRow({
                       track("staff_member_removed")
                       toast.add({ title: `Removed ${person.name}`, type: "success" })
                     } catch (error) {
-                      toast.add({ title: "Couldn't remove", description: errorMessage(error), type: "error" })
+                      toast.add({
+                        title: `Couldn't remove ${person.name}`,
+                        description: errorMessage(error),
+                        type: "error",
+                      })
                     }
                   }}
                 >
@@ -236,7 +241,7 @@ function AddStaff({ onCode }: { onCode: (code: SetupCode) => void }) {
       <CardHeader>
         <CardTitle>Add staff</CardTitle>
         <CardDescription>
-          They don&apos;t need to have used the dashboard yet. You&apos;ll get a setup code to send them.
+          You&apos;ll get a setup code to send them, even if they&apos;ve never used the dashboard.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -280,7 +285,7 @@ function AddStaff({ onCode }: { onCode: (code: SetupCode) => void }) {
                   onChange={(e) => setEmail(e.target.value)}
                   disabled={pending}
                 />
-                <FieldDescription>They sign in with this.</FieldDescription>
+                <FieldDescription>They need this email to set up their sign-in.</FieldDescription>
               </Field>
             </div>
             <Field>
@@ -292,11 +297,11 @@ function AddStaff({ onCode }: { onCode: (code: SetupCode) => void }) {
                 disabled={pending}
                 options={ROLE_ITEMS}
               />
-              <FieldDescription>{ROLE_HELP[role]} You can change it later.</FieldDescription>
+              <FieldDescription>{ROLE_HELP[role]}</FieldDescription>
             </Field>
             <Button type="submit" className="w-fit" disabled={pending}>
               {pending ? <Spinner data-icon="inline-start" /> : <Icon icon={Add01Icon} data-icon="inline-start" />}
-              Add and make a setup code
+              Add staff
             </Button>
           </FieldGroup>
         </form>
@@ -314,8 +319,8 @@ function CodeDialog({ code, onClose }: { code: SetupCode | null; onClose: () => 
           <DialogTitle>Setup code for {code?.name}</DialogTitle>
           <DialogDescription>
             {code?.ready
-              ? `${code.name} is already set up, so they can sign in with Discord without a code. A new code cancels the old one.`
-              : "It works once, for 24 hours, and it's only shown now. A new code cancels this one."}
+              ? `${code.name} is already set up and can sign in with Discord, so they don't need this code.`
+              : "Copy it now, because you won't see it again. It works once, within 24 hours. A newer code cancels it."}
           </DialogDescription>
         </DialogHeader>
         <div className="flex items-center justify-center gap-2 rounded-xl border bg-muted px-4 py-3">

@@ -62,7 +62,7 @@ export function ReactionDemo() {
       : last === "phrase-miss"
         ? `That one didn't say "${PHRASE}", so it doesn't count.`
         : reacted
-          ? "Otto counted it. Press 🙌 again to take it back, and the count goes down too."
+          ? "Otto counted it. Press 🙌 again to take it back."
           : `Try it: give maya a 🙌, or say "${PHRASE}" in #general.`
 
   return (

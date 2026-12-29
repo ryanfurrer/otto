@@ -41,10 +41,10 @@ export function StaffSetUpCard({
         <CardTitle>{change ? "Your sign-in" : "Set up your staff sign-in"}</CardTitle>
         <CardDescription>
           {change
-            ? "You can sign in with Discord or this email and password. Saving sets the email and a new password together."
+            ? "You can sign in with Discord or this email and password. To change the email, set a new password too."
             : needsCode
-              ? "Use the email you were added with and the setup code you were given. After this, you can sign in with Discord or this email and password."
-              : "You're Otto's owner, so there's no setup code. After this, you can sign in with Discord or this email and password."}
+              ? "Use the email you were added with and your setup code. After this, you can also sign in without Discord."
+              : "You're Otto's owner, so you don't need a setup code. After this, you can also sign in without Discord."}
         </CardDescription>
       </CardHeader>
       <form
@@ -127,7 +127,7 @@ export function StaffSetUpCard({
         <CardFooter className="mt-6">
           <Button type="submit" className={change ? "w-fit" : "w-full"} disabled={pending}>
             {pending && <Spinner data-icon="inline-start" />}
-            {change ? "Save" : "Set password"}
+            {change ? "Save" : "Set up sign-in"}
           </Button>
         </CardFooter>
       </form>

@@ -19,9 +19,9 @@ function flowErrorMessage(error: NonNullable<ReturnType<typeof useOauth>["flowEr
     case "EXPIRED":
       return "That sign-in timed out. Try again."
     case "INVALID_FLOW":
-      return "This sign-in can't be completed here. Try again."
+      return "This browser didn't start that sign-in, or already finished it. Try again."
     default:
-      return "Couldn't finish signing in. Try again."
+      return "Discord sign-in didn't finish. Try again."
   }
 }
 
@@ -37,9 +37,7 @@ export function SignInCard({ title = "Sign in", description }: { title?: string;
     <Card className="w-full max-w-sm">
       <CardHeader>
         <CardTitle>{title}</CardTitle>
-        <CardDescription>
-          {description ?? "Use your Discord account to see your servers."}
-        </CardDescription>
+        <CardDescription>{description ?? "Use your Discord account to see your servers."}</CardDescription>
       </CardHeader>
       {error && (
         <CardContent>

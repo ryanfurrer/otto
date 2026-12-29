@@ -172,7 +172,7 @@ test("only managers can see the notices", async () => {
   const guildId = await addGuild(t);
   await report(t, guildId, "0");
   await expect(t.query(api.guilds.permissionNotices, { guildId, bot: member })).rejects.toThrow(
-    /don't have permission/,
+    /bot managers can do this/,
   );
   await expect(t.query(api.guilds.permissionNotices, { guildId })).rejects.toThrow(/Sign in/);
 });

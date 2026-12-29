@@ -126,8 +126,8 @@ export function MatchFields({
         />
         {phraseError && <FieldError className="text-pretty">{phraseError}</FieldError>}
         <FieldDescription>
-          Up to {MAX_PHRASES}. Matches whole words anywhere in a message, once per message, even if it says several.
-          &quot;ayo wtf&quot; matches &quot;bro ayo wtf?!&quot; but not &quot;kayo wtf&quot;.
+          Up to {MAX_PHRASES}. Whole words only, once per message. &quot;ayo wtf&quot; matches &quot;bro ayo wtf?!&quot;
+          but not &quot;kayo wtf&quot;.
         </FieldDescription>
       </Field>
       <Field data-invalid={patternError ? true : undefined}>
@@ -182,15 +182,14 @@ export function MatchFields({
           <FieldError className="text-pretty">{patternError}</FieldError>
         ) : (
           <FieldDescription>
-            A regular expression, for spellings and plurals the phrases don&apos;t cover. Use \b at the ends of words,
-            so &quot;clanker&quot; doesn&apos;t count inside &quot;clankerific&quot;.
+            A regular expression, for spellings the phrases miss. Use \b at the ends of words to match whole words.
           </FieldDescription>
         )}
       </Field>
       <Field orientation="horizontal">
         <FieldContent>
           <FieldLabel htmlFor={`${idPrefix}-case`}>Match case</FieldLabel>
-          <FieldDescription>Only count phrases and matches with this exact capitalization.</FieldDescription>
+          <FieldDescription>Only count this exact capitalization.</FieldDescription>
         </FieldContent>
         <Switch
           id={`${idPrefix}-case`}
@@ -281,8 +280,7 @@ function TestMessages({
         {result === null ? "" : result ? "Counts" : "Doesn't count"}
       </span>
       <FieldDescription>
-        Test messages are rechecked whenever the phrases or pattern change. Build with AI adds its examples here. Up
-        to {MAX_TEST_MESSAGES}.
+        Save up to {MAX_TEST_MESSAGES}, rechecked as you change the phrases or pattern.
       </FieldDescription>
       {patternSkipped && (
         <p className="text-sm text-pretty text-muted-foreground">

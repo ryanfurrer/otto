@@ -126,7 +126,7 @@ test("moving all alerts needs a channel id and a manager", async () => {
       bot: { ...asAdmin, isAdmin: false, roleIds: ["role-other"] },
       channelId: LIVE,
     }),
-  ).rejects.toThrow(/don't have permission/);
+  ).rejects.toThrow(/bot managers can do this/);
 });
 
 test("deleting server data resets the default channel, and restoring brings it back", async () => {

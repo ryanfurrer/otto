@@ -53,8 +53,8 @@ export function ChannelFilterField({
       />
       <FieldDescription>
         {voice
-          ? "A category covers every voice channel in it, including new ones."
-          : "A category covers every channel in it, including new ones. Threads and forum posts follow their channel."}
+          ? "Categories include voice channels added later."
+          : "Categories include channels added later. Threads and forum posts follow their channel."}
       </FieldDescription>
     </>
   )
@@ -69,32 +69,21 @@ export function ChannelFilterField({
             ? {
                 value: "all",
                 label: "All voice channels",
-                description: "Counts sounds in any voice channel Otto can join.",
+                description: "Any voice channel Otto can join.",
               }
-            : { value: "all", label: "All channels", description: "Counts everywhere Otto can read." },
+            : { value: "all", label: "All channels", description: "Everywhere Otto can read." },
           {
             value: "only",
             label: "Only these",
-            description: voice
-              ? "Counts only in the voice channels you pick."
-              : "Counts only in the channels you pick.",
             reveal: picker,
           },
           {
             value: "except",
             label: "All except these",
-            description: voice
-              ? "Counts in every voice channel but the ones you pick."
-              : "Counts everywhere but the channels you pick.",
             reveal: picker,
           },
         ]}
       />
-      <FieldDescription>
-        {voice
-          ? "Otto needs View Channel and Connect in a voice channel to count sounds there, whichever you pick. Changing this keeps counts already made."
-          : "Changing this keeps counts already made."}
-      </FieldDescription>
     </Field>
   )
 }
@@ -136,8 +125,8 @@ export function PhraseListField({ phrases, onChange }: { phrases: string[]; onCh
         )}
       </div>
       <FieldDescription>
-        Matches whole words anywhere in a message, once per message, even if it says several of them. &quot;ayo
-        wtf&quot; matches &quot;bro ayo wtf?!&quot; but not &quot;kayo wtf&quot;.
+        Whole words only, once per message. &quot;ayo wtf&quot; matches &quot;bro ayo wtf?!&quot; but not &quot;kayo
+        wtf&quot;.
       </FieldDescription>
     </Field>
   )
@@ -162,11 +151,10 @@ export function TrackerAccessField({
         value={access}
         onValueChange={(next) => onChange(next, roleIds)}
         options={[
-          { value: "everyone", label: "Everyone", description: "Anyone in the server." },
+          { value: "everyone", label: "Everyone" },
           {
             value: "roles",
-            label: "Managers and roles",
-            description: "Bot managers, plus the roles you pick.",
+            label: "Bot managers and these roles",
             reveal: (
               <>
                 <RolePicker
@@ -269,7 +257,7 @@ export function AnnounceEditor({
       {!isUse && (
         <TemplateField
           id="tracker-announce-rescind"
-          label="When someone takes theirs back"
+          label="When someone takes back a reaction"
           value={value.rescindTemplate}
           onChange={(rescindTemplate) => onChange({ ...value, rescindTemplate })}
           sample={{ ...sample, count: ordinal(11) }}
@@ -278,9 +266,7 @@ export function AnnounceEditor({
       <Field orientation="horizontal">
         <FieldContent>
           <FieldLabel htmlFor="tracker-announce-ping">Ping them</FieldLabel>
-          <FieldDescription>
-            Notify the person who got the point. Off, their name still shows without a notification.
-          </FieldDescription>
+          <FieldDescription>Notify the person who got the point.</FieldDescription>
         </FieldContent>
         <Switch
           id="tracker-announce-ping"
@@ -292,9 +278,7 @@ export function AnnounceEditor({
         <FieldContent>
           <FieldLabel htmlFor="tracker-announce-quote">Quote the message</FieldLabel>
           <FieldDescription>
-            Show the message that {isUse ? "counted" : "got the reaction"} under the announcement, with who wrote it.
-            Messages from channels not everyone can see aren&apos;t quoted. Announcements always have a Jump to message
-            button.
+            Show it under the announcement, unless it&apos;s from a channel not everyone can see.
           </FieldDescription>
         </FieldContent>
         <Switch
@@ -405,7 +389,7 @@ export function UnreadableChannels() {
       <AlertDescription>
         Reactions and messages in {list} aren&apos;t counted.{" "}
         {allowOttoText(["View Channel", "Read Message History"], hidden.length === 1 ? shown[0] : "each channel")} If
-        they&apos;re private on purpose, you can ignore this.
+        that&apos;s on purpose, you can ignore this.
       </AlertDescription>
     </Alert>
   )

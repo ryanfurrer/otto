@@ -187,7 +187,7 @@ export const start = managerMutation({
   },
   handler: async (ctx, { guildId, trackerId, range, notify = "dm", notifyChannelId }) => {
     const tracker = await ctx.db.get(trackerId);
-    if (!tracker || tracker.guildId !== guildId) fail("NOT_FOUND", "That tracker doesn't exist.");
+    if (!tracker || tracker.guildId !== guildId) fail("NOT_FOUND", "That tracker doesn't exist anymore.");
     if (!tracker.enabled) fail("INVALID", "Turn the tracker on first.");
     if (trackerKind(tracker) === "soundboard") {
       fail("INVALID", "Discord doesn't keep a history of soundboard sounds, so there are no past ones to count.");

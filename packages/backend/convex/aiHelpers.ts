@@ -46,7 +46,7 @@ export const reserve = internalMutation({
       .withIndex("by_guild_at", (q) => q.eq("guildId", guildId).gte("at", now - DAY))
       .take(perDay);
     if (today.length >= perDay) {
-      fail("LIMIT", `This server has used its ${perDay} AI suggestions for today. Try again tomorrow.`);
+      fail("LIMIT", `This server has used its ${perDay} AI suggestions for the last 24 hours. Try again later.`);
     }
     await ctx.db.insert("aiHelperUsage", { guildId, userId, at: now });
   },
@@ -76,7 +76,7 @@ export const trackerDescription = managerAction({
     current: v.optional(v.string()),
   },
   handler: async (ctx, args): Promise<{ description: string }> => {
-    if (!claudeConfigured()) fail("NOT_CONFIGURED", "AI helpers aren't set up on this bot.");
+    if (!claudeConfigured()) fail("NOT_CONFIGURED", "AI suggestions aren't set up on this bot.");
     const name = args.name.trim().slice(0, 32);
     if (!name) fail("INVALID", "Give the tracker a name first.");
     await ctx.runMutation(internal.aiHelpers.reserve, { guildId: args.guildId, userId: ctx.actor.discordId });
@@ -100,7 +100,7 @@ export const replyTriggers = managerAction({
     current: v.array(v.string()),
   },
   handler: async (ctx, args): Promise<{ phrases: string[] }> => {
-    if (!claudeConfigured()) fail("NOT_CONFIGURED", "AI helpers aren't set up on this bot.");
+    if (!claudeConfigured()) fail("NOT_CONFIGURED", "AI suggestions aren't set up on this bot.");
     const name = sliceUnits(args.name.trim(), REPLY_LIMITS.name);
     const reply = sliceUnits(args.reply.trim(), REPLY_LIMITS.reply);
     if (!name && !reply) fail("INVALID", "Write the reply first, so the AI knows what it's about.");
@@ -128,7 +128,7 @@ export const replyVariations = managerAction({
     variants: v.array(v.string()),
   },
   handler: async (ctx, args): Promise<{ replies: string[] }> => {
-    if (!claudeConfigured()) fail("NOT_CONFIGURED", "AI helpers aren't set up on this bot.");
+    if (!claudeConfigured()) fail("NOT_CONFIGURED", "AI suggestions aren't set up on this bot.");
     const name = sliceUnits(args.name.trim(), REPLY_LIMITS.name);
     const have = args.variants.map((t) => t.trim()).filter(Boolean);
     if (have.length === 0) fail("INVALID", "Write the first reply, so the AI knows how Otto sounds here.");
@@ -164,7 +164,7 @@ export const trackerPattern = managerAction({
     current: v.optional(v.string()),
   },
   handler: async (ctx, args): Promise<BuiltPattern> => {
-    if (!claudeConfigured()) fail("NOT_CONFIGURED", "AI helpers aren't set up on this bot.");
+    if (!claudeConfigured()) fail("NOT_CONFIGURED", "AI suggestions aren't set up on this bot.");
     const description = args.description.replace(/\s+/g, " ").trim();
     if (description.length < 2) fail("INVALID", "Describe what to count first.");
     if (description.length > PATTERN_REQUEST_MAX) {

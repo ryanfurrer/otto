@@ -572,7 +572,7 @@ test("only managers set the notices channel, and it's off until they do", async 
 
   await expect(
     t.mutation(api.guilds.updateSettings, { guildId: "g1", bot: botMember, noticesChannelId: CHANNEL }),
-  ).rejects.toThrow(/permission/);
+  ).rejects.toThrow(/bot managers can do this/);
   await expect(
     t.mutation(api.guilds.updateSettings, { guildId: "g1", bot: botAdmin, noticesChannelId: "general" }),
   ).rejects.toThrow(/isn't a channel/);

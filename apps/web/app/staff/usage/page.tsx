@@ -21,9 +21,13 @@ type AiSpend = FunctionReturnType<typeof api.staff.aiSpend>
 type Feature = Usage["features"][number]
 
 const KINDS = [
-  { key: "feature", title: "Features", description: "Things Otto did, however they were started." },
+  {
+    key: "feature",
+    title: "Features",
+    description: "Everything Otto did, whether someone asked or it ran on its own.",
+  },
   { key: "command", title: "Slash commands", description: "Tracker commands are counted together." },
-  { key: "app", title: "Apps menu", description: "Right-click a message, then Apps." },
+  { key: "app", title: "Apps menu", description: "Picked from a message's right-click menu in Discord." },
   { key: "mention", title: "@Otto", description: "Messages that mention Otto or reply to it." },
 ] as const
 
@@ -75,7 +79,7 @@ export default function UsagePage() {
             <Icon icon={Analytics01Icon} />
           </EmptyMedia>
           <EmptyTitle>No usage yet</EmptyTitle>
-          <EmptyDescription>Counts show up here as people use Otto. Days are in UTC.</EmptyDescription>
+          <EmptyDescription>Counts show up here as people use Otto.</EmptyDescription>
         </EmptyHeader>
       </Empty>
     )
@@ -88,12 +92,12 @@ export default function UsagePage() {
   return (
     <>
       <p className="trim-y text-sm text-muted-foreground">
-        Counts across every server, by UTC day. Who used what isn&apos;t kept.
+        Counts across every server, with days in UTC. They don&apos;t show who used what.
       </p>
       <div className="grid grid-cols-3 gap-3">
-        <Stat label="Features today" value={sum((f) => f.today)} />
-        <Stat label="Features, 7 days" value={sum((f) => f.week)} />
-        <Stat label="Features, 30 days" value={sum((f) => f.month)} />
+        <Stat label="Times used today" value={sum((f) => f.today)} />
+        <Stat label="Times used, 7 days" value={sum((f) => f.week)} />
+        <Stat label="Times used, 30 days" value={sum((f) => f.month)} />
       </div>
       <AiSpendCard spend={spend} />
       {KINDS.map((kind) => {
@@ -205,7 +209,7 @@ function AiSpendCard({ spend }: { spend: AiSpend }) {
       <CardHeader>
         <CardTitle>AI spend in {monthName(spend.month)}</CardTitle>
         <CardDescription>
-          Worked out from each AI call&apos;s tokens. Months follow Chicago time. Last month was {usd(spend.lastMonthTotal)}.
+          Estimated from the tokens used. Last month was {usd(spend.lastMonthTotal)}. Months follow Chicago time.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">

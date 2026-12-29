@@ -90,7 +90,7 @@ function useFreshMedia(results: Saved[]): MediaContext {
         } else if (result.failed > 0) {
           toast.add({
             title: "Couldn't load the file",
-            description: "Discord couldn't find the file. Open the message to see it.",
+            description: "Otto couldn't get it from Discord. Open the message there to see it.",
             type: "error",
           })
         }
@@ -191,8 +191,7 @@ function SavedBoard() {
   return (
     <>
       <p className="max-w-prose text-sm text-muted-foreground">
-        React 🔖 to a message in any server with Otto to save it here. The text is copied when you save, so later
-        edits in Discord don&apos;t show here.
+        React 🔖 to a message in Discord to save a private copy here. Later edits to the message won&apos;t show.
       </p>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -251,7 +250,7 @@ function SavedBoard() {
             <EmptyDescription>
               {guildId === ALL
                 ? "Search looks at the text, who wrote it, and the server and channel it came from."
-                : "Only this server's saves are searched. Pick All servers to search everything."}
+                : "You're only searching this server. Pick All servers to search everything."}
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
@@ -268,7 +267,7 @@ function SavedBoard() {
             </EmptyMedia>
             <EmptyTitle>{guildId === ALL ? "Nothing saved yet" : "Nothing saved from this server"}</EmptyTitle>
             <EmptyDescription>
-              React 🔖 to a message in Discord and it shows up here.
+              Save anything you want to find again, like a link, a recipe or a good joke.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -424,8 +423,7 @@ function RemoveSaved({
         <AlertDialogHeader>
           <AlertDialogTitle>Remove {name}?</AlertDialogTitle>
           <AlertDialogDescription>
-            It comes off your saved board and stays in Discord. To save it again, take your 🔖 off the message and add
-            it back.
+            The message stays in Discord. To save it again, take your 🔖 off it and add it back.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

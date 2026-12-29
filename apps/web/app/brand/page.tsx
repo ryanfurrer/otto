@@ -46,7 +46,11 @@ const WORDS: { say: string; not: string; why: string }[] = [
     why: "No dot separators. Use parentheses, muted text or a badge.",
   },
   { say: "Delete tracker", not: "Remove tracker", why: "Delete when it's gone for good, with its counts." },
-  { say: "Remove live alert", not: "Delete live alert", why: "Remove when it comes off a list and can come back." },
+  {
+    say: "Remove live alert",
+    not: "Delete live alert",
+    why: "Remove when it comes off a list and can be added again.",
+  },
   { say: "Couldn't save", not: "Error: save failed", why: "Say what didn't happen, then why, in plain words." },
 ]
 
@@ -92,7 +96,7 @@ export default function BrandGuide() {
           </Rule>
           <Rule kind="do">Call it &ldquo;it&rdquo;. {SITE.name} is a bot, and a friendly one.</Rule>
           <Rule kind="dont">Write OTTO, otto, Otto Bot or OttoBot.</Rule>
-          <Rule kind="dont">Pretend to be a person. {SITE.name} says when an answer was written by AI.</Rule>
+          <Rule kind="dont">Write as if {SITE.name} were a person.</Rule>
         </ul>
       </BrandSection>
 
@@ -164,7 +168,7 @@ export default function BrandGuide() {
       <BrandSection
         id="colors"
         title="Colors"
-        description={`${SITE.name}'s own colors, from the artwork. Use them for art, banners and promotion. The dashboard uses a quiet neutral scale instead, so people's emoji and server art stand out (see the Design system). Click or tap a color to copy its hex.`}
+        description={`${SITE.name}'s own colors, for art, banners and promotion. The dashboard stays neutral so people's emoji and server art stand out. Click a color to copy its hex.`}
       >
         <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-5">
           {MASCOT_COLORS.map((color) => (
@@ -188,7 +192,7 @@ export default function BrandGuide() {
       <BrandSection
         id="type"
         title="Type"
-        description="Geist for everything, Geist Mono for commands and numbers in code. Two weights do most of the work: regular and medium, with semibold for page titles."
+        description="Geist for everything, Geist Mono for commands, keys and IDs. Regular and medium do most of the work, with semibold for page titles."
       >
         <div className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
           <div className="flex flex-col gap-4">

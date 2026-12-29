@@ -295,7 +295,7 @@ export const showHeld = botQuery({
   handler: async (ctx, { userId, id }) => {
     const heldId = ctx.db.normalizeId("heldReminders", id);
     const held = heldId ? await ctx.db.get(heldId) : null;
-    if (!held) fail("NOT_FOUND", "This reminder is more than 3 days old, so it's gone.");
+    if (!held) fail("NOT_FOUND", "This reminder went off more than 3 days ago, so it's gone.");
     if (held.userId !== userId) fail("FORBIDDEN", "This reminder isn't yours, so only the person it's for can open it.");
     return { what: held.what, linkUrl: held.linkUrl, setAt: held.setAt };
   },

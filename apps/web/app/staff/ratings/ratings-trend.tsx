@@ -61,8 +61,7 @@ export function RatingsTrend() {
       <CardHeader className={CARD_ACTION_BELOW_ON_PHONES.header}>
         <CardTitle>Useful by week</CardTitle>
         <CardDescription>
-          The share of votes that said 👍, for the last 12 weeks, Monday to Sunday by UTC day. Votes count toward
-          the week the reply was posted.
+          The share of 👍 votes over the last 12 weeks. A vote counts toward the week its reply was posted.
         </CardDescription>
         <CardAction className={CARD_ACTION_BELOW_ON_PHONES.action}>
           <Tabs value={view} onValueChange={(next) => setView(next as "chart" | "table")}>
@@ -86,7 +85,8 @@ export function RatingsTrend() {
               <Legend areas={trend.areas} hasChanges={trend.changes.length > 0} />
               <TrendChart trend={trend} />
               <p className="text-xs text-pretty text-muted-foreground">
-                Hollow points have fewer than {FEW_VOTES} votes, so one vote moves them a lot. This week is still going.
+                Hollow points have fewer than {FEW_VOTES} votes, so one vote moves them a lot. This week isn&apos;t over
+                yet.
               </p>
             </div>
             {view === "table" && (
@@ -236,7 +236,7 @@ function TrendChart({ trend }: { trend: Trend }) {
           width={width}
           height={height}
           role="img"
-          aria-label="Share of 👍 by week per area. Use the arrow keys to read each week, or switch to Table."
+          aria-label="Share of 👍 votes each week. Use the arrow keys to read each week, or switch to Table."
           tabIndex={0}
           className="block touch-pan-y overflow-visible rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
           onPointerMove={(event) => pick(event.clientX, event.currentTarget.getBoundingClientRect())}

@@ -138,7 +138,7 @@ test("saving: phrases are optional only with members, and limits are checked", a
   await expect(save(t, guildId, { chance: 0 })).rejects.toThrow(/chance/);
   await expect(save(t, guildId, { cooldownMinutes: 1.5 })).rejects.toThrow(/wait/);
   const many = Array.from({ length: 11 }, (_, i) => ({ userId: `1000000000000000${10 + i}`, name: `M${i}` }));
-  await expect(save(t, guildId, { members: many })).rejects.toThrow(/10 members/);
+  await expect(save(t, guildId, { members: many })).rejects.toThrow(/10 chosen members/);
   // Duplicates collapse.
   const id = await save(t, guildId, { members: [{ userId: MEMBER, name: "A" }, { userId: MEMBER, name: "B" }] });
   expect((await t.run((ctx) => ctx.db.get(id)))?.members).toEqual([{ userId: MEMBER, name: "A" }]);

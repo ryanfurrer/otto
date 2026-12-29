@@ -169,7 +169,7 @@ export function pressReply(result: PressResult) {
     case "counted":
       if (!result.vote) return "Took your vote back.";
       return result.keep
-        ? "Thanks. Otto's developer can read this answer and the question it replied to, with names removed."
+        ? "Thanks. The people who make Otto can read this answer and the question it replied to, with the asker's name and any mentions removed."
         : "Thanks, that helps tune Otto.";
     case "closed":
       return `Voting on this reply closed ${VOTER_DAYS} days after it was posted.`;

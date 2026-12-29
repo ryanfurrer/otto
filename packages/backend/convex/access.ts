@@ -204,7 +204,7 @@ export const refreshGuild = action({
     );
     if (!discordId) fail("UNAUTHENTICATED", "Sign in first.");
     const guild = guilds.find((g) => g.guildId === guildId);
-    if (!guild) fail("NOT_FOUND", "The bot isn't in this server.");
+    if (!guild) fail("NOT_FOUND", "Otto isn't in this server.");
     return await checkGuild(ctx, discordId, guild);
   },
 });

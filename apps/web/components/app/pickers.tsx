@@ -380,13 +380,13 @@ export function MemberPicker({
   React.useEffect(() => () => clearTimeout(timer.current), [])
 
   const empty = full
-    ? `A reply can listen to ${max} members at most.`
+    ? `A reply can have up to ${max} chosen members.`
     : !query.trim()
       ? "Type a name to search."
       : state === "searching"
         ? "Searching…"
         : state === "failed"
-          ? "Couldn't search. Try their user id."
+          ? "Couldn't search. Try their Discord user ID."
           : "No members found."
 
   return (
@@ -410,11 +410,7 @@ export function MemberPicker({
               {values.map((m) => (
                 <ComboboxChip key={m.userId}>{m.name}</ComboboxChip>
               ))}
-              <ComboboxChipsInput
-                id={id}
-                aria-label={ariaLabel}
-                placeholder={values.length ? "" : "Search members…"}
-              />
+              <ComboboxChipsInput id={id} aria-label={ariaLabel} placeholder={values.length ? "" : "Search members…"} />
             </React.Fragment>
           )}
         </ComboboxValue>

@@ -36,13 +36,13 @@ import { BRAND, CREATOR, SITE } from "@/lib/site"
 const MORE: { icon: React.ComponentProps<typeof Icon>["icon"]; title: string; body: string }[] = [
   {
     icon: Globe02Icon,
-    title: "A Server Hub for members",
-    body: "Every server gets a page with its leaderboards and most-used reactions. The server chooses who can see it.",
+    title: "Your Server Hub",
+    body: "A web page for your leaderboards and most-used reactions. You choose who can see it.",
   },
   {
     icon: UserIcon,
-    title: "Your own place",
-    body: "Members sign in to see their ranks across every server, their saved messages and their settings.",
+    title: "One place for your ranks",
+    body: "Members sign in to see their ranks, saved messages and settings across every server.",
   },
   {
     icon: DashboardSquare01Icon,
@@ -52,32 +52,32 @@ const MORE: { icon: React.ComponentProps<typeof Icon>["icon"]; title: string; bo
   {
     icon: BubbleChatQuestionIcon,
     title: "Help where you need it",
-    body: "Say @Otto help in any server, or use /help, to see what Otto does there.",
+    body: "Use /help, or say @Otto help, to see what Otto does in your server.",
   },
   {
     icon: Idea01Icon,
     title: "Feedback that gets read",
-    body: "Say @Otto bug: or @Otto idea:, or use /feedback. It goes straight to the people who make Otto.",
+    body: "Found a bug or have an idea? Send it with /feedback and it goes straight to the people who make Otto.",
   },
   {
     icon: ChatBotIcon,
     title: "Ask Otto",
-    body: "Describe what you want, like a tracker or a live alert, and Otto drafts it with AI for you to check and save.",
+    body: "Describe a tracker, live alert or summary in your own words. Otto drafts it with AI, and you check it before saving.",
   },
 ]
 
 const STEPS = [
   {
     title: "Add Otto",
-    body: "Invite it to a server you manage. It sets itself up with a couple of starter trackers.",
+    body: "Pick a server you manage. Otto arrives with two trackers ready: 🙌 Kudos and 🔨 Bans.",
   },
   {
     title: "Make it yours",
-    body: "Create trackers with your server's own emoji, follow your streamers, and choose who can manage Otto.",
+    body: "Create trackers for your own emoji and inside jokes, and follow your streamers.",
   },
   {
     title: "Watch it work",
-    body: "Leaderboards fill up as people react. Check them with a slash command, on the dashboard, or on your Server Hub.",
+    body: "Leaderboards fill up as people react. See them in Discord or on your Server Hub.",
   },
 ]
 
@@ -132,10 +132,10 @@ export default function Landing() {
               </h1>
               <p className="max-w-prose text-lg text-pretty text-muted-foreground">
                 {SITE.name} turns reactions and inside jokes into leaderboards, posts when your streamers go live, and
-                keeps everyone caught up. Set it up with slash commands or right here on the web.
+                sums up the busy channels you missed.
               </p>
               {actions}
-              <p className="text-sm text-muted-foreground">Works the moment it joins your server. No setup required.</p>
+              <p className="text-sm text-muted-foreground">Starts counting 🙌 the moment it joins. No setup needed.</p>
             </div>
             <ReactionDemo />
           </section>
@@ -148,7 +148,7 @@ export default function Landing() {
           <div className="flex flex-col gap-3">
             <h2 className="text-3xl font-semibold tracking-tight">What {SITE.name} does</h2>
             <p className="max-w-prose text-pretty text-muted-foreground">
-              Most things can be set up from Discord or the dashboard.
+              Set most of it up in Discord, or here on the web.
             </p>
           </div>
           <FeatureTabs />
@@ -256,8 +256,8 @@ export default function Landing() {
         </div>
         {ANALYTICS_ENABLED && (
           <p className="mx-auto w-full max-w-6xl px-4 pb-8 text-sm text-pretty text-muted-foreground md:px-8">
-            We count page visits and how features get used, to make {SITE.name} better. No cookies, no personal details,
-            and we skip browsers that ask not to be tracked.{" "}
+            We count page visits and which features get used, to make {SITE.name} better. No tracking cookies, no
+            personal details, and nothing at all if your browser asks not to be tracked.{" "}
             <Link href="/privacy#analytics" className={`whitespace-nowrap ${FOOTER_LINK}`}>
               What we count
             </Link>

@@ -17,7 +17,7 @@ export const DASHBOARD_WRITE_UPS_PER_DAY = 10;
 export type LimitDef = {
   group: string;
   label: string;
-  /** How it's counted, shown under the label. */
+  /** How it's counted, shown under the label. Empty when the label says it all. */
   help: string;
   default: number;
   /** Shown after the number, like "a day" or "seconds". */
@@ -42,7 +42,7 @@ export const LIMITS = {
   summaryCooldownSeconds: {
     group: "AI summaries",
     label: "Seconds between one person's summaries",
-    help: "Per person, in each server.",
+    help: "In each server.",
     default: 30,
     unit: "seconds",
     perServer: true,
@@ -62,7 +62,7 @@ export const LIMITS = {
   schedulePostChannels: {
     group: "Scheduled summaries",
     label: "Channels one scheduled summary can post in",
-    help: "Per scheduled summary.",
+    help: "",
     default: 5,
     unit: "channels",
     perServer: true,
@@ -71,8 +71,8 @@ export const LIMITS = {
   },
   scheduleRunNowMinutes: {
     group: "Scheduled summaries",
-    label: "Minutes between \"Run now\"s",
-    help: "Per scheduled summary.",
+    label: "Minutes before a summary can be posted by hand again",
+    help: "",
     default: 10,
     unit: "minutes",
     perServer: true,
@@ -82,7 +82,7 @@ export const LIMITS = {
   liveAlertChannels: {
     group: "Live alerts",
     label: "Twitch and YouTube channels a server can follow",
-    help: "Per server.",
+    help: "",
     default: 50,
     unit: "channels",
     perServer: true,
@@ -92,7 +92,7 @@ export const LIMITS = {
   liveAlertPingRoles: {
     group: "Live alerts",
     label: "Roles one alert can ping",
-    help: "Per alert.",
+    help: "",
     default: 5,
     unit: "roles",
     perServer: true,
@@ -112,7 +112,7 @@ export const LIMITS = {
   aiSuggestionCooldownSeconds: {
     group: "AI suggestions",
     label: "Seconds between one person's AI suggestions",
-    help: "Per person, in each server.",
+    help: "In each server.",
     default: 5,
     unit: "seconds",
     perServer: true,
@@ -152,7 +152,7 @@ export const LIMITS = {
   aiAnswersPerPerson: {
     group: "AI answers",
     label: "AI answers one person can get a day",
-    help: "Per person, in each server, in any 24 hours.",
+    help: "In each server, in any 24 hours.",
     default: 10,
     unit: "a day",
     perServer: true,
@@ -162,7 +162,7 @@ export const LIMITS = {
   aiAnswerCooldownSeconds: {
     group: "AI answers",
     label: "Seconds between one person's AI answers",
-    help: "Per person, in each server.",
+    help: "In each server.",
     default: 20,
     unit: "seconds",
     perServer: true,
@@ -192,7 +192,7 @@ export const LIMITS = {
   feedbackPerDay: {
     group: "Feedback",
     label: "Feedback one person can send a day",
-    help: "Per person, across every server, in any 24 hours.",
+    help: "Across every server, in any 24 hours.",
     default: 5,
     unit: "a day",
     perServer: false,
@@ -202,7 +202,7 @@ export const LIMITS = {
   feedbackAiPerDay: {
     group: "Feedback",
     label: "Feedback Claude writes up a day",
-    help: `Across every server, in any 24 hours. 0 turns it off. A server can also turn off Feedback write-ups in its settings. Feedback from the dashboard doesn't count. Each person gets up to ${DASHBOARD_WRITE_UPS_PER_DAY} of those a day.`,
+    help: `Across every server, in any 24 hours. 0 turns it off for every server. Dashboard feedback is separate, up to ${DASHBOARD_WRITE_UPS_PER_DAY} a day for each person.`,
     default: 25,
     unit: "a day",
     perServer: false,
@@ -212,7 +212,7 @@ export const LIMITS = {
   remindersPerPerson: {
     group: "Reminders",
     label: "Reminders one person can have waiting",
-    help: "Per person, across every server.",
+    help: "Across every server.",
     default: 25,
     unit: "reminders",
     perServer: false,

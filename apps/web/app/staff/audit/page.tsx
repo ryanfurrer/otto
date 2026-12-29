@@ -52,8 +52,8 @@ export default function StaffAuditPage() {
           <EmptyMedia variant="icon">
             <Icon icon={Clock01Icon} />
           </EmptyMedia>
-          <EmptyTitle>Nothing yet</EmptyTitle>
-          <EmptyDescription>Changes made in the staff area show up here: limits, AI settings, staff, reviewed answers and issues filed.</EmptyDescription>
+          <EmptyTitle>No changes yet</EmptyTitle>
+          <EmptyDescription>Changes staff make show up here, like limits, roles and filed issues.</EmptyDescription>
         </EmptyHeader>
       </Empty>
     )

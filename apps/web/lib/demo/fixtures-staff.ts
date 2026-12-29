@@ -109,7 +109,7 @@ mutation(api.staff.setUp, () => ({ ok: true as const }))
 query(api.staff.auditLog, ({ paginationOpts }, world) => {
   const actor = { name: VIEWER.name, username: VIEWER.username, avatarUrl: VIEWER.avatarUrl }
   const rows: [string, string | undefined][] = [
-    ["limit.set", "Summaries a server can make a day: 50 to 60"],
+    ["limit.update", "Summaries a server can make a day: 50 to 60"],
     ["staff.add", "Dev Patel-Ross (viewer@demo.invalid) as viewer"],
     ["ai.model", "AI answers: claude-haiku-5-5 (low) to claude-sonnet-5-5 (low)"],
     ["staff.role", "Juno Okafor: viewer to editor"],

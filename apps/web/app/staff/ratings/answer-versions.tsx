@@ -28,8 +28,8 @@ export function AnswerVersions() {
       <CardHeader>
         <CardTitle>AI answer versions</CardTitle>
         <CardDescription className="text-pretty">
-          How useful members found each version of the AI answer prompt over the last {data.days} days. A new prompt, model or
-          effort is a new version. A version needs {data.minVotes} votes before a rate shows.
+          How useful members found each version over the last {data.days} days. A new prompt, model or effort makes a
+          new version.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
@@ -66,7 +66,7 @@ export function AnswerVersions() {
                         <UsefulBar tally={version} />
                       ) : (
                         <span className="text-xs text-muted-foreground">
-                          Too few votes to say ({number.format(votes)} of {data.minVotes})
+                          Needs {data.minVotes} votes ({number.format(votes)} so far)
                         </span>
                       )}
                     </TableCell>
@@ -78,7 +78,7 @@ export function AnswerVersions() {
         )}
         {early && (
           <p className="text-xs text-muted-foreground text-pretty">
-            Votes are counted per person, so one reply can add more than one.
+            One reply can get several votes, one from each person.
           </p>
         )}
       </CardContent>

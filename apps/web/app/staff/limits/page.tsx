@@ -59,8 +59,8 @@ export default function LimitsPage() {
   return (
     <div className="flex flex-col gap-10">
       <p className="trim-y max-w-prose text-sm text-pretty text-muted-foreground">
-        Changes save right away and apply to every server unless a server has its own. A change for one server also
-        shows in that server&apos;s audit log. Otto&apos;s owner skips every limit.
+        Each limit applies to every server that doesn&apos;t have its own. When a server gets its own, its managers see
+        that in their audit log. Otto&apos;s owner has no limits.
         {readOnly && " You're a viewer, so you can see these limits and AI settings but can't change them."}
       </p>
       <AiCard />
@@ -89,9 +89,10 @@ function useSetLimit(limit: Limit) {
     try {
       await setLimit({ key: limit.key, guildId, value })
       track("staff_limit_changed", { limit: limit.key, scope: guildId ? "server" : "all", reset: value === null })
-      const where = serverName ?? "every server"
+      const reset = serverName ? `Removed ${serverName}'s own limit` : "Back to Otto's default for every server"
       toast.add({
-        title: value === null ? `${limit.label} reset for ${where}` : `${limit.label} set to ${value} for ${where}`,
+        title: value === null ? reset : `Set to ${value} for ${serverName ?? "every server"}`,
+        description: limit.label,
         type: "success",
       })
       return true
@@ -118,7 +119,7 @@ function LimitRow({ limit, readOnly }: { limit: Limit; readOnly: string | null }
       <div className={VALUE_ROW}>
         <div className="flex flex-col gap-3">
           <span className="trim-y text-sm font-medium">{limit.label}</span>
-          <span className="trim-y text-sm text-muted-foreground">{limit.help}</span>
+          {limit.help && <span className="trim-y text-sm text-muted-foreground">{limit.help}</span>}
           {changed && (
             <span className="trim-y text-xs text-muted-foreground">
               Otto&apos;s default is {limit.builtIn}.
@@ -288,7 +289,7 @@ function AddServer({
       <PopoverContent align="start" className="w-72 gap-2">
         <Input
           autoFocus
-          placeholder="Server name or id"
+          placeholder="Server name or ID"
           aria-label="Find a server"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -341,9 +342,9 @@ function AiCard() {
     <Card variant="plain">
       <CardHeader>
         <CardTitle>AI models and budget</CardTitle>
-        <CardDescription>Better models and more effort cost more for each call.</CardDescription>
+        <CardDescription>Better models and more effort cost more.</CardDescription>
         {!ai.canEdit && canChange && (
-          <CardDescription className="text-xs">Only the owner can change these.</CardDescription>
+          <CardDescription className="text-xs">Only Otto&apos;s owner can change these.</CardDescription>
         )}
       </CardHeader>
       <CardContent className="flex flex-col gap-12">
@@ -352,8 +353,8 @@ function AiCard() {
             <Icon icon={Alert02Icon} />
             <AlertTitle>AI isn&apos;t set up on this bot</AlertTitle>
             <AlertDescription className="text-pretty">
-              Set <code>ANTHROPIC_API_KEY</code> on the Convex deployment. Until then, every AI feature is off:
-              summaries, AI answers, Ask Otto, suggestions and feedback write-ups. Saved replies still work.
+              Set <code>ANTHROPIC_API_KEY</code> on the Convex deployment. Until then, every AI feature is off. Saved
+              replies still work.
             </AlertDescription>
           </Alert>
         )}
@@ -389,7 +390,7 @@ function AiChoiceRow({
     try {
       await setChoice({ feature: feature.feature, model, effort })
       track("staff_ai_model_changed", { feature: feature.feature, model, effort })
-      toast.add({ title: `${feature.label} use ${MODEL_LABELS[model]} at ${effort} effort`, type: "success" })
+      toast.add({ title: `${feature.label} now use ${MODEL_LABELS[model]} at ${effort} effort`, type: "success" })
     } catch (error) {
       toast.add({ title: "Couldn't save", description: errorMessage(error), type: "error" })
     }
@@ -484,12 +485,11 @@ function BudgetRow({ budget, spent, canEdit }: { budget: number | null; spent: n
       <div className="flex flex-col gap-3">
         <span className="trim-y text-sm font-medium">Monthly AI budget (USD)</span>
         <span className="trim-y text-sm text-muted-foreground">
-          Otto&apos;s owner gets a DM the first time a month&apos;s AI spend passes {BUDGET_ALERT_PERCENT}% of it. Nothing stops at the
-          budget. Leave it empty for no alert.
+          Otto DMs its owner when the month&apos;s spend reaches {BUDGET_ALERT_PERCENT}% of this. AI keeps running past
+          the budget. Leave it empty for no alert.
         </span>
         <span className="trim-y text-xs text-muted-foreground">
-          {usd(spent)} spent so far this month{budget !== null && ` (${Math.round((spent / budget) * 100)}%)`}. Months
-          follow Chicago time.
+          {usd(spent)} spent so far this month{budget !== null && ` (${Math.round((spent / budget) * 100)}%)`}.
         </span>
       </div>
       <DisabledReason reason={canEdit ? null : OWNER_ONLY} className="w-full shrink-0 sm:w-40">

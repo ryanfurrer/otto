@@ -251,7 +251,7 @@ test("members who aren't managers can't see problems", async () => {
   await addGuild(t);
   await expect(
     t.query(api.postFailures.list, { guildId: "g1", bot: { ...manager, isAdmin: false } }),
-  ).rejects.toThrow(/don't have permission/);
+  ).rejects.toThrow(/bot managers can do this/);
 });
 
 // ------------------------------------------------------------ from a real post
@@ -349,7 +349,7 @@ test("one helper words every channel refusal", () => {
     "Otto can't post in <#1>. Open <#1>'s settings, go to Permissions, and allow Otto's role to Embed Links.",
   );
   expect(channelNeedsText("liveAlerts")).toBe(
-    "Otto needs View Channel, Send Messages and Embed Links in the channel. If a post is refused, open the channel's settings, go to Permissions, and allow Otto's role.",
+    "Otto needs View Channel, Send Messages and Embed Links in the channel.",
   );
 });
 

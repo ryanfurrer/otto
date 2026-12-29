@@ -561,7 +561,7 @@ export const create = managerMutation({
 
 async function requireTracker(ctx: QueryCtx, guildId: string, trackerId: Id<"trackers">) {
   const tracker = await ctx.db.get(trackerId);
-  if (!tracker || tracker.guildId !== guildId) fail("NOT_FOUND", "Tracker not found.");
+  if (!tracker || tracker.guildId !== guildId) fail("NOT_FOUND", "That tracker doesn't exist anymore.");
   return tracker;
 }
 

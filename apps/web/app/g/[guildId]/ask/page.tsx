@@ -173,8 +173,8 @@ function AskOtto() {
             </EmptyMedia>
             <EmptyTitle>What should Otto set up?</EmptyTitle>
             <EmptyDescription>
-              Otto can create trackers, live alerts and scheduled summaries. It asks a few questions, then shows you the
-              result to save.
+              Otto can create trackers, live alerts and scheduled summaries. It asks a few questions, then drafts one
+              for you to check and save.
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
@@ -249,9 +249,7 @@ function AskOtto() {
                 <Empty className="border border-dashed">
                   <EmptyHeader>
                     <EmptyTitle>No draft yet</EmptyTitle>
-                    <EmptyDescription>
-                      Otto fills this in once it knows enough.
-                    </EmptyDescription>
+                    <EmptyDescription>Otto fills this in once it knows enough.</EmptyDescription>
                   </EmptyHeader>
                 </Empty>
               ))}
@@ -321,7 +319,7 @@ function Thread({
             {status === "thinking" && (
               <MessageScrollerItem messageId="thinking">
                 <OttoMessage>
-                  <p className="shimmer w-fit text-muted-foreground">Otto is thinking</p>
+                  <p className="w-fit shimmer text-muted-foreground">Otto is thinking</p>
                 </OttoMessage>
               </MessageScrollerItem>
             )}
@@ -329,7 +327,7 @@ function Thread({
               <MessageScrollerItem messageId="failed">
                 <Alert variant="destructive">
                   <Icon icon={Alert02Icon} />
-                  <AlertTitle>Otto ran into a problem</AlertTitle>
+                  <AlertTitle>Otto couldn&apos;t answer</AlertTitle>
                   <AlertDescription className="text-pretty">
                     {conversation.error ?? "Something went wrong."} Send your message again, or start over.
                   </AlertDescription>
@@ -417,7 +415,7 @@ function SendAsIdea({ request }: { request: string }) {
       }}
     >
       {state === "sending" && <Spinner data-icon="inline-start" />}
-      Send it to Otto&apos;s team as an idea
+      Send it to the people who make Otto
     </Button>
   )
 }
@@ -488,7 +486,9 @@ function Composer({
 function UsageLine({ usage }: { usage: Usage }) {
   return (
     <ListLimitFooter count={usage.usedToday} max={usage.perDay} things="conversations in the last 24 hours">
-      {usage.nextAt ? `The next one can start ${untilText(usage.nextAt)}.` : "Everyone who manages this server shares them."}
+      {usage.nextAt
+        ? `The next one can start ${untilText(usage.nextAt)}.`
+        : "Everyone who manages this server shares them."}
     </ListLimitFooter>
   )
 }

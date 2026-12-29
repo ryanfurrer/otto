@@ -303,7 +303,7 @@ export const restoreData = managerMutation({
     requireAdmin(ctx.actor);
     const deletion = await ctx.db.get(deletionId);
     if (!deletion || deletion.guildId !== guildId || deletion.status !== "pending" || deletion.purgeAt <= Date.now()) {
-      fail("NOT_FOUND", "That data can't be restored any more.");
+      fail("NOT_FOUND", "That data was already restored or erased.");
     }
 
     for (const tracker of await ctx.db

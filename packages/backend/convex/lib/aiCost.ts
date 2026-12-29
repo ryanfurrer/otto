@@ -23,7 +23,7 @@ export const AI_FEATURES = {
   askOtto: "Ask Otto",
   aiAnswer: "AI answers",
   feedbackWriteUp: "Feedback write-ups",
-  answerReview: "Not-useful answer reviews",
+  answerReview: "Not useful answer reviews",
 } as const;
 export type AiFeature = keyof typeof AI_FEATURES;
 export const vAiFeature = v.union(...(Object.keys(AI_FEATURES) as AiFeature[]).map((f) => v.literal(f)));

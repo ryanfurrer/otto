@@ -100,8 +100,7 @@ export default function StaffIssuesPage() {
     <>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <p className="max-w-prose text-sm text-pretty text-muted-foreground">
-          Otto&apos;s issues in Linear: everything open, and what was done in the last 14 days. Each one opens in
-          Linear.
+          Otto&apos;s open issues in Linear, and the ones done in the last 14 days.
           {!canFile && " You're a viewer, so you can see issues but can't file them."}
         </p>
         <Button disabled={!configured || !canFile} onClick={() => setCreating(true)}>
@@ -126,8 +125,8 @@ export default function StaffIssuesPage() {
           <AlertTitle>Couldn&apos;t reach Linear</AlertTitle>
           <AlertDescription className="text-pretty">
             {data.refreshedAt
-              ? `These are from ${timeAgo(data.refreshedAt)}. Otto tries again the next time the page opens.`
-              : "Otto tries again the next time the page opens."}{" "}
+              ? `These are from ${timeAgo(data.refreshedAt)}. Otto tries again when you reopen this page.`
+              : "Otto tries again when you reopen this page."}{" "}
             <span className="break-words">({data.error})</span>
           </AlertDescription>
         </Alert>
@@ -167,7 +166,7 @@ export default function StaffIssuesPage() {
             <EmptyDescription>
               {filtered
                 ? "Try another status or priority, or fewer words."
-                : "File one for the next thing Otto should do, like a bug someone found or an idea from a server."}
+                : "File a bug someone found, or an idea from a server."}
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>

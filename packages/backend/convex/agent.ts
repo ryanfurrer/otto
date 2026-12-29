@@ -120,7 +120,7 @@ export const start = managerMutation({
           "LIMIT",
           max === 0
             ? "Ask Otto is turned off for this server."
-            : `This server has started ${max} conversations with Otto today. The next one can start ${next}.`,
+            : `This server has started ${max} conversations with Otto in the last 24 hours. The next one can start ${next}.`,
         );
       }
     }

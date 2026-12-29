@@ -72,10 +72,7 @@ export default function TrackersPage() {
     <div className="flex max-w-3xl flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex max-w-prose flex-col gap-1 text-sm text-muted-foreground">
-          <p>
-            Trackers count what happens in your server: reactions, phrases, emoji use or soundboard sounds. Otto only
-            counts in channels it can see.
-          </p>
+          <p>Count reactions, phrases, emoji use or soundboard sounds in the channels Otto can see.</p>
           <p>
             See who&apos;s winning on{" "}
             <Link href={`/g/${guildId}/leaderboards`} className={TEXT_LINK}>
@@ -146,11 +143,11 @@ export default function TrackersPage() {
                             ? tracker.sounds.length
                               ? `Counts plays of ${tracker.sounds.map((s) => s.name).join(", ")}`
                               : "Counts every soundboard sound played"
-                          : tracker.access === "everyone"
-                          ? "Anyone can react"
-                            : tracker.roleIds.length
-                              ? `Managers and ${tracker.roleIds.map(roleName).join(", ")}`
-                              : "Bot managers only"}
+                            : tracker.access === "everyone"
+                              ? "Anyone can react"
+                              : tracker.roleIds.length
+                                ? `Bot managers and ${tracker.roleIds.map(roleName).join(", ")} can react`
+                                : "Only bot managers can react"}
                       {tracker.channelMode !== "all" && (
                         <>
                           . {tracker.channelMode === "only" ? "Only in" : "Everywhere except"}{" "}
@@ -260,9 +257,7 @@ function NewTrackerDialog({
         <form onSubmit={submit} className="flex flex-col gap-6">
           <DialogHeader>
             <DialogTitle>New tracker</DialogTitle>
-            <DialogDescription>
-              Everything else is set up on its page next.
-            </DialogDescription>
+            <DialogDescription>You&apos;ll set up everything else on its page next.</DialogDescription>
           </DialogHeader>
           <FieldGroup>
             <Field>
@@ -281,23 +276,22 @@ function NewTrackerDialog({
                   {
                     value: "reaction",
                     label: "Emoji reactions",
-                    description: "Members earn a point when someone reacts to their message with its emoji.",
+                    description: "A point when someone reacts to your message with its emoji.",
                   },
                   {
                     value: "phrase",
                     label: "A phrase",
-                    description: "Members earn a point for each message that says it, or matches a pattern.",
+                    description: "A point for each message that says it or matches a pattern.",
                   },
                   {
                     value: "emojiUse",
                     label: "Emoji use",
-                    description: "Members earn a point for each message where they use its emoji, and for reacting with it.",
+                    description: "A point for each message you use its emoji in, and for reacting with it.",
                   },
                   {
                     value: "soundboard",
                     label: "Soundboard sounds",
-                    description:
-                      "Members earn a point for each soundboard sound they play in voice. Otto joins a voice channel to hear them.",
+                    description: "A point for each sound you play. Otto joins a voice channel to hear them.",
                   },
                 ]}
               />
@@ -312,7 +306,13 @@ function NewTrackerDialog({
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
                   placeholder={
-                    isPhrase ? "Ayo WTF" : form.kind === "emojiUse" ? "Skull" : form.kind === "soundboard" ? "DJ" : "Kudos"
+                    isPhrase
+                      ? "Ayo WTF"
+                      : form.kind === "emojiUse"
+                        ? "Skull"
+                        : form.kind === "soundboard"
+                          ? "DJ"
+                          : "Kudos"
                   }
                 />
               </Field>
