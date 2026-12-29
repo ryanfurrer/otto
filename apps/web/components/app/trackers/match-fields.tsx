@@ -77,11 +77,14 @@ function patternProblem(draft: MatchDraft): string | null {
   return checked.ok ? null : checked.error
 }
 
+function phrasesProblem(draft: MatchDraft): string | null {
+  return draft.phrases.some((p) => p.length < 2) ? "Phrases need at least 2 characters." : null
+}
+
 /** Why the form can't be saved yet, or null. */
 export function matchProblem(draft: MatchDraft): string | null {
   if (draft.phrases.length === 0 && !draft.pattern.trim()) return "Add a phrase or a pattern to look for."
-  if (draft.phrases.some((p) => p.length < 2)) return "Phrases need at least 2 characters."
-  return patternProblem(draft)
+  return phrasesProblem(draft) ?? patternProblem(draft)
 }
 
 /**
@@ -101,6 +104,7 @@ export function MatchFields({
 }) {
   const [building, setBuilding] = React.useState(false)
   const patternError = patternProblem(value)
+  const phraseError = phrasesProblem(value)
   // The tester uses the pattern only once it's valid, so a half-typed one doesn't hide the phrases' result.
   const pattern = value.pattern.trim() && !patternError ? value.pattern.trim() : null
   const ready = value.phrases.length > 0 || pattern !== null
@@ -110,7 +114,7 @@ export function MatchFields({
 
   return (
     <>
-      <Field>
+      <Field data-invalid={phraseError ? true : undefined}>
         <FieldLabel htmlFor={`${idPrefix}-phrases`}>{value.phrases.length > 1 ? "Phrases" : "Phrase"}</FieldLabel>
         <PhraseInput
           id={`${idPrefix}-phrases`}
@@ -120,10 +124,10 @@ export function MatchFields({
           maxLength={PHRASE_MAX}
           placeholder="ayo wtf"
         />
+        {phraseError && <FieldError className="text-pretty">{phraseError}</FieldError>}
         <FieldDescription>
-          Press Enter or type a comma after each one, up to {MAX_PHRASES}. Matches whole words anywhere in a message,
-          once per message, even if it says several of them. &quot;ayo wtf&quot; matches &quot;bro ayo wtf?!&quot; but
-          not &quot;kayo wtf&quot;.
+          Up to {MAX_PHRASES}. Matches whole words anywhere in a message, once per message, even if it says several.
+          &quot;ayo wtf&quot; matches &quot;bro ayo wtf?!&quot; but not &quot;kayo wtf&quot;.
         </FieldDescription>
       </Field>
       <Field data-invalid={patternError ? true : undefined}>
@@ -178,9 +182,8 @@ export function MatchFields({
           <FieldError className="text-pretty">{patternError}</FieldError>
         ) : (
           <FieldDescription>
-            A regular expression, for spellings and plurals the phrases don&apos;t cover. A message counts once if it
-            says a phrase or matches the pattern, even both. Use \b at the ends of words, so &quot;clanker&quot;
-            doesn&apos;t count inside &quot;clankerific&quot;.
+            A regular expression, for spellings and plurals the phrases don&apos;t cover. Use \b at the ends of words,
+            so &quot;clanker&quot; doesn&apos;t count inside &quot;clankerific&quot;.
           </FieldDescription>
         )}
       </Field>
@@ -246,7 +249,7 @@ function TestMessages({
   return (
     <Field>
       <FieldLabel htmlFor={`${idPrefix}-try`}>Test messages</FieldLabel>
-      {/* Below sm the result and Save wrap under the message, so the message gets the full width. */}
+      {/* Below sm the result and Add test wrap under the message, so the message gets the full width. */}
       <InputGroup className="h-auto flex-wrap sm:h-8 sm:flex-nowrap">
         <InputGroupInput
           id={`${idPrefix}-try`}
@@ -264,7 +267,7 @@ function TestMessages({
             {result !== null && <CountsBadge counts={result} />}
             <DropdownMenu>
               <DropdownMenuTrigger render={<InputGroupButton variant="secondary" disabled={full || !text.trim()} />}>
-                Save
+                Add test
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-auto min-w-40">
                 <DropdownMenuItem onClick={() => keep(true)}>Should count</DropdownMenuItem>
@@ -278,8 +281,8 @@ function TestMessages({
         {result === null ? "" : result ? "Counts" : "Doesn't count"}
       </span>
       <FieldDescription>
-        Save one with whether it should count, and it&apos;s checked again whenever you change the phrases or pattern.
-        Build with AI adds its examples here. Up to {MAX_TEST_MESSAGES}.
+        Test messages are rechecked whenever the phrases or pattern change. Build with AI adds its examples here. Up
+        to {MAX_TEST_MESSAGES}.
       </FieldDescription>
       {patternSkipped && (
         <p className="text-sm text-pretty text-muted-foreground">
@@ -373,7 +376,7 @@ function BuildWithAI({
         built.examples.map((e) => ({ text: e.text, shouldCount: e.shouldCount }))
       )
     } catch (error) {
-      toast.add({ title: "Couldn't build one", description: errorMessage(error), type: "error" })
+      toast.add({ title: "Couldn't build a pattern", description: errorMessage(error), type: "error" })
     } finally {
       setPending(false)
     }

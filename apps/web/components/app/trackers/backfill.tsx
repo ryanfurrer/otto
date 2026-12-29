@@ -15,6 +15,7 @@ import {
 import { useGuild } from "@/components/app/guild-context"
 import { countedText, trackerLabel } from "@/components/app/leaderboard-view"
 import { ChannelSelect } from "@/components/app/pickers"
+import { DisabledReason } from "@/components/app/staff-role"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
@@ -55,7 +56,7 @@ export function JobStatus({ job }: { job: Job | undefined }) {
   const cancel = useMutation(api.backfill.cancel)
   const [openedAt] = React.useState(() => Date.now())
   if (!job) return null
-  const found = `${countFormat.format(job.counted)} found in ${countFormat.format(job.scanned)} messages`
+  const found = `${countFormat.format(job.counted)} new in ${countFormat.format(job.scanned)} messages`
 
   if (job.status === "running") {
     return (
@@ -74,6 +75,7 @@ export function JobStatus({ job }: { job: Job | undefined }) {
           variant="link"
           size="sm"
           className="h-auto p-0"
+          aria-label="Cancel counting past messages"
           onClick={() => cancel({ guildId, backfillId: job._id }).catch(() => {})}
         >
           Cancel
@@ -90,6 +92,9 @@ export function JobStatus({ job }: { job: Job | undefined }) {
           <Icon icon={AlertCircleIcon} className="size-3.5 shrink-0" />
           <span>Counting past messages failed: {job.error}</span>
         </p>
+        <p className="text-muted-foreground">
+          What it found is kept, and running it again won&apos;t count anything twice.
+        </p>
         {job.alertError && <p className="text-muted-foreground">{job.alertError}</p>}
       </div>
     )
@@ -99,10 +104,14 @@ export function JobStatus({ job }: { job: Job | undefined }) {
       {job.status === "done" && <Icon icon={CheckmarkCircle02Icon} className="size-3.5 shrink-0 text-success" />}
       <span>
         {job.status === "cancelled" ? "Stopped counting past messages" : "Counted past messages"} ({found})
+        {job.status === "cancelled" && <>. What it found is kept</>}
         {job.stoppedAtLimit && (
-          <>. Stopped at this server&apos;s limit of {countFormat.format(job.maxMessages ?? job.scanned)} messages</>
+          <>
+            . Stopped at this server&apos;s limit of {countFormat.format(job.maxMessages ?? job.scanned)} messages, so
+            some weren&apos;t read
+          </>
         )}
-        {job.skipped.length > 0 && <>. Skipped {channelList(job.skipped)} (no access)</>}
+        {job.skipped.length > 0 && <>. Skipped {channelList(job.skipped)} (Otto can&apos;t read them)</>}
         {job.alertError && <>. {job.alertError}</>}
       </span>
     </p>
@@ -129,7 +138,7 @@ function waitText(ms: number) {
 /** Runs left this week, next to Start. */
 function allowanceText(allowance: Allowance, now: number) {
   if (allowance.perWeek === 0) return "Turned off for this server"
-  if (allowance.left > 0) return `${allowance.left} of ${allowance.perWeek} left this week`
+  if (allowance.left > 0) return `${allowance.left} of ${allowance.perWeek} runs left this week`
   return `All ${allowance.perWeek} used this week. Next one ${waitText((allowance.nextAt ?? now) - now)}`
 }
 
@@ -190,6 +199,11 @@ export function BackfillDialog({
   const allowance = useQuery(api.backfill.allowance, open ? { guildId } : "skip")
   const outOfRuns = !!allowance && allowance.left === 0
   const [now, setNow] = React.useState(() => Date.now())
+  const disabledReason = !tracker.enabled
+    ? "Turn Counting on first."
+    : running
+      ? "Counting past messages is already running. Wait for it to finish or cancel it."
+      : null
 
   const submit = async () => {
     setPending(true)
@@ -197,7 +211,7 @@ export function BackfillDialog({
       await start({ guildId, trackerId: tracker._id, range, ...notifyArgs(notify) })
       setOpen(false)
     } catch (error) {
-      toast.add({ title: "Couldn't start", description: errorMessage(error), type: "error" })
+      toast.add({ title: "Couldn't start counting", description: errorMessage(error), type: "error" })
     } finally {
       setPending(false)
     }
@@ -212,10 +226,12 @@ export function BackfillDialog({
       }}
     >
       {variant === "button" ? (
-        <DialogTrigger render={<Button variant="outline" disabled={running || !tracker.enabled} />}>
-          <Icon icon={TimeQuarterPassIcon} data-icon="inline-start" />
-          Count past messages
-        </DialogTrigger>
+        <DisabledReason reason={disabledReason}>
+          <DialogTrigger render={<Button variant="outline" disabled={running || !tracker.enabled} />}>
+            <Icon icon={TimeQuarterPassIcon} data-icon="inline-start" />
+            Count past messages
+          </DialogTrigger>
+        </DisabledReason>
       ) : (
         <Tooltip>
           <TooltipTrigger
@@ -252,9 +268,9 @@ export function BackfillDialog({
           <FieldDescription>
             Every channel, thread, forum post and voice chat this tracker counts in, if Otto can read it. You can leave
             this page while it runs.
-            {allowance && <> Each count reads up to {countFormat.format(allowance.maxMessages)} messages.</>}
+            {allowance && <> Each run reads up to {countFormat.format(allowance.maxMessages)} messages.</>}
           </FieldDescription>
-          {range === "all" && <AllTimeNotice />}
+          {range === "all" && <AllTimeNotice maxMessages={allowance?.maxMessages} />}
         </Field>
         <NotifyField value={notify} onChange={setNotify} />
         <DialogFooter className="sm:items-center">
@@ -272,14 +288,15 @@ export function BackfillDialog({
 }
 
 /** Shown when "All time" is picked: the whole history can be a lot of messages. */
-export function AllTimeNotice() {
+export function AllTimeNotice({ maxMessages }: { maxMessages?: number }) {
   return (
     <Alert variant="info">
       <Icon icon={InformationCircleIcon} />
       <AlertTitle>All time can take a while</AlertTitle>
       <AlertDescription>
-        Otto reads every message the server has ever sent, about 100 at a time. A few thousand messages take a minute or
-        two; years of history can take an hour or more. Progress shows on the tracker, and you can cancel any time.
+        Otto reads the whole history
+        {maxMessages !== undefined && <>, up to this server&apos;s limit of {countFormat.format(maxMessages)} messages</>}.
+        Large servers can take a long time. Progress shows on the tracker, and you can cancel any time.
       </AlertDescription>
     </Alert>
   )

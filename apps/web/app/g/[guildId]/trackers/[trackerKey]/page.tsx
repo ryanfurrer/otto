@@ -111,7 +111,7 @@ function WriteWithAI({
           })
           onWritten(description)
         } catch (error) {
-          toast.add({ title: "Couldn't write one", description: errorMessage(error), type: "error" })
+          toast.add({ title: "Couldn't write a description", description: errorMessage(error), type: "error" })
         } finally {
           setPending(false)
         }
@@ -252,7 +252,7 @@ function TrackerHeader({ tracker, running }: { tracker: Tracker; running: boolea
                 : summary.total === 0
                   ? "Nothing counted yet."
                   : `${countFormat.format(summary.total)} counted all-time, for ${countFormat.format(summary.people)} ${summary.people === 1 ? "person" : "people"}.`}
-              {!tracker.enabled && " Counting is off."}
+              {!tracker.enabled && " Counting is off, so it's hidden from leaderboards."}
             </p>
             {emojiTotals && <EmojiBreakdown emojis={tracker.emojis} counts={emojiTotals} />}
             {overlaps && (
@@ -417,7 +417,7 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
                         : "Thank someone for helping out."
                 }
               />
-              <FieldDescription>What it&apos;s for. Shown on its leaderboard, here and in Discord.</FieldDescription>
+              <FieldDescription>What it&apos;s for. Shown on its leaderboard in the dashboard and in Discord.</FieldDescription>
             </Field>
             {!oneEmoji && (
               <Field>
@@ -440,7 +440,7 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
                 <FieldContent>
                   <FieldLabel htmlFor="tracker-count-reactions">Count reactions too</FieldLabel>
                   <FieldDescription>
-                    Reacting to someone else&apos;s message with one of these also gives a point, once per message.
+                    Reacting to someone else&apos;s message with one of these gives the reactor a point, once per message.
                   </FieldDescription>
                 </FieldContent>
                 <Switch
@@ -524,7 +524,7 @@ function SoundsCard({ tracker }: { tracker: Tracker }) {
                   {
                     value: "only",
                     label: "Only these",
-                    description: "Just the sounds you pick.",
+                    description: "Only the sounds you pick.",
                     reveal: (
                       <>
                         <SoundPicker
@@ -535,11 +535,7 @@ function SoundsCard({ tracker }: { tracker: Tracker }) {
                           value={draft.ids}
                           onChange={(ids) => setDraft({ ...draft, ids })}
                         />
-                        {loadError ? (
-                          <p className="text-sm text-pretty text-warning">{loadError}</p>
-                        ) : (
-                          <FieldDescription>Your server&apos;s sounds come first, then Discord&apos;s.</FieldDescription>
-                        )}
+                        {loadError && <p className="text-sm text-pretty text-warning">{loadError}</p>}
                       </>
                     ),
                   },
@@ -609,10 +605,9 @@ function VoiceCard({ tracker }: { tracker: Tracker }) {
               )}
             </Field>
             <FieldDescription>
-              Otto joins muted and deafened while people are there, stays while anyone is, and leaves when everyone
-              has. It can only be in one voice channel at a time, so sounds played in other voice channels, or while
-              Otto is offline, aren&apos;t counted. Discord keeps no history of past ones. Otto needs View Channel and
-              Connect in the channel.
+              Otto joins muted and deafened while people are there and leaves when everyone has. Sounds played in other
+              voice channels, or while Otto is offline, aren&apos;t counted, and Discord keeps no history. Otto needs
+              View Channel and Connect.
             </FieldDescription>
           </FieldGroup>
         </CardContent>
@@ -666,8 +661,8 @@ function AccessCard({ tracker }: { tracker: Tracker }) {
               <FieldContent>
                 <FieldLabel htmlFor="tracker-pile-ons">Count pile-ons against the reactor</FieldLabel>
                 <FieldDescription>
-                  The first reaction on a message counts for its author. Anyone who adds it after that gets the
-                  point instead.
+                  The first reaction on a message counts for its author. Each later one gives its point to the person who
+                  reacted, not the author.
                 </FieldDescription>
               </FieldContent>
               <Switch
@@ -779,7 +774,7 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
           </CardDescription>
           <CardAction>
             <Switch
-              aria-label="Announce each one"
+              aria-label="Post announcements"
               checked={draft.on}
               onCheckedChange={(on) => setDraft({ ...draft, on })}
             />
@@ -892,8 +887,7 @@ function PastMessagesCard({
       <CardHeader>
         <CardTitle>Past messages</CardTitle>
         <CardDescription>
-          Count {countedText(tracker)} from before Otto was watching. Nothing is counted twice, so it&apos;s safe to
-          run again, and it never posts announcements.
+          Count {countedText(tracker)} from before Otto was watching. It never posts announcements.
         </CardDescription>
       </CardHeader>
       {job && (
@@ -919,8 +913,8 @@ function DangerCard({ tracker }: { tracker: Tracker }) {
         <FieldContent>
           <FieldLabel>Delete this tracker</FieldLabel>
           <FieldDescription>
-            Deleting removes the tracker, its /{tracker.key} command and every count on its leaderboards. To pause
-            counting instead, turn off Counting at the top.
+            Deletes the tracker, its /{tracker.key} command and all its counts. To pause it and keep its counts, turn
+            off Counting at the top.
           </FieldDescription>
         </FieldContent>
         <AlertDialog>
@@ -936,7 +930,8 @@ function DangerCard({ tracker }: { tracker: Tracker }) {
             <AlertDialogHeader>
               <AlertDialogTitle>Delete {trackerLabel(tracker)}?</AlertDialogTitle>
               <AlertDialogDescription>
-                This deletes the tracker and every count on its leaderboards. It can&apos;t be undone.
+                This deletes the tracker, its /{tracker.key} command and every count on its leaderboards. It can&apos;t
+                be undone. Announcements it already posted stay in Discord.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
