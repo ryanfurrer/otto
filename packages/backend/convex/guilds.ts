@@ -499,6 +499,12 @@ async function ruleApplies(
         .query("streamSubscriptions")
         .withIndex("by_guild", (q) => q.eq("guildId", guild.guildId))
         .first());
+    case "soundboard":
+      return !!(await ctx.db
+        .query("trackers")
+        .withIndex("by_guild", (q) => q.eq("guildId", guild.guildId))
+        .filter((q) => q.eq(q.field("kind"), "soundboard"))
+        .first());
     case "askOtto":
       if (context === "askOtto" || guild.aiAnswers === true) return true;
       return !!(await ctx.db
