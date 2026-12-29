@@ -6,6 +6,7 @@ import { Link04Icon, Tick02Icon } from "@hugeicons/core-free-icons"
 import { useCopy } from "@/components/app/copy-button"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { track } from "@/lib/analytics"
 
 export type LeaderboardVisibility = "public" | "members" | "managers"
 
@@ -18,6 +19,7 @@ export function useCopyHubLink(guildId: string, guildName: string, tracker?: str
       title: "Copied the Server Hub link",
       description: guildName,
       failTitle: "Couldn't copy the link",
+      onCopied: () => track("server_hub_link_copied", { with_tracker: !!tracker }),
     })
   }
   return { copied, copy }

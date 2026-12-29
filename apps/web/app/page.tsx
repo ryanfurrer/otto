@@ -29,6 +29,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Icon } from "@/components/ui/icon"
 import { Separator } from "@/components/ui/separator"
+import { ANALYTICS_ENABLED } from "@/lib/analytics/config"
 import { BRAND, CREATOR, SITE } from "@/lib/site"
 
 /** Smaller features, under the tabs. */
@@ -253,6 +254,15 @@ export default function Landing() {
             <span>Not affiliated with Discord, Twitch or YouTube.</span>
           </div>
         </div>
+        {ANALYTICS_ENABLED && (
+          <p className="mx-auto w-full max-w-6xl px-4 pb-8 text-sm text-pretty text-muted-foreground md:px-8">
+            We count page visits and how features get used, to make {SITE.name} better. No cookies, no personal details,
+            and we skip browsers that ask not to be tracked.{" "}
+            <Link href="/privacy#analytics" className={`whitespace-nowrap ${FOOTER_LINK}`}>
+              What we count
+            </Link>
+          </p>
+        )}
       </footer>
     </div>
   )

@@ -10,6 +10,7 @@ import { MODE_HOME, type Mode } from "@/components/app/mode"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Spinner } from "@/components/ui/spinner"
+import { track } from "@/lib/analytics"
 
 const CHOICES: { mode: Mode; title: string; description: string }[] = [
   {
@@ -45,6 +46,7 @@ export function SignInMenu({
 
   const go = async (path: string) => {
     setPending(true)
+    track("sign_in_started", { from: "menu" })
     const result = await signIn({ redirectTo: `${window.location.origin}${path}` })
     if (result.status !== "redirect") setPending(false)
   }

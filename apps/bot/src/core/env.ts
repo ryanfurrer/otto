@@ -24,4 +24,12 @@ export const env = {
   get dashboardUrl() {
     return (process.env.DASHBOARD_URL || "http://localhost:3000").replace(/\/$/, "");
   },
+  /** PostHog's project token, for bot analytics. Analytics is off without it. */
+  get posthogProjectToken() {
+    return process.env.POSTHOG_PROJECT_TOKEN || undefined;
+  },
+  /** PostHog's ingest host. US cloud unless set. */
+  get posthogHost() {
+    return (process.env.POSTHOG_HOST || "https://us.i.posthog.com").replace(/\/$/, "");
+  },
 };

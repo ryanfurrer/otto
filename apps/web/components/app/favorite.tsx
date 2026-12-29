@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Icon } from "@/components/ui/icon"
 import { toast } from "@/components/ui/toast"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { track } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
 import { cn } from "@/lib/utils"
 
@@ -26,6 +27,7 @@ export function useFavorite(guildId: string, favorite: boolean) {
     setPending(next)
     try {
       await setFavorite({ guildId, favorite: next })
+      track("server_favorite_toggled", { on: next })
     } catch (error) {
       toast.add({ title: "Couldn't change favorites", description: errorMessage(error), type: "error" })
     } finally {

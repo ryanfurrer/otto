@@ -10,6 +10,7 @@ import { SiteHeader } from "@/components/app/site-header"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Spinner } from "@/components/ui/spinner"
+import { track } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
 
 /**
@@ -98,7 +99,9 @@ function Joining({ guildId, code }: { guildId: string; code: string | null }) {
   }, [code, completeInstall])
 
   React.useEffect(() => {
-    if (joined) router.replace(`/g/${guildId}`)
+    if (!joined) return
+    track("otto_added")
+    router.replace(`/g/${guildId}`)
   }, [joined, guildId, router])
 
   React.useEffect(() => {

@@ -41,6 +41,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "@/components/ui/toast"
+import { track } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
 import { useNewFromUrl } from "@/lib/open-from-url"
 import { useControlledOpen } from "@/lib/use-controlled-open"
@@ -61,6 +62,7 @@ export default function TrackersPage() {
   const toggle = async (tracker: Tracker, enabled: boolean) => {
     try {
       await update({ guildId, trackerId: tracker._id, enabled })
+      track("tracker_toggled", { on: enabled })
     } catch (error) {
       toast.add({ title: "Couldn't update", description: errorMessage(error), type: "error" })
     }
@@ -240,6 +242,7 @@ function NewTrackerDialog({
         ...(isPhrase ? matchChanges(form.match) : {}),
         ...(isSound && form.voiceSeat ? { voiceSeat: form.voiceSeat } : {}),
       })
+      track("tracker_created", { kind: form.kind })
       toast.add({ title: "Tracker added", description: trackerLabel(created), type: "success" })
       setOpen(false)
       router.push(`/g/${guildId}/trackers/${encodeURIComponent(created.key)}`)

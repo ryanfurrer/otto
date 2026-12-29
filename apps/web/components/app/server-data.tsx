@@ -28,6 +28,7 @@ import { FIELD_ACTION_BELOW_ON_PHONES } from "@/components/app/row-actions"
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
+import { track } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
 
 /** Matches RESTORE_DAYS in the backend. */
@@ -92,6 +93,7 @@ function RemoveOttoDialog({ guildName, disabled }: { guildName: string; disabled
     setPending(true)
     try {
       await removeOtto({ guildId, deleteData })
+      track("otto_removed", { data_deleted: deleteData })
       toast.add({
         title: `Otto left ${guildName}`,
         description: deleteData ? `Its data will be erased on ${purgeDate()}.` : undefined,
@@ -165,6 +167,7 @@ function DeleteDataDialog({ guildName, disabled }: { guildName: string; disabled
     setPending(true)
     try {
       await deleteData({ guildId })
+      track("server_data_deleted")
       toast.add({
         title: "Deleted server data",
         description: `You can restore it until ${purgeDate()}.`,
@@ -230,6 +233,7 @@ export function RestoreDataNotice() {
     setBusy(true)
     try {
       await restore({ guildId, deletionId: pending._id })
+      track("server_data_restored")
       toast.add({ title: "Restored server data", type: "success" })
       setOpen(false)
     } catch (error) {

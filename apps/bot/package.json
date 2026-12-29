@@ -12,7 +12,8 @@
     "@discordjs/voice": "^0.19.2",
     "@repo/backend": "workspace:*",
     "convex": "^1.51.2",
-    "discord.js": "^14.28.1"
+    "discord.js": "^14.28.1",
+    "posthog-node": "^6.10.1"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",

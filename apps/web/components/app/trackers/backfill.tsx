@@ -32,6 +32,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
 import { SegmentedControl } from "@/components/ui/segmented-control"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { track } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
 
 /** "Count past messages" (backfill): starting a job, following it, and saying when it's done. */
@@ -76,7 +77,11 @@ export function JobStatus({ job }: { job: Job | undefined }) {
           size="sm"
           className="h-auto p-0"
           aria-label="Cancel counting past messages"
-          onClick={() => cancel({ guildId, backfillId: job._id }).catch(() => {})}
+          onClick={() =>
+            cancel({ guildId, backfillId: job._id })
+              .then(() => track("backfill_cancelled"))
+              .catch(() => {})
+          }
         >
           Cancel
         </Button>
@@ -209,6 +214,7 @@ export function BackfillDialog({
     setPending(true)
     try {
       await start({ guildId, trackerId: tracker._id, range, ...notifyArgs(notify) })
+      track("backfill_started", { range })
       setOpen(false)
     } catch (error) {
       toast.add({ title: "Couldn't start counting", description: errorMessage(error), type: "error" })

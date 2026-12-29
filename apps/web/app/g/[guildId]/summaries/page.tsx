@@ -54,6 +54,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "@/components/ui/toast"
+import { track } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
 import { timeAgo } from "@/lib/time"
 import { useNewFromUrl } from "@/lib/open-from-url"
@@ -179,6 +180,7 @@ function ScheduleItem({ schedule }: { schedule: Schedule }) {
   const toggle = async (enabled: boolean) => {
     try {
       await setEnabled({ guildId, scheduleId: schedule._id, enabled })
+      track("summary_toggled", { on: enabled })
     } catch (error) {
       toast.add({ title: "Couldn't update", description: errorMessage(error), type: "error" })
     }
@@ -188,6 +190,7 @@ function ScheduleItem({ schedule }: { schedule: Schedule }) {
   const run = async () => {
     try {
       await runNow({ guildId, scheduleId: schedule._id })
+      track("summary_run_started")
       toast.add({
         title: "Summarizing now",
         description: `It posts in ${postsIn} in a moment, if there are at least ${minMessages}.`,
@@ -295,6 +298,10 @@ function ScheduleDialog({
         weekday: form.frequency === "weekly" ? form.weekday : undefined,
         minMessages,
       })
+      track(schedule ? "summary_edited" : "summary_created", {
+        frequency: form.frequency,
+        post_channels: form.postChannelIds.length,
+      })
       toast.add({ title: schedule ? "Saved" : "Summary added", type: "success" })
       setOpen(false)
     } catch (error) {
@@ -356,6 +363,7 @@ function RemoveSchedule({
             onClick={async () => {
               try {
                 await remove({ guildId, scheduleId: schedule._id })
+                track("summary_deleted")
                 toast.add({ title: `Removed ${name}`, type: "success" })
               } catch (error) {
                 toast.add({ title: "Couldn't remove", description: errorMessage(error), type: "error" })

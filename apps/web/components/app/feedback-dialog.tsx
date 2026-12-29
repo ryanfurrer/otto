@@ -21,6 +21,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import { SegmentedControl } from "@/components/ui/segmented-control"
+import { track } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
 
 type Kind = "idea" | "improvement" | "bug" | "other"
@@ -95,7 +96,8 @@ export function FeedbackDialog({ open, onOpenChange }: { open: boolean; onOpenCh
     if (!note.trim()) return
     setPending(true)
     try {
-      const id = await send({ kind, note, guildId: params.guildId })
+const id = await send({ kind, note, guildId: params.guildId })
+      track("feedback_sent", { kind })
       const thanks = toast.add({
         title: "Thanks for the feedback!",
         description: "It's on its way.",

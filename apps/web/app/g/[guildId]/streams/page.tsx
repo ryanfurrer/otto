@@ -55,6 +55,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
+import { track } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
 import { useNewFromUrl } from "@/lib/open-from-url"
 import { useControlledOpen } from "@/lib/use-controlled-open"
@@ -242,6 +243,7 @@ function StreamDialog({
     try {
       if (subscription) {
         await update({ guildId, subscriptionId: subscription._id, channelId, pingRoleIds, template: template || null })
+        track("live_alert_edited", { ping_roles: pingRoleIds.length })
         toast.add({ title: "Saved", type: "success" })
       } else {
         const result = await add({
@@ -251,6 +253,7 @@ function StreamDialog({
           pingRoleIds,
           template: template || undefined,
         })
+        track("live_alert_added", { platform: result.platform, ping_roles: pingRoleIds.length })
         if (result.alreadyFollowing) {
           toast.add({
             title: `Updated ${result.displayName}`,
@@ -349,6 +352,7 @@ function RemoveStream({
             onClick={async () => {
               try {
                 await remove({ guildId, subscriptionId: subscription._id })
+                track("live_alert_deleted")
                 toast.add({ title: `Removed ${name}`, type: "success" })
               } catch (error) {
                 toast.add({ title: "Couldn't remove", description: errorMessage(error), type: "error" })
