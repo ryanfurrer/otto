@@ -90,6 +90,7 @@ export function DiscordReplyPreview({
   question,
   reply,
   channelNames,
+  time,
   className,
 }: {
   asker: string
@@ -97,10 +98,11 @@ export function DiscordReplyPreview({
   reply: string
   /** The server's channel names, without "#". */
   channelNames: string[]
+  time?: string
   className?: string
 }) {
   const names = React.useMemo(() => new Set(channelNames), [channelNames])
-  const time = React.useMemo(() => new Date().toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }), [])
+  const now = React.useMemo(() => new Date().toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }), [])
   return (
     <div className={cn("flex flex-col gap-1 bg-muted/60 p-4 text-sm", className)}>
       <div className="flex min-w-0 items-center gap-1.5 ps-5 text-xs text-muted-foreground">
@@ -114,7 +116,7 @@ export function DiscordReplyPreview({
           <div className="flex items-center gap-1.5">
             <span className="font-medium">Otto</span>
             <span className="rounded-sm bg-[#5865f2] px-1 text-[10px] leading-4 font-semibold text-white">APP</span>
-            <span className="text-xs text-muted-foreground">Today at {time}</span>
+            <span className="text-xs text-muted-foreground">Today at {time ?? now}</span>
           </div>
           <div className="break-words whitespace-pre-wrap">
             {reply.trim() ? (

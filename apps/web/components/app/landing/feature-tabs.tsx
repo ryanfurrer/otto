@@ -160,6 +160,7 @@ const FEATURES: Feature[] = [
     commands: ["@Otto"],
     preview: (
       <DiscordReplyPreview
+        time="12:38 PM"
         asker="riley"
         question="where do I post clips?"
         reply="Clips go in #clips! Add a short title so people know what's in it."
