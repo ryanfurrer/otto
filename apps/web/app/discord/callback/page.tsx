@@ -43,14 +43,14 @@ function Callback() {
       return (
         <Message
           title="Your servers weren't loaded"
-          description="No problem. You can try again any time, or pick a server on Discord."
+          description="You can try again, or add Otto from Discord."
         />
       )
     }
     return <ServerList code={code} state={state.slice("servers:".length)} />
   }
   if (error || !guildId) {
-    return <Message title="Otto wasn't added" description="Nothing changed. You can try again any time." />
+    return <Message title="Otto wasn't added" description="Nothing changed. You can try again." />
   }
   return <Joining guildId={guildId} code={code} />
 }
@@ -73,7 +73,7 @@ function ServerList({ code, state }: { code: string; state: string }) {
   }, [isLoading, isAuthenticated, complete, code, state, router])
 
   if (!isLoading && !isAuthenticated) {
-    return <Message title="Signed out" description="Sign in to the dashboard, then try showing your servers again." />
+    return <Message title="Sign in to load your servers" description="Sign in, then choose Load my servers again." />
   }
   if (failure) return <Message title="Couldn't load your servers" description={failure} />
   return <Waiting title="Loading your servers…" />

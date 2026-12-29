@@ -54,7 +54,7 @@ export function LandingHeader({ signedIn, dashboard }: { signedIn: boolean; dash
       )}
 
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetTrigger render={<Button variant="ghost" size="icon" className="md:hidden" aria-label="Menu" />}>
+        <SheetTrigger render={<Button variant="ghost" size="icon" className="md:hidden" aria-label="Open menu" />}>
           <Icon icon={Menu01Icon} />
         </SheetTrigger>
         <SheetContent side="right">

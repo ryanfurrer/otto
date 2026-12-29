@@ -82,19 +82,19 @@ function useFreshMedia(results: Saved[]): MediaContext {
         if (result.rateLimitedUntil !== undefined) {
           const minutes = Math.max(1, Math.ceil((result.rateLimitedUntil - Date.now()) / 60_000))
           toast.add({
-            title: "Couldn't load it yet",
+            title: "Couldn't load the file yet",
             description: `Discord asked Otto to slow down. Try again in ${minutes === 1 ? "a minute" : `${minutes} minutes`}.`,
             type: "error",
           })
         } else if (result.failed > 0) {
           toast.add({
-            title: "Couldn't load it",
+            title: "Couldn't load the file",
             description: "Discord couldn't find the file. Open the message to see it.",
             type: "error",
           })
         }
       } catch (error) {
-        toast.add({ title: "Couldn't load it", description: errorMessage(error), type: "error" })
+        toast.add({ title: "Couldn't load the file", description: errorMessage(error), type: "error" })
       }
     },
     [refresh]
@@ -208,7 +208,7 @@ function SavedBoard() {
                 clear()
               }
             }}
-            placeholder="Search by text, author or server"
+            placeholder="Search by text, author, server or channel"
             aria-label="Search saved messages"
             enterKeyHint="search"
             maxLength={200}
@@ -267,7 +267,7 @@ function SavedBoard() {
             </EmptyMedia>
             <EmptyTitle>{guildId === ALL ? "Nothing saved yet" : "Nothing saved from this server"}</EmptyTitle>
             <EmptyDescription>
-              React 🔖 to a message in Discord and it shows up here. Take the 🔖 off to un-save it.
+              React 🔖 to a message in Discord and it shows up here.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>

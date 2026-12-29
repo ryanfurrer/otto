@@ -46,7 +46,7 @@ const MORE: { icon: React.ComponentProps<typeof Icon>["icon"]; title: string; bo
   {
     icon: DashboardSquare01Icon,
     title: "A dashboard for managers",
-    body: "Everything works from slash commands and the web. Choose who can manage Otto, and see every change in the audit log.",
+    body: "Choose who can manage Otto, and see every change in the audit log.",
   },
   {
     icon: BubbleChatQuestionIcon,
@@ -61,7 +61,7 @@ const MORE: { icon: React.ComponentProps<typeof Icon>["icon"]; title: string; bo
   {
     icon: ChatBotIcon,
     title: "Ask Otto",
-    body: "Describe what you want, like a tracker or a live alert, and Otto drafts it for you to check and save.",
+    body: "Describe what you want, like a tracker or a live alert, and Otto drafts it with AI for you to check and save.",
   },
 ]
 
@@ -147,7 +147,7 @@ export default function Landing() {
           <div className="flex flex-col gap-3">
             <h2 className="text-3xl font-semibold tracking-tight">What {SITE.name} does</h2>
             <p className="max-w-prose text-pretty text-muted-foreground">
-              Everything works from Discord and from the dashboard. Pick a feature to see it in action.
+              Most things can be set up from Discord or the dashboard.
             </p>
           </div>
           <FeatureTabs />

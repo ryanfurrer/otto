@@ -29,7 +29,7 @@ export function AddOttoButton({
   const href = inviteUrl({ guildId })
   if (!href) {
     return (
-      <Button {...props} disabled title="Set NEXT_PUBLIC_DISCORD_CLIENT_ID to enable">
+      <Button {...props} disabled title="Adding Otto isn't available on this site.">
         {children}
       </Button>
     )
