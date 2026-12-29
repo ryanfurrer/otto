@@ -19,12 +19,13 @@ export const ROLE_LABELS: Record<StaffRole, string> = {
 }
 
 /** What each role can do, in a few words, for the role picker and the People page. */
-export const ROLE_HELP: Record<GivenRole, string> = {
+export const ROLE_HELP: Record<StaffRole, string> = {
   viewer: "Sees everything in the staff area and changes nothing.",
   editor:
     "Sees everything in the staff area, changes limits, retries feedback, reviews Not useful answers and files issues.",
   admin:
     "Does what editors do, and adds and removes staff, makes setup codes and changes roles, except the owner's and their own.",
+  owner: "Does what admins do, picks AI models and the budget, and skips limits.",
 }
 
 /**

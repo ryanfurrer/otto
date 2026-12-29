@@ -63,16 +63,16 @@ export default function StaffPeoplePage() {
   return (
     <div className="flex flex-col gap-10">
       <div className="flex flex-col gap-6">
-        <div className="flex max-w-prose flex-col gap-3 text-sm text-muted-foreground">
-          <ul className="flex flex-col gap-3">
-            {ROLE_ITEMS.map((item) => (
-              <li key={item.value}>
-                <span className="font-medium text-foreground">{item.label}</span> {ROLE_HELP[item.value]}
-              </li>
-            ))}
-          </ul>
-          <p>Only the owner picks AI models and the budget, and skips limits.</p>
-        </div>
+        <dl className="grid max-w-prose grid-cols-[4rem_1fr] gap-3 text-sm text-muted-foreground">
+          {ROLE_ITEMS.map((item) => (
+            <React.Fragment key={item.value}>
+              <dt className="font-medium text-foreground">{item.label}</dt>
+              <dd>{ROLE_HELP[item.value]}</dd>
+            </React.Fragment>
+          ))}
+          <dt className="font-medium text-foreground">{ROLE_LABELS.owner}</dt>
+          <dd>{ROLE_HELP.owner}</dd>
+        </dl>
         <ItemGroup>
           {data.people.map((person) => (
             <PersonRow key={person.staffId} person={person} now={now} onCode={setCode} />
