@@ -348,7 +348,7 @@ test("taking back the first reaction still posts the normal take-back message", 
   posted.length = 0;
   await unreact(t, guildId, "first");
   await t.finishAllScheduledFunctions(vi.runAllTimers);
-  expect(posted).toEqual(["<@first> has rescinded one 🚩 Flags from <@author>."]);
+  expect(posted).toEqual(["<@first> took back one 🚩 Flags from <@author>."]);
 });
 
 test("the author taking back their own first reaction isn't a pile-on take-back", async () => {
@@ -366,7 +366,7 @@ test("the author taking back their own first reaction isn't a pile-on take-back"
   posted.length = 0;
   await unreact(t, guildId, "author");
   await t.finishAllScheduledFunctions(vi.runAllTimers);
-  expect(posted).toEqual(["<@author> has rescinded one 🚩 Flags from <@author>."]);
+  expect(posted).toEqual(["<@author> took back one 🚩 Flags from <@author>."]);
 });
 
 test("managers set the pile-on message from the dashboard, and an empty one is refused", async () => {
