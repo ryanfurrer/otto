@@ -76,7 +76,6 @@ import type * as postFailures from "../postFailures.js";
 import type * as ratings from "../ratings.js";
 import type * as reminders from "../reminders.js";
 import type * as replies from "../replies.js";
-import type * as rescindWording from "../rescindWording.js";
 import type * as saved from "../saved.js";
 import type * as serverList from "../serverList.js";
 import type * as soundboard from "../soundboard.js";
@@ -163,7 +162,6 @@ declare const fullApi: ApiFromModules<{
   ratings: typeof ratings;
   reminders: typeof reminders;
   replies: typeof replies;
-  rescindWording: typeof rescindWording;
   saved: typeof saved;
   serverList: typeof serverList;
   soundboard: typeof soundboard;
