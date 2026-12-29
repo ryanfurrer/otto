@@ -30,6 +30,7 @@ import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
 import { errorMessage } from "@/lib/errors"
+import { nameMentions } from "@/lib/mentions"
 import { cn } from "@/lib/utils"
 
 type Conversation = NonNullable<FunctionReturnType<typeof api.agent.get>>
@@ -139,7 +140,7 @@ export function DraftCard({
   onSaved: (saved: Saved) => void
   onChangeSomething: () => void
 }) {
-  const { guildId, channelName } = useGuild()
+  const { guildId, channelName, roleName } = useGuild()
   const liveAlertDefault = useLiveAlertDefault()
   const createTracker = useMutation(api.trackers.create)
   const addStream = useAction(api.streams.add)
@@ -209,7 +210,11 @@ export function DraftCard({
       await markSaved({ guildId, conversationId }).catch(() => {})
       onSaved(saved)
     } catch (error) {
-      toast.add({ title: "Couldn't save", description: errorMessage(error), type: "error" })
+      toast.add({
+        title: "Couldn't save",
+        description: nameMentions(errorMessage(error), { channelName, roleName }),
+        type: "error",
+      })
     } finally {
       setPending(false)
     }

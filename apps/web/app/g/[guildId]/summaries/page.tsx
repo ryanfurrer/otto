@@ -56,6 +56,7 @@ import { Switch } from "@/components/ui/switch"
 import { toast } from "@/components/ui/toast"
 import { track } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
+import { nameMentions } from "@/lib/mentions"
 import { timeAgo } from "@/lib/time"
 import { useNewFromUrl } from "@/lib/open-from-url"
 import { useControlledOpen } from "@/lib/use-controlled-open"
@@ -147,12 +148,13 @@ export default function SummariesPage() {
 }
 
 function LastRun({ run }: { run: NonNullable<Schedule["lastRun"]> }) {
+  const names = useGuild()
   if (run.status === "failed") {
     return (
       <p className="flex items-start gap-1.5 text-sm text-warning">
         <Icon icon={Alert02Icon} className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         <span>
-          Failed {timeAgo(run.at)}: {run.error}
+          Failed {timeAgo(run.at)}: {nameMentions(run.error, names)}
         </span>
       </p>
     )
@@ -254,7 +256,7 @@ function ScheduleDialog({
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }) {
-  const { guildId, channelName } = useGuild()
+  const { guildId, channelName, roleName } = useGuild()
   const save = useAction(api.autoSummaries.save)
   const [open, setOpen] = useControlledOpen(control)
   const [pending, setPending] = React.useState(false)
@@ -305,7 +307,11 @@ function ScheduleDialog({
       toast.add({ title: schedule ? "Saved" : "Summary added", type: "success" })
       setOpen(false)
     } catch (error) {
-      toast.add({ title: "Couldn't save", description: errorMessage(error), type: "error" })
+      toast.add({
+        title: "Couldn't save",
+        description: nameMentions(errorMessage(error), { channelName, roleName }),
+        type: "error",
+      })
     } finally {
       setPending(false)
     }
