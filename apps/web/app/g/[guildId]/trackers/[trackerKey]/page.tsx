@@ -17,14 +17,14 @@ import { Icon } from "@/components/ui/icon"
 import { AiMagicIcon, Alert02Icon, Delete02Icon, TallyFiveIcon } from "@hugeicons/core-free-icons"
 
 import { CopyLeaderboardLink } from "@/components/app/copy-leaderboard-link"
-import { SECTION_SCROLL_MARGIN, SectionNavLayout } from "@/components/app/section-nav"
+import { PageTabs, type PageTab } from "@/components/app/page-tabs"
+import { SECTION_SCROLL_MARGIN } from "@/components/app/section-scroll-margin"
 import { FIELD_ACTION_BELOW_ON_PHONES } from "@/components/app/row-actions"
 import { EmojiField, EmojiGlyph, EmojiListField } from "@/components/app/emoji"
 import { BackLink, TEXT_LINK } from "@/components/app/links"
-import { DangerZone } from "@/components/app/danger-zone"
 import { useGuild } from "@/components/app/guild-context"
 import { countedText, EmojiBreakdown, reactionsText, trackerLabel } from "@/components/app/leaderboard-view"
-import { RolePicker, SoundPicker, VoiceSeatPicker, type SoundOption } from "@/components/app/pickers"
+import { SoundPicker, VoiceSeatPicker, type SoundOption } from "@/components/app/pickers"
 import { PostProblemHint, usePostProblemText } from "@/components/app/post-problems"
 import { BackfillDialog, JobStatus, type Tracker } from "@/components/app/trackers/backfill"
 import {
@@ -63,7 +63,6 @@ import { track } from "@/lib/analytics"
 import { shownEmojiTotals } from "@/lib/emoji-totals"
 import { errorMessage } from "@/lib/errors"
 import { useDraft } from "@/lib/use-draft"
-import { useScrollToHash } from "@/lib/use-scroll-to-hash"
 import { SaveFooter } from "@/components/app/save-footer"
 import { cn } from "@/lib/utils"
 
@@ -125,7 +124,7 @@ function WriteWithAI({
   )
 }
 
-/** One tracker's settings, a card per topic. Each card saves on its own. */
+/** One tracker's settings, in tabs, with a card per topic. Each card saves on its own. */
 export default function TrackerPage() {
   const { guildId } = useGuild()
   const { trackerKey } = useParams<{ trackerKey: string }>()
@@ -141,14 +140,13 @@ export default function TrackerPage() {
   if (tracker && tracker._id !== lastId) setLastId(tracker._id)
   const renamedTo = tracker && tracker.key !== decodeURIComponent(trackerKey) ? tracker.key : null
   React.useEffect(() => {
-    if (renamedTo) router.replace(`${base}/${encodeURIComponent(renamedTo)}`, { scroll: false })
+    if (renamedTo)
+      router.replace(`${base}/${encodeURIComponent(renamedTo)}${window.location.search}`, { scroll: false })
   }, [renamedTo, base, router])
-  // Leaderboards links to #top-reactors.
-  useScrollToHash(trackers !== undefined)
 
   if (trackers === undefined) {
     return (
-      <div className="flex max-w-4xl flex-col gap-6">
+      <div className="flex max-w-3xl flex-col gap-6">
         <Skeleton className="h-16" />
         <Skeleton className="h-64" />
       </div>
@@ -178,44 +176,49 @@ export default function TrackerPage() {
   // Announcements and past messages are about messages, which soundboard plays aren't.
   const announces = isReaction || tracker.kind === "emojiUse"
   const isSound = tracker.kind === "soundboard"
-  const sections = [
-    { id: "basics", label: "Basics" },
-    ...(isSound
-      ? [
-          { id: "sounds", label: "Sounds" },
-          { id: "voice", label: "Voice" },
-        ]
-      : []),
-    ...(isReaction ? [{ id: "access", label: "Who can react" }] : []),
-    { id: "channels", label: "Channels" },
-    ...(announces ? [{ id: "announcements", label: "Announcements" }] : []),
-    ...(announces ? [{ id: "top-reactors", label: "Top reactors" }] : []),
-    ...(isSound ? [] : [{ id: "past-messages", label: "Past messages" }]),
-    { id: "danger", label: "Danger zone" },
-  ]
   const job = jobs?.find((j) => j.trackerId === tracker._id)
   const running = jobs?.some((j) => j.status === "running") ?? false
 
+  const tabs: PageTab[] = [
+    {
+      value: "general",
+      label: "General",
+      content: (
+        <>
+          <BasicsCard tracker={tracker} />
+          {announces && <TopReactorsCard tracker={tracker} />}
+        </>
+      ),
+    },
+    {
+      value: "counts",
+      label: "What counts",
+      content: (
+        <>
+          {isSound && <SoundsCard tracker={tracker} />}
+          {isSound && <VoiceCard tracker={tracker} />}
+          {isReaction && <AccessCard tracker={tracker} />}
+          <ChannelsCard tracker={tracker} />
+          {!isSound && <PastMessagesCard tracker={tracker} running={running} job={job} />}
+        </>
+      ),
+    },
+    ...(announces
+      ? [{ value: "announcements", label: "Announcements", content: <AnnounceCard tracker={tracker} /> }]
+      : []),
+    { value: "danger", label: "Danger zone", content: <DeleteTracker tracker={tracker} /> },
+  ]
+
   return (
-    <div className="flex max-w-4xl flex-col gap-6">
+    <div className="flex max-w-3xl flex-col gap-10">
       <title>{`${trackerLabel(tracker)} tracker`}</title>
-      <TrackerHeader tracker={tracker} running={running} />
-      <SectionNavLayout sections={sections}>
-        <BasicsCard tracker={tracker} />
-        {isSound && <SoundsCard tracker={tracker} />}
-        {isSound && <VoiceCard tracker={tracker} />}
-        {isReaction && <AccessCard tracker={tracker} />}
-        <ChannelsCard tracker={tracker} />
-        {announces && <AnnounceCard tracker={tracker} />}
-        {announces && <TopReactorsCard tracker={tracker} />}
-        {!isSound && <PastMessagesCard tracker={tracker} running={running} job={job} />}
-        <DangerCard tracker={tracker} />
-      </SectionNavLayout>
+      <TrackerHeader tracker={tracker} />
+      <PageTabs key={tracker._id} aria-label="Tracker settings" tabs={tabs} />
     </div>
   )
 }
 
-function TrackerHeader({ tracker, running }: { tracker: Tracker; running: boolean }) {
+function TrackerHeader({ tracker }: { tracker: Tracker }) {
   const { guildId } = useGuild()
   const update = useMutation(api.trackers.update)
   const summary = useQuery(api.trackers.summary, { guildId, trackerId: tracker._id })
@@ -278,7 +281,6 @@ function TrackerHeader({ tracker, running }: { tracker: Tracker; running: boolea
               label="Copy leaderboard link"
             />
           )}
-          {tracker.kind !== "soundboard" && <BackfillDialog tracker={tracker} running={running} variant="button" />}
           <label className="flex items-center gap-2 border px-3 py-1.5 text-sm">
             <Switch checked={tracker.enabled} onCheckedChange={(enabled) => void toggle(enabled)} />
             Counting
@@ -363,9 +365,7 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
       >
         <CardHeader>
           <CardTitle>Basics</CardTitle>
-          <CardDescription>
-            Its name is also its slash command: renaming {trackerLabel(tracker)} changes /{tracker.key} too.
-          </CardDescription>
+          <CardDescription>Renaming it also changes its command, /{tracker.key}.</CardDescription>
         </CardHeader>
         <CardContent>
           <FieldGroup>
@@ -421,7 +421,7 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
                         : "Thank someone for helping out."
                 }
               />
-              <FieldDescription>What it&apos;s for. Shown on its leaderboard in the dashboard and in Discord.</FieldDescription>
+              <FieldDescription>Shown on its leaderboard.</FieldDescription>
             </Field>
             {!oneEmoji && (
               <Field>
@@ -434,8 +434,8 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
                 />
                 <FieldDescription>
                   {isUse
-                    ? "A message that uses any of these gives its sender a point, once per message, however many it uses. The first is shown next to its name."
-                    : "Reacting with any of these counts. Someone who uses two of them on the same message still counts once. The first is shown next to its name."}
+                    ? "Using any of these counts, once per message. The first is shown next to its name."
+                    : "Any of these counts, once per person on each message. The first is shown next to its name."}
                 </FieldDescription>
               </Field>
             )}
@@ -444,7 +444,7 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
                 <FieldContent>
                   <FieldLabel htmlFor="tracker-count-reactions">Count reactions too</FieldLabel>
                   <FieldDescription>
-                    Reacting to someone else&apos;s message with one of these gives the reactor a point, once per message.
+                    Reacting to someone else&apos;s message earns a point too, once per message.
                   </FieldDescription>
                 </FieldContent>
                 <Switch
@@ -510,7 +510,7 @@ function SoundsCard({ tracker }: { tracker: Tracker }) {
       >
         <CardHeader>
           <CardTitle>Sounds</CardTitle>
-          <CardDescription>Which soundboard sounds count. Every play counts for whoever played it.</CardDescription>
+          <CardDescription>Each play counts for whoever played it.</CardDescription>
         </CardHeader>
         <CardContent>
           <FieldGroup>
@@ -523,12 +523,11 @@ function SoundsCard({ tracker }: { tracker: Tracker }) {
                   {
                     value: "all",
                     label: "Every sound",
-                    description: "Your server's sounds, Discord's own, and sounds people bring from other servers.",
+                    description: "Your server's, Discord's own, and ones from other servers.",
                   },
                   {
                     value: "only",
                     label: "Only these",
-                    description: "Only the sounds you pick.",
                     reveal: (
                       <>
                         <SoundPicker
@@ -567,8 +566,7 @@ function VoiceCard({ tracker }: { tracker: Tracker }) {
   const seat = draft.seat
   // A picked channel this tracker's Channels setting leaves out: Otto would sit there and count nothing.
   const picked = seat && seat !== "busiest" ? resources?.allChannels.find((c) => c.id === seat.channelId) : undefined
-  const leftOut =
-    picked && !countsInChannel(tracker, picked.parentId ? [picked.id, picked.parentId] : [picked.id])
+  const leftOut = picked && !countsInChannel(tracker, picked.parentId ? [picked.id, picked.parentId] : [picked.id])
 
   return (
     <Card variant="plain" id="voice" className={SECTION_SCROLL_MARGIN}>
@@ -581,38 +579,24 @@ function VoiceCard({ tracker }: { tracker: Tracker }) {
       >
         <CardHeader>
           <CardTitle>Voice</CardTitle>
-          <CardDescription>
-            Where Otto sits to hear sounds. Discord only tells Otto about sounds played in the voice channel it&apos;s
-            in.
-          </CardDescription>
+          <CardDescription>Otto only hears sounds in the voice channel it&apos;s in.</CardDescription>
         </CardHeader>
         <CardContent>
           <FieldGroup>
             <Field>
               <FieldLabel htmlFor="tracker-voice">Where Otto sits</FieldLabel>
-              <VoiceSeatPicker
-                id="tracker-voice"
-                value={seat}
-                onChange={(next) => setDraft({ seat: next })}
-              />
-              {leftOut ? (
+              <VoiceSeatPicker id="tracker-voice" value={seat} onChange={(next) => setDraft({ seat: next })} />
+              {leftOut && (
                 <p className="text-sm text-pretty text-warning">
                   This tracker&apos;s Channels setting leaves out {channelName(picked.id)}, so sounds played there
                   won&apos;t count.
                 </p>
-              ) : (
-                <FieldDescription>
-                  {seat === "busiest"
-                    ? "Otto joins the busiest voice channel this tracker counts in."
-                    : "Otto joins this voice channel."}
-                </FieldDescription>
               )}
+              <FieldDescription>
+                Otto joins muted and deafened while people are there. Sounds it misses can&apos;t be counted later. It
+                needs View Channel and Connect.
+              </FieldDescription>
             </Field>
-            <FieldDescription>
-              Otto joins muted and deafened while people are there and leaves when everyone has. Sounds played in other
-              voice channels, or while Otto is offline, aren&apos;t counted, and Discord keeps no history. Otto needs
-              View Channel and Connect.
-            </FieldDescription>
           </FieldGroup>
         </CardContent>
         <SaveFooter dirty={dirty} pending={pending} onReset={reset} disabled={!seat} />
@@ -665,8 +649,7 @@ function AccessCard({ tracker }: { tracker: Tracker }) {
               <FieldContent>
                 <FieldLabel htmlFor="tracker-pile-ons">Count pile-ons against the reactor</FieldLabel>
                 <FieldDescription>
-                  The first reaction on a message counts for its author. Each later one gives its point to the person who
-                  reacted, not the author.
+                  Only the first reaction on a message counts for its author. Each later one counts for whoever reacted.
                 </FieldDescription>
               </FieldContent>
               <Switch
@@ -699,9 +682,8 @@ function ChannelsCard({ tracker }: { tracker: Tracker }) {
         <CardHeader>
           <CardTitle>Channels</CardTitle>
           <CardDescription>
-            {tracker.kind === "soundboard"
-              ? "Which voice channels it counts sounds in."
-              : "Where it counts."}
+            {tracker.kind === "soundboard" ? "Which voice channels it counts in." : "Where it counts."} Past counts stay
+            if you change this.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
@@ -773,8 +755,8 @@ function AnnounceCard({ tracker }: { tracker: Tracker }) {
           <CardTitle>Announcements</CardTitle>
           <CardDescription>
             {tracker.kind === "emojiUse"
-              ? "Post in a channel every time someone uses it."
-              : "Post in a channel every time a reaction counts, and when someone takes theirs back."}
+              ? "Posts every time someone uses it."
+              : "Posts when a reaction counts or is taken back."}
           </CardDescription>
           <CardAction>
             <Switch
@@ -839,7 +821,8 @@ function TopReactorsCard({ tracker }: { tracker: Tracker }) {
       <CardHeader>
         <CardTitle>Show top reactors</CardTitle>
         <CardDescription>
-          Add a Top reactors tab to its leaderboard. It ranks who reacts with {reactionsText(tracker)} the most.
+          Adds a leaderboard tab ranking who gives the most {reactionsText(tracker)}. Anyone who can see the leaderboard
+          sees it.
         </CardDescription>
         <CardAction>
           <Switch
@@ -849,13 +832,9 @@ function TopReactorsCard({ tracker }: { tracker: Tracker }) {
           />
         </CardAction>
       </CardHeader>
-      <CardContent className="flex flex-col gap-3 text-sm text-pretty text-muted-foreground">
-        <p className={tracker.showTopReactors ? "trim-t" : "trim-y"}>
-          Everyone who can see the leaderboard sees it, here, on the Server Hub and with /{tracker.key} in Discord.
-          Members who hide themselves from leaderboards stay hidden. Turning it on counts past reactions too.
-        </p>
-        {tracker.showTopReactors && (
-          <p className="trim-b">
+      {tracker.showTopReactors && (
+        <CardContent className="text-sm text-pretty text-muted-foreground">
+          <p>
             {tracker.topReactorsCatchingUp ? (
               <span className="inline-flex items-center gap-2">
                 <Spinner />
@@ -871,8 +850,8 @@ function TopReactorsCard({ tracker }: { tracker: Tracker }) {
               </>
             )}
           </p>
-        )}
-      </CardContent>
+        </CardContent>
+      )}
     </Card>
   )
 }
@@ -891,7 +870,7 @@ function PastMessagesCard({
       <CardHeader>
         <CardTitle>Past messages</CardTitle>
         <CardDescription>
-          Count {countedText(tracker)} from before Otto was watching. It never posts announcements.
+          Count {countedText(tracker)} from before Otto was watching, without announcing them.
         </CardDescription>
       </CardHeader>
       {job && (
@@ -907,58 +886,55 @@ function PastMessagesCard({
   )
 }
 
-function DangerCard({ tracker }: { tracker: Tracker }) {
+function DeleteTracker({ tracker }: { tracker: Tracker }) {
   const { guildId } = useGuild()
   const router = useRouter()
   const remove = useMutation(api.trackers.remove)
   return (
-    <DangerZone id="danger" className={SECTION_SCROLL_MARGIN} description="Delete this tracker and its counts.">
-      <Field orientation="horizontal" className={FIELD_ACTION_BELOW_ON_PHONES}>
-        <FieldContent>
-          <FieldLabel>Delete this tracker</FieldLabel>
-          <FieldDescription>
-            Deletes the tracker, its /{tracker.key} command and all its counts. To pause it and keep its counts, turn
-            off Counting at the top.
-          </FieldDescription>
-        </FieldContent>
-        <AlertDialog>
-          <AlertDialogTrigger
-            render={
-              <Button variant="destructive">
-                <Icon icon={Delete02Icon} data-icon="inline-start" />
-                Delete
-              </Button>
-            }
-          />
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Delete {trackerLabel(tracker)}?</AlertDialogTitle>
-              <AlertDialogDescription>
-                This deletes the tracker, its /{tracker.key} command and every count on its leaderboards. It can&apos;t
-                be undone. Announcements it already posted stay in Discord.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                variant="destructive"
-                onClick={async () => {
-                  try {
-                    await remove({ guildId, trackerId: tracker._id })
-                    track("tracker_deleted")
-                    toast.add({ title: `Deleted ${trackerLabel(tracker)}`, type: "success" })
-                    router.push(`/g/${guildId}/trackers`)
-                  } catch (error) {
-                    toast.add({ title: "Couldn't delete", description: errorMessage(error), type: "error" })
-                  }
-                }}
-              >
-                Delete
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      </Field>
-    </DangerZone>
+    <Field orientation="horizontal" className={FIELD_ACTION_BELOW_ON_PHONES}>
+      <FieldContent>
+        <FieldLabel>Delete this tracker</FieldLabel>
+        <FieldDescription>
+          Its /{tracker.key} command and all its counts go too. To pause it instead, turn off Counting at the top.
+        </FieldDescription>
+      </FieldContent>
+      <AlertDialog>
+        <AlertDialogTrigger
+          render={
+            <Button variant="destructive">
+              <Icon icon={Delete02Icon} data-icon="inline-start" />
+              Delete
+            </Button>
+          }
+        />
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {trackerLabel(tracker)}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This deletes the tracker, its /{tracker.key} command and every count on its leaderboards. It can&apos;t be
+              undone. Announcements it already posted stay in Discord.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={async () => {
+                try {
+                  await remove({ guildId, trackerId: tracker._id })
+                  track("tracker_deleted")
+                  toast.add({ title: `Deleted ${trackerLabel(tracker)}`, type: "success" })
+                  router.push(`/g/${guildId}/trackers`)
+                } catch (error) {
+                  toast.add({ title: "Couldn't delete", description: errorMessage(error), type: "error" })
+                }
+              }}
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </Field>
   )
 }

@@ -17,7 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { TEXT_LINK } from "@/components/app/links"
-import { ScrollRow } from "@/components/app/scroll-row"
+import { LineTabsRow } from "@/components/app/line-tabs"
 import { shownEmojiTotals } from "@/lib/emoji-totals"
 import { PERIODS, shiftBucket, type Period } from "@/lib/periods"
 
@@ -164,8 +164,7 @@ function LeaderboardViewInner({
   const emojiTotals = shownEmojiTotals(emojis.length, board?.emojiTotals)
   // One person reacting with two of the emoji counts once in the total.
   const overlaps =
-    breakdown &&
-    board?.entries.some((e) => (e.emojis ?? []).reduce((sum, x) => sum + x.count, 0) > e.count)
+    breakdown && board?.entries.some((e) => (e.emojis ?? []).reduce((sum, x) => sum + x.count, 0) > e.count)
 
   if (!tracker) {
     return (
@@ -174,8 +173,8 @@ function LeaderboardViewInner({
           <EmptyMedia variant="icon">
             <Icon icon={RankingIcon} />
           </EmptyMedia>
-          <EmptyTitle>No trackers yet</EmptyTitle>
-          <EmptyDescription>Once a tracker exists, its leaderboard shows up here.</EmptyDescription>
+          <EmptyTitle>No leaderboards yet</EmptyTitle>
+          <EmptyDescription>Each tracker that&apos;s on gets a leaderboard here.</EmptyDescription>
         </EmptyHeader>
       </Empty>
     )
@@ -266,7 +265,7 @@ function LeaderboardViewInner({
           ) : view === "sounds" ? (
             <TopSounds sounds={board.sounds ?? []} />
           ) : board.entries.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">Nobody yet for this period.</p>
+            <p className="py-6 text-center text-sm text-muted-foreground">Nobody yet in this period.</p>
           ) : (
             <Table>
               <TableHeader>
@@ -274,7 +273,11 @@ function LeaderboardViewInner({
                   <TableHead className="w-12">#</TableHead>
                   <TableHead>Member</TableHead>
                   <TableHead className="text-end">
-                    {breakdown || board.tracker.kind === "soundboard" ? "Total" : view === "reactors" ? "Reactions" : "Count"}
+                    {breakdown || board.tracker.kind === "soundboard"
+                      ? "Total"
+                      : view === "reactors"
+                        ? "Reactions"
+                        : "Count"}
                   </TableHead>
                 </TableRow>
               </TableHeader>
@@ -298,9 +301,7 @@ function LeaderboardViewInner({
                               <span className="hidden truncate text-muted-foreground sm:inline">@{entry.username}</span>
                             )}
                           </div>
-                          {breakdown && entry.emojis && (
-                            <EmojiBreakdown emojis={emojis} counts={entry.emojis} />
-                          )}
+                          {breakdown && entry.emojis && <EmojiBreakdown emojis={emojis} counts={entry.emojis} />}
                           {"sounds" in entry && <SoundBreakdown sounds={entry.sounds} />}
                         </div>
                       </div>
@@ -329,7 +330,7 @@ function LeaderboardViewInner({
         <p className="max-w-prose text-sm text-pretty text-muted-foreground">
           {trackerLabel(tracker)} doesn&apos;t show top reactors.{" "}
           <Link href={settingsHref(tracker.key)} className={TEXT_LINK}>
-            Turn it on in its settings
+            Turn them on in its settings
           </Link>
           .
         </p>
@@ -339,7 +340,13 @@ function LeaderboardViewInner({
 }
 
 /** How many times each of a tracker's emoji was used, in the tracker's order. Unused ones are left out. */
-export function EmojiBreakdown({ emojis, counts }: { emojis: TrackerEmoji[]; counts: { emoji: string; count: number }[] }) {
+export function EmojiBreakdown({
+  emojis,
+  counts,
+}: {
+  emojis: TrackerEmoji[]
+  counts: { emoji: string; count: number }[]
+}) {
   const byEmoji = new Map(counts.map((c) => [c.emoji, c.count]))
   const used = emojis.filter((e) => (byEmoji.get(e.emoji) ?? 0) > 0)
   if (used.length === 0) return null
@@ -394,7 +401,7 @@ function TopSounds({
   }[]
 }) {
   if (sounds.length === 0) {
-    return <p className="py-6 text-center text-sm text-muted-foreground">No sounds played yet for this period.</p>
+    return <p className="py-6 text-center text-sm text-muted-foreground">No sounds played yet in this period.</p>
   }
   return (
     <Table>
@@ -418,7 +425,10 @@ function TopSounds({
                   <span className="truncate">{sound.name}</span>
                 </span>
                 {sound.players.length > 0 && (
-                  <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground" aria-label="Played most by">
+                  <ul
+                    className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground"
+                    aria-label="Played most by"
+                  >
                     {sound.players.map((p) => (
                       <li key={p.userId} className="flex items-center gap-1.5 tabular-nums">
                         <UserAvatar name={p.displayName} avatarUrl={p.avatarUrl} className="size-4" />
@@ -450,16 +460,19 @@ function TrackerTabs({
 }) {
   return (
     <Tabs value={value} onValueChange={(v) => onChange(v as string)} className="border-b">
-      <ScrollRow activeKey={value} className="pb-[5px]">
-        <TabsList variant="line" aria-label="Tracker" className="gap-4 px-0">
-          {trackers.map((t) => (
-            <TabsTrigger key={t.key} value={t.key} className="flex-none border-x-0 px-0">
+      <LineTabsRow
+        aria-label="Tracker"
+        value={value}
+        tabs={trackers.map((t) => ({
+          value: t.key,
+          label: (
+            <>
               <EmojiGlyph display={t.emojiDisplay} imageUrl={t.emojiImageUrl} className="size-4" />
               {t.name}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </ScrollRow>
+            </>
+          ),
+        }))}
+      />
     </Tabs>
   )
 }

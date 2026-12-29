@@ -23,7 +23,6 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { DangerZone as FoldedDangerZone } from "@/components/app/danger-zone"
 import { FIELD_ACTION_BELOW_ON_PHONES } from "@/components/app/row-actions"
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Spinner } from "@/components/ui/spinner"
@@ -38,22 +37,18 @@ const ERASED_AFTER_LEAVING_DAYS = 30
 const DATA_ITEMS = ["trackers", "counts", "live alerts", "saved replies", "scheduled summaries"]
 const ADMIN_ONLY = "Only the server owner and members with Administrator or Manage Server can do this."
 
-/** Settings' last section: remove Otto, delete data. */
-export function DangerZone({ guildName, id, className }: { guildName: string; id?: string; className?: string }) {
+/** What's in Settings' Danger zone tab: remove Otto, delete data. */
+export function ServerDangerZone({ guildName }: { guildName: string }) {
   const { isAdmin } = useGuild()
   return (
-    <FoldedDangerZone
-      id={id}
-      className={className}
-      description={isAdmin ? "Remove Otto from the server, or delete its data." : ADMIN_ONLY}
-    >
+    <>
+      {!isAdmin && <p className="text-sm text-pretty text-muted-foreground">{ADMIN_ONLY}</p>}
       <FieldGroup>
         <Field orientation="horizontal" className={FIELD_ACTION_BELOW_ON_PHONES}>
           <FieldContent>
             <FieldLabel>Remove Otto</FieldLabel>
             <FieldDescription>
-              Otto leaves {guildName}. Its data is kept for {ERASED_AFTER_LEAVING_DAYS} days. Add Otto back in that time
-              and it picks up where you left off, or delete the data now.
+              Otto leaves {guildName}. Its data is kept for {ERASED_AFTER_LEAVING_DAYS} days, in case you add it back.
             </FieldDescription>
           </FieldContent>
           <RemoveOttoDialog guildName={guildName} disabled={!isAdmin} />
@@ -68,7 +63,7 @@ export function DangerZone({ guildName, id, className }: { guildName: string; id
           <DeleteDataDialog guildName={guildName} disabled={!isAdmin} />
         </Field>
       </FieldGroup>
-    </FoldedDangerZone>
+    </>
   )
 }
 
