@@ -83,7 +83,7 @@ export function checkAnnounceTemplate(template: string): { ok: true; template: s
   const trimmed = template.trim();
   if (!trimmed) return { ok: false, error: "The announcement message can't be empty." };
   if (trimmed.length > ANNOUNCE_TEMPLATE_MAX) {
-    return { ok: false, error: `Keep the announcement message under ${ANNOUNCE_TEMPLATE_MAX} characters.` };
+    return { ok: false, error: `Keep the announcement message to ${ANNOUNCE_TEMPLATE_MAX} characters or fewer.` };
   }
   return { ok: true, template: trimmed };
 }

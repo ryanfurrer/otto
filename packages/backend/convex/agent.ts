@@ -59,7 +59,7 @@ export type PublicConversation = ReturnType<typeof publicConversation>;
 function cleanText(text: string) {
   const clean = text.replace(/\s+/g, " ").trim();
   if (!clean) fail("INVALID", "Tell Otto what you'd like to set up.");
-  if (clean.length > MAX_TEXT) fail("INVALID", `Keep it under ${MAX_TEXT} characters.`);
+  if (clean.length > MAX_TEXT) fail("INVALID", `Keep it to ${MAX_TEXT} characters or fewer.`);
   return clean;
 }
 

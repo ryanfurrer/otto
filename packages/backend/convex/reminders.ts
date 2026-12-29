@@ -119,7 +119,7 @@ export const create = botMutation({
     }
     const what = (args.what ?? parsed.what).trim().replace(/\s+/g, " ");
     if (what.length > REMINDER_LIMITS.whatMax) {
-      fail("INVALID", `Keep reminders under ${REMINDER_LIMITS.whatMax} characters.`);
+      fail("INVALID", `Keep reminders to ${REMINDER_LIMITS.whatMax} characters or fewer.`);
     }
     if (parsed.dueAt < now + REMINDER_MIN_MS - 5000 || parsed.dueAt > now + REMINDER_MAX_MS) {
       fail("INVALID", describeLimits());
