@@ -114,7 +114,7 @@ export function ImageLightbox({
                     if (event.target === event.currentTarget) onOpenChange(false)
                   }}
                 >
-                  <Slide key={`${current}-${item.src}`} item={item} active={open} />
+                  <Slide key={`${current}-${item.src}`} item={item} active={open} hasDiscordLink={!!discordUrl} />
                 </div>
                 {many && (
                   <>
@@ -261,7 +261,7 @@ function StepButton({
  * small one scales up too. A video plays when you reach it and stops when you
  * step away or close.
  */
-function Slide({ item, active }: { item: LightboxMedia; active: boolean }) {
+function Slide({ item, active, hasDiscordLink }: { item: LightboxMedia; active: boolean; hasDiscordLink: boolean }) {
   const [broken, setBroken] = React.useState(false)
   // Its own size, read once it loads, when the message didn't say.
   const [natural, setNatural] = React.useState<{ width: number; height: number } | null>(null)
@@ -291,8 +291,8 @@ function Slide({ item, active }: { item: LightboxMedia; active: boolean }) {
       <div className="flex max-w-xs flex-col items-center gap-3 text-center text-muted-foreground">
         <Icon icon={ImageNotFound01Icon} className="size-8" />
         <p className="trim-y text-pretty">
-          This {item.kind === "video" ? "video" : "image"} didn&apos;t load. Its link may have expired. Open the
-          message in Discord to see it.
+          This {item.kind === "video" ? "video" : "image"} didn&apos;t load. Its link may have expired.
+          {hasDiscordLink && " Open the message in Discord to see it."}
         </p>
       </div>
     )

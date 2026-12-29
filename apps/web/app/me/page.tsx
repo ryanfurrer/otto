@@ -7,7 +7,7 @@ import { api } from "@repo/backend/convex/_generated/api"
 import type { FunctionReturnType } from "convex/server"
 import { Icon } from "@/components/ui/icon"
 import { TEXT_LINK } from "@/components/app/links"
-import { ArrowRight01Icon, LockIcon, ServerStack01Icon, ViewOffSlashIcon } from "@hugeicons/core-free-icons"
+import { ArrowRight01Icon, ServerStack01Icon, ViewOffSlashIcon } from "@hugeicons/core-free-icons"
 
 import { EmojiGlyph } from "@/components/app/emoji"
 import { FavoriteButton } from "@/components/app/favorite"
@@ -20,6 +20,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { errorMessage } from "@/lib/errors"
 import type { Period } from "@/lib/periods"
 import { cn } from "@/lib/utils"
 
@@ -41,9 +42,10 @@ export default function MemberHome() {
   // Ask Discord which servers you're in now, once; the list above updates when it lands.
   const refresh = useAction(api.access.myGuilds)
   const [refreshing, setRefreshing] = React.useState(true)
+  const [refreshError, setRefreshError] = React.useState<string | null>(null)
   React.useEffect(() => {
     refresh({})
-      .catch(() => {})
+      .catch((e) => setRefreshError(errorMessage(e)))
       .finally(() => setRefreshing(false))
   }, [refresh])
 
@@ -82,23 +84,30 @@ export default function MemberHome() {
           <Skeleton className="h-40" />
         </div>
       ) : !home || home.servers.length === 0 ? (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <Icon icon={ServerStack01Icon} />
-            </EmptyMedia>
-            <EmptyTitle>No servers with Otto yet</EmptyTitle>
-            <EmptyDescription>
-              Otto isn&apos;t in any of your servers. Add it to a server you manage, or ask a server&apos;s admins to
-              add it.
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button variant="outline" render={<Link href="/servers#add-otto" />}>
-              Add Otto to a server
-            </Button>
-          </EmptyContent>
-        </Empty>
+        refreshError ? (
+          <Alert variant="destructive">
+            <AlertTitle>Couldn&apos;t check your servers</AlertTitle>
+            <AlertDescription>{refreshError}</AlertDescription>
+          </Alert>
+        ) : (
+          <Empty className="border">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <Icon icon={ServerStack01Icon} />
+              </EmptyMedia>
+              <EmptyTitle>No servers with Otto yet</EmptyTitle>
+              <EmptyDescription>
+                Otto isn&apos;t in any of your servers. Add it to a server you manage, or ask a server&apos;s admins to
+                add it.
+              </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button variant="outline" render={<Link href="/servers#add-otto" />}>
+                Add Otto to a server
+              </Button>
+            </EmptyContent>
+          </Empty>
+        )
       ) : (
         home.servers.map((server) => <ServerCard key={server.guildId} server={server} />)
       )}
@@ -114,7 +123,7 @@ function ServerCard({ server }: { server: Server }) {
         <CardTitle className="flex min-w-0 items-center gap-2">
           <GuildAvatar name={server.name} iconUrl={server.iconUrl} className="size-7" />
           <span className="truncate">{server.name}</span>
-          <FavoriteButton guildId={server.guildId} favorite={server.favorite} />
+          <FavoriteButton guildId={server.guildId} name={server.name} favorite={server.favorite} />
           {server.canManage && <Badge variant="secondary">Manager</Badge>}
         </CardTitle>
         <CardDescription>
@@ -122,7 +131,7 @@ function ServerCard({ server }: { server: Server }) {
             ? "Only bot managers can see this server's leaderboards."
             : server.boards.length === 0
               ? "No leaderboards yet."
-              : `${server.label}: on ${ranked.length} of ${server.boards.length} ${server.boards.length === 1 ? "leaderboard" : "leaderboards"}`}
+              : `${server.label}: ranked on ${ranked.length} of ${server.boards.length} ${server.boards.length === 1 ? "leaderboard" : "leaderboards"}`}
         </CardDescription>
         <CardAction className={cn("flex items-center gap-1", CARD_ACTION_BELOW_ON_PHONES.action)}>
           {server.hubOpen && (
@@ -146,9 +155,9 @@ function ServerCard({ server }: { server: Server }) {
                   />
                   <span className="min-w-0 flex-1 truncate">{board.tracker.name}</span>
                   <span className="text-muted-foreground tabular-nums">{board.count.toLocaleString()}</span>
-                  <span className="w-14 text-end font-medium tabular-nums">
+                  <span className="w-20 text-end font-medium tabular-nums">
                     {board.rank === null ? (
-                      <span className="font-normal text-muted-foreground">None</span>
+                      <span className="font-normal text-muted-foreground">Not ranked</span>
                     ) : (
                       `#${board.rank}`
                     )}
@@ -158,12 +167,7 @@ function ServerCard({ server }: { server: Server }) {
             </ul>
           </CardContent>
         )
-      ) : (
-        <CardContent className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Icon icon={LockIcon} className="size-4" />
-          Private leaderboards
-        </CardContent>
-      )}
+      ) : null}
     </Card>
   )
 }
