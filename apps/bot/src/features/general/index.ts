@@ -25,7 +25,7 @@ export const general: Feature = {
     {
       data: new SlashCommandBuilder()
         .setName("ping")
-        .setDescription("Check that the bot is alive.")
+        .setDescription("Check that Otto is online.")
         .setContexts(InteractionContextType.Guild),
       async execute(interaction) {
         await interaction.reply({
@@ -37,13 +37,13 @@ export const general: Feature = {
     {
       data: new SlashCommandBuilder()
         .setName("dashboard")
-        .setDescription("Get the links to this server's dashboard and public leaderboard.")
+        .setDescription("Get the links to this server's dashboard and Server Hub.")
         .setContexts(InteractionContextType.Guild),
       async execute(interaction) {
         await interaction.reply({
           content: [
-            `**Dashboard** (managers): ${env.dashboardUrl}/g/${interaction.guildId}`,
-            `**Leaderboard** (everyone): ${env.dashboardUrl}/hub/${interaction.guildId}`,
+            `**Dashboard** (bot managers): ${env.dashboardUrl}/g/${interaction.guildId}`,
+            `**Server Hub** (leaderboards): ${env.dashboardUrl}/hub/${interaction.guildId}`,
           ].join("\n"),
           flags: MessageFlags.Ephemeral,
         });

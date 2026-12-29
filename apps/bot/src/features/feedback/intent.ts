@@ -14,7 +14,7 @@ export const KIND_NAME: Record<Kind, string> = {
 };
 
 /** The one-line difference between the two kinds people mix up. Shown wherever both are offered. */
-export const IDEA_VS_IMPROVEMENT = "Idea: something new. Improvement: make something that exists better.";
+export const IDEA_VS_IMPROVEMENT = "Idea: something new. Improvement: a change to something Otto already does.";
 
 /** A pattern where a straight apostrophe also matches a curly one, so "it’d" reads like "it'd". */
 function pattern(source: string) {
