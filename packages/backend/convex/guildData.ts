@@ -411,11 +411,13 @@ export const GUILD_TABLES: Record<string, "erased" | { kept: string }> = {
   permissionCache: "erased",
   auditLog: "erased",
   trackers: "erased",
-  // The four below go with their tracker (trackers.purge).
+  // The six below go with their tracker (trackers.purge).
   trackerEvents: "erased",
   trackerTotals: "erased",
   trackerReactorTotals: "erased",
   trackerEmojiTotals: "erased",
+  trackerSoundTotals: "erased",
+  trackerSoundPlayers: "erased",
   backfills: "erased",
   streamSubscriptions: "erased",
   summaryUsage: "erased",
@@ -423,6 +425,7 @@ export const GUILD_TABLES: Record<string, "erased" | { kept: string }> = {
   aiHelperUsage: "erased",
   reminders: "erased",
   emojiTotals: "erased",
+  soundboardSounds: "erased",
   postFailures: "erased",
   noticeState: "erased",
   notifications: "erased",
@@ -509,6 +512,14 @@ async function eraseKey(ctx: MutationCtx, key: string): Promise<boolean> {
     await ctx.db
       .query("emojiTotals")
       .withIndex("by_board", (q) => q.eq("guildId", key))
+      .take(BATCH),
+  )) {
+    await ctx.db.delete(row._id);
+  }
+  for (const row of take(
+    await ctx.db
+      .query("soundboardSounds")
+      .withIndex("by_guild_sound", (q) => q.eq("guildId", key))
       .take(BATCH),
   )) {
     await ctx.db.delete(row._id);

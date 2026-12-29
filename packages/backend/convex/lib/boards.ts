@@ -37,6 +37,16 @@ export function applyEmojiDeltas(current: EmojiCount[], deltas: EmojiDeltas): Em
   return [...counts].filter(([, count]) => count > 0).map(([emoji, count]) => ({ emoji, count }));
 }
 
+/** Changes to a row's per-sound counts, by sound id (or `OTHER_SOUNDS`). Soundboard trackers. */
+export type SoundDeltas = Record<string, number>;
+
+/** Apply deltas to a row's per-sound counts, dropping any that reach zero. */
+export function applySoundDeltas(current: { id: string; count: number }[], deltas: SoundDeltas) {
+  const counts = new Map(current.map((s) => [s.id, s.count]));
+  for (const [id, delta] of Object.entries(deltas)) counts.set(id, (counts.get(id) ?? 0) + delta);
+  return [...counts].filter(([, count]) => count > 0).map(([id, count]) => ({ id, count }));
+}
+
 /** The change from one breakdown to another, by emoji. Zero changes are left out. */
 export function emojiDiff(before: EmojiCount[] = [], after: EmojiCount[] = []): EmojiDeltas {
   const diff: EmojiDeltas = {};
@@ -49,7 +59,8 @@ export function emojiDiff(before: EmojiCount[] = [], after: EmojiCount[] = []): 
  * Change someone's rows on one side of a board: `delta` to the count, and
  * `emojis` to the per-emoji breakdown (trackers that count emoji). A delta of
  * 0 changes just the breakdown, for an emoji added to or taken off an already
- * counted reaction. Returns how each bucket's breakdown actually changed
+ * counted reaction. `sounds` is the same for soundboard trackers' per-sound
+ * breakdown. Returns how each bucket's emoji breakdown actually changed
  * (rows from before breakdowns don't), so board-wide emoji totals can follow.
  */
 export async function adjustRows(
@@ -61,8 +72,10 @@ export async function adjustRows(
   buckets: Bucket[],
   delta: number,
   emojis: EmojiDeltas = {},
+  sounds: SoundDeltas = {},
 ) {
   const hasEmojis = Object.keys(emojis).length > 0;
+  const hasSounds = Object.keys(sounds).length > 0;
   const changed: { bucket: Bucket; emojis: EmojiDeltas }[] = [];
   const note = (bucket: Bucket, diff: EmojiDeltas) => {
     if (Object.keys(diff).length > 0) changed.push({ bucket, emojis: diff });
@@ -90,6 +103,7 @@ export async function adjustRows(
         patch.emojis = applyEmojiDeltas(row.emojis, emojis);
         note(b, emojiDiff(row.emojis, patch.emojis));
       }
+      if (hasSounds) patch.sounds = applySoundDeltas(row.sounds ?? [], sounds);
       if (Object.keys(patch).length > 0) await ctx.db.patch(row._id, patch);
     } else if (delta > 0) {
       const breakdown = hasEmojis ? applyEmojiDeltas([], emojis) : undefined;
@@ -101,6 +115,7 @@ export async function adjustRows(
         userId,
         count: delta,
         ...(breakdown ? { emojis: breakdown } : {}),
+        ...(hasSounds ? { sounds: applySoundDeltas([], sounds) } : {}),
       });
       if (breakdown) note(b, emojiDiff([], breakdown));
     }

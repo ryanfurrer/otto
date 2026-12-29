@@ -34,10 +34,15 @@ type Tracker = {
   emojis?: TrackerEmoji[]
   /** Reaction trackers: there's also a "Top reactors" view, ranking who reacts the most. */
   showTopReactors?: boolean
+  /** Soundboard trackers: there's also a "Top sounds" view, ranking the sounds played the most. */
+  showTopSounds?: boolean
 }
 
-/** Who got the most ("Top"), or (reaction trackers that show it) who reacted the most ("Top reactors"). */
-type View = "top" | "reactors"
+/**
+ * Who got the most ("Top"), (reaction trackers that show it) who reacted the
+ * most ("Top reactors"), or (soundboard trackers) the sounds played the most ("Top sounds").
+ */
+type View = "top" | "reactors" | "sounds"
 
 const MEDALS = ["🥇", "🥈", "🥉"]
 
@@ -77,7 +82,8 @@ export function usesText(t: { emojis: { emojiDisplay: string }[] }) {
 
 /**
  * What a tracker counts, for a sentence: "every \"ayo wtf\"" (and "every
- * message matching /bru+h/" with a pattern), "🙌 reactions" or "messages with 💀".
+ * message matching /bru+h/" with a pattern), "🙌 reactions", "messages with 💀"
+ * or "soundboard sounds".
  */
 export function countedText(t: {
   kind: string
@@ -87,6 +93,7 @@ export function countedText(t: {
 }) {
   if (t.kind === "phrase") return phraseCountText({ phrases: t.phrases, pattern: t.pattern ?? null })
   if (t.kind === "emojiUse") return usesText(t)
+  if (t.kind === "soundboard") return "soundboard sounds"
   return reactionsText(t)
 }
 
@@ -137,7 +144,13 @@ function LeaderboardViewInner({
 
   const tracker = trackers.find((t) => t.key === trackerKey) ?? trackers[0]
   // An old link can ask for "reactors" after it's turned off: show the usual board then.
-  const view: View = tracker?.showTopReactors && searchParams.get("view") === "reactors" ? "reactors" : "top"
+  const viewParam = searchParams.get("view")
+  const view: View =
+    tracker?.showTopReactors && viewParam === "reactors"
+      ? "reactors"
+      : tracker?.showTopSounds && viewParam === "sounds"
+        ? "sounds"
+        : "top"
   const board = useQuery(
     api.leaderboards.get,
     tracker ? { guildId, tracker: tracker.key, period, date, limit: 25, view } : "skip"
@@ -183,11 +196,12 @@ function LeaderboardViewInner({
             ))}
           </TabsList>
         </Tabs>
-        {tracker.showTopReactors && (
+        {(tracker.showTopReactors || tracker.showTopSounds) && (
           <Tabs value={view} onValueChange={(v) => setParams({ view: v as View })}>
             <TabsList aria-label="Ranking">
-              <TabsTrigger value="top">Top</TabsTrigger>
-              <TabsTrigger value="reactors">Top reactors</TabsTrigger>
+              <TabsTrigger value="top">{tracker.showTopSounds ? "Top players" : "Top"}</TabsTrigger>
+              {tracker.showTopReactors && <TabsTrigger value="reactors">Top reactors</TabsTrigger>}
+              {tracker.showTopSounds && <TabsTrigger value="sounds">Top sounds</TabsTrigger>}
             </TabsList>
           </Tabs>
         )}
@@ -202,6 +216,7 @@ function LeaderboardViewInner({
           <CardDescription className="flex flex-col gap-1">
             {tracker.description && <span className="text-foreground">{tracker.description}</span>}
             {view === "reactors" && <span>Who reacted the most.</span>}
+            {view === "sounds" && <span>The sounds played the most, and who played each one.</span>}
             {breakdown && (
               <span className="flex flex-wrap items-center gap-1.5">
                 Counts
@@ -248,6 +263,8 @@ function LeaderboardViewInner({
               <Skeleton className="h-10" />
               <Skeleton className="h-10" />
             </div>
+          ) : view === "sounds" ? (
+            <TopSounds sounds={board.sounds ?? []} />
           ) : board.entries.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">Nobody yet for this period.</p>
           ) : (
@@ -257,7 +274,7 @@ function LeaderboardViewInner({
                   <TableHead className="w-12">#</TableHead>
                   <TableHead>Member</TableHead>
                   <TableHead className="text-end">
-                    {breakdown ? "Total" : view === "reactors" ? "Reactions" : "Count"}
+                    {breakdown || board.tracker.kind === "soundboard" ? "Total" : view === "reactors" ? "Reactions" : "Count"}
                   </TableHead>
                 </TableRow>
               </TableHeader>
@@ -284,6 +301,7 @@ function LeaderboardViewInner({
                           {breakdown && entry.emojis && (
                             <EmojiBreakdown emojis={emojis} counts={entry.emojis} />
                           )}
+                          {"sounds" in entry && <SoundBreakdown sounds={entry.sounds} />}
                         </div>
                       </div>
                     </TableCell>
@@ -334,6 +352,89 @@ export function EmojiBreakdown({ emojis, counts }: { emojis: TrackerEmoji[]; cou
         </li>
       ))}
     </ul>
+  )
+}
+
+/**
+ * The sounds someone played most, as each sound's emoji (or its name without
+ * one) and count. Sounds from other servers come last, as one "Sounds from other servers".
+ */
+function SoundBreakdown({ sounds }: { sounds: { id: string; name: string; emoji?: string; count: number }[] }) {
+  if (sounds.length === 0) return null
+  return (
+    <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground" aria-label="By sound">
+      {sounds.map((s) => (
+        <li key={s.id} className="flex items-center gap-1 tabular-nums" title={s.emoji ? s.name : undefined}>
+          {s.emoji ? (
+            <>
+              <EmojiGlyph display={s.emoji} className="size-3.5" />
+              <span className="sr-only">{s.name}</span>
+            </>
+          ) : (
+            <span className="truncate">{s.name}</span>
+          )}
+          {s.count}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** The "Top sounds" table: each sound's plays, and the people who played it the most. */
+function TopSounds({
+  sounds,
+}: {
+  sounds: {
+    rank: number
+    id: string
+    name: string
+    emoji?: string
+    count: number
+    players: { userId: string; displayName: string; avatarUrl?: string; count: number }[]
+  }[]
+}) {
+  if (sounds.length === 0) {
+    return <p className="py-6 text-center text-sm text-muted-foreground">No sounds played yet for this period.</p>
+  }
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead className="w-12">#</TableHead>
+          <TableHead>Sound</TableHead>
+          <TableHead className="text-end">Plays</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {sounds.map((sound) => (
+          <TableRow key={sound.id}>
+            <TableCell className="font-medium tabular-nums">
+              {MEDALS[sound.rank - 1] ? <EmojiGlyph display={MEDALS[sound.rank - 1]} className="size-5" /> : sound.rank}
+            </TableCell>
+            <TableCell>
+              <div className="flex min-w-0 flex-col gap-1">
+                <span className="flex min-w-0 items-center gap-2">
+                  {sound.emoji && <EmojiGlyph display={sound.emoji} className="size-4" />}
+                  <span className="truncate">{sound.name}</span>
+                </span>
+                {sound.players.length > 0 && (
+                  <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground" aria-label="Played most by">
+                    {sound.players.map((p) => (
+                      <li key={p.userId} className="flex items-center gap-1.5 tabular-nums">
+                        <UserAvatar name={p.displayName} avatarUrl={p.avatarUrl} className="size-4" />
+                        <span className="truncate">{p.displayName}</span>
+                        {p.count}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </TableCell>
+            <TableCell className="text-end font-medium tabular-nums">{sound.count}</TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   )
 }
 

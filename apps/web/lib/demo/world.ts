@@ -188,6 +188,8 @@ function tracker(n: number, key: string, name: string, emoji: string, rest: Part
     emojis: [unicode(emoji)],
     matchCase: false,
     countReactions: false,
+    sounds: [],
+    voiceSeat: null,
     emoji,
     emojiDisplay: emoji,
     emojiImageUrl: undefined,
@@ -244,6 +246,11 @@ function trackersFor(guildId: string): Tracker[] {
       roleIds: [`${guildId}0001`, `${guildId}0003`],
       allowSelf: false,
       pileOns: true,
+    }),
+    tracker(5, "soundboard", "Soundboard", "🔊", {
+      description: "Who can't stop hitting the airhorn.",
+      kind: "soundboard",
+      voiceSeat: "busiest",
     }),
   ]
 }

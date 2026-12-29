@@ -11,6 +11,9 @@ const client = new Client({
     // the Developer Portal (Bot > Privileged Gateway Intents) or login fails.
     GatewayIntentBits.GuildMessages,
     GatewayIntentBits.MessageContent,
+    // Soundboard trackers: who's in which voice channel, and sounds played in
+    // Otto's own voice channel. Not privileged, so no Developer Portal change.
+    GatewayIntentBits.GuildVoiceStates,
     // Member replies: the dashboard's member search, and keeping saved member names
     // current when people change them. Also privileged: turn on Server Members Intent
     // in the same place, for every bot that runs this code, or login fails.

@@ -21,8 +21,9 @@
  * - `alerts`: the server has a live alert (alerts ping roles and @everyone).
  * - `askOtto`: the server has had an Ask Otto conversation, or has AI answers
  *   on. The Ask Otto page shows these regardless.
+ * - `soundboard`: the server has a soundboard tracker.
  */
-export type PermissionRule = "always" | "alerts" | "askOtto";
+export type PermissionRule = "always" | "alerts" | "askOtto" | "soundboard";
 
 export type OttoPermission = {
   key: string;
@@ -43,6 +44,7 @@ export const OTTO_PERMISSIONS: readonly OttoPermission[] = [
   { key: "embedLinks", bit: bit(14), label: "Embed Links", feature: "live alerts and summaries", relevant: "always" },
   { key: "readMessageHistory", bit: bit(16), label: "Read Message History", feature: "counting past messages and replies", relevant: "always" },
   { key: "mentionEveryone", bit: bit(17), label: "Mention Everyone", feature: "pinging roles in live alerts", relevant: "alerts" },
+  { key: "connect", bit: bit(20), label: "Connect", feature: "soundboard trackers, which listen from a voice channel", relevant: "soundboard" },
   { key: "createPublicThreads", bit: bit(35), label: "Create Public Threads", feature: "Ask Otto in Discord", relevant: "askOtto" },
   { key: "sendMessagesInThreads", bit: bit(38), label: "Send Messages in Threads", feature: "Ask Otto in Discord", relevant: "askOtto" },
 ]

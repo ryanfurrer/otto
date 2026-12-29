@@ -50,3 +50,9 @@ export function usedEmojiKeys(guildId: string) {
 export function readsMessages(guildId: string) {
   return phraseTrackers(guildId).length > 0 || usedEmojiKeys(guildId).length > 0;
 }
+
+/** The server's enabled soundboard trackers. */
+export function soundboardTrackers(guildId: string) {
+  start();
+  return (byGuild.get(guildId) ?? []).filter((t) => t.kind === "soundboard");
+}
