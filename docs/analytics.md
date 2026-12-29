@@ -73,7 +73,7 @@ checks that this table lists every one.
 | `server_hub_link_copied` | A Server Hub link is copied | `with_tracker`: it opens on one tracker |
 | `server_hub_access_checked` | Someone asks the Server Hub to check their membership again | none |
 | `server_favorite_toggled` | A server is starred or unstarred | `on` |
-| `tracker_created` | A manager creates a tracker | `kind`: `reaction` or `phrase` |
+| `tracker_created` | A manager creates a tracker | `kind`: `reaction`, `phrase` or `emojiUse` |
 | `tracker_edited` | A manager saves a tracker's settings | `fields`: the changed setting keys |
 | `tracker_toggled` | A manager turns a tracker on or off | `on` |
 | `tracker_deleted` | A manager deletes a tracker | none |
@@ -118,9 +118,14 @@ message or reply text, phrases, Discord usernames, emails. PostHog also adds
 the browser, OS, screen size and (unless IP data is discarded) a rough
 location.
 
-The home page footer says analytics is on, only when it is, and links to
-`/privacy`. That page says what's counted and what isn't, in plain words. Keep
-it in step with this file. The footer's Privacy link is always there.
+The home page footer says analytics is on, only when it is, and links to the
+Analytics section of `/privacy`. That section and the PostHog entry under
+Services (both in `app/privacy/page.tsx`) show only while analytics is on, and
+say what's counted and what isn't, in plain words. Keep them in step with this
+file, and update the page's date when they change.
+
+Demo mode (`NEXT_PUBLIC_DEMO_MODE=1`) turns analytics off even with a key set,
+so screenshots on fixture data never reach PostHog.
 
 ## The bot
 
