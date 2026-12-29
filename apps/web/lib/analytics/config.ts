@@ -10,7 +10,8 @@ export const DEFAULT_POSTHOG_HOST = "https://us.i.posthog.com"
 /** PostHog's ingest host. US cloud unless the env var says otherwise (EU cloud or self-hosted). */
 export const POSTHOG_HOST = process.env.NEXT_PUBLIC_POSTHOG_HOST || DEFAULT_POSTHOG_HOST
 
-export const ANALYTICS_ENABLED = POSTHOG_PROJECT_TOKEN !== ""
+/** Demo mode runs on fixture data, so it never reports to PostHog, even with a key set. */
+export const ANALYTICS_ENABLED = POSTHOG_PROJECT_TOKEN !== "" && process.env.NEXT_PUBLIC_DEMO_MODE !== "1"
 
 /**
  * Events go to this path on our own domain, and next.config.ts forwards them

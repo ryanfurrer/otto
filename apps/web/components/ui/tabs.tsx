@@ -21,7 +21,9 @@ const tabsListVariants = cva(
     variants: {
       variant: {
         // Dark mode: the track is the page color with a border, so on a card or in the sidebar it looks pressed in.
-        default: "bg-muted dark:bg-background dark:inset-ring dark:inset-ring-border",
+        // In a dialog, popover or sheet the page color would look like a hole, so the track takes the surface's color.
+        default:
+          "bg-muted dark:bg-background dark:inset-ring dark:inset-ring-border dark:in-data-[slot=alert-dialog-content]:bg-transparent dark:in-data-[slot=dialog-content]:bg-transparent dark:in-data-[slot=popover-content]:bg-transparent dark:in-data-[slot=sheet-content]:bg-transparent",
         line: "gap-1 bg-transparent",
       },
     },
@@ -56,6 +58,8 @@ function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
         // Light: the picked tab is raised, the page color with a border and a small shadow. Dark: it's the muted
         // color sitting in the pressed-in track.
         "data-active:border-border data-active:bg-background data-active:text-foreground data-active:shadow-xs dark:data-active:border-transparent dark:data-active:bg-muted dark:data-active:shadow-none",
+        // In a dialog, popover or sheet the track is the surface's color, close to muted, so the picked tab is lighter.
+        "dark:in-data-[slot=alert-dialog-content]:data-active:bg-[color-mix(in_oklch,var(--muted),var(--foreground)_10%)] dark:in-data-[slot=dialog-content]:data-active:bg-[color-mix(in_oklch,var(--muted),var(--foreground)_10%)] dark:in-data-[slot=popover-content]:data-active:bg-[color-mix(in_oklch,var(--muted),var(--foreground)_10%)] dark:in-data-[slot=sheet-content]:data-active:bg-[color-mix(in_oklch,var(--muted),var(--foreground)_10%)]",
         "after:absolute after:bg-foreground after:opacity-0 after:transition-opacity group-data-horizontal/tabs:after:inset-x-0 group-data-horizontal/tabs:after:bottom-[-5px] group-data-horizontal/tabs:after:h-0.5 group-data-vertical/tabs:after:inset-y-0 group-data-vertical/tabs:after:-end-1 group-data-vertical/tabs:after:w-0.5 group-data-[variant=line]/tabs-list:data-active:after:opacity-100",
         className
       )}

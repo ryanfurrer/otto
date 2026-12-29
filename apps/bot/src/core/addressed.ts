@@ -61,22 +61,32 @@ export function addressedToOtto(input: {
 }
 
 /**
- * What handles a message to Otto: the first command whose pattern matches, the
- * fallback (saved replies, AI answers, help), or nothing.
- * - mention: any match, then the fallback if "@Otto" started the message.
- * - reply: only matches at the very start ("thanks for the summary" isn't
- *   "summarize"), then the fallback.
- * - post-reply: only matches at the very start, and never the fallback.
+ * What a message to Otto gets, tried in this order:
+ * 1. The first command whose pattern matches. A command always wins.
+ *    - mention: a match anywhere.
+ *    - reply, post-reply: only a match at the very start ("thanks for the
+ *      summary" isn't "summarize").
+ * 2. A member reply, when `memberReply` is true: "@Otto" messages only, even
+ *    when the mention is mid-message ("lol ask @Otto").
+ * 3. The fallback (saved replies, AI answers, help), when `fallback` is true:
+ *    "@Otto" started the message, or it's a reply to one of Otto's replies.
+ *    Never for replies to Otto's own posts.
  */
+export type MentionRoute<C> =
+  | { command: C; match: RegExpExecArray }
+  | { command?: undefined; memberReply: boolean; fallback: boolean };
+
+/** Where a message to Otto goes (see MentionRoute), or null when nothing should answer it. */
 export function routeMention<C extends { pattern: RegExp }>(
   addressed: Addressed,
   commands: readonly C[],
-): { command: C; match: RegExpExecArray } | "fallback" | null {
+): MentionRoute<C> | null {
   for (const command of commands) {
     command.pattern.lastIndex = 0;
     const match = command.pattern.exec(addressed.text);
     if (match && (addressed.how === "mention" || match.index === 0)) return { command, match };
   }
-  if (addressed.how === "reply" || (addressed.how === "mention" && addressed.startsWithMention)) return "fallback";
-  return null;
+  const memberReply = addressed.how === "mention";
+  const fallback = addressed.how === "reply" || (addressed.how === "mention" && addressed.startsWithMention);
+  return memberReply || fallback ? { memberReply, fallback } : null;
 }

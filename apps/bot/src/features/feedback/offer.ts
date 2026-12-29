@@ -8,7 +8,8 @@ import {
 } from "discord.js";
 import { errorMessage } from "../../core/convex";
 import { IDEA_VS_IMPROVEMENT } from "./intent";
-import { sendFromMessage, sentText } from "./send";
+import { followFiling } from "./follow";
+import { addedText, sendFromMessage, sentText } from "./send";
 
 /** How long the buttons work. After that the offer says it wasn't sent. */
 const OFFER_TIME = 10 * 60 * 1000;
@@ -55,8 +56,9 @@ export async function offerFeedback(message: Message<true>, text: string, guess:
       }
       const kind = click.customId === "improvement" ? "improvement" : "idea";
       try {
-        await sendFromMessage(message, kind, text);
+        const id = await sendFromMessage(message, kind, text);
         await click.update({ content: sentText(kind, false), components: [] });
+        followFiling(id, () => offer.edit({ content: addedText(false), components: [], allowedMentions: { parse: [] } }));
       } catch (error) {
         await click.update({ content: errorMessage(error), components: [] });
       }

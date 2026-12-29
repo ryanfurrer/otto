@@ -5,7 +5,6 @@ import Link from "next/link"
 import { useParams, usePathname } from "next/navigation"
 import { useAction, useConvexAuth, useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
-import { Icon } from "@/components/ui/icon"
 import {
   Clock01Icon,
   DashboardSquare01Icon,
@@ -20,7 +19,9 @@ import {
 } from "@hugeicons/core-free-icons"
 
 import { AppShell, type NavGroup } from "@/components/app/app-shell"
+import { ASK_OTTO_ICON, AskOttoLink } from "@/components/app/ask-otto/ask-otto-link"
 import { GuildProvider } from "@/components/app/guild-context"
+import { PermissionNotice } from "@/components/app/permission-notice"
 import { ServerSwitcher } from "@/components/app/server-switcher"
 import { SignInCard } from "@/components/app/sign-in-card"
 import { Button } from "@/components/ui/button"
@@ -36,7 +37,10 @@ import { errorMessage } from "@/lib/errors"
 const NAV_GROUPS = [
   {
     label: null,
-    items: [{ href: "", label: "Overview", icon: DashboardSquare01Icon }],
+    items: [
+      { href: "/ask", label: "Ask Otto", icon: ASK_OTTO_ICON },
+      { href: "", label: "Overview", icon: DashboardSquare01Icon },
+    ],
   },
   {
     label: "Community",
@@ -58,6 +62,7 @@ const NAV_GROUPS = [
   },
 ]
 const NAV = NAV_GROUPS.flatMap((g) => g.items)
+const OVERVIEW = NAV.find((n) => n.href === "")!
 
 /** Re-check access with Discord this often while the page stays open. */
 const RECHECK_MS = 60 * 60 * 1000
@@ -138,7 +143,7 @@ function navFor(pathname: string, base: string) {
     NAV.filter((n) => n.href && pathname.startsWith(`${base + n.href}/`)).sort(
       (a, b) => b.href.length - a.href.length
     )[0] ??
-    NAV[0]
+    OVERVIEW
   )
 }
 
@@ -180,7 +185,10 @@ function ManageShell({ guildId, children }: { guildId: string; children: React.R
       title={current.label}
     >
       <title>{settings ? `${current.label} for ${settings.name}` : current.label}</title>
+      {/* Ask Otto shows its own, which also covers the permissions only it needs. */}
+      {current.href !== "/ask" && <PermissionNotice className="max-w-3xl" />}
       {children}
+      <AskOttoLink guildId={guildId} />
     </AppShell>
   )
 }

@@ -63,7 +63,7 @@ function SheetContent({
         {showCloseButton && (
           <SheetPrimitive.Close
             data-slot="sheet-close"
-            render={<Button variant="ghost" className="absolute end-4 top-4 bg-secondary" size="icon-sm" />}
+            render={<Button variant="ghost" className="absolute end-4 top-4" size="icon-sm" />}
           >
             <Icon icon={Cancel01Icon} />
             <span className="sr-only">Close</span>

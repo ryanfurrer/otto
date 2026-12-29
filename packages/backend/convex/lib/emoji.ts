@@ -1,4 +1,7 @@
 import { customEmojiUrl } from "./discord";
+import { normalizeEmoji } from "./emojiText";
+
+export { normalizeEmoji };
 
 export type ParsedEmoji = {
   /** Match key: custom emoji id, or the unicode emoji without variation selectors or skin tones. */
@@ -11,15 +14,6 @@ export type ParsedEmoji = {
 export function emojiKey(reaction: { id?: string | null; name?: string | null }) {
   if (reaction.id) return reaction.id;
   return normalizeEmoji(reaction.name ?? "");
-}
-
-/**
- * Drop the parts that make one emoji look different without being a different
- * emoji: variation selectors and skin tones. So 🙌, 🙌🏻 and 🙌🏿 all match.
- * Custom emoji ids are digits, which this leaves alone.
- */
-export function normalizeEmoji(text: string) {
-  return text.replace(/[\u{FE0E}\u{FE0F}\u{1F3FB}-\u{1F3FF}]/gu, "");
 }
 
 /**

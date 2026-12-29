@@ -1,8 +1,11 @@
 "use client"
 
 import * as React from "react"
+import { useAction } from "convex/react"
+import { api } from "@repo/backend/convex/_generated/api"
 
 import { useGuild } from "@/components/app/guild-context"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
   Combobox,
   ComboboxChip,
@@ -209,15 +212,17 @@ export function PostChannelsPicker({
   )
 }
 
-/** Pick a text or announcement channel. Type to search. */
+/** Pick a text or announcement channel. Type to search. `clearable` adds a button to pick none. */
 export function ChannelSelect({
   value,
   onChange,
   id,
+  clearable = false,
 }: {
   value: string | null
   onChange: (value: string | null) => void
   id?: string
+  clearable?: boolean
 }) {
   const { resources, channelName } = useGuild()
   return (
@@ -228,7 +233,7 @@ export function ChannelSelect({
       onValueChange={(next) => onChange((next as string | null) ?? null)}
       itemToStringLabel={channelName}
     >
-      <ComboboxInput id={id} placeholder="Pick a channel" className="w-full" />
+      <ComboboxInput id={id} placeholder="Pick a channel" className="w-full" showClear={clearable && !!value} />
       <ComboboxContent>
         <ComboboxEmpty>{resources ? "No channels found." : "Loading channels…"}</ComboboxEmpty>
         <ComboboxList>
@@ -291,6 +296,123 @@ export function PingRolesPicker({
           {(roleId: string) => (
             <ComboboxItem key={roleId} value={roleId}>
               {label(roleId)}
+            </ComboboxItem>
+          )}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
+  )
+}
+
+export type PickedMember = { userId: string; name: string }
+type MemberOption = PickedMember & { username?: string; avatarUrl?: string }
+
+/**
+ * Pick server members by searching Discord as you type (the start of a name
+ * or nickname, or a user id). Values keep the name, so chips show without
+ * another lookup.
+ */
+export function MemberPicker({
+  value,
+  onChange,
+  max,
+  id,
+  "aria-label": ariaLabel,
+}: {
+  value: PickedMember[]
+  onChange: (value: PickedMember[]) => void
+  max: number
+  id?: string
+  "aria-label"?: string
+}) {
+  const { guildId } = useGuild()
+  const search = useAction(api.replies.searchMembers)
+  const anchor = useComboboxAnchor()
+  const [query, setQuery] = React.useState("")
+  const [results, setResults] = React.useState<MemberOption[]>([])
+  const [state, setState] = React.useState<"idle" | "searching" | "failed">("idle")
+  const timer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const latest = React.useRef("")
+  const full = value.length >= max
+
+  const onInput = (text: string) => {
+    setQuery(text)
+    clearTimeout(timer.current)
+    const q = text.trim()
+    latest.current = q
+    if (!q) {
+      setResults([])
+      setState("idle")
+      return
+    }
+    setState("searching")
+    timer.current = setTimeout(() => {
+      search({ guildId, query: q })
+        .then((found) => {
+          if (latest.current !== q) return
+          setResults(found)
+          setState("idle")
+        })
+        .catch(() => {
+          if (latest.current !== q) return
+          setResults([])
+          setState("failed")
+        })
+    }, 250)
+  }
+  React.useEffect(() => () => clearTimeout(timer.current), [])
+
+  const empty = full
+    ? `A reply can listen to ${max} members at most.`
+    : !query.trim()
+      ? "Type a name to search."
+      : state === "searching"
+        ? "Searching…"
+        : state === "failed"
+          ? "Couldn't search. Try their user id."
+          : "No members found."
+
+  return (
+    <Combobox<MemberOption, true>
+      multiple
+      autoHighlight
+      items={full ? [] : results}
+      filter={null}
+      value={value}
+      onValueChange={(next) => onChange(next.map((m) => ({ userId: m.userId, name: m.name })))}
+      inputValue={query}
+      onInputValueChange={onInput}
+      itemToStringLabel={(m) => m.name}
+      itemToStringValue={(m) => m.userId}
+      isItemEqualToValue={(a, b) => a.userId === b.userId}
+    >
+      <ComboboxChips ref={anchor}>
+        <ComboboxValue>
+          {(values: MemberOption[]) => (
+            <React.Fragment>
+              {values.map((m) => (
+                <ComboboxChip key={m.userId}>{m.name}</ComboboxChip>
+              ))}
+              <ComboboxChipsInput
+                id={id}
+                aria-label={ariaLabel}
+                placeholder={values.length ? "" : "Search members…"}
+              />
+            </React.Fragment>
+          )}
+        </ComboboxValue>
+      </ComboboxChips>
+      <ComboboxContent anchor={anchor}>
+        <ComboboxEmpty>{empty}</ComboboxEmpty>
+        <ComboboxList>
+          {(m: MemberOption) => (
+            <ComboboxItem key={m.userId} value={m}>
+              <Avatar size="sm">
+                {m.avatarUrl && <AvatarImage src={m.avatarUrl} alt="" />}
+                <AvatarFallback>{m.name.slice(0, 1).toUpperCase()}</AvatarFallback>
+              </Avatar>
+              <span className="truncate">{m.name}</span>
+              {m.username && <span className="truncate text-muted-foreground">@{m.username}</span>}
             </ComboboxItem>
           )}
         </ComboboxList>

@@ -17,9 +17,10 @@ import type { SlashCommand } from "../../core/types";
 import {
   ANNOUNCE_PLACEHOLDERS,
   ANNOUNCE_TEMPLATE_MAX,
-  DEFAULT_ANNOUNCE_TEMPLATE,
   DEFAULT_RESCIND_TEMPLATE,
+  defaultAnnounceTemplate,
 } from "@repo/backend/convex/lib/announce";
+import { matchText, PATTERN_MAX } from "@repo/backend/convex/lib/pattern";
 import { DESCRIPTION_MAX, splitEmojis, splitPhrases } from "@repo/backend/convex/lib/trackerLists";
 import { autocompleteTracker } from "./shared";
 
@@ -64,7 +65,7 @@ const tracker: SlashCommand = {
     .addSubcommand((s) =>
       s
         .setName("create")
-        .setDescription("Create a tracker counted by emoji reactions.")
+        .setDescription("Create a tracker that gives a message's author a point when someone reacts with its emoji.")
         .addStringOption((o) => o.setName("name").setDescription("e.g. Kudos").setRequired(true).setMaxLength(32))
         .addStringOption((o) =>
           o.setName("emoji").setDescription("One or more unicode or server emoji, e.g. 🙌 👏 (up to 10)").setRequired(true),
@@ -86,15 +87,37 @@ const tracker: SlashCommand = {
           o
             .setName("phrase")
             .setDescription("The words to look for, e.g. ayo wtf. Separate several with commas (up to 10).")
-            .setRequired(true)
             .setMinLength(2)
             .setMaxLength(1100),
+        )
+        .addStringOption((o) =>
+          o
+            .setName("pattern")
+            .setDescription("A regular expression to look for, with or without phrases, e.g. \\bclank(a|er)s?\\b")
+            .setMaxLength(PATTERN_MAX),
         )
         .addStringOption((o) => o.setName("emoji").setDescription("Shown with its name (default: 💬)"))
         .addStringOption((o) =>
           o.setName("description").setDescription("What it's for, shown with its leaderboard").setMaxLength(DESCRIPTION_MAX),
         )
         .addBooleanOption((o) => o.setName("match-case").setDescription("Only count exact capitalization (default: no)")),
+    )
+    .addSubcommand((s) =>
+      s
+        .setName("create-emoji-use")
+        .setDescription("Create a tracker that counts who uses an emoji most in their messages.")
+        .addStringOption((o) => o.setName("name").setDescription("e.g. Skull").setRequired(true).setMaxLength(32))
+        .addStringOption((o) =>
+          o.setName("emoji").setDescription("One or more unicode or server emoji, e.g. 💀 😭 (up to 10)").setRequired(true),
+        )
+        .addStringOption((o) =>
+          o.setName("description").setDescription("What it's for, shown with its leaderboard").setMaxLength(DESCRIPTION_MAX),
+        )
+        .addBooleanOption((o) =>
+          o
+            .setName("count-reactions")
+            .setDescription("Reacting to someone else's message with it counts too, once per message (default: yes)"),
+        ),
     )
     .addSubcommand((s) =>
       s
@@ -109,18 +132,32 @@ const tracker: SlashCommand = {
             .setMaxLength(DESCRIPTION_MAX),
         )
         .addStringOption((o) =>
-          o.setName("emoji").setDescription("Reaction trackers: every emoji to count, e.g. 🙌 👏. Phrase trackers: the emoji shown."),
+          o
+            .setName("emoji")
+            .setDescription("Reaction and emoji use trackers: every emoji to count, e.g. 🙌 👏. Phrase trackers: the emoji shown."),
         )
         .addStringOption((o) =>
           o
             .setName("phrase")
-            .setDescription("Phrase trackers: every phrase to count, separated by commas")
+            .setDescription('Phrase trackers: every phrase to count, separated by commas. Type "none" to remove them.')
             .setMinLength(2)
             .setMaxLength(1100),
         )
+        .addStringOption((o) =>
+          o
+            .setName("pattern")
+            .setDescription('Phrase trackers: a regular expression to count too. Type "none" to remove it.')
+            .setMaxLength(PATTERN_MAX),
+        )
         .addBooleanOption((o) => o.setName("match-case").setDescription("Phrase trackers: only count exact capitalization"))
+        .addBooleanOption((o) =>
+          o.setName("count-reactions").setDescription("Emoji use trackers: reactions they add with it count too"),
+        )
         .addBooleanOption((o) => o.setName("restricted").setDescription("Reaction trackers: only managers and chosen roles can use it"))
         .addBooleanOption((o) => o.setName("allow-self").setDescription("Reaction trackers: count reactions to your own messages"))
+        .addBooleanOption((o) =>
+          o.setName("show-top-reactors").setDescription("Reaction trackers: add a board of who reacts with them the most"),
+        )
         .addBooleanOption((o) => o.setName("enabled").setDescription("Turn counting on or off")),
     )
     .addSubcommand((s) =>
@@ -205,7 +242,7 @@ const tracker: SlashCommand = {
     .addSubcommand((s) =>
       s
         .setName("announce")
-        .setDescription("Post in a channel every time an emoji tracker counts. Leave the options empty to see the setup.")
+        .setDescription("Post in a channel every time an emoji tracker counts one. Leave the options empty to see the setup.")
         .addStringOption((o) => o.setName("tracker").setDescription("Which tracker").setRequired(true).setAutocomplete(true))
         .addChannelOption((o) =>
           o
@@ -254,12 +291,18 @@ const tracker: SlashCommand = {
     const describe = (t: (typeof trackers)[number]) =>
       `${t.emojiDisplay} **${t.name}** (\`/${t.key}\`): ${t.enabled ? "on" : "**off**"}, ` +
       (t.kind === "phrase"
-        ? `counts ${t.phrases.map((p) => `"${p}"`).join(", ")}${t.matchCase ? " (exact case)" : ""}`
-        : (t.emojis.length > 1 ? `counts ${t.emojis.map((e) => e.emojiDisplay).join(" ")}, ` : "") +
+        ? // Phrases alone read as a short list; with a pattern, as a sentence.
+          `${t.pattern ? `counts messages that ${matchText(t, true)}` : `counts ${t.phrases.map((p) => `"${p}"`).join(", ")}`}${t.matchCase ? " (exact case)" : ""}`
+        : t.kind === "emojiUse"
+          ? `counts who uses ${t.emojis.map((e) => e.emojiDisplay).join(" ")} in messages` +
+            (t.countReactions ? " and reactions" : "")
+          : (t.emojis.length > 1 ? `counts ${t.emojis.map((e) => e.emojiDisplay).join(" ")}, ` : "") +
           (t.access === "everyone"
             ? "anyone can react"
             : `managers${t.roleIds.length ? " + " + t.roleIds.map((r) => `<@&${r}>`).join(" ") : " only"}`) +
-          (t.allowSelf ? ", self-reactions count" : "")) +
+          (t.allowSelf ? ", self-reactions count" : "") +
+          (t.pileOns ? ", pile-ons count against the reactor" : "") +
+          (t.showTopReactors ? ", shows top reactors" : "")) +
       channelsText(t) +
       (t.announce ? `, announces in <#${t.announce.channelId}>` : "") +
       (t.description ? `\n-# ${t.description}` : "");
@@ -279,14 +322,29 @@ const tracker: SlashCommand = {
         return reply(`Created ${describe(created)}`);
       }
       case "create-phrase": {
+        const phrase = interaction.options.getString("phrase");
+        const pattern = interaction.options.getString("pattern");
+        if (!phrase && !pattern) throw new UserError("Give it a phrase to look for, a pattern, or both.");
         const created = await convex().mutation(api.trackers.create, {
           ...base,
           kind: "phrase",
           name: interaction.options.getString("name", true),
           description: interaction.options.getString("description") ?? undefined,
-          phrases: splitPhrases(interaction.options.getString("phrase", true)),
+          phrases: splitPhrases(phrase ?? ""),
+          pattern: pattern ?? undefined,
           emoji: interaction.options.getString("emoji") ?? "💬",
           matchCase: interaction.options.getBoolean("match-case") ?? false,
+        });
+        return reply(`Created ${describe(created)}\nWant earlier messages counted too? Try \`/tracker backfill\`.`);
+      }
+      case "create-emoji-use": {
+        const created = await convex().mutation(api.trackers.create, {
+          ...base,
+          kind: "emojiUse",
+          name: interaction.options.getString("name", true),
+          description: interaction.options.getString("description") ?? undefined,
+          emojis: splitEmojis(interaction.options.getString("emoji", true)),
+          countReactions: interaction.options.getBoolean("count-reactions") ?? true,
         });
         return reply(`Created ${describe(created)}\nWant earlier messages counted too? Try \`/tracker backfill\`.`);
       }
@@ -295,6 +353,9 @@ const tracker: SlashCommand = {
         const t = find();
         const emoji = interaction.options.getString("emoji");
         const phrase = interaction.options.getString("phrase");
+        const pattern = interaction.options.getString("pattern");
+        // "none" removes them, like description. The tracker has to keep one or the other.
+        const none = (text: string | null) => text?.trim().toLowerCase() === "none";
         const description = interaction.options.getString("description");
         const updated = await convex().mutation(api.trackers.update, {
           ...base,
@@ -302,10 +363,13 @@ const tracker: SlashCommand = {
           name: interaction.options.getString("name") ?? undefined,
           description: description === null ? undefined : description.trim().toLowerCase() === "none" ? "" : description,
           ...(emoji === null ? {} : t.kind === "phrase" ? { emoji } : { emojis: splitEmojis(emoji) }),
-          phrases: phrase === null ? undefined : splitPhrases(phrase),
+          phrases: phrase === null ? undefined : none(phrase) ? [] : splitPhrases(phrase),
+          pattern: pattern === null ? undefined : none(pattern) ? "" : pattern,
           matchCase: interaction.options.getBoolean("match-case") ?? undefined,
+          countReactions: interaction.options.getBoolean("count-reactions") ?? undefined,
           access: restricted === null ? undefined : restricted ? "roles" : "everyone",
           allowSelf: interaction.options.getBoolean("allow-self") ?? undefined,
+          showTopReactors: interaction.options.getBoolean("show-top-reactors") ?? undefined,
           enabled: interaction.options.getBoolean("enabled") ?? undefined,
         });
         return reply(`Updated ${describe(updated)}`);
@@ -378,7 +442,7 @@ const tracker: SlashCommand = {
       }
       case "announce": {
         const t = find();
-        if (t.kind === "phrase") throw new UserError("Announcements are for emoji trackers.");
+        if (t.kind === "phrase") throw new UserError("Announcements are for emoji reaction and emoji use trackers.");
         const channel = interaction.options.getChannel("channel");
         const message = interaction.options.getString("message");
         const rescind = interaction.options.getString("rescind-message");
@@ -394,7 +458,7 @@ const tracker: SlashCommand = {
               `${t.emojiDisplay} **${t.name}** doesn't announce. Pick a \`channel\` to post in every time it counts.`,
             );
           }
-          return reply(announceText(t.emojiDisplay, t.name, t.announce, t.announceError));
+          return reply(announceText(t, t.announce, t.announceError));
         }
         const channelId = channel?.id ?? t.announce?.channelId;
         if (!channelId) throw new UserError("Pick a `channel` to post in.");
@@ -403,13 +467,16 @@ const tracker: SlashCommand = {
           trackerId: t._id,
           announce: {
             channelId,
-            template: message ?? t.announce?.template ?? DEFAULT_ANNOUNCE_TEMPLATE,
+            template: message ?? t.announce?.template ?? defaultAnnounceTemplate(t.kind),
             rescindTemplate: rescind ?? t.announce?.rescindTemplate ?? DEFAULT_RESCIND_TEMPLATE,
+            // Dashboard only; keep whatever is set there.
+            pileOnTemplate: t.announce?.pileOnTemplate,
+            pileOnRescindTemplate: t.announce?.pileOnRescindTemplate,
             ping: ping ?? t.announce?.ping ?? false,
             quote: quote ?? t.announce?.quote ?? false,
           },
         });
-        return reply(announceText(updated.emojiDisplay, updated.name, updated.announce!, undefined));
+        return reply(announceText(updated, updated.announce!, undefined));
       }
       case "delete": {
         if (!interaction.options.getBoolean("confirm", true)) return reply("Not deleted.");
@@ -423,7 +490,7 @@ const tracker: SlashCommand = {
 
 /**
  * Ask Claude for a description and let the manager keep it, try again or
- * leave it. Only the tracker's name, emoji and phrases are sent.
+ * leave it. Only the tracker's name, emoji, phrases and pattern are sent.
  */
 async function suggestDescription(
   interaction: Parameters<SlashCommand["execute"]>[0],
@@ -440,6 +507,7 @@ async function suggestDescription(
         kind: tracker.kind,
         emojis: tracker.emojis.map((e) => e.emojiDisplay),
         phrases: tracker.phrases,
+        pattern: tracker.pattern ?? undefined,
         current,
       })
     ).description;
@@ -560,17 +628,21 @@ function channelList(names: string[], max = 5) {
 export const trackerCommands = [stats, tracker];
 
 function announceText(
-  emojiDisplay: string,
-  name: string,
+  t: { emojiDisplay: string; name: string; kind: string },
   announce: { channelId: string; template: string; rescindTemplate?: string; ping: boolean; quote?: boolean },
   error: string | undefined,
 ) {
+  const isUse = t.kind === "emojiUse";
   return (
-    `${emojiDisplay} **${name}** announces every counted reaction in <#${announce.channelId}>` +
+    `${t.emojiDisplay} **${t.name}** announces every ${isUse ? "counted use" : "counted reaction"} in <#${announce.channelId}>` +
     (announce.ping ? ", pinging the person who got the point." : " (names show without pinging).") +
-    (announce.quote ? " Quotes the message that got the reaction, except from channels not everyone can see." : "") +
+    (announce.quote
+      ? ` Quotes the message that ${isUse ? "counted" : "got the reaction"}, except from channels not everyone can see.`
+      : "") +
     `\nMessage: \`${announce.template.replace(/`/g, "'")}\`` +
-    `\nWhen taken back: \`${(announce.rescindTemplate ?? DEFAULT_RESCIND_TEMPLATE).replace(/`/g, "'")}\`` +
+    (isUse
+      ? ""
+      : `\nWhen taken back: \`${(announce.rescindTemplate ?? DEFAULT_RESCIND_TEMPLATE).replace(/`/g, "'")}\``) +
     (error ? `\n⚠️ ${error}` : "") +
     `\n-# ${ANNOUNCE_PLACEHOLDERS.map((p) => `{${p.key}} ${p.description}`).join(", ")}`
   );

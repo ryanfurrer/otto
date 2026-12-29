@@ -68,8 +68,8 @@ export default function MemberHome() {
           <AlertTitle>You&apos;re hidden from leaderboards</AlertTitle>
           <AlertDescription>
             Only you see these ranks. Change it in{" "}
-            <Link href="/me/settings" className={TEXT_LINK}>
-              Settings
+            <Link href="/account#leaderboards" className={TEXT_LINK}>
+              Account settings
             </Link>
             .
           </AlertDescription>

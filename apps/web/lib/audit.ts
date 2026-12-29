@@ -8,6 +8,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "stream.add": "Added live alert",
   "stream.update": "Edited live alert",
   "stream.remove": "Removed live alert",
+  "stream.moveAll": "Moved live alerts",
   "summary.schedule.create": "Scheduled a summary",
   "summary.schedule.update": "Edited a scheduled summary",
   "summary.schedule.pause": "Paused a scheduled summary",

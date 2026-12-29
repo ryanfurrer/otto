@@ -42,7 +42,7 @@ function confirmation(r: Created) {
   const how = r.deliver === "dm" ? "DM you" : "remind you here";
   const lines = [`⏰ Okay! I'll ${how} ${stamp(r.dueAt, "F")} (${stamp(r.dueAt, "R")})${r.what ? `: ${r.what}` : "."}`];
   if (r.timeZone) {
-    lines.push(`-# Times are read in ${r.timeZone} time. [Set your own timezone](<${env.dashboardUrl}/me/settings>)`);
+    lines.push(`-# Times are read in ${r.timeZone} time. [Set your own timezone](<${env.dashboardUrl}/account#timezone>)`);
   }
   return lines.join("\n");
 }
@@ -66,7 +66,7 @@ function describePrefs(prefs: Prefs, changed: boolean) {
           ? "on, so Otto only pings you"
           : "off"
     }`,
-    `-# Change them with \`/remind settings\`, or on the [dashboard](<${env.dashboardUrl}/me/settings>). "@Otto remind me" always replies for everyone.`,
+    `-# Change them with \`/remind settings\`, or on the [dashboard](<${env.dashboardUrl}/account#reminders>). "@Otto remind me" always replies for everyone.`,
   ].join("\n");
 }
 

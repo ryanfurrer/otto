@@ -34,6 +34,7 @@ export const forGuild = botQuery({
         /** Reaction trackers: every emoji that counts, the main one first. */
         emojis: trackerEmojis(t).map((e) => e.emojiDisplay),
         phrases: trackerPhrases(t),
+        pattern: t.pattern ?? null,
         restricted: t.access === "roles",
       }));
 

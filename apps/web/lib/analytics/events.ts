@@ -48,7 +48,7 @@ export type AnalyticsEvents = {
 
   // Trackers
   /** A manager created a tracker. */
-  tracker_created: { kind: "reaction" | "phrase" }
+  tracker_created: { kind: "reaction" | "phrase" | "emojiUse" }
   /** A manager saved changes to a tracker. `fields`: which settings changed, comma-separated keys. */
   tracker_edited: { fields: string }
   /** A manager turned a tracker on or off. */

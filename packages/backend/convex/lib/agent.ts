@@ -83,6 +83,8 @@ export type AgentContext = {
   channels: string[];
   roles: string[];
   trackers: string[];
+  /** The server's default channel for live alerts, when Otto can post there. */
+  liveAlertChannel?: string;
   questionsLeft: number;
   messages: { role: "user" | "otto"; text: string; choices?: string[] }[];
   /** A problem with the last draft for Otto to fix, like a channel that doesn't exist. */
@@ -97,6 +99,11 @@ export async function agentStep(context: AgentContext, caller: AiCaller): Promis
     `Text channels: ${context.channels.join(", ") || "(none)"}`,
     `Roles: ${context.roles.join(", ") || "(none)"}`,
     `Existing trackers: ${context.trackers.join(", ") || "(none)"}`,
+    ...(context.liveAlertChannel
+      ? [
+          `Default live alert channel: ${context.liveAlertChannel}. Live alerts post here unless the person names another channel, so don't ask where an alert posts. Leave alert.channel empty to use it.`,
+        ]
+      : []),
     `</server>`,
   ].join("\n");
 

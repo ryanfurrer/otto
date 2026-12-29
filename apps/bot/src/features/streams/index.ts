@@ -1,10 +1,12 @@
 import {
   ChannelType,
+  type GuildBasedChannel,
   InteractionContextType,
   MessageFlags,
   PermissionFlagsBits,
   SlashCommandBuilder,
 } from "discord.js";
+import { cantPostInText, missingPostPermissions } from "@repo/backend/convex/lib/postProblems";
 import { PLATFORM_NAMES } from "@repo/backend/convex/lib/streamTemplates";
 import { api, botAuth, convex } from "../../core/convex";
 import { UserError } from "../../core/errors";
@@ -34,7 +36,7 @@ const streams: SlashCommand = {
         .addChannelOption((o) =>
           o
             .setName("channel")
-            .setDescription("Where to post (default: this channel)")
+            .setDescription("Where to post (default: the server's live alert channel, or this channel)")
             .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
         )
         .addRoleOption((o) => o.setName("ping").setDescription("Role to ping"))
@@ -82,12 +84,35 @@ const streams: SlashCommand = {
     switch (interaction.options.getSubcommand()) {
       case "add": {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-        const channel = interaction.options.getChannel("channel") ?? interaction.channel;
-        if (!channel) throw new UserError("Pick a channel to post in.");
         const me = interaction.guild.members.me;
-        if (me && !channel.permissionsFor(me)?.has([PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks])) {
-          throw new UserError(`I can't post in <#${channel.id}>. Give me Send Messages and Embed Links there first.`);
+        // What Otto is missing in a channel (View Channel, Send Messages, Embed Links), by name.
+        const missingIn = (c: GuildBasedChannel) =>
+          me ? missingPostPermissions(c.permissionsFor(me)?.bitfield ?? BigInt(0)) : [];
+
+        let channel = interaction.options.getChannel("channel");
+        // No channel given: the server's default, unless Otto can't post there.
+        // A deleted default counts as none, so this channel is used without a note.
+        let note = "";
+        if (!channel) {
+          const { liveAlertChannelId } = await convex().query(api.guilds.getSettings, base);
+          const fallback = liveAlertChannelId ? interaction.guild.channels.cache.get(liveAlertChannelId) : undefined;
+          if (fallback) {
+            const postsHere =
+              fallback.type === ChannelType.GuildText || fallback.type === ChannelType.GuildAnnouncement;
+            const missing = missingIn(fallback);
+            if (postsHere && missing.length === 0) {
+              channel = fallback;
+            } else if (missing.length > 0) {
+              note = ` ${cantPostInText(`<#${fallback.id}>`, missing)} That's the default live alert channel, so I used this one.`;
+            } else {
+              note = ` I can't post in <#${fallback.id}>, the default live alert channel, so I used this one.`;
+            }
+          }
         }
+        channel ??= interaction.channel;
+        if (!channel) throw new UserError("Pick a channel to post in.");
+        const missing = missingIn(channel);
+        if (missing.length > 0) throw new UserError(cantPostInText(`<#${channel.id}>`, missing));
         const roles = [interaction.options.getRole("ping"), interaction.options.getRole("also-ping")]
           .filter((r) => r !== null)
           .map((r) => r.id);
@@ -102,7 +127,8 @@ const streams: SlashCommand = {
         return interaction.editReply(
           `${result.alreadyFollowing ? "Updated" : "Following"} **${result.displayName}** on ${PLATFORM_NAMES[result.platform]}: alerts go to <#${channel.id}>` +
             (pingRoleIds.length ? `, pinging ${mentions(pingRoleIds, interaction.guildId)}` : "") +
-            ".",
+            "." +
+            note,
         );
       }
       case "remove": {

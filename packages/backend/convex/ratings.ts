@@ -1,20 +1,28 @@
 /**
  * Ratings on Otto's AI replies (see lib/ratings.ts). An AI reply is
- * registered when it's posted; after that, each 👍 or 👎 someone adds to it
- * is one vote, which they can change or take back. Counts are kept on the
- * reply and per day, so the staff Ratings page reads a handful of rows.
+ * registered when it's posted with its 👍 Useful and 👎 Not useful buttons;
+ * after that, each press is one vote, which people can switch or take back.
+ * Replies from before the buttons were rated with 👍 and 👎 reactions, which
+ * still count on them (vote, unvote). Counts are kept on the reply and per
+ * day, so the staff Ratings page reads a handful of rows.
  *
  * Who voted is kept only so a vote can change or come off, and only for
  * VOTER_DAYS after the reply was posted (clearOldVoters, daily). After that
  * the reply keeps its counts and new votes don't count. The staff page shows
  * counts, never voters.
  *
- * Servers can turn rating reactions off in their settings (on by default).
- * Every eligible reply gets them while it's on: there's no sampling. Turning
- * it off takes Otto's own 👍 and 👎 off its replies that are still open for
- * voting (removeOwnReactions). While it's off, votes people leave on older
- * replies don't count, and taking a reaction off changes nothing. Turning it
- * back on only rates new replies.
+ * An AI answer someone marks Not useful is also kept, question and answer
+ * with names and mentions removed, for KEPT_DAYS or until staff review it
+ * (keptAnswers.ts). The first Not-useful press tells the bot to send the text
+ * (`keep` on the press result), since only the bot can read the messages.
+ *
+ * Servers can turn rating off in their settings (on by default; the stored
+ * field is still `ratingReactions`). Every eligible reply gets buttons while
+ * it's on: there's no sampling. Turning it off takes the buttons, and Otto's
+ * own 👍 and 👎 on older replies, off replies that are still open for voting
+ * (removeOwnReactions). While it's off, votes on older replies don't count,
+ * and taking one back changes nothing. Turning it back on only rates new
+ * replies.
  */
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
@@ -23,8 +31,9 @@ import { internalAction, internalMutation, internalQuery, type MutationCtx } fro
 import { aiChoice } from "./aiUsage";
 import { ANSWER_PROMPT, SUMMARY_PROMPT } from "./lib/claude";
 import { DiscordApiError, discordRequest } from "./lib/discord";
-import { botMutation, getGuild } from "./lib/functions";
+import { botMutation, botQuery, getGuild } from "./lib/functions";
 import {
+  type PressResult,
   promptVersion,
   RATING_EMOJI,
   reactionPath,
@@ -33,7 +42,9 @@ import {
   VOTER_DAYS,
   vRatedFeature,
   vVote,
+  withoutRatingRow,
 } from "./lib/ratings";
+import { dropKept, hasKept } from "./lib/keptStore";
 import { usageDay } from "./lib/usage";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -56,7 +67,7 @@ export const PROMPT_VERSIONS: Record<RatedFeature, string> = {
   "ai answer": promptVersion(ANSWER_PROMPT),
 };
 
-/** Whether Otto adds rating reactions in a server. On unless a manager turned it off. */
+/** Whether Otto lets people rate its AI replies in a server. On unless a manager turned it off. */
 export function ratingReactionsOn(guild: { ratingReactions?: boolean } | null) {
   return guild?.ratingReactions ?? true;
 }
@@ -69,7 +80,7 @@ type Change = { replies?: number; up?: number; down?: number };
 /** Add to the day's counts for a reply's feature, prompt and model. */
 async function addToDay(
   ctx: MutationCtx,
-  reply: Pick<Doc<"ratedReplies">, "postedAt" | "feature" | "prompt" | "model">,
+  reply: Pick<Doc<"ratedReplies">, "postedAt" | "feature" | "prompt" | "model" | "effort">,
   change: Change,
 ) {
   const day = usageDay(reply.postedAt);
@@ -84,24 +95,47 @@ async function addToDay(
     up: Math.max(0, (row?.up ?? 0) + (change.up ?? 0)),
     down: Math.max(0, (row?.down ?? 0) + (change.down ?? 0)),
   };
-  if (row) await ctx.db.patch(row._id, next);
-  else await ctx.db.insert("ratingDaily", { day, feature: reply.feature, prompt: reply.prompt, model: reply.model, ...next });
+  if (row) await ctx.db.patch(row._id, { ...next, ...(row.effort === undefined && reply.effort ? { effort: reply.effort } : {}) });
+  else {
+    await ctx.db.insert("ratingDaily", {
+      day,
+      feature: reply.feature,
+      prompt: reply.prompt,
+      model: reply.model,
+      ...(reply.effort ? { effort: reply.effort } : {}),
+      ...next,
+    });
+  }
 }
+
+/** Whether to put rating buttons on a reply about to be posted in a server. */
+export const buttonsOn = botQuery({
+  args: { guildId: v.string() },
+  handler: async (ctx, { guildId }) => ratingReactionsOn(await getGuild(ctx, guildId)),
+});
+
+/** The same, for replies Convex posts itself (scheduled summaries). */
+export const buttonsOnFor = internalQuery({
+  args: { guildId: v.string() },
+  handler: async (ctx, { guildId }) => ratingReactionsOn(await getGuild(ctx, guildId)),
+});
 
 const registerArgs = {
   messageId: v.string(),
   guildId: v.string(),
   channelId: v.string(),
   feature: vRatedFeature,
+  /** Posted with rating buttons. Without it, Otto rates the reply with reactions, as it used to. */
+  buttons: v.optional(v.boolean()),
 };
 
 /**
- * Register a reply people can rate. `rate` says whether to add the 👍 and 👎:
- * false when the server turned rating reactions off, and nothing's recorded.
+ * Register a reply people can rate. `rate` is false when the server turned
+ * rating off, and nothing's recorded.
  */
 async function registerReply(
   ctx: MutationCtx,
-  args: { messageId: string; guildId: string; channelId: string; feature: RatedFeature },
+  { buttons, ...args }: { messageId: string; guildId: string; channelId: string; feature: RatedFeature; buttons?: boolean },
 ): Promise<{ rate: boolean }> {
   if (!ratingReactionsOn(await getGuild(ctx, args.guildId))) return { rate: false };
   const existing = await ctx.db
@@ -115,6 +149,7 @@ async function registerReply(
     postedAt: Date.now(),
     up: 0,
     down: 0,
+    ...(buttons ? { buttons: true } : {}),
   };
   await ctx.db.insert("ratedReplies", reply);
   await addToDay(ctx, reply, { replies: 1 });
@@ -126,9 +161,11 @@ async function registerReply(
  * effort staff picked, so changing those starts a new version too.
  */
 async function promptFor(ctx: MutationCtx, feature: RatedFeature) {
-  if (feature !== "ai answer") return { prompt: PROMPT_VERSIONS[feature], model: MODELS[feature] };
+  if (feature !== "ai answer") {
+    return { prompt: PROMPT_VERSIONS[feature], model: MODELS[feature], effort: SUMMARY_PROMPT.effort };
+  }
   const choice = await aiChoice(ctx, "aiAnswer");
-  return { prompt: promptVersion({ ...ANSWER_PROMPT, ...choice }), model: choice.model };
+  return { prompt: promptVersion({ ...ANSWER_PROMPT, ...choice }), model: choice.model, effort: choice.effort };
 }
 
 /** The bot posted an AI reply people can rate. */
@@ -143,37 +180,65 @@ function delta(vote: Vote | null, sign: 1 | -1): Change {
   return vote === "up" ? { up: sign } : { down: sign };
 }
 
+const replyFor = (ctx: MutationCtx, messageId: string) =>
+  ctx.db
+    .query("ratedReplies")
+    .withIndex("by_message", (q) => q.eq("messageId", messageId))
+    .unique();
+
+const voteOf = (ctx: MutationCtx, messageId: string, userId: string) =>
+  ctx.db
+    .query("replyVotes")
+    .withIndex("by_message_user", (q) => q.eq("messageId", messageId).eq("userId", userId))
+    .unique();
+
+/**
+ * Change someone's vote on a reply from `existing` to `next` (null: no vote),
+ * and the counts with it. Returns the reply's new counts.
+ */
+async function changeVote(
+  ctx: MutationCtx,
+  reply: Doc<"ratedReplies">,
+  userId: string,
+  existing: Doc<"replyVotes"> | null,
+  next: Vote | null,
+) {
+  const now = Date.now();
+  if (!next) {
+    if (existing) await ctx.db.delete(existing._id);
+  } else if (existing) {
+    await ctx.db.patch(existing._id, { vote: next, at: now });
+  } else {
+    await ctx.db.insert("replyVotes", { messageId: reply.messageId, userId, vote: next, at: now });
+  }
+  const change = { ...delta(existing?.vote ?? null, -1), ...delta(next, 1) };
+  const counts = {
+    up: Math.max(0, reply.up + (change.up ?? 0)),
+    down: Math.max(0, reply.down + (change.down ?? 0)),
+  };
+  await ctx.db.patch(reply._id, { ...counts, ...(next === "down" ? { lastDownAt: now } : {}) });
+  await addToDay(ctx, reply, change);
+  // The last Not-useful vote came off: nobody is saying this answer missed, so what was kept goes.
+  if (existing?.vote === "down" && counts.down === 0) await dropKept(ctx, reply.messageId);
+  return counts;
+}
+
 /**
  * Someone reacted 👍 or 👎 to one of Otto's messages. Only rated replies
  * count, and a person has one vote per reply: their latest. `replaced` is the
  * vote it replaced, so the bot can take that reaction off if it's allowed to.
+ * Replies with rating buttons take votes only from the buttons, so reactions
+ * on them are just reactions.
  */
 export const vote = botMutation({
   args: { messageId: v.string(), userId: v.string(), vote: vVote },
   handler: async (ctx, args): Promise<{ counted: boolean; replaced?: Vote }> => {
-    const reply = await ctx.db
-      .query("ratedReplies")
-      .withIndex("by_message", (q) => q.eq("messageId", args.messageId))
-      .unique();
-    if (!reply || reply.votersClearedAt !== undefined || archived(reply)) return { counted: false };
+    const reply = await replyFor(ctx, args.messageId);
+    if (!reply || reply.buttons || reply.votersClearedAt !== undefined || archived(reply)) return { counted: false };
     if (!ratingReactionsOn(await getGuild(ctx, reply.guildId))) return { counted: false };
-    const existing = await ctx.db
-      .query("replyVotes")
-      .withIndex("by_message_user", (q) => q.eq("messageId", args.messageId).eq("userId", args.userId))
-      .unique();
+    const existing = await voteOf(ctx, args.messageId, args.userId);
     if (existing?.vote === args.vote) return { counted: true };
-
-    const now = Date.now();
-    if (existing) await ctx.db.patch(existing._id, { vote: args.vote, at: now });
-    else await ctx.db.insert("replyVotes", { messageId: args.messageId, userId: args.userId, vote: args.vote, at: now });
-
-    const change = { ...delta(existing?.vote ?? null, -1), ...delta(args.vote, 1) };
-    await ctx.db.patch(reply._id, {
-      up: Math.max(0, reply.up + (change.up ?? 0)),
-      down: Math.max(0, reply.down + (change.down ?? 0)),
-      ...(args.vote === "down" ? { lastDownAt: now } : {}),
-    });
-    await addToDay(ctx, reply, change);
+    await changeVote(ctx, reply, args.userId, existing, args.vote);
     return existing ? { counted: true, replaced: existing.vote } : { counted: true };
   },
 });
@@ -186,35 +251,69 @@ export const vote = botMutation({
 export const unvote = botMutation({
   args: { messageId: v.string(), userId: v.string(), vote: vVote },
   handler: async (ctx, args) => {
-    const existing = await ctx.db
-      .query("replyVotes")
-      .withIndex("by_message_user", (q) => q.eq("messageId", args.messageId).eq("userId", args.userId))
-      .unique();
+    const existing = await voteOf(ctx, args.messageId, args.userId);
     if (!existing || existing.vote !== args.vote) return;
-    const reply = await ctx.db
-      .query("ratedReplies")
-      .withIndex("by_message", (q) => q.eq("messageId", args.messageId))
-      .unique();
+    const reply = await replyFor(ctx, args.messageId);
+    if (!reply) {
+      await ctx.db.delete(existing._id);
+      return;
+    }
+    // A button vote never comes off with a reaction.
+    if (reply.buttons) return;
     // A deleted server's replies keep their votes until they're erased with them.
-    if (reply && archived(reply)) return;
-    // With rating reactions off, the counts stay as they were.
-    if (reply && !ratingReactionsOn(await getGuild(ctx, reply.guildId))) return;
-    await ctx.db.delete(existing._id);
-    if (!reply) return;
-    const change = delta(args.vote, -1);
-    await ctx.db.patch(reply._id, {
-      up: Math.max(0, reply.up + (change.up ?? 0)),
-      down: Math.max(0, reply.down + (change.down ?? 0)),
-    });
-    await addToDay(ctx, reply, change);
+    if (archived(reply)) return;
+    // With rating off, the counts stay as they were.
+    if (!ratingReactionsOn(await getGuild(ctx, reply.guildId))) return;
+    await changeVote(ctx, reply, args.userId, existing, null);
   },
+});
+
+/**
+ * A rating button press, or its Undo. `decide` picks the person's vote from
+ * the one they have now. Presses count on the same replies reactions did:
+ * rated, still open for voting, in a server with rating on.
+ */
+async function pressOn(
+  ctx: MutationCtx,
+  args: { messageId: string; userId: string },
+  decide: (current: Vote | null) => Vote | null,
+): Promise<PressResult> {
+  const reply = await replyFor(ctx, args.messageId);
+  if (!reply || archived(reply)) return { status: "unknown" };
+  if (reply.votersClearedAt !== undefined) return { status: "closed" };
+  if (!ratingReactionsOn(await getGuild(ctx, reply.guildId))) return { status: "off" };
+  const existing = await voteOf(ctx, args.messageId, args.userId);
+  const previous = existing?.vote ?? null;
+  const next = decide(previous);
+  const counts =
+    next === previous ? { up: reply.up, down: reply.down } : await changeVote(ctx, reply, args.userId, existing, next);
+  // A Not-useful vote on an AI answer nothing was kept for yet: the bot sends the text (keptAnswers.keep).
+  const keep = next === "down" && reply.feature === "ai answer" && !(await hasKept(ctx, args.messageId));
+  return { status: "counted", vote: next, previous, ...counts, ...(keep ? { keep: true as const } : {}) };
+}
+
+/**
+ * Someone pressed 👍 Useful or 👎 Not useful under a reply. One vote per
+ * person: pressing the other button switches it, and pressing the same one
+ * again takes it back. Returns the new counts for the buttons' labels.
+ */
+export const press = botMutation({
+  args: { messageId: v.string(), userId: v.string(), vote: vVote },
+  handler: (ctx, args) => pressOn(ctx, args, (current) => (current === args.vote ? null : args.vote)),
+});
+
+/** Undo after a press: put someone's vote back to what it was (null: no vote). */
+export const setVote = botMutation({
+  args: { messageId: v.string(), userId: v.string(), vote: v.union(vVote, v.null()) },
+  handler: (ctx, args) => pressOn(ctx, args, () => args.vote),
 });
 
 const UNREACT_BATCH = 25;
 
 /**
- * A server turned rating reactions off: start taking Otto's 👍 and 👎 off its
- * replies there that are still open for voting (posted within VOTER_DAYS).
+ * A server turned rating off: start taking the rating buttons (or, on older
+ * replies, Otto's 👍 and 👎) off its replies there that are still open for
+ * voting (posted within VOTER_DAYS).
  */
 export async function startRemovingReactions(ctx: MutationCtx, guildId: string) {
   await ctx.scheduler.runAfter(0, internal.ratings.removeOwnReactions, {
@@ -226,7 +325,7 @@ export async function startRemovingReactions(ctx: MutationCtx, guildId: string) 
 
 /**
  * The next batch of a server's replies still open for voting, oldest first.
- * Null once rating reactions are back on, which stops the removal.
+ * Null once rating is back on, which stops the removal.
  */
 export const openReplies = internalQuery({
   args: { guildId: v.string(), after: v.number(), cursor: v.union(v.string(), v.null()) },
@@ -239,7 +338,7 @@ export const openReplies = internalQuery({
     return {
       replies: page.page
         .filter((reply) => reply.votersClearedAt === undefined)
-        .map((reply) => ({ channelId: reply.channelId, messageId: reply.messageId })),
+        .map((reply) => ({ channelId: reply.channelId, messageId: reply.messageId, buttons: reply.buttons ?? false })),
       cursor: page.continueCursor,
       done: page.isDone,
     };
@@ -247,8 +346,9 @@ export const openReplies = internalQuery({
 });
 
 /**
- * Take Otto's own 👍 and 👎 off one batch of replies, then schedule the next.
- * Removing its own reaction needs no Manage Messages, and other people's
+ * Take the rating buttons off one batch of replies, then schedule the next.
+ * Older replies rated with reactions lose Otto's own 👍 and 👎 instead:
+ * removing its own reaction needs no Manage Messages, and other people's
  * reactions stay. One request at a time, and discordRequest waits out rate
  * limits. Deleted messages and channels Otto can't reach anymore are skipped.
  */
@@ -257,7 +357,11 @@ export const removeOwnReactions = internalAction({
   handler: async (ctx, args): Promise<void> => {
     const batch = await ctx.runQuery(internal.ratings.openReplies, args);
     if (!batch) return;
-    for (const { channelId, messageId } of batch.replies) {
+    for (const { channelId, messageId, buttons } of batch.replies) {
+      if (buttons) {
+        await removeButtons(channelId, messageId);
+        continue;
+      }
       for (const emoji of [RATING_EMOJI.up, RATING_EMOJI.down]) {
         try {
           await discordRequest(`/channels/${channelId}/messages/${messageId}/reactions/${reactionPath(emoji)}/@me`, {
@@ -274,6 +378,19 @@ export const removeOwnReactions = internalAction({
     }
   },
 });
+
+/** Take the rating row off one of Otto's messages, keeping its other rows (like a summary's link). */
+async function removeButtons(channelId: string, messageId: string) {
+  const path = `/channels/${channelId}/messages/${messageId}`;
+  try {
+    const message = await discordRequest<{ components?: { type: number }[] }>(path);
+    const components = withoutRatingRow(message.components ?? []);
+    if (components) await discordRequest(path, { method: "PATCH", body: { components } });
+  } catch (error) {
+    if (error instanceof DiscordApiError && (error.status === 403 || error.status === 404)) return;
+    console.warn(`Couldn't take the rating buttons off ${messageId}`, error);
+  }
+}
 
 const CLEAR_BATCH = 50;
 const VOTES_BATCH = 500;

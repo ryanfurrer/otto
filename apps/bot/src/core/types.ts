@@ -67,6 +67,11 @@ export type Feature = {
   guildCommands?: GuildCommandSource;
   /** Apps menu entries on messages. Registered everywhere, like `commands`. */
   messageMenus?: MessageMenuCommand[];
+  /**
+   * Messages this feature takes before the "@Otto" router sees them, like every
+   * message in an Ask Otto thread. Return true when it took the message.
+   */
+  claimMessage?: (message: Message<true>) => Promise<boolean>;
   /** Replies to "@Otto <something>". */
   mentions?: MentionCommand[];
   /**
@@ -75,6 +80,13 @@ export type Feature = {
    * ("reply"). One feature sets this (help).
    */
   mentionFallback?: (message: Message<true>, text: string, how: "mention" | "reply") => Promise<unknown>;
+  /**
+   * Runs on "@Otto" messages (the mention can be anywhere in it) that no
+   * mention command matched, before the fallback. Return true when it
+   * answered, and the fallback doesn't run. One feature sets this (help, for
+   * member replies).
+   */
+  mentionMemberReply?: (message: Message<true>, text: string) => Promise<boolean>;
   events?: EventHandler<any>[];
 };
 

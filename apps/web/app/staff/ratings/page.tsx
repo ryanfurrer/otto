@@ -4,6 +4,7 @@ import * as React from "react"
 import { useQuery } from "convex/react"
 import type { FunctionReturnType } from "convex/server"
 import { api } from "@repo/backend/convex/_generated/api"
+import { FEATURE_AREAS, RATING_AREAS } from "@repo/backend/convex/lib/ratings"
 import { Icon } from "@/components/ui/icon"
 import { LinkSquare02Icon, ThumbsDownIcon, ThumbsUpIcon } from "@hugeicons/core-free-icons"
 
@@ -17,17 +18,22 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { featureLabel } from "@/lib/feature-labels"
 import { fullTime, shortTime } from "@/lib/time"
 
+import { AnswerVersions } from "./answer-versions"
+import { NotUsefulQueue } from "./not-useful-queue"
+import { RatingsTrend } from "./ratings-trend"
+import { number, usefulShare, UsefulBar } from "./useful-bar"
+
 type Ratings = FunctionReturnType<typeof api.staff.ratings>
 type Group = Ratings["groups"][number]
 type Tally = Group["month"]
 
-const number = new Intl.NumberFormat()
-
-/** Each area gets its own table, so summaries and AI answers are read apart. */
-const AREAS = [
-  { title: "Summaries", features: ["summary", "scheduled summary"] },
-  { title: "AI answers", features: ["ai answer"] },
-]
+/** Each area gets its own table, so summaries and AI answers are read apart. Same areas as the trend chart. */
+const AREAS: { title: string; features: string[] }[] = RATING_AREAS.map((area) => ({
+  title: area.label,
+  features: Object.entries(FEATURE_AREAS)
+    .filter(([, key]) => key === area.key)
+    .map(([feature]) => feature),
+}))
 
 function areaGroups(groups: Group[]) {
   const known = new Set(AREAS.flatMap((a) => a.features))
@@ -40,14 +46,8 @@ function areaGroups(groups: Group[]) {
   return areas.filter((area) => area.groups.length > 0)
 }
 
-/** Share of votes that said useful, 0 to 100, or null with no votes. */
-function usefulShare(tally: Tally) {
-  const votes = tally.up + tally.down
-  return votes === 0 ? null : Math.round((tally.up / votes) * 100)
-}
-
 /**
- * How people rate Otto's AI replies with 👍 and 👎, per feature and prompt
+ * How people rate Otto's AI replies with its 👍 and 👎 buttons, per feature and prompt
  * version, so a worse prompt shows up next to the one it replaced.
  */
 export default function RatingsPage() {
@@ -71,7 +71,8 @@ export default function RatingsPage() {
           </EmptyMedia>
           <EmptyTitle>No ratings yet</EmptyTitle>
           <EmptyDescription>
-            Otto adds 👍 and 👎 to the summaries and AI answers it posts. Votes show up here, by UTC day.
+            Otto adds 👍 Useful and 👎 Not useful buttons to the summaries and AI answers it posts. Votes show up here,
+            by UTC day.
           </EmptyDescription>
         </EmptyHeader>
       </Empty>
@@ -98,6 +99,9 @@ export default function RatingsPage() {
         <Stat label="Votes, 30 days" value={number.format(total.up + total.down)} />
         <Stat label="Useful, 30 days" value={share === null ? "None yet" : `${share}%`} />
       </div>
+      <RatingsTrend />
+      <NotUsefulQueue />
+      <AnswerVersions />
       {areaGroups(ratings.groups).map((area) => (
         <Card key={area.title}>
           <CardHeader>
@@ -175,32 +179,6 @@ function PromptTable({ groups }: { groups: Group[] }) {
         ))}
       </TableBody>
     </Table>
-  )
-}
-
-/** Useful against not useful as one thin split bar, with the share above it. */
-function UsefulBar({ tally }: { tally: Tally }) {
-  const share = usefulShare(tally)
-  const votes = tally.up + tally.down
-  if (share === null) return <span className="text-muted-foreground">No votes</span>
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={<div className="flex flex-col gap-1.5" />}
-        aria-label={`${share}% useful: ${tally.up} useful, ${tally.down} not useful`}
-      >
-        <span className="text-xs tabular-nums">
-          {share}% <span className="text-muted-foreground">of {number.format(votes)}</span>
-        </span>
-        <div className="flex h-1.5 gap-0.5 overflow-hidden">
-          {tally.up > 0 && <div className="rounded-full bg-success" style={{ flexGrow: tally.up }} />}
-          {tally.down > 0 && <div className="rounded-full bg-destructive" style={{ flexGrow: tally.down }} />}
-        </div>
-      </TooltipTrigger>
-      <TooltipContent>
-        {number.format(tally.up)} useful, {number.format(tally.down)} not useful
-      </TooltipContent>
-    </Tooltip>
   )
 }
 

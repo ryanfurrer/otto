@@ -20,20 +20,27 @@ async function repliedToOtto(message: Message<true>, botId: string) {
 
 /**
  * One listener for every "@Otto …" message, and for replies to Otto's own
- * messages (with or without the ping). Each feature's `mentions` are tried in
- * order on the text with Otto's mention removed. If none match and the message
- * starts with the mention (or is only the mention), the fallback runs.
- * Mentions in the middle of other talk that match nothing are left alone.
+ * messages (with or without the ping). In order (see routeMention):
+ * 1. Each feature's `mentions` are tried in order on the text with Otto's
+ *    mention removed. A match always wins.
+ * 2. On "@Otto" messages, even mid-message, a member reply may answer
+ *    (`mentionMemberReply`).
+ * 3. If the message starts with the mention (or is only the mention), or
+ *    replies to one of Otto's replies, the fallback runs. Mentions in the
+ *    middle of other talk get nothing more.
  * See addressedToOtto for what counts as a reply, and how replies to Otto's
  * own posts are kept quiet.
  */
 export function registerMentions(client: Client, features: Feature[]) {
   const commands = features.flatMap((f) => f.mentions ?? []);
   const fallback = features.find((f) => f.mentionFallback)?.mentionFallback;
-  if (commands.length === 0 && !fallback) return;
+  const memberReply = features.find((f) => f.mentionMemberReply)?.mentionMemberReply;
+  const claims = features.flatMap((f) => (f.claimMessage ? [f.claimMessage] : []));
+  if (commands.length === 0 && !fallback && !memberReply && claims.length === 0) return;
 
   client.on(Events.MessageCreate, async (message: Message) => {
     if (!message.inGuild() || message.author.bot || !client.user) return;
+    if (await claimed(message, claims)) return;
     const botId = client.user.id;
     // Otto's own role (the one Discord made when Otto joined) counts as a mention of Otto,
     // since it shows up next to Otto in the @ list.
@@ -48,16 +55,30 @@ export function registerMentions(client: Client, features: Feature[]) {
     const { how, text } = addressed;
     try {
       const route = routeMention(addressed, commands);
-      if (route === "fallback") {
-        if (!fallback || how === "post-reply") return;
-        recordUse(how === "reply" ? "mention:reply" : "mention:other");
-        await fallback(message, text, how);
-      } else if (route) {
+      if (!route) return;
+      if (route.command) {
         recordUse(`mention:${route.command.name}`);
         await route.command.handle(message, route.match);
+        return;
       }
+      if (route.memberReply && memberReply && (await memberReply(message, text))) return;
+      if (!route.fallback || !fallback || how === "post-reply") return;
+      recordUse(how === "reply" ? "mention:reply" : "mention:other");
+      await fallback(message, text, how);
     } catch (error) {
       console.error(`Mention handler failed for "${text.slice(0, 80)}"`, error);
     }
   });
+}
+
+/** Did a feature take this message (see Feature.claimMessage)? A failing claim doesn't stop the others. */
+async function claimed(message: Message<true>, claims: NonNullable<Feature["claimMessage"]>[]) {
+  for (const claim of claims) {
+    try {
+      if (await claim(message)) return true;
+    } catch (error) {
+      console.error("Claiming a message failed", error);
+    }
+  }
+  return false;
 }

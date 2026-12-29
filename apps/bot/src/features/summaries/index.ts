@@ -11,7 +11,7 @@ import {
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { summaryEmbed, summaryLinkRow } from "@repo/backend/convex/lib/summaryEmbed";
 import { api, convex, errorMessage, secret } from "../../core/convex";
-import { makeRateable } from "../../core/ratings";
+import { makeRateable, ratingRows } from "../../core/ratings";
 import type { Feature, MentionCommand, MessageMenuCommand, SlashCommand } from "../../core/types";
 import { autoSummary } from "./schedules";
 
@@ -51,19 +51,17 @@ async function replyWithSummary(
 ) {
   await interaction.deferReply(isPrivate ? { flags: MessageFlags.Ephemeral } : {});
   try {
-    const summary = await summarizeFor(
-      interaction.channelId,
-      interaction.guildId,
-      interaction.user.id,
-      interaction.client.user.id,
-      mode,
-    );
+    // Private summaries aren't rated. Asked alongside the summary, so it adds no wait.
+    const [summary, rows] = await Promise.all([
+      summarizeFor(interaction.channelId, interaction.guildId, interaction.user.id, interaction.client.user.id, mode),
+      isPrivate ? [] : ratingRows(interaction.guildId),
+    ]);
     const reply = await interaction.editReply({
       embeds: [embedFor(summary, interaction.channelId, mode)],
-      components: [summaryLinkRow(summary.firstUrl)],
+      components: [summaryLinkRow(summary.firstUrl), ...rows],
       allowedMentions: { parse: [] },
     });
-    if (!isPrivate) makeRateable(reply, "summary");
+    if (rows.length > 0) makeRateable(reply, "summary");
     return reply;
   } catch (error) {
     if (isPrivate) throw error; // The registry edits the private reply.
@@ -142,12 +140,16 @@ const summarizeMention: MentionCommand = {
     const mode = mentionMode(message, match[1]);
     await message.channel.sendTyping().catch(() => {});
     try {
-      const summary = await summarizeFor(message.channelId, message.guildId, message.author.id, me.id, mode);
+      const [summary, rows] = await Promise.all([
+        summarizeFor(message.channelId, message.guildId, message.author.id, me.id, mode),
+        ratingRows(message.guildId),
+      ]);
       const reply = await message.reply({
         embeds: [embedFor(summary, message.channelId, mode)],
+        components: rows,
         allowedMentions: { parse: [], repliedUser: false },
       });
-      makeRateable(reply, "summary");
+      if (rows.length > 0) makeRateable(reply, "summary");
     } catch (error) {
       await message
         .reply({ content: errorMessage(error), allowedMentions: { parse: [], repliedUser: false } })

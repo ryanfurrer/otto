@@ -5,7 +5,8 @@
  */
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
-import { mutation, query } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { internalMutation, mutation, query } from "./_generated/server";
 import { standingOn } from "./lib/boards";
 import { fail, getGuild } from "./lib/functions";
 import { favoritesFirst, FAVORITES_MAX } from "./lib/favorites";
@@ -91,6 +92,48 @@ export const setFavorite = mutation({
     await ctx.db.patch(user._id, {
       favoriteGuildIds: favorite ? [...current, guildId] : current.filter((id) => id !== guildId),
     });
+  },
+});
+
+/** Users looked at per run when dropping favorites. The next run picks up where this one stopped. */
+export const FAVORITES_BATCH = 200;
+
+/**
+ * Take servers Otto isn't in off everyone's favorites. Favorites are kept on each user, so this walks the
+ * users table a batch at a time, scheduling itself for the next batch.
+ *
+ * With `guildId` (Otto just left that server), only that server is dropped, and only while Otto is still
+ * out of it. Without it, it's the one-time cleanup: every favorite whose server is gone or inactive is
+ * dropped. Run that once from the Convex dashboard: `member:dropLeftFavorites` with `{}`.
+ */
+export const dropLeftFavorites = internalMutation({
+  args: { guildId: v.optional(v.string()), cursor: v.optional(v.union(v.string(), v.null())) },
+  handler: async (ctx, { guildId, cursor }) => {
+    const left = new Map<string, boolean>();
+    const hasLeft = async (id: string) => {
+      let gone = left.get(id);
+      if (gone === undefined) {
+        gone = !(await getGuild(ctx, id))?.active;
+        left.set(id, gone);
+      }
+      return gone;
+    };
+    // Otto came back before this got to run: keep everyone's favorite.
+    if (guildId !== undefined && !(await hasLeft(guildId))) return;
+
+    const page = await ctx.db.query("users").paginate({ cursor: cursor ?? null, numItems: FAVORITES_BATCH });
+    for (const user of page.page) {
+      const favorites = user.favoriteGuildIds ?? [];
+      const kept = [];
+      for (const id of favorites) {
+        const drop = guildId === undefined ? await hasLeft(id) : id === guildId;
+        if (!drop) kept.push(id);
+      }
+      if (kept.length !== favorites.length) await ctx.db.patch(user._id, { favoriteGuildIds: kept });
+    }
+    if (!page.isDone) {
+      await ctx.scheduler.runAfter(0, internal.member.dropLeftFavorites, { guildId, cursor: page.continueCursor });
+    }
   },
 });
 

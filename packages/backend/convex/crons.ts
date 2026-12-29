@@ -69,6 +69,12 @@ crons.daily(
   internal.ratings.clearOldVoters,
 );
 
+crons.daily(
+  "delete not-useful answers kept 30 days without a review",
+  { hourUTC: 11, minuteUTC: 10 },
+  internal.keptAnswers.prune,
+);
+
 crons.hourly(
   "file waiting feedback in linear",
   { minuteUTC: 15 },
@@ -97,6 +103,25 @@ crons.daily(
   "prune old ai call records",
   { hourUTC: 11, minuteUTC: 30 },
   internal.aiUsage.prune,
+);
+
+crons.daily(
+  "forget post problems a week after the last failure",
+  { hourUTC: 11, minuteUTC: 20 },
+  internal.postFailures.prune,
+);
+
+crons.daily(
+  "delete notifications 30 days after they last came up",
+  { hourUTC: 11, minuteUTC: 25 },
+  internal.notifications.prune,
+);
+
+crons.daily(
+  "erase the data of servers Otto left 30 days ago",
+  { hourUTC: 12, minuteUTC: 0 },
+  internal.guildData.purgeLeft,
+  {},
 );
 
 export default crons;

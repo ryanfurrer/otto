@@ -79,9 +79,12 @@ describe("routing", () => {
     { name: "feedback", pattern: /^bug\b/i },
     { name: "summarize", pattern: /\bsummar(?:y|ize|ise)\b\s*(\S+)?/i },
   ];
+  /** The command's name, or what's left to try in order: "member reply", then "fallback". */
   const routed = (addressed: Addressed | null) => {
     const route = addressed && routeMention(addressed, commands);
-    return route && typeof route === "object" ? route.command.name : route;
+    if (!route) return null;
+    if (route.command) return route.command.name;
+    return [route.memberReply && "member reply", route.fallback && "fallback"].filter(Boolean).join(", ");
   };
 
   test("a mention matches anywhere", () => {
@@ -89,9 +92,19 @@ describe("routing", () => {
     expect(routed(say("can you <@111> summarize this"))).toBe("summarize");
   });
 
-  test("a mention that matches nothing gets the fallback only if it starts the message", () => {
-    expect(routed(say("<@111> how do I make a tracker?"))).toBe("fallback");
-    expect(routed(say("ask <@111> how trackers work"))).toBeNull();
+  test("a matched command wins over member replies and the fallback", () => {
+    expect(routed(say("<@111> summarize the last hour"))).toBe("summarize");
+    expect(routed(say("lol <@111> summarize that"))).toBe("summarize");
+  });
+
+  test("a mention that matches nothing tries member replies, then the fallback if it starts the message", () => {
+    expect(routed(say("<@111> how do I make a tracker?"))).toBe("member reply, fallback");
+    expect(routed(say("<@111>"))).toBe("member reply, fallback");
+  });
+
+  test("a mid-message mention that matches nothing tries member replies only", () => {
+    expect(routed(say("ask <@111> how trackers work"))).toBe("member reply");
+    expect(routed(say("lol ask <@&222>"))).toBe("member reply");
   });
 
   test("replies only run commands said first", () => {
@@ -100,7 +113,7 @@ describe("routing", () => {
     expect(routed(say("thanks for the summary, it missed a bit", "post"))).toBeNull();
   });
 
-  test("a reply to one of Otto's replies gets the fallback; a reply to its posts doesn't", () => {
+  test("replies without the @ never set off member replies", () => {
     expect(routed(say("what about yesterday?", "conversation"))).toBe("fallback");
     expect(routed(say("what about yesterday?", "post"))).toBeNull();
   });

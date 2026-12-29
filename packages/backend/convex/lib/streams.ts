@@ -6,6 +6,7 @@ import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import type { ActionCtx, MutationCtx } from "../_generated/server";
 import { DiscordApiError, postMessage } from "./discord";
+import { notePostFailure, notePostSuccess } from "./postFailures";
 import { type AlertVars, DEFAULT_TEMPLATES, PLATFORM_NAMES, renderTemplate } from "./streamTemplates";
 import { youtubeChannelUrl } from "./youtube";
 
@@ -32,6 +33,7 @@ export async function deliverAlert(
     const roles = pingRoles(sub);
     const isEveryone = roles.includes(sub.guildId);
     const others = roles.filter((id) => id !== sub.guildId);
+    const target = { guildId: sub.guildId, feature: "liveAlerts" as const, channelId: sub.channelId };
     const mentions = [...(isEveryone ? ["@everyone"] : []), ...others.map((id) => `<@&${id}>`)];
     try {
       await postMessage(sub.channelId, {
@@ -39,7 +41,9 @@ export async function deliverAlert(
         embeds: [embed],
         allowed_mentions: { parse: isEveryone ? ["everyone"] : [], roles: others },
       });
+      await notePostSuccess(ctx, target, sub.failing);
     } catch (error) {
+      await notePostFailure(ctx, target, error);
       const reason =
         error instanceof DiscordApiError && error.status === 403 ? "missing permission to post" : String(error);
       console.error(
