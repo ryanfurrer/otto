@@ -68,3 +68,16 @@ export async function addGuild(t: Backend, guildId = "g1") {
   );
   return guildId;
 }
+
+/** The same, in a server that turned AI features on. */
+export async function addGuildWithAi(t: Backend, guildId = "g1") {
+  await addGuild(t, guildId);
+  await t.run(async (ctx) => {
+    const guild = await ctx.db
+      .query("guilds")
+      .withIndex("by_guildId", (q) => q.eq("guildId", guildId))
+      .unique();
+    await ctx.db.patch(guild!._id, { aiFeatures: true });
+  });
+  return guildId;
+}

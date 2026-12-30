@@ -20,6 +20,7 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation, internalQuery } from "./_generated/server";
+import { aiSettings } from "./lib/aiFeatures";
 import { internalAction, reportError } from "./lib/reportError";
 import { claudeConfigured, findAnswerThemes } from "./lib/claude";
 import { botMutation, getGuild } from "./lib/functions";
@@ -220,7 +221,7 @@ export const announce = internalMutation({
     const page = await ctx.db.query("guilds").paginate({ cursor: cursor ?? null, numItems: ANNOUNCE_BATCH });
     let told = 0;
     for (const guild of page.page) {
-      if (!guild.active || !guild.aiAnswers || !ratingReactionsOn(guild)) continue;
+      if (!guild.active || !aiSettings(guild).aiAnswers || !ratingReactionsOn(guild)) continue;
       const already = await ctx.db
         .query("noticeState")
         .withIndex("by_guild_key", (q) => q.eq("guildId", guild.guildId).eq("key", ANNOUNCE_KEY))

@@ -147,13 +147,13 @@ export default function SavedRepliesPage() {
 /** Whether "@Otto" questions no reply covers get an AI answer. The switch is on Settings. */
 function AiAnswersStatus({ data }: { data: Data }) {
   const { guildId } = useGuild()
-  const [status, link] = data.aiAnswers
-    ? ["AI answers are on for questions no reply matches.", "Change this in Settings"]
-    : ["AI answers are off.", "Turn them on in Settings"]
+  const [status, link, section] = data.aiAnswers
+    ? ["AI answers are on for questions no reply matches.", "Change this in Settings", "ai-answers"]
+    : ["AI answers are off.", "Turn them on in Settings", "ai"]
   return (
     <p className="max-w-prose text-sm text-pretty text-muted-foreground">
       {status}{" "}
-      <Link href={`/g/${guildId}/settings#ai-answers`} className={TEXT_LINK}>
+      <Link href={`/g/${guildId}/settings#${section}`} className={TEXT_LINK}>
         {link}
       </Link>
       .

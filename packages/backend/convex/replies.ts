@@ -18,6 +18,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { aiSettings } from "./lib/aiFeatures";
 import { audit } from "./lib/audit";
 import { answerQuestion, claudeConfigured } from "./lib/claude";
 import { DiscordApiError, discordRequest, userAvatarUrl } from "./lib/discord";
@@ -124,11 +125,12 @@ export const list = managerQuery({
     const replies = (await repliesOf(ctx, guildId)).sort((a, b) =>
       a.name.localeCompare(b.name, undefined, { sensitivity: "base" }),
     );
+    const ai = aiSettings(ctx.guild);
     return {
       replies: replies.map(publicReply),
       max: await limit(ctx, "savedRepliesPerServer", guildId),
-      aiAnswers: ctx.guild.aiAnswers ?? false,
-      aiAnswersUseReplies: ctx.guild.aiAnswersUseReplies ?? false,
+      aiAnswers: ai.aiAnswers,
+      aiAnswersUseReplies: ai.aiAnswersUseReplies,
       /** Whether this bot has an AI provider key at all. */
       aiAvailable: claudeConfigured(),
       aiPerDay: await limit(ctx, "aiAnswersPerDay", guildId),
@@ -273,12 +275,13 @@ export const forAnswer = internalQuery({
       const about = t.description ? ` ${t.description.replace(/\s+/g, " ").slice(0, 200)}` : "";
       return `Tracker ${t.emojiDisplay} ${t.name}: ${how}. Leaderboard: /${t.key}.${about}`;
     });
-    setup.push(guild.summaries ? "AI summaries are on: /summarize." : "AI summaries are off in this server.");
+    const ai = aiSettings(guild);
+    setup.push(ai.summaries ? "AI summaries are on: /summarize." : "AI summaries are off in this server.");
     return {
       name: guild.name,
       setup,
-      aiAnswers: guild.aiAnswers ?? false,
-      useReplies: guild.aiAnswersUseReplies ?? false,
+      aiAnswers: ai.aiAnswers,
+      useReplies: ai.aiAnswersUseReplies,
       replies: replies.map((r) => ({
         id: r._id,
         name: r.name,

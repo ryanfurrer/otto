@@ -11,6 +11,7 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { type ActionCtx, internalMutation, internalQuery } from "./_generated/server";
+import { aiSettings } from "./lib/aiFeatures";
 import { internalAction, reportError } from "./lib/reportError";
 import { audit } from "./lib/audit";
 import { claudeConfigured } from "./lib/claude";
@@ -92,7 +93,7 @@ export const list = managerQuery({
       .collect();
     return {
       timezone: ctx.guild.timezone,
-      summariesOn: !!ctx.guild.summaries,
+      summariesOn: aiSettings(ctx.guild).summaries,
       schedules: rows.sort((a, b) => a.createdAt - b.createdAt).map(publicSchedule),
     };
   },
@@ -170,7 +171,7 @@ export const upsert = internalMutation({
   handler: async (ctx, { guildId, actorId, actorSource, scheduleId, ...fields }) => {
     const guild = await getGuild(ctx, guildId);
     if (!guild?.active) fail("NOT_FOUND", "Otto isn't set up in this server.");
-    if (!guild.summaries) summariesOff();
+    if (!aiSettings(guild).summaries) summariesOff();
 
     const hour = fields.hour;
     if (!Number.isInteger(hour) || hour < 0 || hour > 23) fail("INVALID", "Pick an hour of the day.");
@@ -236,7 +237,7 @@ export const setEnabled = managerMutation({
   handler: async (ctx, { guildId, scheduleId, enabled }) => {
     const schedule = await requireSchedule(ctx, guildId, scheduleId);
     if (schedule.enabled === enabled) return;
-    if (enabled && !ctx.guild.summaries) summariesOff();
+    if (enabled && !aiSettings(ctx.guild).summaries) summariesOff();
     await ctx.db.patch(scheduleId, {
       enabled,
       nextRunAt: enabled ? nextRun(schedule, ctx.guild.timezone, Date.now()) : undefined,
@@ -261,7 +262,7 @@ export const runNow = managerMutation({
   args: { scheduleId: v.id("summarySchedules") },
   handler: async (ctx, { guildId, scheduleId }) => {
     const schedule = await requireSchedule(ctx, guildId, scheduleId);
-    if (!ctx.guild.summaries) summariesOff();
+    if (!aiSettings(ctx.guild).summaries) summariesOff();
     const now = Date.now();
     if (schedule.runningSince && now - schedule.runningSince < STALE_RUN_MS) {
       fail("BUSY", "It's already running. The summary will show up in a moment.");
@@ -294,7 +295,7 @@ export const startDue = internalMutation({
         await ctx.db.patch(schedule._id, { nextRunAt });
         continue;
       }
-      if (!guild.summaries) {
+      if (!aiSettings(guild).summaries) {
         await ctx.db.patch(schedule._id, {
           nextRunAt,
           lastRun: { status: "failed", at: now, error: "AI summaries are off in this server." },
@@ -317,7 +318,7 @@ export const runContext = internalQuery({
     const schedule = await ctx.db.get(scheduleId);
     if (!schedule) return null;
     const guild = await getGuild(ctx, schedule.guildId);
-    if (!guild?.active || !guild.summaries) return null;
+    if (!guild?.active || !aiSettings(guild).summaries) return null;
     return { schedule, guildName: guild.name, failing: await failingChannels(ctx, schedule.guildId, "summaries") };
   },
 });

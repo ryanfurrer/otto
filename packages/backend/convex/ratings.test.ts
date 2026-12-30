@@ -23,7 +23,7 @@ import {
 } from "./lib/ratings";
 import { OLD_PROMPT, PROMPT_VERSIONS } from "./ratings";
 import { trendWeeks } from "./staff";
-import { addGuild, newBackend, signIn } from "./test.setup";
+import { addGuildWithAi, newBackend, signIn } from "./test.setup";
 
 const SECRET = "test-bot-secret";
 
@@ -81,6 +81,7 @@ async function days(t: Backend) {
 
 test("a registered reply counts votes, on the reply and for its day", async () => {
   const t = newBackend();
+  await addGuildWithAi(t);
   await register(t);
   expect(await vote(t, "u1", "up")).toEqual({ counted: true });
   await vote(t, "u2", "up");
@@ -92,6 +93,7 @@ test("a registered reply counts votes, on the reply and for its day", async () =
 
 test("each person has one vote: their latest", async () => {
   const t = newBackend();
+  await addGuildWithAi(t);
   await register(t);
   expect(await vote(t, "u1", "up")).toEqual({ counted: true });
   expect(await vote(t, "u1", "up")).toEqual({ counted: true });
@@ -107,6 +109,7 @@ test("each person has one vote: their latest", async () => {
 
 test("taking a reaction off removes the vote only if it was that one", async () => {
   const t = newBackend();
+  await addGuildWithAi(t);
   await register(t);
   // Reacted 👍, then 👎 (the latest counts), then took the 👍 off: still 👎.
   await vote(t, "u1", "up");
@@ -121,6 +124,7 @@ test("taking a reaction off removes the vote only if it was that one", async () 
 
 test("taking off a reaction the bot removed after a replacement keeps the new vote", async () => {
   const t = newBackend();
+  await addGuildWithAi(t);
   await register(t);
   await vote(t, "u1", "down");
   const { replaced } = await vote(t, "u1", "up");
@@ -133,12 +137,14 @@ test("taking off a reaction the bot removed after a replacement keeps the new vo
 
 test("votes on messages that aren't rated replies don't count", async () => {
   const t = newBackend();
+  await addGuildWithAi(t);
   expect(await vote(t, "u1", "up", "not-a-reply")).toEqual({ counted: false });
   expect(await t.run((ctx) => ctx.db.query("replyVotes").collect())).toEqual([]);
 });
 
 test("registering the same reply twice counts it once", async () => {
   const t = newBackend();
+  await addGuildWithAi(t);
   await register(t);
   await register(t);
   await t.mutation(internal.ratings.registerPosted, {
@@ -153,6 +159,7 @@ test("registering the same reply twice counts it once", async () => {
 
 test("only the bot can register replies and record votes", async () => {
   const t = newBackend();
+  await addGuildWithAi(t);
   await expect(
     t.mutation(api.ratings.register, {
       secret: "nope",
@@ -172,7 +179,7 @@ test("the staff Ratings page groups by feature and prompt, and lists not-useful 
   vi.setSystemTime(new Date("2026-12-09T15:00:00Z"));
   const t = newBackend();
   vi.stubEnv("OTTO_OWNER_DISCORD_ID", "owner");
-  await addGuild(t);
+  await addGuildWithAi(t);
   const owner = await signIn(t, { discordId: "owner" });
   await t.run((ctx) =>
     ctx.db.insert("staff", {
@@ -333,6 +340,7 @@ test("people who aren't staff can't see the ratings trend", async () => {
 
 test("AI answers are rated under their own feature, with their own prompt version", async () => {
   const t = newBackend();
+  await addGuildWithAi(t);
   await register(t, "m1", "summary");
   await register(t, "m2", "ai answer");
   await vote(t, "u1", "up", "m2");
@@ -343,6 +351,7 @@ test("AI answers are rated under their own feature, with their own prompt versio
 
 test("an AI answer records the model and effort staff picked, as a new prompt version", async () => {
   const t = newBackend();
+  await addGuildWithAi(t);
   await register(t, "m1", "ai answer");
   await t.run((ctx) => ctx.db.insert("aiSettings", { aiAnswer: { model: "claude-sonnet-5-5", effort: "medium" } }));
   await register(t, "m2", "ai answer");
@@ -358,9 +367,9 @@ test("an AI answer records the model and effort staff picked, as a new prompt ve
 
 // ------------------------------------------------------------ the per-server switch
 
-test("rating reactions are on by default, and a server can turn them off", async () => {
+test("rating reactions come with AI features, and a server can turn them off", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   expect(await t.query(api.guilds.getSettings, { guildId: "g1", bot: asAdmin })).toMatchObject({
     ratingReactions: true,
   });
@@ -392,7 +401,7 @@ test("rating reactions are on by default, and a server can turn them off", async
 
 test("a server that never set the switch gets rating reactions", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   const guild = await t.run((ctx) => ctx.db.query("guilds").first());
   expect(guild?.ratingReactions).toBeUndefined();
 
@@ -419,7 +428,7 @@ test("a server that never set the switch gets rating reactions", async () => {
 
 test("with rating reactions off, votes on older replies stop counting", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await register(t, "m1");
   await vote(t, "u1", "up");
   await vote(t, "u2", "down");
@@ -471,7 +480,7 @@ const ownReactions = (channelId: string, messageId: string) => [
 
 test("turning rating reactions off takes Otto's own reactions off replies still open for voting", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await registerIn(t, "closed", "c1");
   vi.setSystemTime(Date.now() + (VOTER_DAYS + 1) * DAY);
   await registerIn(t, "m1", "c1");
@@ -514,7 +523,7 @@ test("turning rating reactions off takes Otto's own reactions off replies still 
 
 test("reactions come off in batches, and stop if the switch is turned back on", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   for (let i = 0; i < 30; i++) await registerIn(t, `m${i}`, "c1");
   const calls = fakeDiscord();
 
@@ -555,7 +564,7 @@ function setVote(t: Backend, userId: string, choice: "up" | "down" | null, messa
 
 test("pressing a button votes, and the reply and its day count it", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   expect(await t.query(api.ratings.buttonsOn, { secret: SECRET, guildId: "g1" })).toBe(true);
   await registerWithButtons(t);
   expect(await reply(t)).toMatchObject({ buttons: true, up: 0, down: 0 });
@@ -578,7 +587,7 @@ test("pressing a button votes, and the reply and its day count it", async () => 
 
 test("pressing the other button switches the vote", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await registerWithButtons(t);
   await press(t, "u1", "up");
   expect(await press(t, "u1", "down")).toEqual({
@@ -595,7 +604,7 @@ test("pressing the other button switches the vote", async () => {
 
 test("pressing the same button again takes the vote back", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await registerWithButtons(t);
   await press(t, "u1", "up");
   await press(t, "u2", "up");
@@ -606,7 +615,7 @@ test("pressing the same button again takes the vote back", async () => {
 
 test("Undo puts the vote back to what it was", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await registerWithButtons(t);
   // A first vote, undone: no vote.
   await press(t, "u1", "up");
@@ -624,7 +633,7 @@ test("Undo puts the vote back to what it was", async () => {
 
 test("presses don't count on unrated, closed or switched-off replies", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   expect(await press(t, "u1", "up", "not-a-reply")).toEqual({ status: "unknown" });
 
   await registerWithButtons(t, "old");
@@ -643,7 +652,7 @@ test("presses don't count on unrated, closed or switched-off replies", async () 
 
 test("reactions on a reply with buttons aren't votes, and don't touch button votes", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await registerWithButtons(t);
   await press(t, "u1", "up");
   expect(await vote(t, "u2", "down")).toEqual({ counted: false });
@@ -710,7 +719,7 @@ function fakeDiscordMessages({ gone = [] }: { gone?: string[] } = {}) {
 
 test("turning rating off takes the buttons off replies still open for voting, and keeps their other rows", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await registerWithButtons(t, "m1");
   await registerWithButtons(t, "deleted");
   const { calls, patched, link } = fakeDiscordMessages({ gone: ["deleted"] });
@@ -792,6 +801,7 @@ test("the user messages are built from the templates in the version", () => {
 
 test("each rating keeps the prompt version it was posted with", async () => {
   const t = newBackend();
+  await addGuildWithAi(t);
   await register(t, "m1");
   expect(await reply(t, "m1")).toMatchObject({ prompt: promptVersion(SUMMARY_PROMPT) });
   expect(await days(t)).toMatchObject([{ prompt: promptVersion(SUMMARY_PROMPT) }]);
@@ -799,6 +809,7 @@ test("each rating keeps the prompt version it was posted with", async () => {
 
 test("relabeling moves old summary-1 ratings to the current version, and running it twice is safe", async () => {
   const t = newBackend();
+  await addGuildWithAi(t);
   const model = SUMMARY_PROMPT.model;
   const old = { channelId: "c1", guildId: "g1", prompt: OLD_PROMPT, model, up: 1, down: 0 };
   await t.run(async (ctx) => {
@@ -858,6 +869,7 @@ test("relabeling works through many ratings in batches", async () => {
 
 test("after VOTER_DAYS voters are forgotten and only the counts stay", async () => {
   const t = newBackend();
+  await addGuildWithAi(t);
   await register(t, "old");
   await vote(t, "u1", "up", "old");
   await vote(t, "u2", "down", "old");
@@ -902,7 +914,7 @@ async function deleteServerData(t: Backend) {
 
 test("deleting a server's data takes its ratings, and they're erased with the rest", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await register(t, "m1");
   await vote(t, "u1", "up", "m1");
 
@@ -921,13 +933,13 @@ test("deleting a server's data takes its ratings, and they're erased with the re
 
 test("restoring a server's data brings its ratings back", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await register(t, "m1");
   await vote(t, "u1", "up", "m1");
 
   const deletion = await deleteServerData(t);
   await t.mutation(api.guildData.restoreData, { guildId: "g1", bot: asAdmin, deletionId: deletion._id });
-  await t.mutation(internal.guildData.moveHistory, { from: deletion.archiveKey, to: "g1", before: Date.now() + 1 });
+  await t.mutation(internal.guildData.moveHistory, { from: deletion.archiveKey, to: "g1", before: Date.now() + 1000 });
 
   expect(await reply(t, "m1")).toMatchObject({ guildId: "g1", up: 1 });
   expect(await vote(t, "u1", "down", "m1")).toEqual({ counted: true, replaced: "up" });

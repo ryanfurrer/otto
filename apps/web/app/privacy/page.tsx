@@ -49,8 +49,8 @@ export default function PrivacyPage() {
             answer for up to 30 days so it can be improved.
           </li>
           <li>
-            Some features use Anthropic&apos;s Claude. When one runs, only what it needs goes to Claude. Summaries and
-            AI answers are off until a server turns them on.
+            Some features use Anthropic&apos;s Claude. When one runs, only what it needs goes to Claude. Summaries,
+            AI answers and feedback write-ups from Discord are off until a server turns on AI features.
           </li>
           <li>
             We don&apos;t sell your data, show ads, or share it with anyone except the services that run {SITE.name}.
@@ -190,8 +190,9 @@ export default function PrivacyPage() {
 
       <LegalSection id="ai" title="AI features">
         <p>
-          {SITE.name}&apos;s AI features use Claude, made by Anthropic. Summaries and AI answers are off in every server
-          until a manager turns them on. When one runs, {SITE.name} sends Anthropic only what that request needs, which
+          {SITE.name}&apos;s AI features use Claude, made by Anthropic. Summaries, AI answers and feedback write-ups
+          from Discord are off until a manager turns on AI features. That turns on all of them, and managers can turn
+          each one off. When one runs, {SITE.name} sends Anthropic only what that request needs, which
           can include the server&apos;s and channel&apos;s names:
         </p>
         <LegalList>
@@ -204,7 +205,7 @@ export default function PrivacyPage() {
             <Lead>AI answers.</Lead>
             The question and who asked it, the message it replies to, up to two images from those two messages, up to 10
             messages from the last 30 minutes with their authors&apos; names, and what the server&apos;s trackers count.
-            Also the server&apos;s saved replies, if its managers allowed that.
+            Also the server&apos;s saved replies, unless its managers turn that off.
           </li>
           <li>
             <Lead>Ask Otto.</Lead>
@@ -221,7 +222,7 @@ export default function PrivacyPage() {
             <Lead>Feedback write-ups.</Lead>
             Your feedback, the server&apos;s name, and the message you sent as feedback with a few before it, so Claude
             can write it up clearly and check whether it&apos;s already in our issue tracker. A server&apos;s managers
-            can turn this off.
+            can turn this off for feedback sent in Discord.
           </li>
           <li>
             <Lead>Not useful answer reviews.</Lead>
