@@ -177,7 +177,8 @@ Merging to `main` deploys everything, backend first. The Tests workflow
 
 1. The tests.
 2. **Deploy backend** runs `convex deploy` on production.
-3. **Deploy bot** sends the same commit to Railway and waits for it to start.
+3. **Deploy bot** sends the same commit to Railway and waits for it to start. Railway skips it when nothing in
+   `apps/bot` or `packages/backend` changed.
 
 Vercel builds the website itself and releases it once **Deploy backend** passes.
 
