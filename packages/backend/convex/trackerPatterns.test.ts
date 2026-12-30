@@ -16,7 +16,7 @@ afterEach(() => {
 
 type Backend = ReturnType<typeof newBackend>;
 
-/** A manager running a /tracker command. */
+/** A manager, through the bot. */
 const bot = { secret: SECRET, userId: "manager", isAdmin: true, roleIds: [] };
 
 const createPattern = (t: Backend, pattern: string, name = "Clanker") =>

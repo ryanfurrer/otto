@@ -54,22 +54,6 @@ function confirmationReply(r: Created) {
     : { content: confirmation(r), flags: MessageFlags.Ephemeral as const };
 }
 
-function describePrefs(prefs: Prefs, changed: boolean) {
-  return [
-    changed ? "**Saved your reminder settings**" : "**Your reminder settings**",
-    `Where they go off: ${prefs.deliver === "dm" ? "by DM" : "in the channel you set them in"}`,
-    `Who sees Otto's reply when you set one: ${prefs.confirm === "me" ? "only you" : "everyone in the channel"}`,
-    `Hide your note in channel reminders: ${
-      prefs.confirm === "everyone"
-        ? "no, because Otto's reply is for everyone and already shows it"
-        : prefs.private
-          ? "yes, so Otto only pings you"
-          : "no"
-    }`,
-    `-# Change them with \`/remind settings\`, or on the [dashboard](<${env.dashboardUrl}/account#reminders>). "@Otto remind me" always replies for everyone.`,
-  ].join("\n");
-}
-
 function shorten(text: string, max: number) {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
@@ -103,25 +87,6 @@ const remind: SlashCommand = {
         ),
     )
     .addSubcommand((s) => s.setName("list").setDescription("See your reminders that haven't gone off yet."))
-    .addSubcommand((s) =>
-      s
-        .setName("settings")
-        .setDescription("See or change your reminder settings. Leave the options out to just see them.")
-        .addStringOption((o) =>
-          o.setName("where").setDescription("Where reminders go off when you don't say").addChoices(...DELIVER_CHOICES),
-        )
-        .addStringOption((o) =>
-          o
-            .setName("reply")
-            .setDescription("Who sees Otto's reply. If everyone, your note also shows when the reminder goes off.")
-            .addChoices(...CONFIRM_CHOICES),
-        )
-        .addBooleanOption((o) =>
-          o
-            .setName("private")
-            .setDescription("Hide your note when a reminder goes off in a channel. Off while Otto's reply is for everyone."),
-        ),
-    )
     .addSubcommand((s) =>
       s
         .setName("cancel")
@@ -164,23 +129,6 @@ const remind: SlashCommand = {
         confirm: (interaction.options.getString("reply") ?? undefined) as Confirm | undefined,
       });
       return interaction.reply(confirmationReply(created));
-    }
-
-    if (sub === "settings") {
-      const changes = {
-        deliver: (interaction.options.getString("where") ?? undefined) as Deliver | undefined,
-        confirm: (interaction.options.getString("reply") ?? undefined) as Confirm | undefined,
-        private: interaction.options.getBoolean("private") ?? undefined,
-      };
-      const changed = Object.values(changes).some((value) => value !== undefined);
-      const prefs = changed
-        ? await convex().mutation(api.reminders.updatePreferences, {
-            secret: secret(),
-            userId: interaction.user.id,
-            ...changes,
-          })
-        : await convex().query(api.reminders.preferences, { secret: secret(), userId: interaction.user.id });
-      return interaction.reply({ content: describePrefs(prefs, changed), flags: MessageFlags.Ephemeral });
     }
 
     if (sub === "list") {

@@ -1,7 +1,7 @@
 /**
  * Soundboard sounds a soundboard tracker can count: the server's own, and
  * Discord's built-in ones. Read from Discord each time, for the picker on a
- * tracker's page and /tracker sounds. Nothing is saved here.
+ * tracker's page. Nothing is saved here.
  */
 import { DiscordApiError, discordRequest } from "./lib/discord";
 import { fail, managerAction } from "./lib/functions";

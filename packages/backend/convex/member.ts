@@ -53,7 +53,7 @@ export const updateSettings = mutation({
       ...(reminderConfirm !== undefined ? { confirm: reminderConfirm } : {}),
       ...(privateReminders !== undefined ? { private: privateReminders } : {}),
     };
-    // Reminder settings live by Discord id, so /remind settings sees the same ones.
+    // Reminder settings live by Discord id, so the bot sees the same ones.
     if (Object.keys(reminderChanges).length > 0) await saveReminderPrefs(ctx, user.discordId, reminderChanges);
     if (typeof timezone === "string" && !isValidTimezone(timezone)) {
       fail("INVALID", `"${timezone}" isn't a valid timezone. Try one like America/Chicago.`);

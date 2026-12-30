@@ -84,7 +84,7 @@ export function helpEmbed(guild: Guild, info: HelpInfo, { managers }: { managers
     value:
       `${command(guild, "remind me")} sets one, or say \`@Otto remind me in 2 hours to stretch\`. ` +
       "To be reminded about a message, right-click or long-press it, open Apps, and pick **Remind me about this**. " +
-      `${command(guild, "remind settings")} sets where they go off and who sees Otto's reply.`,
+      `Your [reminder settings](${env.dashboardUrl}/account#reminders) set where they go off and who sees Otto's reply.`,
   });
 
   if (info.personalActions) {
@@ -114,11 +114,9 @@ export function helpEmbed(guild: Guild, info: HelpInfo, { managers }: { managers
     embed.addFields({
       name: "For bot managers",
       value: [
-        `${command(guild, "tracker create")}, ${command(guild, "tracker create-phrase")}, ${command(guild, "tracker create-emoji-use")} or ${command(guild, "tracker create-soundboard")} adds a tracker.`,
-        `${command(guild, "streams add")} sets up live alerts.`,
-        `${command(guild, "auto-summary add")} schedules summaries, and ${command(guild, "settings view")} shows the server's settings.`,
-        `Or say \`@Otto set up …\` (or use ${command(guild, "setup")}) and set it up with Otto in a thread.`,
-        `Or do all of it on the [dashboard](${env.dashboardUrl}/g/${guild.id}).`,
+        `${command(guild, "setup")} or \`@Otto set up …\` sets up a tracker, live alert or scheduled summary with you in a thread.`,
+        `${command(guild, "streams add")} adds a live alert, and ${command(guild, "auto-summary run")} posts a scheduled summary now.`,
+        `Change trackers, summaries and settings on the [dashboard](${env.dashboardUrl}/g/${guild.id}).`,
       ].join("\n"),
     });
   }

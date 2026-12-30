@@ -317,42 +317,10 @@ test("a reminder set before Otto kept who saw the reply still hides its note", a
   expect(JSON.stringify(posts[0].body)).not.toContain("dentist");
 });
 
-// ------------------------------------------------------------ /remind settings
-
-test("people without a dashboard account can set reminder settings in Discord", async () => {
-  const t = newBackend();
-  await addGuild(t);
-  const saved = await t.mutation(api.reminders.updatePreferences, {
-    secret: SECRET,
-    userId: "1000",
-    deliver: "channel",
-    private: true,
-  });
-  expect(saved).toEqual({ deliver: "channel", confirm: "me", private: true });
-  expect((await remind(t)).deliver).toBe("channel");
-});
-
-test("the dashboard and /remind settings share the same settings", async () => {
-  const t = newBackend();
-  await addGuild(t);
-  await t.mutation(api.reminders.updatePreferences, { secret: SECRET, userId: "1000", confirm: "everyone" });
-  const as = await setPrefs(t, { privateReminders: true });
-  expect(await as.query(api.member.settings, {})).toMatchObject({
-    reminderDeliver: "dm",
-    reminderConfirm: "everyone",
-    privateReminders: true,
-  });
-  expect(await t.query(api.reminders.preferences, { secret: SECRET, userId: "1000" })).toEqual({
-    deliver: "dm",
-    confirm: "everyone",
-    private: true,
-  });
-});
-
 test("settings saved on an account before this change still count", async () => {
   const t = newBackend();
   await addGuild(t);
-  const { userId } = await signIn(t);
+  const { userId, as } = await signIn(t);
   await t.run((ctx) => ctx.db.patch(userId, { reminderDeliver: "channel", privateReminders: true }));
   expect(await t.query(api.reminders.preferences, { secret: SECRET, userId: "1000" })).toEqual({
     deliver: "channel",
@@ -360,7 +328,7 @@ test("settings saved on an account before this change still count", async () => 
     private: true,
   });
   // Changing one keeps the others.
-  await t.mutation(api.reminders.updatePreferences, { secret: SECRET, userId: "1000", confirm: "everyone" });
+  await as.mutation(api.member.updateSettings, { reminderConfirm: "everyone" });
   expect(await t.query(api.reminders.preferences, { secret: SECRET, userId: "1000" })).toEqual({
     deliver: "channel",
     confirm: "everyone",

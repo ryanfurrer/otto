@@ -158,7 +158,7 @@ const summarizeMention: MentionCommand = {
   },
 };
 
-/** AI summaries: /summarize, Apps → Summarize from here, @Otto summarize, and /auto-summary. */
+/** AI summaries: /summarize, Apps → Summarize from here, @Otto summarize, and /auto-summary run. */
 export const summaries: Feature = {
   name: "summaries",
   commands: [summarize, autoSummary],

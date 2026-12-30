@@ -30,8 +30,7 @@ export const HELD_MS = 3 * 24 * 60 * 60 * 1000;
 export type ReminderPrefs = { deliver: "dm" | "channel"; confirm: "me" | "everyone"; private: boolean };
 
 /**
- * Someone's reminder settings. Saved ones (dashboard or /remind settings) win,
- * then the ones their account had before reminderPrefs existed, then the defaults.
+ * Someone's reminder settings. Saved ones win, then the ones their account had before reminderPrefs existed, then the defaults.
  */
 export async function reminderPrefsFor(ctx: { db: QueryCtx["db"] }, userId: string): Promise<ReminderPrefs> {
   const saved = await ctx.db
@@ -163,26 +162,10 @@ export const create = botMutation({
   },
 });
 
-/** Someone's reminder settings, for the bot's forms and /remind settings. */
+/** Someone's reminder settings, for the bot's forms. */
 export const preferences = botQuery({
   args: { userId: v.string() },
   handler: async (ctx, { userId }) => reminderPrefsFor(ctx, userId),
-});
-
-/** /remind settings, for people who don't use the dashboard. */
-export const updatePreferences = botMutation({
-  args: {
-    userId: v.string(),
-    deliver: v.optional(vReminderDeliver),
-    confirm: v.optional(vReminderConfirm),
-    private: v.optional(v.boolean()),
-  },
-  handler: async (ctx, { userId, ...changes }) =>
-    saveReminderPrefs(
-      ctx,
-      userId,
-      Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined)),
-    ),
 });
 
 /** Someone's waiting reminders, soonest first. */

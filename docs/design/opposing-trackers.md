@@ -46,7 +46,7 @@ What has to stay true:
 - Backfill: a job per tracker reads channel history and records events with the same
   rules. It never announces.
 - Discord: one `/<key>` command per enabled tracker (`leaderboards.ts` in the bot),
-  `/stats`, and `/tracker …` for managers.
+  and `/stats`. Managers set trackers up on the dashboard or with `/setup`.
 
 ## Options
 
@@ -104,9 +104,8 @@ The balance's board reads both trackers' totals for the same bucket and subtract
   - `/karma period:` shows the balance's board: the kudos end and the penalties end.
   - `/stats` adds a field per balance, before the trackers, with signed numbers:
     "⚖️ Karma: **0** today, **−2** this week, …".
-  - Managers: `/tracker balance create name: emoji: adds: takes-away:`,
-    `/tracker balance edit`, `/tracker balance delete`. Discord allows a subcommand
-    group next to plain subcommands, so `/tracker` stays one command.
+  - Managers set balances up on the dashboard only, like trackers
+    ([slash-commands.md](slash-commands.md)).
 - **Dashboard.** Balances live on the Trackers page, under the trackers, with a
   "New balance" button. A balance is small, so New and Edit are a Dialog (like live
   alerts). The dialog shows a live preview of the board from current counts, so a
@@ -153,7 +152,7 @@ one `/karma` command.
   net reaches 0. `adjustTotals` changes to delete only when both are 0.
 - **Access.** Today access is per tracker. Kudos is everyone and Bans is managers only,
   so access would move to each emoji. That touches `recordReaction`, backfill's access
-  check, `/tracker role` and the "Who can react" card.
+  check and the "Who can react" card.
 - **Events.** One event per tracker, message and reactor. Reacting 🙌 and 🔨 on the same
   message would have to be either one event with a mixed sign or a new unique key.
 - **Announcements** would need a template per sign ("got kudos" vs "got banned").
@@ -224,7 +223,7 @@ were made, with headless Edge and no dev server.
    cascade on tracker delete, audit log entries. convex-test tests for net, ties,
    negatives, hidden people, the penalties end switch and the cascade.
 2. Bot: `/<balance key>` commands (from the same watcher as tracker commands),
-   `/tracker balance …`, `/stats` lines.
+   `/stats` lines.
 3. Web: Balances section and dialog on Trackers, the muted line on tracker pages, a tab
    on the Hub and Leaderboards pages, an Overview card.
 4. Limits: a few balances per server (say 5), through `api.guilds.listLimits`.
