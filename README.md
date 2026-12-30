@@ -172,8 +172,40 @@ GitHub runs the type check and tests on every pull request.
 
 ## Deploying
 
-- **Backend:** `cd packages/backend && npx convex deploy`. Set the same env vars on the prod
-  deployment, with `SITE_URL` set to the real dashboard URL.
-- **Dashboard:** Vercel or similar, root `apps/web`. For a preview of a pull request, add the
-  `preview` label (see [docs/demo-mode.md](docs/demo-mode.md#preview-a-pull-request)).
-- **Bot:** any always-on host (Railway, Fly.io, a VPS) running `pnpm --filter @repo/bot start`.
+Merging to `main` deploys everything, backend first. The Tests workflow
+(`.github/workflows/test.yml`) runs these in order, and stops if one fails:
+
+1. The tests.
+2. **Deploy backend** runs `convex deploy` on production.
+3. **Deploy bot** sends the same commit to Railway and waits for it to start.
+
+Vercel builds the website itself and releases it once **Deploy backend** passes.
+
+This depends on two settings outside this repo:
+
+- **Railway:** auto deploys are off in the `otto` service's settings. The repo stays connected.
+- **Vercel:** Deployment Checks, in the project's settings, has the GitHub check `Deploy backend`.
+
+Each deploy key is a secret on its own GitHub environment, which only `main` can use:
+
+| Secret | Environment | Where to make a new one |
+| --- | --- | --- |
+| `CONVEX_DEPLOY_KEY` | `convex-production` | Convex, the production deployment's settings. Allow only `deployment:deploy`. |
+| `RAILWAY_TOKEN` | `railway-production` | Railway, the project's settings, under Tokens. Choose production. |
+
+Environment variables for the backend are set on the production deployment itself, with `SITE_URL` set to
+the real dashboard URL. The bot's are set in Railway.
+
+### Changes that need care
+
+- **Changing or removing something the website or bot uses:** the old website and bot keep running for a
+  few minutes against the new backend. Add the new version in one pull request, then remove the old one
+  in a later one.
+- **Backfills and other one-off commands:** these stay manual. Put the exact command under "Deploy notes"
+  in the pull request, and run it once Deploy backend has passed. Code that reads the new data has to
+  work before the backfill has run.
+- **An index on a large table:** the deploy stops and asks for confirmation, which it can't get on GitHub.
+  Run `cd packages/backend && npx convex deploy` yourself, then re-run the failed job.
+
+For a preview of a pull request, add the `preview` label (see
+[docs/demo-mode.md](docs/demo-mode.md#preview-a-pull-request)).

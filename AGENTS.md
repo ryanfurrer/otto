@@ -14,6 +14,6 @@ The other `convex-*` folders in that directory cover one-off jobs like migration
 ## Rules
 - Read `docs/design/PATTERNS.md` before UI or copy work.
 - Never commit `.env` files. Never read or print them.
-- Prod Convex is deployed by hand. Never run `convex dev`, `convex deploy` or `convex run` unless asked.
+- Merging to `main` deploys Convex to production (README, "Deploying"). Never run `convex dev`, `convex deploy` or `convex run` unless asked.
 - Work in your own worktree, off a fresh `origin/main`. Stage files by path, never `git add -A`.
 - Design changes get screenshots from demo mode: `pnpm shots` (see `docs/demo-mode.md`). A new query a page uses needs a fixture: run `pnpm demo:scaffold` (it writes typed stubs), then check `pnpm shots --check`.
