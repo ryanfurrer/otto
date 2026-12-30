@@ -208,8 +208,9 @@ export default function SettingsPage() {
             <Link href={`/g/${guildId}/replies`} className={TEXT_LINK}>
               saved replies
             </Link>{" "}
-            match. Each question goes with the channel&apos;s last 10 messages. Up to{" "}
-            {settings.aiPerDay.toLocaleString()} answers a day for the whole server.
+            match. Each question goes with the channel&apos;s last 10 messages, the message it replies to, and up to two
+            images from the question or that message. Up to {settings.aiPerDay.toLocaleString()} answers a day for the
+            whole server.
           </p>
         }
       >

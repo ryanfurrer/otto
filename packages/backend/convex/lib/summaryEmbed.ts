@@ -1,8 +1,9 @@
 /**
  * How a summary looks in Discord, as raw API JSON. Shared by the bot (replies
- * to /summarize) and Convex (scheduled summaries), so both look the same. No
- * imports: safe to use from the bot.
+ * to /summarize) and Convex (scheduled summaries), so both look the same. Safe
+ * to use from the bot.
  */
+import { SUMMARY_LABEL } from "./aiLabel";
 
 export type SummaryForEmbed = {
   overview: string;
@@ -46,7 +47,7 @@ export function summaryEmbed(
         (topic.links.length ? `\nJump: ${topic.links.map((url, i) => `[${i + 1}](${url})`).join(", ")}` : "")
       ).slice(0, 1024),
     })),
-    footer: { text: "AI summary by Claude. It can get things wrong." },
+    footer: { text: SUMMARY_LABEL },
   };
 }
 

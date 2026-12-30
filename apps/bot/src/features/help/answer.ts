@@ -1,5 +1,7 @@
 import type { Message } from "discord.js";
 import type { ratingButtonRow } from "@repo/backend/convex/lib/ratings";
+import { labelAnswer, withoutAnswerLabel } from "@repo/backend/convex/lib/aiLabel";
+import { messageImages } from "@repo/backend/convex/lib/media";
 import { api, convex, errorMessage, secret } from "../../core/convex";
 import { authorName, loadMembers } from "../../core/members";
 import { makeRateable, ratingRows } from "../../core/ratings";
@@ -9,14 +11,21 @@ const RECENT = { messages: 10, minutes: 30 };
 
 type Line = { name: string; text: string; bot?: boolean };
 
-function lineOf(message: Message): Line | undefined {
-  const text = message.cleanContent.trim();
-  if (!text) return undefined;
+/** A message as Claude reads it. Without the AI label, so Claude doesn't start writing it too. */
+function lineOf(message: Message): Line {
   return {
     name: authorName(message),
-    text,
+    text: withoutAnswerLabel(message.cleanContent.trim()),
     ...(message.author.bot ? { bot: true } : {}),
   };
+}
+
+/** The pictures in a message, for Claude to look at. */
+function imagesOf(message: Message) {
+  return messageImages({
+    attachments: [...message.attachments.values()],
+    embeds: message.embeds.map((embed) => embed.data),
+  });
 }
 
 /** Up to 10 messages from the last 30 minutes before `message`, oldest first. */
@@ -57,8 +66,9 @@ export async function answerMention(message: Message<true>, question: string): P
     ]);
     // Server nicknames for everyone in the context, as authors and in mentions.
     await loadMembers(message.guild, [message, referenced, ...fetched]);
-    const recent = fetched.map(lineOf).filter((l): l is Line => !!l);
+    const recent = fetched.map(lineOf).filter((line) => line.text);
     const replyingTo = referenced && lineOf(referenced);
+    const replyingToImages = referenced ? imagesOf(referenced) : [];
     const result = await convex().action(api.replies.answer, {
       secret: secret(),
       guildId: message.guildId,
@@ -66,14 +76,15 @@ export async function answerMention(message: Message<true>, question: string): P
       userId: message.author.id,
       askerName: authorName(message),
       question,
+      questionImages: imagesOf(message),
       recent,
-      ...(replyingTo ? { replyingTo } : {}),
+      ...(replyingTo && (replyingTo.text || replyingToImages.length > 0) ? { replyingTo, replyingToImages } : {}),
     });
     if (result.kind === "none") return false;
     if (result.kind === "ai") {
       // AI answers can be rated like summaries; saved replies are the server's own words.
       const buttons = await rows;
-      const posted = await reply(linkChannels(message, result.text), buttons);
+      const posted = await reply(labelAnswer(linkChannels(message, result.text)), buttons);
       if (buttons.length > 0) makeRateable(posted, "ai answer");
     } else {
       await reply(result.text);
