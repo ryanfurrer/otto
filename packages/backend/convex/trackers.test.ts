@@ -1051,3 +1051,15 @@ test("with top reactors on, totals still match who got them, on either view", as
   await expectTotalsMatchRows(t, kudos);
   expect(sorted((await view("reactors")).emojiTotals ?? undefined)).toEqual(sorted(top.emojiTotals ?? undefined));
 });
+
+test("a tracker named New doesn't take the address of the dashboard's New tracker page", async () => {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const { key } = await t.mutation(api.trackers.create, {
+    guildId,
+    bot: { secret: SECRET, userId: "42", isAdmin: true, roleIds: [] },
+    name: "New",
+    emoji: "🙌",
+  });
+  expect(key).toBe("new-2");
+});
