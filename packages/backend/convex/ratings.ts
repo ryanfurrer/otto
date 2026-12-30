@@ -28,6 +28,7 @@ import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { aiSettings, type StoredAi } from "./lib/aiFeatures";
 import { internalAction } from "./lib/reportError";
 import { aiChoice } from "./aiUsage";
 import { ANSWER_PROMPT, SUMMARY_PROMPT } from "./lib/claude";
@@ -68,9 +69,9 @@ export const PROMPT_VERSIONS: Record<RatedFeature, string> = {
   "ai answer": promptVersion(ANSWER_PROMPT),
 };
 
-/** Whether Otto lets people rate its AI replies in a server. On unless a manager turned it off. */
-export function ratingReactionsOn(guild: { ratingReactions?: boolean } | null) {
-  return guild?.ratingReactions ?? true;
+/** Whether Otto lets people rate its AI replies in a server. */
+export function ratingReactionsOn(guild: StoredAi | null) {
+  return aiSettings(guild).ratingReactions;
 }
 
 /** Replies of a deleted server sit under an archive key until they're erased; they take no votes. */

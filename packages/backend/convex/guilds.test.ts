@@ -3,7 +3,7 @@
  * check, so testing one of them covers the rule for all.
  */
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { addGuild, newBackend, signIn } from "./test.setup";
 
 const SECRET = "test-bot-secret";
@@ -96,27 +96,103 @@ test("signed-out visitors are refused", async () => {
   await expect(t.query(api.guilds.getSettings, { guildId })).rejects.toThrow(/Sign in first/);
 });
 
-test("settings say whether AI answers are on, and the daily cap", async () => {
+const ALL_AI = {
+  aiFeatures: true,
+  summaries: true,
+  aiAnswers: true,
+  aiAnswersUseReplies: true,
+  ratingReactions: true,
+  feedbackWriteUps: true,
+};
+const NO_AI = Object.fromEntries(Object.keys(ALL_AI).map((key) => [key, false]));
+
+async function storeAi(t: ReturnType<typeof newBackend>, fields: Partial<typeof ALL_AI>) {
+  await t.run(async (ctx) => {
+    const guild = await ctx.db.query("guilds").first();
+    await ctx.db.patch(guild!._id, fields);
+  });
+}
+
+test("AI is off until an admin turns it on, and then every part is on", async () => {
   const t = newBackend();
   const guildId = await addGuild(t);
   const manage = { guildId, bot: bot({ isAdmin: true }) };
+  await expect(t.query(api.guilds.getSettings, manage)).resolves.toMatchObject(NO_AI);
+  await expect(t.mutation(api.guilds.updateSettings, { ...manage, aiAnswers: false })).rejects.toThrow(/Turn them on first/);
 
-  // Off until a manager turns it on.
+  await t.mutation(api.guilds.updateSettings, { ...manage, aiFeatures: true });
+  await expect(t.query(api.guilds.getSettings, manage)).resolves.toMatchObject(ALL_AI);
+});
+
+test("only people who can manage Otto can turn AI features on", async () => {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  await expect(
+    t.mutation(api.guilds.updateSettings, { guildId, bot: bot({ isAdmin: false }), aiFeatures: true }),
+  ).rejects.toThrow();
+  await expect(t.query(api.guilds.getSettings, { guildId, bot: bot({ isAdmin: true }) })).resolves.toMatchObject(NO_AI);
+});
+
+test("turning AI features off and on again keeps what the server opted out of", async () => {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const manage = { guildId, bot: bot({ isAdmin: true }) };
+  await t.mutation(api.guilds.updateSettings, { ...manage, aiFeatures: true });
+  await t.mutation(api.guilds.updateSettings, { ...manage, summaries: false });
+
+  await t.mutation(api.guilds.updateSettings, { ...manage, aiFeatures: false });
+  await expect(t.query(api.guilds.getSettings, manage)).resolves.toMatchObject(NO_AI);
+  await expect(t.mutation(internal.summaries.reserve, { guildId, userId: "8" })).rejects.toThrow(/are off/);
+
+  await t.mutation(api.guilds.updateSettings, { ...manage, aiFeatures: true });
+  await expect(t.query(api.guilds.getSettings, manage)).resolves.toMatchObject({ ...ALL_AI, summaries: false });
+});
+
+test("a server that used AI before the main switch gets every part, and can still opt out of one", async () => {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const manage = { guildId, bot: bot({ isAdmin: true }) };
+  await storeAi(t, { summaries: true, aiAnswers: false, feedbackWriteUps: false });
+  await expect(t.query(api.guilds.getSettings, manage)).resolves.toMatchObject(ALL_AI);
+
+  await t.mutation(api.guilds.updateSettings, { ...manage, summaries: false });
+  await expect(t.query(api.guilds.getSettings, manage)).resolves.toMatchObject({ ...ALL_AI, summaries: false });
+  await t.mutation(api.guilds.updateSettings, { ...manage, aiAnswers: false });
   await expect(t.query(api.guilds.getSettings, manage)).resolves.toMatchObject({
+    ...ALL_AI,
+    summaries: false,
     aiAnswers: false,
     aiAnswersUseReplies: false,
-    aiPerDay: 100,
   });
+});
 
-  await t.mutation(api.guilds.updateSettings, { ...manage, aiAnswers: true, aiAnswersUseReplies: true });
+test("Overview asks about AI features until someone chooses, and only if the bot can use AI", async () => {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const manage = { guildId, bot: bot({ isAdmin: true }) };
+  const asks = async () => (await t.query(api.guilds.overview, manage)).askAboutAi;
+
+  vi.stubEnv("ANTHROPIC_API_KEY", "");
+  expect(await asks()).toBe(false);
+  vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
+  expect(await asks()).toBe(true);
+
+  await t.mutation(api.guilds.updateSettings, { ...manage, aiFeatures: false });
+  expect(await asks()).toBe(false);
+  await t.mutation(api.guilds.updateSettings, { ...manage, aiFeatures: true });
+  await expect(t.query(api.guilds.getSettings, manage)).resolves.toMatchObject(ALL_AI);
+  expect(await asks()).toBe(false);
+});
+
+test("settings show the server's own daily cap on AI answers", async () => {
+  const t = newBackend();
+  const guildId = await addGuild(t);
+  const manage = { guildId, bot: bot({ isAdmin: true }) };
+  await expect(t.query(api.guilds.getSettings, manage)).resolves.toMatchObject({ aiPerDay: 100 });
   await t.run((ctx) =>
     ctx.db.insert("limitOverrides", { key: "aiAnswersPerDay", guildId, value: 20, updatedBy: "staff", updatedAt: 0 }),
   );
-  await expect(t.query(api.guilds.getSettings, manage)).resolves.toMatchObject({
-    aiAnswers: true,
-    aiAnswersUseReplies: true,
-    aiPerDay: 20,
-  });
+  await expect(t.query(api.guilds.getSettings, manage)).resolves.toMatchObject({ aiPerDay: 20 });
 });
 
 test("list limits come from the server's overrides, and the owner skips the ones they can", async () => {

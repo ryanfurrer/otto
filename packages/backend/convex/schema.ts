@@ -228,17 +228,22 @@ export default defineSchema({
     leaderboardVisibility: v.optional(vLeaderboardVisibility),
     /** Before `leaderboardVisibility`: true = public, false = managers only. */
     publicLeaderboard: v.optional(v.boolean()),
-    /** AI summaries opted in. Off until a manager turns it on. */
+    /**
+     * The main switch for every AI feature below. Missing = nobody has chosen, so they're off.
+     * Read them through `aiSettings` in lib/aiFeatures.ts, which applies this switch.
+     */
+    aiFeatures: v.optional(v.boolean()),
+    /** AI summaries. Missing = on once AI features are. */
     summaries: v.optional(v.boolean()),
     /** Personal reaction actions (🔖 saves a message). Missing = on. */
     personalActions: v.optional(v.boolean()),
-    /** "@Otto …" questions no saved reply covers get an AI answer. Off until a manager turns it on. */
+    /** "@Otto …" questions no saved reply covers get an AI answer. Missing = on once AI features are. */
     aiAnswers: v.optional(v.boolean()),
-    /** AI answers may read the server's saved replies. Off until a manager agrees. */
+    /** AI answers may read the server's saved replies. Missing = on once AI features are. */
     aiAnswersUseReplies: v.optional(v.boolean()),
-    /** Otto adds 👍 and 👎 to its AI replies so people can rate them. Missing = on. */
+    /** Otto adds 👍 and 👎 to its AI replies so people can rate them. Missing = on once AI features are. */
     ratingReactions: v.optional(v.boolean()),
-    /** Claude writes up this server's feedback for Otto's developer. Missing = on. */
+    /** Claude writes up this server's feedback for Otto's developer. Missing = on once AI features are. */
     feedbackWriteUps: v.optional(v.boolean()),
     /** Where new live alerts post unless a manager picks another channel. Missing = none. */
     liveAlertChannelId: v.optional(v.string()),
@@ -286,6 +291,7 @@ export default defineSchema({
       managerRoleIds: v.array(v.string()),
       leaderboardVisibility: v.optional(vLeaderboardVisibility),
       publicLeaderboard: v.optional(v.boolean()),
+      aiFeatures: v.optional(v.boolean()),
       summaries: v.optional(v.boolean()),
       personalActions: v.optional(v.boolean()),
       aiAnswers: v.optional(v.boolean()),

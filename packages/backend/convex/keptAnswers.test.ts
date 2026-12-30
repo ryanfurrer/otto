@@ -8,7 +8,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { ANSWER_MAX, KEPT_DAYS, MIN_VERSION_VOTES, QUESTION_MAX, scrubText } from "./lib/keptAnswers";
 import { NOTICE_KINDS } from "./lib/notifications";
-import { addGuild, newBackend, signIn } from "./test.setup";
+import { addGuildWithAi, newBackend, signIn } from "./test.setup";
 
 const SECRET = "test-bot-secret";
 const DAY = 24 * 60 * 60 * 1000;
@@ -91,7 +91,7 @@ test("text is cut to its cap", () => {
 
 test("a Not-useful vote on an AI answer keeps the question and answer, with the names taken out", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await registerReply(t);
 
   // A thumbs up asks for nothing.
@@ -129,7 +129,7 @@ test("a Not-useful vote on an AI answer keeps the question and answer, with the 
 
 test("the lengths are capped", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await registerReply(t);
   await press(t, "u1", "down");
   await keep(t, { question: "q ".repeat(1000), answer: "a ".repeat(3000) });
@@ -140,7 +140,7 @@ test("the lengths are capped", async () => {
 
 test("a question Otto can't read any more is kept as an empty one", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await registerReply(t);
   await press(t, "u1", "down");
   expect(await keep(t, { question: "" })).toEqual({ kept: true });
@@ -149,7 +149,7 @@ test("a question Otto can't read any more is kept as an empty one", async () => 
 
 test("only Not-useful votes keep anything", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await registerReply(t);
   await press(t, "u1", "up");
   // The bot only asks after a Not useful, but if it asked anyway nothing is kept.
@@ -159,7 +159,7 @@ test("only Not-useful votes keep anything", async () => {
 
 test("only AI answers are kept, not summaries", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await registerReply(t, "m1", "summary");
   expect(await press(t, "u1", "down")).not.toHaveProperty("keep");
   expect(await keep(t)).toEqual({ kept: false });
@@ -178,7 +178,7 @@ test("only AI answers are kept, not summaries", async () => {
 
 test("nothing is kept when the server's rating switch is off", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await registerReply(t);
   expect(await press(t, "u1", "down")).toMatchObject({ keep: true });
   // The switch went off before the bot sent the text: the vote landed with it on, but the keeping is checked now.
@@ -196,7 +196,7 @@ test("nothing is kept when the server's rating switch is off", async () => {
 
 test("taking the last Not-useful vote back deletes what was kept", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await registerReply(t);
   await press(t, "u1", "down");
   await press(t, "u2", "down");
@@ -221,7 +221,7 @@ test("the bot's secret is needed", async () => {
 
 test("kept answers are deleted KEPT_DAYS after they were kept", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await keptAnswer(t, "old");
   vi.setSystemTime(START.getTime() + 20 * DAY);
   await keptAnswer(t, "newer");
@@ -261,7 +261,7 @@ async function addStaff(t: Backend, discordId: string, role: "viewer" | "editor"
 
 test("staff see the queue with the question, answer and version", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await keptAnswer(t, "m1");
   vi.setSystemTime(START.getTime() + DAY);
   await keptAnswer(t, "m2");
@@ -288,7 +288,7 @@ test("staff see the queue with the question, answer and version", async () => {
 
 test("only staff can see or review the queue and the versions", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await keptAnswer(t);
   const [row] = await kept(t);
   const member = await signIn(t, { discordId: "5000" });
@@ -309,7 +309,7 @@ test("only staff can see or review the queue and the versions", async () => {
 
 test("reviewing deletes the text right away and counts how it ended", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   for (const id of ["a", "b", "c", "d"]) await keptAnswer(t, id);
   const editor = await addStaff(t, "4000", "editor");
   const [a, b, c] = (await kept(t)).map((row) => row._id);
@@ -394,7 +394,7 @@ const promptFix = { title: "Say when Otto isn't sure", description: "It guesses.
 test("filing a prompt fix closes its answers, and sends Linear only what was written", async () => {
   const sent = fakeServices();
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   for (const id of ["a", "b", "c"]) await keptAnswer(t, id);
   const editor = await addStaff(t, "4000", "editor");
   const [a, b] = (await kept(t)).map((row) => row._id);
@@ -414,7 +414,7 @@ test("the answers stay when a prompt fix isn't filed", async () => {
   fakeServices({ linearFails: true });
   vi.spyOn(console, "error").mockImplementation(() => {});
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await keptAnswer(t);
   const [row] = await kept(t);
   const editor = await addStaff(t, "4000", "editor");
@@ -434,7 +434,7 @@ test("the weekly review groups answers into themes and tells the owner", async (
   // Claude also reuses an answer, makes up a number and makes a theme of one.
   const sent = fakeServices({ themes: [theme("Guesses", [1, 2, 99]), theme("Too long", [2, 3]), theme("Both", [3, 4])] });
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   for (const id of ["a", "b", "c", "d", "e"]) await keptAnswer(t, id);
   const viewer = await addStaff(t, "3000", "viewer");
 
@@ -465,7 +465,7 @@ test("the weekly review groups answers into themes and tells the owner", async (
 test("nothing waiting: no DM and no Claude call. One waiting: a DM, but no Claude call", async () => {
   const sent = fakeServices();
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await t.action(internal.keptAnswers.weeklyReview, {});
   expect(sent).toMatchObject({ claude: [], dms: [] });
 
@@ -478,7 +478,7 @@ test("nothing waiting: no DM and no Claude call. One waiting: a DM, but no Claud
 test("if Claude fails, last week's themes stay and the owner still hears", async () => {
   fakeServices({ themes: [theme("Guesses", [1, 2])] });
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   for (const id of ["a", "b"]) await keptAnswer(t, id);
   await t.action(internal.keptAnswers.weeklyReview, {});
 
@@ -506,7 +506,7 @@ test("a theme is deleted with its answers, however they go", async () => {
     vi.setSystemTime(START);
     fakeServices({ themes: [theme("Guesses", [1, 2])] });
     const t = newBackend();
-    await addGuild(t);
+    await addGuildWithAi(t);
     for (const id of ["a", "b"]) await keptAnswer(t, id);
     await t.action(internal.keptAnswers.weeklyReview, {});
     expect(await themes(t), way).toHaveLength(1);
@@ -518,7 +518,7 @@ test("a theme is deleted with its answers, however they go", async () => {
 
 test("a version needs enough votes before it gets a rate", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   const viewer = await addStaff(t, "3000", "viewer");
   const day = "2026-12-18";
   await t.run(async (ctx) => {
@@ -546,7 +546,7 @@ test("a version needs enough votes before it gets a rate", async () => {
 
 test("new replies record the effort they were written with", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await registerReply(t);
   await registerReply(t, "m2", "summary");
   const replies = await t.run((ctx) => ctx.db.query("ratedReplies").collect());
@@ -560,8 +560,8 @@ test("new replies record the effort they were written with", async () => {
 
 test("deleting a server's data deletes what was kept for it, not another server's", async () => {
   const t = newBackend();
-  await addGuild(t, "g1");
-  await addGuild(t, "g2");
+  await addGuildWithAi(t, "g1");
+  await addGuildWithAi(t, "g2");
   await keptAnswer(t, "m1", "g1");
   await keptAnswer(t, "m2", "g2");
   expect(await kept(t)).toHaveLength(2);
@@ -597,13 +597,13 @@ const bell = (t: Backend, userId: string) =>
 
 test("managers of servers that use AI answers with rating on are told once, in the bell only", async () => {
   const t = newBackend();
-  for (const id of ["on", "off", "noai", "left"]) await addGuild(t, id);
+  for (const id of ["on", "off", "noai", "left"]) await addGuildWithAi(t, id);
   await t.run(async (ctx) => {
     const guilds = await ctx.db.query("guilds").collect();
     for (const guild of guilds) {
-      if (guild.guildId === "on") await ctx.db.patch(guild._id, { aiAnswers: true });
-      if (guild.guildId === "off") await ctx.db.patch(guild._id, { aiAnswers: true, ratingReactions: false });
-      if (guild.guildId === "left") await ctx.db.patch(guild._id, { aiAnswers: true, active: false });
+      if (guild.guildId === "off") await ctx.db.patch(guild._id, { ratingReactions: false });
+      if (guild.guildId === "noai") await ctx.db.patch(guild._id, { aiAnswers: false });
+      if (guild.guildId === "left") await ctx.db.patch(guild._id, { active: false });
     }
   });
   for (const id of ["on", "off", "noai", "left"]) await manager(t, id, `mgr-${id}`);
@@ -627,10 +627,7 @@ test("managers of servers that use AI answers with rating on are told once, in t
 
 test("the heads-up walks every server in pages", async () => {
   const t = newBackend();
-  for (let i = 0; i < 45; i++) await addGuild(t, `g${i}`);
-  await t.run(async (ctx) => {
-    for (const guild of await ctx.db.query("guilds").collect()) await ctx.db.patch(guild._id, { aiAnswers: true });
-  });
+  for (let i = 0; i < 45; i++) await addGuildWithAi(t, `g${i}`);
   for (let i = 0; i < 45; i++) await manager(t, `g${i}`, `mgr${i}`);
   await t.mutation(internal.keptAnswers.announce, {});
   await t.finishAllScheduledFunctions(vi.runAllTimers);

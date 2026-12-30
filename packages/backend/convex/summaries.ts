@@ -7,6 +7,7 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation, type ActionCtx } from "./_generated/server";
+import { aiSettings } from "./lib/aiFeatures";
 import { claudeConfigured, summarizeTranscript } from "./lib/claude";
 import { DiscordApiError, discordRequest } from "./lib/discord";
 import { botAction, fail, getGuild } from "./lib/functions";
@@ -59,7 +60,7 @@ export const reserve = internalMutation({
   handler: async (ctx, { guildId, userId }) => {
     const guild = await getGuild(ctx, guildId);
     if (!guild?.active) fail("NOT_FOUND", "Otto isn't set up in this server.");
-    if (!guild.summaries) {
+    if (!aiSettings(guild).summaries) {
       fail(
         "NOT_ENABLED",
         "AI summaries are off in this server. A server admin can turn them on in the dashboard's Settings.",

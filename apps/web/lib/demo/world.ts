@@ -1,4 +1,5 @@
 import type { Id, TableNames } from "@repo/backend/convex/_generated/dataModel"
+import type { AiSettings, StoredAi } from "@repo/backend/convex/lib/aiFeatures"
 import { KEPT_DAYS } from "@repo/backend/convex/lib/keptAnswers"
 import { OTTO_PERMISSIONS } from "@repo/backend/convex/lib/permissions"
 import { buildNotice, noticeHref, type NoticeData, type NoticeKind } from "@repo/backend/convex/lib/notifications"
@@ -44,7 +45,9 @@ export type DemoGuild = {
   canManage: boolean
   isAdmin: boolean
   hubOpen: boolean
-  settings: Omit<Settings, "viewer">
+  settings: Omit<Settings, "viewer" | keyof AiSettings>
+  /** What the server picked, the way the backend stores it. Empty = nobody has chosen. */
+  ai: StoredAi
   limits: Limits
   trackers: Tracker[]
   /** How many of each tracker's counts one person has, as a share of the top person's. */
@@ -293,16 +296,12 @@ function baseGuild(
       weekStart: "monday",
       managerRoleIds: [`${guildId}0001`],
       leaderboardVisibility: "public",
-      summaries: true,
       personalActions: true,
-      aiAnswers: true,
-      aiAnswersUseReplies: true,
       aiPerDay: 20,
-      ratingReactions: true,
-      feedbackWriteUps: false,
       liveAlertChannelId: "1000000000000000514",
       noticesChannelId: "1000000000000000516",
     },
+    ai: { aiFeatures: true, feedbackWriteUps: false },
     limits: GUILD_LIMITS,
     trackers: trackersFor(guildId),
     people: PEOPLE,
@@ -561,6 +560,7 @@ function emptyGuild(g: DemoGuild): DemoGuild {
     backfills: [],
     postFailures: [],
     missingPermissions: [],
+    ai: {},
     settings: { ...g.settings, liveAlertChannelId: null, noticesChannelId: null },
   }
 }

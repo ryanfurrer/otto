@@ -18,6 +18,7 @@ import {
   type ActionCtx,
   type MutationCtx,
 } from "./_generated/server";
+import { aiSettings } from "./lib/aiFeatures";
 import { internalAction, reportError } from "./lib/reportError";
 import { claudeConfigured, matchFeedback, writeUpFeedback, type MatchCandidate } from "./lib/claude";
 import {
@@ -250,7 +251,7 @@ export const claimWriteUp = internalMutation({
     if (feedback.source === "dashboard") return await claimDashboardWriteUp(ctx, feedback);
     if (!feedback.guildId) return false;
     const guild = await getGuild(ctx, feedback.guildId);
-    if (!guild || guild.feedbackWriteUps === false) return false;
+    if (!guild || !aiSettings(guild).feedbackWriteUps) return false;
     const perDay = await limit(ctx, "feedbackAiPerDay");
     if (perDay === 0) return false;
     if (feedback.writeUpAt) return true; // Claimed before, but the write-up didn't come back.
