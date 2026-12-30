@@ -152,3 +152,56 @@ staff Usage page counts come from. `apps/bot/src/core/analytics.ts` holds one
 shared `posthog-node` client. `capture()` only queues the event, so it never
 slows or breaks a command; batches go out every 20 events or 10 seconds, and
 the bot flushes the queue on SIGINT and SIGTERM.
+
+## Errors
+
+The backend, the bot and the website send their errors to PostHog's error
+tracking, in the same project. Each sends only while its token is set:
+
+| Where | Variable |
+| --- | --- |
+| Backend (Convex) | `POSTHOG_PROJECT_TOKEN`, and optionally `POSTHOG_HOST` |
+| Bot (Railway) | `POSTHOG_PROJECT_TOKEN`, and optionally `POSTHOG_HOST` |
+| Website (Vercel) | `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN`, and optionally `NEXT_PUBLIC_POSTHOG_HOST` |
+
+Convex can report errors itself, but only on its Pro plan.
+
+**Using it.** Call `reportError("What failed", error)` where you'd call
+`console.error`. It logs too. The first argument is sent as written, so it's
+always fixed text; ids and names go in `details` (backend and bot), which is only
+logged.
+
+| Code | Import from |
+| --- | --- |
+| Backend actions | `convex/lib/reportError.ts` |
+| Bot | `apps/bot/src/core/report.ts` |
+| Website, in the browser | `@/lib/analytics` |
+| Website, on the server | `reportServerError` in `@/lib/report-server-error` |
+
+**What's reported without calling anything**
+
+- Backend actions and webhooks that throw. Import `action`, `internalAction` and
+  `httpAction` from `convex/lib/reportError.ts`, not `_generated/server` (a test
+  checks).
+- Crons that run a mutation: wrap it in `job()` in `crons.ts`.
+- Scheduled functions that fail: `errorReports.ts` looks for them every hour.
+- Queries and mutations that throw for the bot or the website. They arrive from
+  there, named in the message, like `[CONVEX M(reminders:create)]`.
+- Anything uncaught in the bot, in the browser, or while Next renders a page.
+
+**What isn't.** Messages written for people (`fail`, `UserError`), Discord saying
+Otto can't post somewhere, browser extensions' errors, browsers that send Do Not
+Track or Global Privacy Control, and demo mode. The bot and each browser tab send
+the same failure once a minute at most.
+
+**What's in a report.** The app, what failed, the error's type and message, and
+the code locations. `convex/lib/errorReport.ts` cleans every report before it's
+sent: Discord and Convex ids, emails, keys, quoted text, `{data}`, link paths and
+page addresses come out. It can't recognize a name in the middle of plain text, so
+don't write error messages that hold one.
+
+To find the full error, look in the app's own logs at the report's time. Reports of
+Convex errors include the request id that the Convex dashboard's logs show.
+
+**Alerts.** In PostHog: Error tracking, then its settings, then Alerting, then New
+notification. Pick Discord and paste a channel's webhook URL.
