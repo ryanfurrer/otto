@@ -114,9 +114,9 @@ export function helpEmbed(guild: Guild, info: HelpInfo, { managers }: { managers
     embed.addFields({
       name: "For bot managers",
       value: [
-        `${command(guild, "setup")} or \`@Otto set up …\` sets up a tracker, live alert or scheduled summary with you in a thread.`,
+        `Use ${command(guild, "setup")} or say \`@Otto set up …\` to add a tracker, live alert or scheduled summary with Otto in a thread.`,
         `${command(guild, "streams add")} adds a live alert, and ${command(guild, "auto-summary run")} posts a scheduled summary now.`,
-        `Change trackers, summaries and settings on the [dashboard](${env.dashboardUrl}/g/${guild.id}).`,
+        `Add or change trackers, summaries and settings on the [dashboard](${env.dashboardUrl}/g/${guild.id}).`,
       ].join("\n"),
     });
   }
