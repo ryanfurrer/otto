@@ -2,6 +2,7 @@ import { Client, GatewayIntentBits, Partials } from "discord.js";
 import { analyticsEnabled, shutdownAnalytics } from "./core/analytics";
 import { env } from "./core/env";
 import { registerFeatures } from "./core/registry";
+import { reportUncaughtErrors } from "./core/report";
 import { features } from "./features";
 
 const client = new Client({
@@ -26,7 +27,7 @@ const client = new Client({
 
 registerFeatures(client, features);
 
-process.on("unhandledRejection", (error) => console.error("Unhandled rejection", error));
+reportUncaughtErrors();
 
 // Bot analytics batches events, so send what's queued before stopping. Only
 // while it's on: otherwise the default (exit right away) stays.

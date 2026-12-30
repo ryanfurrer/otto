@@ -28,6 +28,7 @@ import { PLATFORM_NAMES } from "@repo/backend/convex/lib/streamTemplates";
 import { api, convex, convexLive, errorMessage, memberAuth, secret } from "../../core/convex";
 import { env } from "../../core/env";
 import { missingPermissionReply } from "../../core/permissions";
+import { reportError } from "../../core/report";
 import { NO_THREADS, threadPermissionProblem } from "./threadPermissions";
 import { on, type Feature, type MentionCommand, type SlashCommand } from "../../core/types";
 import { command, help } from "../help";
@@ -277,12 +278,12 @@ function follow(thread: AnyThreadChannel, auth: Auth, conversationId: Conversati
       if (!c || c.status === "saved" || c.status === "closed") return;
       show(thread, c).catch(async (error) => {
         if (isGone(error)) await closeQuietly(thread.guild, c.userId, c._id);
-        else console.error("Posting Otto's reply failed", error);
+        else reportError("Posting Otto's reply failed", error);
       });
     },
     (error) => {
       stop();
-      console.error("Watching an Ask Otto conversation failed", errorMessage(error));
+      reportError("Watching an Ask Otto conversation failed", error);
     },
   );
   if (done) unsubscribe();
@@ -357,7 +358,7 @@ const resumeWaiting = on(
         follow(thread, memberAuth(member), w._id);
       } catch (error) {
         if (isGone(error)) await closeQuietly(guild, w.userId, w._id);
-        else console.error("Picking up an Ask Otto conversation failed", error);
+        else reportError("Picking up an Ask Otto conversation failed", error);
       }
     }
     if (waiting.length) console.log(`Picked up ${waiting.length} Ask Otto conversation(s) from before the restart.`);
