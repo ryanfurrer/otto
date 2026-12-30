@@ -212,7 +212,7 @@ const TYPE_SCALE = [
   { label: "Body and labels", className: "text-sm", sample: "Otto posts the moment they go live." },
   { label: "Descriptions", className: "text-sm text-muted-foreground", sample: "Only managers can see this." },
   { label: "Small print and badges", className: "text-xs font-medium", sample: "Updated 2 minutes ago" },
-  { label: "Commands", className: "font-mono text-sm", sample: "/tracker create" },
+  { label: "Commands", className: "font-mono text-sm", sample: "/streams add" },
 ]
 
 function Type() {

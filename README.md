@@ -124,9 +124,8 @@ live. That costs about 1 quota unit per check of up to 50 videos, well inside th
    pnpm convex env set ANTHROPIC_API_KEY <key>
    ```
 
-Each server still has to turn summaries on (Settings, or `/settings summaries`), since
-message text is sent to Anthropic to write them. Scheduled summaries (the Summaries page,
-or `/auto-summary`) are started by a Convex cron every 5 minutes and posted by Convex. The model is set in
+Each server still has to turn summaries on (in Settings), since
+message text is sent to Anthropic to write them. Scheduled summaries (the Summaries page) are started by a Convex cron every 5 minutes and posted by Convex. The model is set in
 `packages/backend/convex/lib/claude.ts` (`SUMMARY_MODEL`).
 
 ### 8. Analytics (optional)

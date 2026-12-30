@@ -52,7 +52,7 @@ export const LIMITS = {
   schedulesPerServer: {
     group: "Scheduled summaries",
     label: "Scheduled summaries a server can have",
-    help: "Daily and weekly summaries set up with /auto-summary or the dashboard.",
+    help: "Daily and weekly summaries of a channel.",
     default: 10,
     unit: "schedules",
     perServer: true,

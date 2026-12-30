@@ -44,7 +44,7 @@ const FEATURES: Feature[] = [
       "See who's on top today, this week, this month, this year or of all time.",
       "Choose which channels count and which roles can take part.",
     ],
-    commands: ["/kudos", "/stats", "/tracker"],
+    commands: ["/kudos", "/stats"],
     preview: (
       <MockChannel name="general">
         <MockMessage author="Otto" time="Today at 9:41 AM" replyTo={{ author: "sam", text: "/ayo period: This month" }}>
@@ -116,7 +116,7 @@ const FEATURES: Feature[] = [
       "Each topic links back to the messages it came from.",
       "Off until you turn it on. Messages go to Anthropic to be summarized, and Otto doesn't store them.",
     ],
-    commands: ["/summarize", "/auto-summary"],
+    commands: ["/summarize"],
     preview: (
       <MockChannel name="general">
         <MockMessage author="Otto" time="Today at 6:00 PM">

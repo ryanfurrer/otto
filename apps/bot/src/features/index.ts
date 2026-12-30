@@ -5,7 +5,6 @@ import { general } from "./general";
 import { help } from "./help";
 import { ratings } from "./ratings";
 import { reminders } from "./reminders";
-import { serverSettings } from "./settings";
 import { streamAlerts } from "./streams";
 import { summaries } from "./summaries";
 import { trackers } from "./trackers";
@@ -29,6 +28,5 @@ export const features: Feature[] = [
   streamAlerts,
   summaries,
   reminders,
-  serverSettings,
   ratings,
 ];

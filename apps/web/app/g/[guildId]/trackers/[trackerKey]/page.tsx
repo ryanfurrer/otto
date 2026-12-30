@@ -71,7 +71,6 @@ type Update = Omit<Parameters<ReturnType<typeof useMutation<typeof api.trackers.
 /**
  * Fills the description with a suggestion from Claude, from the form as it is
  * now. Clicking again gives a different one. Nothing saves until they press Save.
- * Same as /tracker describe in Discord.
  */
 function WriteWithAI({
   tracker,

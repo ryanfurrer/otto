@@ -1029,9 +1029,8 @@ export default defineSchema({
   }),
 
   /**
-   * Someone's reminder settings, by Discord id, so people who never sign in
-   * to the dashboard can set them with /remind settings too. Missing fields
-   * fall back to the old ones on their account, then to the defaults.
+   * Someone's reminder settings, by Discord id, so the bot can read them for
+   * people who never sign in to the dashboard. Missing fields fall back to the old ones on their account, then to the defaults.
    */
   reminderPrefs: defineTable({
     userId: v.string(),

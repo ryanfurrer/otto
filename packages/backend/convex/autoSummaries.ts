@@ -77,7 +77,7 @@ async function requireSchedule(
 function summariesOff(): never {
   fail(
     "NOT_ENABLED",
-    "AI summaries are off in this server. Turn them on in the dashboard's Settings or with `/settings summaries` first.",
+    "AI summaries are off in this server. Turn them on in the dashboard's Settings first.",
   );
 }
 

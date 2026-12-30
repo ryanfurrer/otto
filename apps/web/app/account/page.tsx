@@ -95,7 +95,7 @@ export default function AccountSettingsPage() {
       id="reminders"
       title="Reminders"
       titleHidden
-      intro="Your defaults for new reminders. You can also change them with /remind settings in Discord."
+      intro="Your defaults for new reminders."
     >
       <SettingRow
         id="timezone"

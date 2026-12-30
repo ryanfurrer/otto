@@ -82,7 +82,7 @@ function ManagersCard({ settings }: { settings: Settings }) {
                 <AlertDescription>
                   Discord hides setup commands from members without Manage Server. To show them, open{" "}
                   <MenuPath steps={["Server Settings", "Integrations", "Otto"]} /> in Discord and add these roles to
-                  /tracker, /streams, /settings and /auto-summary.
+                  /setup, /streams and /auto-summary.
                 </AlertDescription>
               </Alert>
             )}

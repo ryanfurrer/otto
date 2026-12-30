@@ -30,3 +30,5 @@ browser. Nothing here is used by the app.
 - [notifications.md](notifications.md): the notification center (FB-73). The bell, popover,
   list page and DM settings, the data model and its cost, and a phased plan. Screenshots in
   [mockups/notifications](mockups/notifications/screenshots).
+- [slash-commands.md](slash-commands.md): which slash commands Otto has, and the rule for
+  adding one (FB-104).

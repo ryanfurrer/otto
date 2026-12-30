@@ -1,6 +1,6 @@
 /**
  * Small AI helpers for managers, starting with "Write with AI" for tracker
- * descriptions (dashboard and /tracker describe). Only the tracker's name,
+ * descriptions (on the dashboard). Only the tracker's name,
  * emoji, phrases and pattern go to Claude; no members' messages. Limited per server
  * and per person, separately from summaries.
  */
