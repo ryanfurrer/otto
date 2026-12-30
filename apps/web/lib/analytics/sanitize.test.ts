@@ -13,6 +13,8 @@ describe("sanitizePath", () => {
 
   test("hides a tracker's key, which a manager names", () => {
     expect(sanitizePath("/g/1234567890123456789/trackers/hello%20world")).toBe("/g/[guildId]/trackers/[trackerKey]")
+    expect(sanitizePath("/g/1234567890123456789/trackers/newbies")).toBe("/g/[guildId]/trackers/[trackerKey]")
+    expect(sanitizePath("/g/1234567890123456789/trackers/new")).toBe("/g/[guildId]/trackers/new")
   })
 
   test("drops the query string and hash", () => {
