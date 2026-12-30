@@ -3,7 +3,7 @@
 import * as React from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 
-/** The query param that asks a page to open its "New …" dialog, like `/g/123/trackers?new`. */
+/** The query param that asks a page to open its "New …" dialog, like `/g/123/streams?new`. */
 export const NEW_PARAM = "new"
 
 /** A link to a page that opens its "New …" dialog when it loads. */

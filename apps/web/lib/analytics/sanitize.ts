@@ -9,7 +9,7 @@
 const ROUTES: [RegExp, string][] = [
   [/^\/g\/[^/]+/, "/g/[guildId]"],
   [/^\/hub\/[^/]+/, "/hub/[guildId]"],
-  [/\/trackers\/[^/]+/, "/trackers/[trackerKey]"],
+  [/\/trackers\/(?!new(?:\/|$))[^/]+/, "/trackers/[trackerKey]"],
 ]
 
 /** A Discord id (snowflake) anywhere else in a path. */

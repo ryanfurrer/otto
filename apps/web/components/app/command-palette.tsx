@@ -109,7 +109,7 @@ export function CommandPalette({
   const create =
     mode === "manage" && base
       ? [
-          { href: newHref(`${base}/trackers`), label: "New tracker" },
+          { href: `${base}/trackers/new`, label: "New tracker" },
           { href: newHref(`${base}/streams`), label: "New live alert" },
           { href: newHref(`${base}/summaries`), label: "New summary" },
         ]
