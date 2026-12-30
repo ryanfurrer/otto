@@ -128,7 +128,7 @@ async function requireManager(
   const actor = await resolveActor(ctx, guild, bot);
   if (!actor) fail("UNAUTHENTICATED", "Sign in first.");
   if (!actor.canManage) {
-    fail("FORBIDDEN", "Only this server's bot managers can do this.");
+    fail("FORBIDDEN", "Only this server's admins can do this.");
   }
   return { guild, actor };
 }

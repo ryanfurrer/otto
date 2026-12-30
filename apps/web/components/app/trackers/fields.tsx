@@ -254,7 +254,7 @@ export function TrackerAccessField({
           { value: "everyone", label: "Everyone" },
           {
             value: "roles",
-            label: "Bot managers and these roles",
+            label: "Server admins and these roles",
             reveal: (
               <>
                 <RolePicker
@@ -263,7 +263,7 @@ export function TrackerAccessField({
                   value={roleIds}
                   onChange={(next) => onChange(access, next)}
                 />
-                <FieldDescription>Leave it empty for bot managers only.</FieldDescription>
+                <FieldDescription>Leave it empty for server admins only.</FieldDescription>
               </>
             ),
           },

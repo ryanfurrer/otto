@@ -532,6 +532,8 @@ the page, on phones too. Only Ask Otto has one (`AskOttoLink`); don't add a seco
 - Never "·" as a separator. Use muted text, parentheses or a badge.
 - A tracker's name always starts with its emoji (`trackerLabel`).
 - Say what something does for the person, in plain words.
+- People who can manage Otto are "server admins" everywhere, in Discord and on the website. Only the
+  Access page says "Bot managers", since that's where they're chosen.
 - Aim for one short sentence per setting. Add a second when it could change someone's choice:
   what's sent or kept, a limit, a needed permission, or what they'd lose. This is a guide, not
   a limit: go longer when a setting needs it (Rating buttons explains what Otto keeps).

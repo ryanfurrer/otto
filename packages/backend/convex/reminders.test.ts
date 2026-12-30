@@ -197,7 +197,7 @@ test("only the person a private reminder is for can open it", async () => {
   await goOff(t);
   const heldId = posts[0].body.components[0].components[0].custom_id.replace("reminder:show:", "");
   await expect(t.query(api.reminders.showHeld, { secret: SECRET, userId: "2000", id: heldId })).rejects.toThrow(
-    /only the person it's for/,
+    /FORBIDDEN/,
   );
 });
 

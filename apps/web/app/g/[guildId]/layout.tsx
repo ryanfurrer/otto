@@ -116,7 +116,7 @@ export default function GuildLayout({ children }: { children: React.ReactNode })
             <EmptyDescription>
               {"error" in access
                 ? access.error
-                : "You need Manage Server, Administrator or a bot manager role to manage Otto here. Ask the server owner or an admin."}
+                : "You need Administrator, Manage Server or a role that can manage Otto here. Ask the server owner or an admin."}
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>

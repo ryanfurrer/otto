@@ -132,7 +132,7 @@ function ServerCard({ server, updating }: { server: Server; updating: boolean })
         </CardTitle>
         <CardDescription>
           {!server.hubOpen ? (
-            "Only bot managers can see this server's leaderboards."
+            "Only server admins can see this server's leaderboards."
           ) : server.boards.length === 0 ? (
             "No leaderboards yet."
           ) : (

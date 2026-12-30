@@ -80,7 +80,7 @@ test("only managers can start one from Discord", async () => {
   const guildId = await addGuild(t);
   await expect(
     t.mutation(api.agent.start, { guildId, bot: member(), text: "a tracker", threadId: "thread-1" }),
-  ).rejects.toThrow(/bot managers can do this/);
+  ).rejects.toThrow(/admins can do this/);
   // A manager role from the server's settings counts.
   await t.mutation(api.agent.start, {
     guildId,

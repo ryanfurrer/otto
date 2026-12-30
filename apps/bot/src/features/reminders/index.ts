@@ -92,7 +92,7 @@ const remind: SlashCommand = {
         .setName("cancel")
         .setDescription("Cancel a reminder.")
         .addStringOption((o) =>
-          o.setName("reminder").setDescription("The reminder").setRequired(true).setAutocomplete(true),
+          o.setName("reminder").setDescription("Which reminder to cancel").setRequired(true).setAutocomplete(true),
         ),
     ),
 

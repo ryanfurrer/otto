@@ -70,11 +70,11 @@ function errorCode(error: unknown) {
 
 /** What to say when a conversation can't start: the daily limit, Ask Otto being off, or not being a manager. */
 function startError(error: unknown) {
-  if (errorCode(error) === "FORBIDDEN") return "Only bot managers can set things up with Otto.";
+  if (errorCode(error) === "FORBIDDEN") return "Only server admins can set things up with Otto.";
   return errorMessage(error);
 }
 
-const THREAD_FAILED = "Otto couldn't open a thread for this. Check Otto can create threads here, then try again.";
+const THREAD_FAILED = "Discord didn't let Otto open a thread. Try again in a minute.";
 
 /**
  * What's wrong with opening a thread in this channel, from what Otto can do in
@@ -111,7 +111,7 @@ const otto = (guild: Guild) => guild.members.me;
 /** Otto opens a thread off a message, so it has to be in a text or announcement channel. */
 function threadProblem(channel: GuildTextBasedChannel | null) {
   if (!channel || (channel.type !== ChannelType.GuildText && channel.type !== ChannelType.GuildAnnouncement)) {
-    return { content: "Start it in a text channel, so Otto can open a thread for it." };
+    return { content: "Otto sets things up in a thread, so start this in a text channel." };
   }
   return threadPermissionProblemIn(channel);
 }
@@ -331,7 +331,7 @@ async function show(thread: AnyThreadChannel, c: Conversation) {
   }
 
   const counter =
-    !c.unsupported && c.questions > 0 ? `\n-# Question ${c.questions} (${c.maxQuestions} at most)` : "";
+    !c.unsupported && c.questions > 0 ? `\n-# Question ${c.questions} of up to ${c.maxQuestions}` : "";
   const sent = await thread.send({
     content: `${last.text}${counter}`,
     components: c.unsupported ? [unsupportedRow(c, index)] : choiceRows(c, index),
@@ -430,7 +430,7 @@ const setupMention: MentionCommand = {
 const setupCommand: SlashCommand = {
   data: new SlashCommandBuilder()
     .setName("setup")
-    .setDescription("Set up a tracker, live alert or scheduled summary by chatting with Otto (bot managers).")
+    .setDescription("Set up a tracker, live alert or scheduled summary by chatting with Otto (server admins).")
     .setContexts(InteractionContextType.Guild)
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addStringOption((o) =>
@@ -494,7 +494,7 @@ async function tellOthersOnce(message: Message<true>, info: NonNullable<Awaited<
   if (!first) return;
   const what = info.status === "draft" ? "change this draft" : "answer Otto here";
   const note = await message
-    .reply({ content: `Only <@${info.userId}> can ${what}. Mention me if you need something else.`, allowedMentions: NO_PINGS })
+    .reply({ content: `Only <@${info.userId}> can ${what}. For anything else, mention Otto.`, allowedMentions: NO_PINGS })
     .catch(() => null);
   if (note) setTimeout(() => void note.delete().catch(() => {}), NOTE_MS);
 }
@@ -691,7 +691,7 @@ const pressButton = on(Events.InteractionCreate, async (interaction) => {
       } catch (error) {
         // Nothing was made: put the buttons back so they can change it or try again.
         await interaction.message.edit({ components: [draftRow(c, parsed.index, c.draft)] }).catch(() => {});
-        return await note(`Couldn't save: ${errorMessage(error)}`);
+        return await note(`Couldn't save it. ${errorMessage(error)}`);
       }
       prompts.delete(c._id);
       // Saved for real; marking the conversation done can fail without losing anything.

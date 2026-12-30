@@ -20,7 +20,7 @@ import { vLeaderboardVisibility } from "./schema";
 const VISIBILITY_LABELS: Record<LeaderboardVisibility, string> = {
   public: "public",
   members: "members only",
-  managers: "managers only",
+  managers: "admins only",
 };
 
 export const DEFAULT_TIMEZONE = "America/Chicago";

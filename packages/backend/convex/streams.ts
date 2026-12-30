@@ -113,7 +113,7 @@ async function findChannel(ctx: Parameters<typeof getUserByLogin>[0], input: str
     }
     const ref = parseYouTubeChannel(input);
     if (!ref) {
-      fail("INVALID", "That doesn't look like a YouTube channel link, e.g. https://www.youtube.com/@name.");
+      fail("INVALID", "That doesn't look like a YouTube channel link. Try one like https://www.youtube.com/@name.");
     }
     if (ref.kind === "custom") {
       fail("INVALID", "YouTube can't look up /c/ links. Use the channel's @handle link instead.");
@@ -134,7 +134,7 @@ async function findChannel(ctx: Parameters<typeof getUserByLogin>[0], input: str
   }
   const login = parseTwitchLogin(input);
   if (!login) {
-    fail("INVALID", "Paste a Twitch or YouTube channel link, e.g. https://twitch.tv/name or https://www.youtube.com/@name.");
+    fail("INVALID", "Paste a Twitch or YouTube channel link, like https://twitch.tv/name or https://www.youtube.com/@name.");
   }
   const user = await getUserByLogin(ctx, login);
   if (!user) fail("NOT_FOUND", `There's no Twitch channel called "${login}".`);

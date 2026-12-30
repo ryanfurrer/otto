@@ -42,7 +42,7 @@ export const general: Feature = {
       async execute(interaction) {
         await interaction.reply({
           content: [
-            `**Dashboard** (bot managers): ${env.dashboardUrl}/g/${interaction.guildId}`,
+            `**Dashboard** (server admins): ${env.dashboardUrl}/g/${interaction.guildId}`,
             `**Server Hub** (leaderboards): ${env.dashboardUrl}/hub/${interaction.guildId}`,
           ].join("\n"),
           flags: MessageFlags.Ephemeral,

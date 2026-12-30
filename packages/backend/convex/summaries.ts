@@ -62,7 +62,7 @@ export const reserve = internalMutation({
     if (!guild.summaries) {
       fail(
         "NOT_ENABLED",
-        "AI summaries are off in this server. A manager can turn them on in the dashboard's Settings.",
+        "AI summaries are off in this server. A server admin can turn them on in the dashboard's Settings.",
       );
     }
     await countUse(ctx, "summary");
@@ -352,7 +352,10 @@ export const summarize = botAction({
       const capped = fetched.capped && (mode.kind === "from" || mode.sinceMinutes !== undefined);
 
       const messages = readable(fetched.messages, skipUserId);
-      if (messages.length === 0) fail("EMPTY", "There's nothing to summarize there yet.");
+      if (messages.length === 0) {
+        const pickedTime = mode.kind === "recent" && mode.sinceMinutes !== undefined;
+        fail("EMPTY", pickedTime ? "There's nothing to summarize from that time." : "There's nothing to summarize there.");
+      }
       return await summarizeMessages(messages, capped, {
         guildId,
         channelId,

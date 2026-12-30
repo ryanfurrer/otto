@@ -210,7 +210,7 @@ const TYPE_SCALE = [
   { label: "Section", className: "text-lg font-semibold", sample: "Live alerts" },
   { label: "Card title", className: "text-base font-medium", sample: "Scheduled summaries" },
   { label: "Body and labels", className: "text-sm", sample: "Otto posts the moment they go live." },
-  { label: "Descriptions", className: "text-sm text-muted-foreground", sample: "Only managers can see this." },
+  { label: "Descriptions", className: "text-sm text-muted-foreground", sample: "Only server admins can see this." },
   { label: "Small print and badges", className: "text-xs font-medium", sample: "Updated 2 minutes ago" },
   { label: "Commands", className: "font-mono text-sm", sample: "/streams add" },
 ]
@@ -654,7 +654,7 @@ function Lists() {
       </p>
       <ItemGroup>
         <ListRow name="Kudos" emoji="🙌" description="Anyone can react" on />
-        <ListRow name="Bans" emoji="🔨" description="Bot managers only" on={false} />
+        <ListRow name="Bans" emoji="🔨" description="Server admins only" on={false} />
       </ItemGroup>
       <Empty className="border">
         <EmptyHeader>

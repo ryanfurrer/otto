@@ -300,8 +300,8 @@ function serverActions(guild: ManagedGuild) {
     hub: guild.canManage || !managersOnly,
     share: !managersOnly,
     hiddenHint: guild.canManage
-      ? "Only bot managers can see its Server Hub. To share it, change that in Settings."
-      : "Only bot managers can see its Server Hub.",
+      ? "Only server admins can see its Server Hub. To share it, change that in Settings."
+      : "Only server admins can see its Server Hub.",
   }
 }
 

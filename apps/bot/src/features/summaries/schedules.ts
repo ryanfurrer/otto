@@ -20,7 +20,7 @@ function label(s: ScheduleRow, guild: Guild) {
 export const autoSummary: SlashCommand = {
   data: new SlashCommandBuilder()
     .setName("auto-summary")
-    .setDescription("Scheduled summaries (bot managers).")
+    .setDescription("Scheduled summaries (server admins).")
     .setContexts(InteractionContextType.Guild)
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addSubcommand((s) =>
@@ -28,7 +28,7 @@ export const autoSummary: SlashCommand = {
         .setName("run")
         .setDescription("Post a scheduled summary now, covering everything since the last one.")
         .addStringOption((o) =>
-          o.setName("schedule").setDescription("The scheduled summary").setRequired(true).setAutocomplete(true),
+          o.setName("schedule").setDescription("Which scheduled summary to post").setRequired(true).setAutocomplete(true),
         ),
     ),
 
