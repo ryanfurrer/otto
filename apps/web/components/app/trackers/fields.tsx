@@ -10,8 +10,9 @@ import {
   renderAnnouncement,
 } from "@repo/backend/convex/lib/announce"
 import { allowOttoText } from "@repo/backend/convex/lib/postProblems"
-import { MAX_PHRASES } from "@repo/backend/convex/lib/trackerLists"
+import { MAX_EMOJIS, MAX_PHRASES } from "@repo/backend/convex/lib/trackerLists"
 
+import { EmojiField, EmojiListField } from "@/components/app/emoji"
 import { useGuild } from "@/components/app/guild-context"
 import { ChannelPicker, ChannelSelect, RolePicker } from "@/components/app/pickers"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -22,6 +23,7 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { cn } from "@/lib/utils"
 
 export type ChannelMode = "all" | "only" | "except"
 
@@ -31,11 +33,14 @@ export type ChannelMode = "all" | "only" | "except"
  * voice channels only.
  */
 export function ChannelFilterField({
+  label,
   mode,
   ids,
   onChange,
   kind,
 }: {
+  /** Shown above the choices, where the card's title doesn't already say what they are. */
+  label?: string
   mode: ChannelMode
   ids: string[]
   onChange: (mode: ChannelMode, ids: string[]) => void
@@ -60,8 +65,9 @@ export function ChannelFilterField({
   )
   return (
     <Field>
+      {label && <FieldLabel>{label}</FieldLabel>}
       <ChoiceCards
-        aria-label={voice ? "Voice channels" : "Channels"}
+        aria-label={label ?? (voice ? "Voice channels" : "Channels")}
         value={mode}
         onValueChange={(next) => onChange(next, ids)}
         options={[
@@ -74,7 +80,7 @@ export function ChannelFilterField({
             : { value: "all", label: "All channels", description: "Everywhere Otto can read." },
           {
             value: "only",
-            label: "Only these",
+            label: voice ? "Only these categories or channels" : "Only these",
             reveal: picker,
           },
           {
@@ -129,6 +135,100 @@ export function PhraseListField({ phrases, onChange }: { phrases: string[]; onCh
         wtf&quot;.
       </FieldDescription>
     </Field>
+  )
+}
+
+/**
+ * A tracker's name, with the emoji shown beside it for the kinds that don't
+ * count an emoji (`icon`). It says "Icon" so nobody takes it for what's counted.
+ */
+export function NameFields({
+  idPrefix,
+  name,
+  onNameChange,
+  nameHint,
+  placeholder,
+  icon,
+  onIconChange,
+}: {
+  idPrefix: string
+  name: string
+  onNameChange: (name: string) => void
+  nameHint?: string
+  placeholder?: string
+  /** Leave out for trackers that count emoji: the first one they count is shown. */
+  icon?: string
+  onIconChange?: (icon: string) => void
+}) {
+  const hasIcon = icon !== undefined && onIconChange !== undefined
+  return (
+    <div className={cn("grid gap-x-4 gap-y-6", hasIcon && "sm:grid-cols-[1fr_12rem]")}>
+      <Field>
+        <FieldLabel htmlFor={`${idPrefix}-name`}>Name</FieldLabel>
+        <Input
+          id={`${idPrefix}-name`}
+          required
+          maxLength={32}
+          value={name}
+          onChange={(e) => onNameChange(e.target.value)}
+          placeholder={placeholder}
+        />
+        {nameHint && <FieldDescription>{nameHint}</FieldDescription>}
+      </Field>
+      {hasIcon && (
+        <Field>
+          <FieldLabel htmlFor={`${idPrefix}-icon`}>Icon</FieldLabel>
+          <EmojiField id={`${idPrefix}-icon`} value={icon} onChange={onIconChange} />
+          <FieldDescription>Only shown next to its name.</FieldDescription>
+        </Field>
+      )}
+    </div>
+  )
+}
+
+/** The emoji a reaction or emoji use tracker counts, and for emoji use, whether reactions count too. */
+export function CountedEmojiFields({
+  idPrefix,
+  kind,
+  emojis,
+  onEmojisChange,
+  countReactions,
+  onCountReactionsChange,
+}: {
+  idPrefix: string
+  kind: "reaction" | "emojiUse"
+  emojis: string[]
+  onEmojisChange: (emojis: string[]) => void
+  countReactions: boolean
+  onCountReactionsChange: (on: boolean) => void
+}) {
+  return (
+    <>
+      <Field>
+        <FieldLabel htmlFor={`${idPrefix}-emoji`}>Emoji to count</FieldLabel>
+        <EmojiListField id={`${idPrefix}-emoji`} value={emojis} max={MAX_EMOJIS} onChange={onEmojisChange} />
+        <FieldDescription>
+          {kind === "emojiUse"
+            ? "Using any of these counts, once per message. The first is shown next to its name."
+            : "Any of these counts, once per person on each message. The first is shown next to its name."}
+        </FieldDescription>
+      </Field>
+      {kind === "emojiUse" && (
+        <Field orientation="horizontal">
+          <FieldContent>
+            <FieldLabel htmlFor={`${idPrefix}-count-reactions`}>Count reactions too</FieldLabel>
+            <FieldDescription>
+              Reacting to someone else&apos;s message earns a point too, once per message.
+            </FieldDescription>
+          </FieldContent>
+          <Switch
+            id={`${idPrefix}-count-reactions`}
+            checked={countReactions}
+            onCheckedChange={onCountReactionsChange}
+          />
+        </Field>
+      )}
+    </>
   )
 }
 

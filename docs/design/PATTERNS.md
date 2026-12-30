@@ -232,7 +232,7 @@ Work items (Linear issues) use `outline` until they're started, `info` in progre
 | --- | --- |
 | A small thing (a live alert, a scheduled summary) | A Dialog, for both New and Edit |
 | A small thing with a Discord preview (a saved reply) | A wide Dialog (`sm:max-w-4xl`), the preview beside the form on wider screens and under it on phones |
-| A big thing with several topics (a tracker) | A Dialog to create it, then its own page, in tabs, with a card per topic |
+| A big thing with several topics (a tracker) | Its own page to create it (`/trackers/new`), with only what it needs to exist, then its own page, in tabs, with a card per topic. Both use the same field components |
 | A setting | Saves the moment it changes (switches, segmented controls, pickers) |
 | A group of fields that only make sense together | A card with `SaveFooter`: Discard (while there are changes) and Save |
 
@@ -241,6 +241,14 @@ text items (trigger phrases, a tracker's phrases) is a `PhraseInput`
 (`components/app/phrase-input.tsx`): chips, with Enter or a comma adding one, and a pasted list
 (commas or one per line) adding them all. A form with a phrase limit shows "3 of 25" beside the
 label (`REPLY_LIMITS.triggers`). A switch beside its label uses `Field orientation="horizontal"`.
+
+**A page that creates something** (New tracker) reads top to bottom as one form: a `BackLink`, the
+title, a plain card per topic, and one button at the end. It says up front what can't be changed
+later. While something's missing, the button is off and the line beside it says what to do.
+
+**Emoji that count, and icons.** Where an emoji is what gets counted, its field says "Emoji to
+count". Where it's only shown by a name, it says "Icon" (`NameFields`, `CountedEmojiFields` in
+`components/app/trackers/fields.tsx`).
 
 **Several versions of a text.** A text a manager can write more than one version of (a saved
 reply's variations) is a stack of fields, each with its own label ("Reply 2"), emoji button and a
@@ -281,7 +289,7 @@ dialog's button says "Add *thing*" when creating and "Save" when editing.
 
 | Thing | List button and dialog title | Dialog button |
 | --- | --- | --- |
-| Tracker | New tracker | Create and set up |
+| Tracker | New tracker (a page) | Create tracker |
 | Live alert | New live alert | Add live alert |
 | Scheduled summary | New summary | Add summary |
 | Saved reply | New reply | Add reply |

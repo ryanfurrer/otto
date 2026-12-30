@@ -127,7 +127,9 @@ function resourcesFor(guildId: string): Resources {
     channel(16, "otto-notices", 0, chat.id, 4),
   ]
   const lounge = channel(20, "Lounge", 2, voice.id, 0, false)
-  const all = [info, chat, voice, ...text, lounge]
+  const games = cat(4, "Game nights", 3)
+  const party = [channel(21, "Squad", 2, games.id, 0, false), channel(22, "Duos", 2, games.id, 1, false)]
+  const all = [info, chat, voice, games, ...text, lounge, ...party]
   return {
     channels: text,
     allChannels: all.map((c) => ({

@@ -1,8 +1,6 @@
 "use client"
 
-import * as React from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
 import { useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import { Icon } from "@/components/ui/icon"
@@ -11,40 +9,23 @@ import { Add01Icon, Alert02Icon, ArrowRight01Icon, TallyFiveIcon } from "@hugeic
 
 import { CopyLeaderboardLink } from "@/components/app/copy-leaderboard-link"
 import { ROW_ACTIONS_BELOW_ON_PHONES } from "@/components/app/row-actions"
-import { EmojiField, EmojiGlyph } from "@/components/app/emoji"
-import { trackerLabel, usesText } from "@/components/app/leaderboard-view"
+import { EmojiGlyph } from "@/components/app/emoji"
+import { usesText } from "@/components/app/leaderboard-view"
 import { matchText } from "@repo/backend/convex/lib/pattern"
-import { EMPTY_MATCH, matchChanges, MatchFields, matchProblem } from "@/components/app/trackers/match-fields"
 import { useGuild } from "@/components/app/guild-context"
 import { usePostProblemText } from "@/components/app/post-problems"
 import { atLimit, ListLimitFooter } from "@/components/app/list-limit"
 import { JobStatus, type Tracker } from "@/components/app/trackers/backfill"
 import { UnreadableChannels } from "@/components/app/trackers/fields"
-import { VoiceSeatPicker, type VoiceSeat } from "@/components/app/pickers"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { ChoiceCards } from "@/components/ui/choice-cards"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { toast } from "@/components/ui/toast"
 import { track } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
-import { useNewFromUrl } from "@/lib/open-from-url"
-import { useControlledOpen } from "@/lib/use-controlled-open"
 
 export default function TrackersPage() {
   const { guildId, roleName, channelName } = useGuild()
@@ -55,9 +36,7 @@ export default function TrackersPage() {
   const postProblem = usePostProblemText("announcements")
   const update = useMutation(api.trackers.update)
   const full = !!trackers && atLimit(trackers.length, limits?.trackers)
-  const [newOpen, setNewOpen] = useNewFromUrl()
-  // Asked for a new one (from the command palette) at the limit: don't open it later by surprise.
-  if (newOpen && full) setNewOpen(false)
+  const newTracker = `/g/${guildId}/trackers/new`
 
   const toggle = async (tracker: Tracker, enabled: boolean) => {
     try {
@@ -81,16 +60,10 @@ export default function TrackersPage() {
             .
           </p>
         </div>
-        <NewTrackerDialog
-          open={newOpen}
-          onOpenChange={setNewOpen}
-          trigger={
-            <Button disabled={full}>
-              <Icon icon={Add01Icon} data-icon="inline-start" />
-              New tracker
-            </Button>
-          }
-        />
+        <Button disabled={full} {...(!full && { render: <Link href={newTracker} /> })}>
+          <Icon icon={Add01Icon} data-icon="inline-start" />
+          New tracker
+        </Button>
       </div>
 
       {trackers !== undefined && trackers.length > 0 && <UnreadableChannels />}
@@ -110,7 +83,7 @@ export default function TrackersPage() {
             <EmptyDescription>Make one to count something, like 🙌 reactions for a Kudos tracker.</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <NewTrackerDialog trigger={<Button>New tracker</Button>} />
+            <Button render={<Link href={newTracker} />}>New tracker</Button>
           </EmptyContent>
         </Empty>
       ) : (
@@ -192,175 +165,5 @@ export default function TrackersPage() {
         </>
       )}
     </div>
-  )
-}
-
-/** Just what a tracker needs to exist. Everything else is set up on its page. */
-function NewTrackerDialog({
-  trigger,
-  ...control
-}: {
-  trigger: React.ReactElement
-  open?: boolean
-  onOpenChange?: (open: boolean) => void
-}) {
-  const { guildId } = useGuild()
-  const router = useRouter()
-  const create = useMutation(api.trackers.create)
-  const [open, setOpen] = useControlledOpen(control)
-  const [pending, setPending] = React.useState(false)
-  const empty = {
-    kind: "reaction" as Tracker["kind"],
-    name: "",
-    emoji: "",
-    match: EMPTY_MATCH,
-    voiceSeat: null as VoiceSeat | null,
-  }
-  const [form, setForm] = React.useState(empty)
-
-  // Start blank each time the dialog opens, however it was opened.
-  const [filledFor, setFilledFor] = React.useState(false)
-  if (open !== filledFor) {
-    setFilledFor(open)
-    if (open) setForm(empty)
-  }
-  const isPhrase = form.kind === "phrase"
-  const isSound = form.kind === "soundboard"
-
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault()
-    setPending(true)
-    try {
-      const created = await create({
-        guildId,
-        kind: form.kind,
-        name: form.name,
-        emoji: form.emoji,
-        ...(isPhrase ? matchChanges(form.match) : {}),
-        ...(isSound && form.voiceSeat ? { voiceSeat: form.voiceSeat } : {}),
-      })
-      track("tracker_created", { kind: form.kind })
-      toast.add({ title: "Tracker added", description: trackerLabel(created), type: "success" })
-      setOpen(false)
-      router.push(`/g/${guildId}/trackers/${encodeURIComponent(created.key)}`)
-    } catch (error) {
-      toast.add({ title: "Couldn't create", description: errorMessage(error), type: "error" })
-    } finally {
-      setPending(false)
-    }
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={trigger} />
-      <DialogContent>
-        <form onSubmit={submit} className="flex flex-col gap-6">
-          <DialogHeader>
-            <DialogTitle>New tracker</DialogTitle>
-            <DialogDescription>You&apos;ll set up everything else on its page next.</DialogDescription>
-          </DialogHeader>
-          <FieldGroup>
-            <Field>
-              <FieldLabel>What it counts</FieldLabel>
-              <ChoiceCards
-                aria-label="What it counts"
-                value={form.kind}
-                onValueChange={(kind) =>
-                  setForm({
-                    ...form,
-                    kind,
-                    emoji: form.emoji || (kind === "phrase" ? "💬" : kind === "soundboard" ? "🔊" : ""),
-                  })
-                }
-                options={[
-                  {
-                    value: "reaction",
-                    label: "Emoji reactions",
-                    description: "A point when someone reacts to your message with its emoji.",
-                  },
-                  {
-                    value: "phrase",
-                    label: "A phrase",
-                    description: "A point for each message that says it or matches a pattern.",
-                  },
-                  {
-                    value: "emojiUse",
-                    label: "Emoji use",
-                    description: "A point for each message you use its emoji in, and for reacting with it.",
-                  },
-                  {
-                    value: "soundboard",
-                    label: "Soundboard sounds",
-                    description: "A point for each sound you play. Otto joins a voice channel to hear them.",
-                  },
-                ]}
-              />
-            </Field>
-            <div className="grid gap-4 sm:grid-cols-[1fr_9rem]">
-              <Field>
-                <FieldLabel htmlFor="new-tracker-name">Name</FieldLabel>
-                <Input
-                  id="new-tracker-name"
-                  required
-                  maxLength={32}
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  placeholder={
-                    isPhrase
-                      ? "Ayo WTF"
-                      : form.kind === "emojiUse"
-                        ? "Skull"
-                        : form.kind === "soundboard"
-                          ? "DJ"
-                          : "Kudos"
-                  }
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="new-tracker-emoji">Emoji</FieldLabel>
-                <EmojiField
-                  id="new-tracker-emoji"
-                  value={form.emoji}
-                  onChange={(emoji) => setForm({ ...form, emoji })}
-                />
-              </Field>
-            </div>
-            {isSound && (
-              <Field>
-                <FieldLabel htmlFor="new-tracker-voice">Where Otto sits</FieldLabel>
-                <VoiceSeatPicker
-                  id="new-tracker-voice"
-                  value={form.voiceSeat}
-                  onChange={(voiceSeat) => setForm({ ...form, voiceSeat })}
-                />
-                <FieldDescription>Otto joins it muted and deafened while people are there.</FieldDescription>
-              </Field>
-            )}
-            {isPhrase && (
-              <MatchFields
-                idPrefix="new-tracker"
-                value={form.match}
-                onChange={(match) => setForm({ ...form, match })}
-              />
-            )}
-          </FieldGroup>
-          <DialogFooter>
-            <Button
-              type="submit"
-              disabled={
-                pending ||
-                !form.name.trim() ||
-                !form.emoji.trim() ||
-                (isPhrase && matchProblem(form.match) !== null) ||
-                (isSound && !form.voiceSeat)
-              }
-            >
-              {pending && <Spinner data-icon="inline-start" />}
-              Create and set up
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   )
 }

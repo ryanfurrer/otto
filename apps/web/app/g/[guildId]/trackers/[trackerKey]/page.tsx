@@ -5,14 +5,13 @@ import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { useAction, useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
-import { countsInChannel } from "@repo/backend/convex/lib/channels"
 import {
   DEFAULT_PILE_ON_RESCIND_TEMPLATE,
   DEFAULT_PILE_ON_TEMPLATE,
   DEFAULT_RESCIND_TEMPLATE,
   defaultAnnounceTemplate,
 } from "@repo/backend/convex/lib/announce"
-import { DESCRIPTION_MAX, MAX_EMOJIS } from "@repo/backend/convex/lib/trackerLists"
+import { DESCRIPTION_MAX } from "@repo/backend/convex/lib/trackerLists"
 import { Icon } from "@/components/ui/icon"
 import { AiMagicIcon, Alert02Icon, Delete02Icon, TallyFiveIcon } from "@hugeicons/core-free-icons"
 
@@ -20,21 +19,32 @@ import { CopyLeaderboardLink } from "@/components/app/copy-leaderboard-link"
 import { PageTabs, type PageTab } from "@/components/app/page-tabs"
 import { SECTION_SCROLL_MARGIN } from "@/components/app/section-scroll-margin"
 import { FIELD_ACTION_BELOW_ON_PHONES } from "@/components/app/row-actions"
-import { EmojiField, EmojiGlyph, EmojiListField } from "@/components/app/emoji"
+import { EmojiGlyph } from "@/components/app/emoji"
 import { BackLink, TEXT_LINK } from "@/components/app/links"
 import { useGuild } from "@/components/app/guild-context"
 import { countedText, EmojiBreakdown, reactionsText, trackerLabel } from "@/components/app/leaderboard-view"
-import { SoundPicker, VoiceSeatPicker, type SoundOption } from "@/components/app/pickers"
 import { PostProblemHint, usePostProblemText } from "@/components/app/post-problems"
 import { BackfillDialog, JobStatus, type Tracker } from "@/components/app/trackers/backfill"
 import {
   AnnounceEditor,
   ChannelFilterField,
+  CountedEmojiFields,
+  NameFields,
   TrackerAccessField,
   UnreadableChannels,
   type AnnounceDraft,
 } from "@/components/app/trackers/fields"
 import { matchChanges, matchDraft, MatchFields, matchProblem, savedMatch } from "@/components/app/trackers/match-fields"
+import {
+  SoundsField,
+  soundsReady,
+  useSoundOptions,
+  voiceChanges,
+  VoiceFields,
+  voiceReady,
+  type SoundsDraft,
+  type VoiceDraft,
+} from "@/components/app/trackers/soundboard-fields"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -48,12 +58,10 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
-import { ChoiceCards } from "@/components/ui/choice-cards"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
@@ -64,7 +72,6 @@ import { shownEmojiTotals } from "@/lib/emoji-totals"
 import { errorMessage } from "@/lib/errors"
 import { useDraft } from "@/lib/use-draft"
 import { SaveFooter } from "@/components/app/save-footer"
-import { cn } from "@/lib/utils"
 
 type Update = Omit<Parameters<ReturnType<typeof useMutation<typeof api.trackers.update>>>[0], "guildId" | "trackerId">
 
@@ -197,7 +204,7 @@ export default function TrackerPage() {
           {isSound && <SoundsCard tracker={tracker} />}
           {isSound && <VoiceCard tracker={tracker} />}
           {isReaction && <AccessCard tracker={tracker} />}
-          <ChannelsCard tracker={tracker} />
+          {!isSound && <ChannelsCard tracker={tracker} />}
           {!isSound && <PastMessagesCard tracker={tracker} running={running} job={job} />}
         </>
       ),
@@ -368,28 +375,12 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
         </CardHeader>
         <CardContent>
           <FieldGroup>
-            <div className={cn("grid gap-4", oneEmoji && "sm:grid-cols-[1fr_10rem]")}>
-              <Field>
-                <FieldLabel htmlFor="tracker-name">Name</FieldLabel>
-                <Input
-                  id="tracker-name"
-                  required
-                  maxLength={32}
-                  value={draft.name}
-                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                />
-              </Field>
-              {oneEmoji && (
-                <Field>
-                  <FieldLabel htmlFor="tracker-emoji">Emoji</FieldLabel>
-                  <EmojiField
-                    id="tracker-emoji"
-                    value={draft.emoji}
-                    onChange={(emoji) => setDraft({ ...draft, emoji })}
-                  />
-                </Field>
-              )}
-            </div>
+            <NameFields
+              idPrefix="tracker"
+              name={draft.name}
+              onNameChange={(name) => setDraft({ ...draft, name })}
+              {...(oneEmoji && { icon: draft.emoji, onIconChange: (emoji: string) => setDraft({ ...draft, emoji }) })}
+            />
             <Field>
               <div className="flex items-center justify-between gap-2">
                 <FieldLabel htmlFor="tracker-description">
@@ -422,36 +413,15 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
               />
               <FieldDescription>Shown on its leaderboard.</FieldDescription>
             </Field>
-            {!oneEmoji && (
-              <Field>
-                <FieldLabel htmlFor="tracker-emoji">Emoji</FieldLabel>
-                <EmojiListField
-                  id="tracker-emoji"
-                  value={draft.emojis}
-                  max={MAX_EMOJIS}
-                  onChange={(emojis) => setDraft({ ...draft, emojis })}
-                />
-                <FieldDescription>
-                  {isUse
-                    ? "Using any of these counts, once per message. The first is shown next to its name."
-                    : "Any of these counts, once per person on each message. The first is shown next to its name."}
-                </FieldDescription>
-              </Field>
-            )}
-            {isUse && (
-              <Field orientation="horizontal">
-                <FieldContent>
-                  <FieldLabel htmlFor="tracker-count-reactions">Count reactions too</FieldLabel>
-                  <FieldDescription>
-                    Reacting to someone else&apos;s message earns a point too, once per message.
-                  </FieldDescription>
-                </FieldContent>
-                <Switch
-                  id="tracker-count-reactions"
-                  checked={draft.countReactions}
-                  onCheckedChange={(countReactions) => setDraft({ ...draft, countReactions })}
-                />
-              </Field>
+            {(tracker.kind === "reaction" || tracker.kind === "emojiUse") && (
+              <CountedEmojiFields
+                idPrefix="tracker"
+                kind={tracker.kind}
+                emojis={draft.emojis}
+                onEmojisChange={(emojis) => setDraft({ ...draft, emojis })}
+                countReactions={draft.countReactions}
+                onCountReactionsChange={(countReactions) => setDraft({ ...draft, countReactions })}
+              />
             )}
             {isPhrase && (
               <MatchFields idPrefix="tracker" value={draft.match} onChange={(match) => setDraft({ ...draft, match })} />
@@ -466,44 +436,19 @@ function BasicsCard({ tracker }: { tracker: Tracker }) {
 
 /** Soundboard trackers: which sounds count, and how Otto hears them. */
 function SoundsCard({ tracker }: { tracker: Tracker }) {
-  const { guildId } = useGuild()
-  const list = useAction(api.soundboard.list)
-  const [available, setAvailable] = React.useState<SoundOption[] | null>(null)
-  const [loadError, setLoadError] = React.useState<string | null>(null)
-  React.useEffect(() => {
-    let current = true
-    list({ guildId })
-      .then((sounds) => current && setAvailable(sounds))
-      .catch((error) => current && setLoadError(errorMessage(error)))
-    return () => {
-      current = false
-    }
-  }, [guildId, list])
-
-  const { draft, setDraft, dirty, reset } = useDraft({
-    mode: tracker.sounds.length > 0 ? ("only" as const) : ("all" as const),
+  const sounds = useSoundOptions(tracker.sounds)
+  const { draft, setDraft, dirty, reset } = useDraft<SoundsDraft>({
+    mode: tracker.sounds.length > 0 ? "only" : "all",
     ids: tracker.sounds.map((s) => s.id),
   })
   const { save, pending } = useSave(tracker)
-  // Saved sounds stay listed, with their names, even if the server has since deleted them.
-  const options: SoundOption[] = [
-    ...(available ?? []),
-    ...tracker.sounds.filter((s) => !available?.some((a) => a.id === s.id)).map((s) => ({ ...s, server: true })),
-  ]
 
   return (
     <Card variant="plain" id="sounds" className={SECTION_SCROLL_MARGIN}>
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          const sounds =
-            draft.mode === "all"
-              ? []
-              : draft.ids.flatMap((id) => {
-                  const sound = options.find((o) => o.id === id)
-                  return sound ? [{ id, name: sound.name, ...(sound.emoji ? { emoji: sound.emoji } : {}) }] : []
-                })
-          void save({ sounds })
+          void save({ sounds: sounds.picked(draft) })
         }}
         className="flex flex-col gap-6"
       >
@@ -513,92 +458,45 @@ function SoundsCard({ tracker }: { tracker: Tracker }) {
         </CardHeader>
         <CardContent>
           <FieldGroup>
-            <Field>
-              <ChoiceCards
-                aria-label="Sounds"
-                value={draft.mode}
-                onValueChange={(mode) => setDraft({ ...draft, mode })}
-                options={[
-                  {
-                    value: "all",
-                    label: "Every sound",
-                    description: "Your server's, Discord's own, and ones from other servers.",
-                  },
-                  {
-                    value: "only",
-                    label: "Only these",
-                    reveal: (
-                      <>
-                        <SoundPicker
-                          id="tracker-sounds"
-                          aria-label="Sounds"
-                          sounds={options}
-                          loading={available === null && loadError === null}
-                          value={draft.ids}
-                          onChange={(ids) => setDraft({ ...draft, ids })}
-                        />
-                        {loadError && <p className="text-sm text-pretty text-warning">{loadError}</p>}
-                      </>
-                    ),
-                  },
-                ]}
-              />
-            </Field>
+            <SoundsField id="tracker-sounds" value={draft} onChange={setDraft} sounds={sounds} />
           </FieldGroup>
         </CardContent>
-        <SaveFooter
-          dirty={dirty}
-          pending={pending}
-          onReset={reset}
-          disabled={draft.mode === "only" && draft.ids.length === 0}
-        />
+        <SaveFooter dirty={dirty} pending={pending} onReset={reset} disabled={!soundsReady(draft)} />
       </form>
     </Card>
   )
 }
 
-/** Soundboard trackers: the voice channel Otto sits in to hear sounds, or the busiest one. */
+/** Soundboard trackers: where Otto sits to hear sounds, and the voice channels it counts in. */
 function VoiceCard({ tracker }: { tracker: Tracker }) {
-  const { resources, channelName } = useGuild()
-  const { draft, setDraft, dirty, reset } = useDraft({ seat: tracker.voiceSeat })
+  const { draft, setDraft, dirty, reset } = useDraft<VoiceDraft>({
+    seat: tracker.voiceSeat,
+    mode: tracker.channelMode,
+    ids: tracker.channelIds,
+  })
   const { save, pending } = useSave(tracker)
-  const seat = draft.seat
-  // A picked channel this tracker's Channels setting leaves out: Otto would sit there and count nothing.
-  const picked = seat && seat !== "busiest" ? resources?.allChannels.find((c) => c.id === seat.channelId) : undefined
-  const leftOut = picked && !countsInChannel(tracker, picked.parentId ? [picked.id, picked.parentId] : [picked.id])
 
   return (
     <Card variant="plain" id="voice" className={SECTION_SCROLL_MARGIN}>
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          if (seat) void save({ voiceSeat: seat })
+          if (draft.seat) void save(voiceChanges(draft, draft.seat))
         }}
         className="flex flex-col gap-6"
       >
         <CardHeader>
           <CardTitle>Voice</CardTitle>
-          <CardDescription>Otto only hears sounds in the voice channel it&apos;s in.</CardDescription>
+          <CardDescription>
+            Otto only hears sounds in the voice channel it&apos;s in. Past counts stay if you change this.
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="tracker-voice">Where Otto sits</FieldLabel>
-              <VoiceSeatPicker id="tracker-voice" value={seat} onChange={(next) => setDraft({ seat: next })} />
-              {leftOut && (
-                <p className="text-sm text-pretty text-warning">
-                  This tracker&apos;s Channels setting leaves out {channelName(picked.id)}, so sounds played there
-                  won&apos;t count.
-                </p>
-              )}
-              <FieldDescription>
-                Otto joins muted and deafened while people are there. Sounds it misses can&apos;t be counted later. It
-                needs View Channel and Connect.
-              </FieldDescription>
-            </Field>
+            <VoiceFields idPrefix="tracker" value={draft} onChange={setDraft} alwaysFilter />
           </FieldGroup>
         </CardContent>
-        <SaveFooter dirty={dirty} pending={pending} onReset={reset} disabled={!seat} />
+        <SaveFooter dirty={dirty} pending={pending} onReset={reset} disabled={!voiceReady(draft)} />
       </form>
     </Card>
   )
@@ -680,20 +578,11 @@ function ChannelsCard({ tracker }: { tracker: Tracker }) {
       >
         <CardHeader>
           <CardTitle>Channels</CardTitle>
-          <CardDescription>
-            {tracker.kind === "soundboard" ? "Which voice channels it counts in." : "Where it counts."} Past counts stay
-            if you change this.
-          </CardDescription>
+          <CardDescription>Where it counts. Past counts stay if you change this.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <ChannelFilterField
-            mode={draft.mode}
-            ids={draft.ids}
-            onChange={(mode, ids) => setDraft({ mode, ids })}
-            kind={tracker.kind}
-          />
-          {/* That's about reading message history, which soundboard trackers don't. */}
-          {tracker.kind !== "soundboard" && <UnreadableChannels />}
+          <ChannelFilterField mode={draft.mode} ids={draft.ids} onChange={(mode, ids) => setDraft({ mode, ids })} />
+          <UnreadableChannels />
         </CardContent>
         <SaveFooter
           dirty={dirty}

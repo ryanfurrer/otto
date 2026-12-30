@@ -90,7 +90,7 @@ export function matchProblem(draft: MatchDraft): string | null {
 /**
  * A phrase tracker's phrases, an optional pattern, match case, and its test
  * messages, tried against them as you type. A message counts once if it says
- * a phrase or matches the pattern. The tracker page and the New tracker dialog
+ * a phrase or matches the pattern. The tracker page and the New tracker page
  * share it.
  */
 export function MatchFields({

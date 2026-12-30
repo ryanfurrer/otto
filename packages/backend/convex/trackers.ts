@@ -217,6 +217,7 @@ function describeChannels(mode: ChannelMode, ids: string[]) {
 /**
  * A tracker's key is also its slash command in Discord (/kudos, /bans), so it
  * can't take the name of a built-in command. Keep in sync with apps/bot.
+ * "new" is the dashboard's page for making one (/trackers/new).
  */
 const RESERVED_KEYS = new Set([
   "ping",
@@ -230,6 +231,7 @@ const RESERVED_KEYS = new Set([
   "help",
   "summarize",
   "auto-summary",
+  "new",
 ]);
 
 /** A unique, command-safe key for a tracker name. */

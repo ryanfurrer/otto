@@ -125,7 +125,6 @@ export function EmojiListField({
             variant="ghost"
             size="icon-sm"
             aria-label={`Remove ${display}`}
-            disabled={value.length === 1}
             onClick={() => onChange(value.filter((e) => e !== display))}
           >
             <Icon icon={Cancel01Icon} />
