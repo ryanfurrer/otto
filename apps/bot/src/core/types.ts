@@ -76,10 +76,10 @@ export type Feature = {
   mentions?: MentionCommand[];
   /**
    * What to do when someone starts a message with "@Otto" and nothing matches
-   * (`how` is "mention"), or replies to one of Otto's replies and nothing matches
-   * ("reply"). One feature sets this (help).
+   * (`how` is "mention"), speaks to Otto further into it ("mid-message"), or replies
+   * to one of Otto's replies ("reply"). One feature sets this (help).
    */
-  mentionFallback?: (message: Message<true>, text: string, how: "mention" | "reply") => Promise<unknown>;
+  mentionFallback?: (message: Message<true>, text: string, how: "mention" | "mid-message" | "reply") => Promise<unknown>;
   /**
    * Runs on "@Otto" messages (the mention can be anywhere in it) that no
    * mention command matched, before the fallback. Return true when it

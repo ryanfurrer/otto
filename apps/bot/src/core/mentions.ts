@@ -26,9 +26,9 @@ async function repliedToOtto(message: Message<true>, botId: string) {
  *    mention removed. A match always wins.
  * 2. On "@Otto" messages, even mid-message, a member reply may answer
  *    (`mentionMemberReply`).
- * 3. If the message starts with the mention (or is only the mention), or
- *    replies to one of Otto's replies, the fallback runs. Mentions in the
- *    middle of other talk get nothing more.
+ * 3. If the message starts with the mention (or is only the mention), speaks to
+ *    Otto further in ("… Hey @Otto, is that true?"), or replies to one of Otto's
+ *    replies, the fallback runs. Talk about Otto gets nothing more.
  * See addressedToOtto for what counts as a reply, and how replies to Otto's
  * own posts are kept quiet.
  */
@@ -65,7 +65,7 @@ export function registerMentions(client: Client, features: Feature[]) {
       if (route.memberReply && memberReply && (await memberReply(message, text))) return;
       if (!route.fallback || !fallback || how === "post-reply") return;
       recordUse(how === "reply" ? "mention:reply" : "mention:other");
-      await fallback(message, text, how);
+      await fallback(message, text, addressed.asksMidMessage ? "mid-message" : how);
     } catch (error) {
       reportError("Mention handler failed", error, { text: text.slice(0, 80) });
     }

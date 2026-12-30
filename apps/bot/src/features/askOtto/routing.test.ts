@@ -9,7 +9,7 @@ import { features } from "../index";
 const commands = features.flatMap((f) => f.mentions ?? []);
 
 function routeOf(text: string, how: "mention" | "reply" = "mention") {
-  const route = routeMention({ how, text, startsWithMention: true }, commands);
+  const route = routeMention({ how, text, startsWithMention: true, asksMidMessage: false }, commands);
   if (!route) return null;
   return route.command ? route.command.name : route.fallback ? "fallback" : null;
 }
