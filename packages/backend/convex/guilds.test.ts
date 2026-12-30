@@ -4,6 +4,7 @@
  */
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
+import { LIMITS } from "./lib/limits";
 import { addGuild, newBackend, signIn } from "./test.setup";
 
 const SECRET = "test-bot-secret";
@@ -188,7 +189,7 @@ test("settings show the server's own daily cap on AI answers", async () => {
   const t = newBackend();
   const guildId = await addGuild(t);
   const manage = { guildId, bot: bot({ isAdmin: true }) };
-  await expect(t.query(api.guilds.getSettings, manage)).resolves.toMatchObject({ aiPerDay: 100 });
+  await expect(t.query(api.guilds.getSettings, manage)).resolves.toMatchObject({ aiPerDay: LIMITS.aiAnswersPerDay.default });
   await t.run((ctx) =>
     ctx.db.insert("limitOverrides", { key: "aiAnswersPerDay", guildId, value: 20, updatedBy: "staff", updatedAt: 0 }),
   );

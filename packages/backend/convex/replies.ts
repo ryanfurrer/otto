@@ -383,7 +383,7 @@ export const reserve = internalMutation({
   args: {
     guildId: v.string(),
     userId: v.string(),
-    /** Back-and-forth over a joke comes quickly, so it skips the wait between answers. It still counts. */
+    /** Replying to Otto is a back-and-forth, so it skips the wait between answers. It still counts. */
     noWait: v.optional(v.boolean()),
   },
   handler: async (ctx, { guildId, userId, noWait }): Promise<Id<"aiAnswerUsage"> | null> => {
@@ -468,7 +468,7 @@ function isWrittenJoke(text: string, replies: { anyMessage: boolean; variants: s
 export type Answer =
   | { kind: "saved"; text: string; name: string }
   | { kind: "ai"; text: string }
-  /** A comeback to someone who replied to Otto's joke. */
+  /** A line back to someone who's only chatting or joking with Otto. */
   | { kind: "banter"; text: string }
   /** Say nothing at all: a limit notice would spoil the joke. */
   | { kind: "quiet" }
@@ -515,7 +515,7 @@ export const answer = botAction({
     const joke = replyingTo?.own && (replyingTo.chatLine || isWrittenJoke(replyingTo.text, server.replies));
     let usageId: Id<"aiAnswerUsage"> | null;
     try {
-      usageId = await ctx.runMutation(internal.replies.reserve, { guildId, userId, noWait: joke });
+      usageId = await ctx.runMutation(internal.replies.reserve, { guildId, userId, noWait: replyingTo?.own });
     } catch (error) {
       if (joke) return { kind: "quiet" };
       throw error;
@@ -536,7 +536,7 @@ export const answer = botAction({
       if (line) return { kind: "banter", text: line };
     }
     try {
-      const text = await answerQuestion({
+      const { text, chatting } = await answerQuestion({
         server: server.name,
         channel: args.channelName,
         asker: args.askerName,
@@ -549,7 +549,7 @@ export const answer = botAction({
         facts: server.useReplies ? factsFrom(server.replies.filter((r) => !r.anyMessage)) : [],
         setup: server.setup,
       }, { ctx, feature: "aiAnswer", guildId: args.guildId });
-      return { kind: "ai", text };
+      return { kind: chatting ? "banter" : "ai", text };
     } catch (error) {
       if (usageId) await ctx.runMutation(internal.replies.release, { usageId });
       throw error;

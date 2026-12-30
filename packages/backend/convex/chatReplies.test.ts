@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import { LIMITS } from "./lib/limits";
 import { chatReplyCandidates, matchReply } from "./lib/replies";
 import { addGuild, addGuildWithAi, newBackend } from "./test.setup";
 
@@ -171,7 +172,10 @@ test("answering knows which replies are any-message, to keep jokes out of the AI
   expect(server?.replies[0].anyMessage).toBe(true);
 });
 
-/** Claude answers with `outputs` in turn: an object for a line, text for an AI answer. Returns the prompts it got. */
+/** What Claude writes for an AI answer. */
+const answered = (reply: string, chatting = false) => ({ chatting, reply });
+
+/** Claude answers with `outputs` in turn, or fails with an error status. Returns the prompts it got. */
 function stubClaude(...outputs: unknown[]) {
   vi.stubEnv("ANTHROPIC_API_KEY", "sk-test");
   const prompts: string[] = [];
@@ -236,7 +240,7 @@ test("when AI fails, the written line is sent and the use is given back", async 
 });
 
 test("past the server's daily limit, the written line is sent without asking AI", async () => {
-  const { result, prompt } = await adapting("Hi.", 100);
+  const { result, prompt } = await adapting("Hi.", LIMITS.aiAnswersPerDay.default);
   expect(result).toEqual({ kind: "fallback" });
   expect(prompt).toBe("");
 });
@@ -262,7 +266,7 @@ test("a line AI copied from the written ones is sent as written, not as AI's", a
 });
 
 /** Someone replies to something Otto said. */
-async function replyTo(said: { text: string; chatLine?: boolean }, outputs: unknown[], used = 0) {
+async function replyTo(said: { text: string; chatLine?: boolean; own?: boolean }, outputs: unknown[], used = 0) {
   const t = newBackend();
   const guildId = await addGuildWithAi(t);
   await save(t, guildId);
@@ -280,7 +284,7 @@ async function replyTo(said: { text: string; chatLine?: boolean }, outputs: unkn
     recent: [],
     replyingTo: { name: "Otto", bot: true, own: true, ...said },
   });
-  return { answer, prompts };
+  return { t, answer, prompts };
 }
 
 test.each([
@@ -293,16 +297,34 @@ test.each([
 
 test("a real question in reply to a joke gets a real answer, and so does one when the comeback fails", async () => {
   const joke = { text: "Rude." };
-  expect(await (await replyTo(joke, [{ wantsAnswer: true, line: "" }, "France."])).answer).toEqual({ kind: "ai", text: "France." });
-  expect(await (await replyTo(joke, [500, "France."])).answer).toEqual({ kind: "ai", text: "France." });
+  expect(await (await replyTo(joke, [{ wantsAnswer: true, line: "" }, answered("France.")])).answer).toEqual({ kind: "ai", text: "France." });
+  expect(await (await replyTo(joke, [500, answered("France.")])).answer).toEqual({ kind: "ai", text: "France." });
 });
 
 test("over the limit, a reply to a joke gets nothing instead of a limit notice", async () => {
-  expect(await (await replyTo({ text: "Rude." }, [], 10)).answer).toEqual({ kind: "quiet" });
+  expect(await (await replyTo({ text: "Rude." }, [], LIMITS.aiAnswersPerPerson.default)).answer).toEqual({ kind: "quiet" });
 });
 
 test("replying to an ordinary answer goes straight to the answer prompt", async () => {
-  const { answer, prompts } = await replyTo({ text: "France won." }, ["Yes."]);
+  const { answer, prompts } = await replyTo({ text: "France won." }, [answered("Yes.")]);
   expect(await answer).toEqual({ kind: "ai", text: "Yes." });
   expect(prompts).toHaveLength(1);
+});
+
+test("small talk in reply to an ordinary answer comes back as a chat line", async () => {
+  const { answer } = await replyTo({ text: "France won." }, [answered("Deal, Robocop it is.", true)]);
+  expect(await answer).toEqual({ kind: "banter", text: "Deal, Robocop it is." });
+});
+
+test("replying to Otto skips the wait between answers, but not the daily limit, and a new question still waits", async () => {
+  const quick = { text: "France won." };
+  expect(await (await replyTo(quick, [answered("Yes.")], 1)).answer).toEqual({ kind: "ai", text: "Yes." });
+  await expect((await replyTo(quick, [], LIMITS.aiAnswersPerPerson.default)).answer).rejects.toThrow(/questions today/);
+  await expect((await replyTo({ ...quick, own: false }, [], 1)).answer).rejects.toThrow(/One moment/);
+});
+
+test("an answer that comes back cut off tells the member to ask another way, and doesn't use one up", async () => {
+  const { t, answer } = await replyTo({ text: "France won." }, ['{"chatting":false,"reply":"Fra']);
+  await expect(answer).rejects.toThrow(/Try asking another way/);
+  expect(await t.run((ctx) => ctx.db.query("aiAnswerUsage").collect())).toEqual([]);
 });

@@ -45,7 +45,7 @@ async function ask(images: MessageImage[], { aiAnswers = true, attached, serve =
       type: "message",
       role: "assistant",
       model: body.model,
-      content: [{ type: "text", text: "A cat." }],
+      content: [{ type: "text", text: JSON.stringify({ chatting: false, reply: "A cat." }) }],
       stop_reason: "end_turn",
       stop_sequence: null,
       usage: { input_tokens: 4000, output_tokens: 100 },
