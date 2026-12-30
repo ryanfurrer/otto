@@ -198,12 +198,12 @@ function checkAnnounce(announce: {
   };
 }
 
-/** Check a channel filter from a form or command. */
-function checkChannels(mode: ChannelMode, ids: string[] | undefined) {
+/** Check a channel filter from a form or command. `what` is the thing it belongs to, for the error. */
+export function checkChannels(mode: ChannelMode, ids: string[] | undefined, what = "A tracker") {
   const channelIds = [...new Set(ids ?? [])];
   if (channelIds.some((id) => !/^\d{17,20}$/.test(id))) fail("INVALID", "That isn't a channel.");
   if (channelIds.length > MAX_FILTER_CHANNELS) {
-    fail("LIMIT", `A tracker can list up to ${MAX_FILTER_CHANNELS} channels.`);
+    fail("LIMIT", `${what} can list up to ${MAX_FILTER_CHANNELS} channels.`);
   }
   if (mode !== "all" && channelIds.length === 0) fail("INVALID", "Pick at least one channel.");
   return { channelMode: mode, channelIds: mode === "all" ? [] : channelIds };

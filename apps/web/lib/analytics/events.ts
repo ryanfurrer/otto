@@ -67,9 +67,9 @@ export type AnalyticsEvents = {
 
   // Saved replies
   /** A manager added a saved reply. */
-  saved_reply_created: { triggers: number }
+  saved_reply_created: { triggers: number; any_message: boolean }
   /** A manager saved changes to a saved reply. */
-  saved_reply_edited: { triggers: number }
+  saved_reply_edited: { triggers: number; any_message: boolean }
   /** A manager turned a saved reply on or off. */
   saved_reply_toggled: { on: boolean }
   /** A manager deleted a saved reply. */

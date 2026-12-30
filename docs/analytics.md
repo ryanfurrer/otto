@@ -80,8 +80,8 @@ checks that this table lists every one.
 | `tracker_description_generated` | Claude writes a tracker's description | none |
 | `backfill_started` | A manager counts a tracker's past messages | `range`: `30d`, `90d`, `1y` or `all` |
 | `backfill_cancelled` | A manager stops a backfill | none |
-| `saved_reply_created` | A manager adds a saved reply | `triggers`: how many trigger phrases |
-| `saved_reply_edited` | A manager saves a saved reply | `triggers`: how many trigger phrases |
+| `saved_reply_created` | A manager adds a saved reply | `triggers`: how many trigger phrases; `any_message`: whether it listens to every message |
+| `saved_reply_edited` | A manager saves a saved reply | `triggers`: how many trigger phrases; `any_message`: whether it listens to every message |
 | `saved_reply_toggled` | A manager turns a saved reply on or off | `on` |
 | `saved_reply_deleted` | A manager deletes a saved reply | none |
 | `saved_reply_triggers_suggested` | Claude suggests trigger phrases | `suggested`: how many |

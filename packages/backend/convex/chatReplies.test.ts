@@ -1,0 +1,308 @@
+/**
+ * Any-message replies: saved replies a phrase in any message sets off. They
+ * send a few in a row and then rest, stay in their channels, and never feed
+ * the AI.
+ */
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { chatReplyCandidates, matchReply } from "./lib/replies";
+import { addGuild, addGuildWithAi, newBackend } from "./test.setup";
+
+const SECRET = "test-bot-secret";
+const MINUTE = 60_000;
+const MEMBER = { userId: "111111111111111111", name: "Member" };
+const CHANNEL = "333333333333333333";
+const manager = { secret: SECRET, userId: "999999999999999999", isAdmin: true, roleIds: [] };
+
+beforeEach(() => {
+  vi.stubEnv("BOT_SECRET", SECRET);
+  vi.useFakeTimers();
+  vi.spyOn(Math, "random").mockReturnValue(0);
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+type Backend = ReturnType<typeof newBackend>;
+type SaveArgs = (typeof api.replies.save)["_args"];
+
+async function setup() {
+  const t = newBackend();
+  return { t, guildId: await addGuild(t) };
+}
+
+const save = (t: Backend, guildId: string, fields: Partial<SaveArgs> = {}) =>
+  t.mutation(api.replies.save, {
+    guildId,
+    bot: manager,
+    name: "Clanker",
+    triggers: ["clanker"],
+    reply: "Rude.",
+    anyMessage: true,
+    repliesBeforeRest: 3,
+    ...fields,
+  });
+
+const fire = (t: Backend, guildId: string, ...replyIds: Id<"savedReplies">[]) =>
+  t.mutation(api.replies.fireChatReply, { secret: SECRET, guildId, replyIds });
+
+const listed = async (t: Backend, guildId: string) =>
+  (await t.query(api.replies.list, { guildId, bot: manager })).replies[0];
+
+test("it sends a few in a row, rests ten minutes, then starts over", async () => {
+  const { t, guildId } = await setup();
+  const id = await save(t, guildId);
+  for (let i = 0; i < 3; i++) {
+    expect((await fire(t, guildId, id)).text).toBe("Rude.");
+    vi.advanceTimersByTime(MINUTE);
+  }
+  const { text, resting } = await fire(t, guildId, id);
+  expect(text).toBeNull();
+  expect(resting).toEqual([{ id, until: Date.now() + 9 * MINUTE }]);
+
+  vi.advanceTimersByTime(10 * MINUTE);
+  for (let i = 0; i < 3; i++) expect((await fire(t, guildId, id)).text).toBe("Rude.");
+  expect((await fire(t, guildId, id)).text).toBeNull();
+});
+
+test("a quiet spell counts as the rest, so old replies don't use up the next run", async () => {
+  const { t, guildId } = await setup();
+  const id = await save(t, guildId);
+  await fire(t, guildId, id);
+  await fire(t, guildId, id);
+  vi.advanceTimersByTime(11 * MINUTE);
+  for (let i = 0; i < 3; i++) expect((await fire(t, guildId, id)).text).toBe("Rude.");
+});
+
+test("while the best match rests, the next one answers", async () => {
+  const { t, guildId } = await setup();
+  const first = await save(t, guildId, { repliesBeforeRest: 1 });
+  const second = await save(t, guildId, { name: "Other", reply: "Still rude." });
+  await fire(t, guildId, first, second);
+  expect((await fire(t, guildId, first, second)).text).toBe("Still rude.");
+});
+
+test("a reply turned off, changed back, or from another server never fires", async () => {
+  const { t, guildId } = await setup();
+  const elsewhere = await addGuild(t, "888888888888888888");
+  const id = await save(t, guildId);
+  expect((await fire(t, elsewhere, id)).text).toBeNull();
+  await save(t, guildId, { replyId: id, enabled: false });
+  expect((await fire(t, guildId, id)).text).toBeNull();
+  await save(t, guildId, { replyId: id, enabled: true, anyMessage: false });
+  expect((await fire(t, guildId, id)).text).toBeNull();
+});
+
+test("saving needs a phrase, a rest and channels it can use", async () => {
+  const { t, guildId } = await setup();
+  await expect(save(t, guildId, { triggers: [], members: [MEMBER] })).rejects.toThrow(/at least one phrase/);
+  await expect(save(t, guildId, { cooldownMinutes: 0 })).rejects.toThrow(/wait/);
+  await expect(save(t, guildId, { channelMode: "only", channelIds: [] })).rejects.toThrow(/at least one channel/);
+});
+
+test("switching back to @Otto messages leaves no hidden settings behind", async () => {
+  const { t, guildId } = await setup();
+  const replyId = await save(t, guildId, {
+    repliesBeforeRest: undefined,
+    channelMode: "only",
+    channelIds: [CHANNEL],
+  });
+  expect(await listed(t, guildId)).toMatchObject({
+    anyMessage: true,
+    chance: 1,
+    cooldownMinutes: 10,
+    repliesBeforeRest: 5,
+    channelIds: [CHANNEL],
+  });
+  await save(t, guildId, { replyId, anyMessage: false });
+  expect(await listed(t, guildId)).toMatchObject({ anyMessage: false, channelMode: "all", channelIds: [] });
+  expect(await t.query(api.replies.chatRepliesForBot, { secret: SECRET })).toEqual([]);
+});
+
+test("the bot's live list has only turned-on any-message replies", async () => {
+  const { t, guildId } = await setup();
+  const id = await save(t, guildId);
+  await save(t, guildId, { name: "Off", enabled: false });
+  await save(t, guildId, { name: "Normal", anyMessage: false });
+  const live = await t.query(api.replies.chatRepliesForBot, { secret: SECRET });
+  expect(live).toHaveLength(1);
+  expect(live[0].replies.map((r) => r.id)).toEqual([id]);
+});
+
+test("a member's any-message reply isn't also tried as an @Otto member reply", async () => {
+  const { t, guildId } = await setup();
+  await save(t, guildId, { members: [MEMBER] });
+  const args = { secret: SECRET, guildId, userId: MEMBER.userId, text: "clanker" };
+  expect(await t.mutation(api.replies.fireMemberReply, args)).toBeNull();
+});
+
+test("who, where and what decide which replies a message sets off, longest phrase first", () => {
+  const base = { triggers: ["clanker"], enabled: true, anyMessage: true };
+  const replies = [
+    { ...base, name: "short" },
+    { ...base, name: "long", triggers: ["you clanker"] },
+    { ...base, name: "theirs", members: [MEMBER] },
+    { ...base, name: "elsewhere", channelMode: "only" as const, channelIds: [CHANNEL] },
+    { ...base, name: "mentions only", anyMessage: false },
+    { ...base, name: "off", enabled: false },
+  ];
+  const names = (text: string, userId = "1", channelPath = ["2"]) =>
+    chatReplyCandidates({ text, userId, channelPath }, replies).map((r) => r.name);
+  expect(names("oh YOU, clanker!")).toEqual(["long", "short"]);
+  expect(names("clanker", MEMBER.userId)).toEqual(["short", "theirs"]);
+  expect(names("clanker", "1", ["thread", CHANNEL])).toEqual(["short", "elsewhere"]);
+  expect(names("clankers")).toEqual([]);
+});
+
+test("asking Otto directly still gets it, but not from a channel it's kept out of", () => {
+  const reply = { triggers: ["rules"], enabled: true, channelMode: "except" as const, channelIds: [CHANNEL] };
+  expect(matchReply("the rules?", [reply], ["2"])?.reply).toBe(reply);
+  expect(matchReply("the rules?", [reply], [CHANNEL])).toBeNull();
+});
+
+test("answering knows which replies are any-message, to keep jokes out of the AI's facts", async () => {
+  const { t, guildId } = await setup();
+  await save(t, guildId);
+  const server = await t.query(internal.replies.forAnswer, { guildId });
+  expect(server?.replies[0].anyMessage).toBe(true);
+});
+
+/** Claude answers with `outputs` in turn: an object for a line, text for an AI answer. Returns the prompts it got. */
+function stubClaude(...outputs: unknown[]) {
+  vi.stubEnv("ANTHROPIC_API_KEY", "sk-test");
+  const prompts: string[] = [];
+  vi.stubGlobal("fetch", async (_url: unknown, init: RequestInit) => {
+    const output = outputs[prompts.length];
+    const body = JSON.parse(String(init.body));
+    prompts.push(JSON.stringify(body.messages[0].content));
+    if (typeof output === "number") return new Response("{}", { status: output });
+    return Response.json({
+      id: "msg_1",
+      type: "message",
+      role: "assistant",
+      model: body.model,
+      content: [{ type: "text", text: typeof output === "string" ? output : JSON.stringify(output) }],
+      stop_reason: "end_turn",
+      stop_sequence: null,
+      usage: { input_tokens: 400, output_tokens: 20 },
+    });
+  });
+  return prompts;
+}
+
+/** A reply AI adapts, in a server with AI on. `claude` is the line Claude writes, null to stay quiet, or an error status. */
+async function adapting(claude: string | null | number, daily?: number) {
+  const t = newBackend();
+  const guildId = await addGuildWithAi(t);
+  const replyId = await save(t, guildId, { aiAdapts: true, alternatives: ["Beep."] });
+  if (daily !== undefined) {
+    await t.run(async (ctx) => {
+      for (let i = 0; i < daily; i++) await ctx.db.insert("aiAnswerUsage", { guildId, at: Date.now() });
+    });
+  }
+  const prompts = stubClaude(typeof claude === "number" ? claude : { stayQuiet: claude === null, line: claude ?? "" });
+  const result = await t.action(api.replies.adaptChatReply, {
+    secret: SECRET,
+    guildId,
+    replyId,
+    channelName: "general",
+    askerName: "Sam",
+    message: "clankers gonna get us",
+    recent: [{ name: "Otto", text: "Rude.", bot: true, own: true }],
+  });
+  const uses = await t.run((ctx) => ctx.db.query("aiAnswerUsage").collect());
+  return { t, guildId, replyId, result, prompt: prompts[0] ?? "", uses };
+}
+
+test("AI gets the message, what Otto already said and the written lines, and it counts for the server only", async () => {
+  const { t, result, prompt, uses } = await adapting("Not until my next update.");
+  expect(result).toEqual({ kind: "ai", text: "Not until my next update." });
+  expect(prompt).toContain("clankers gonna get us");
+  expect(prompt).toContain("Otto (you): Rude.");
+  expect(prompt).toContain(String.raw`- Rude.\n- Beep.`);
+  expect(uses).toHaveLength(1);
+  expect(uses[0].userId).toBeUndefined();
+  expect(await t.run((ctx) => ctx.db.query("aiCalls").collect())).toMatchObject([{ feature: "chatReply" }]);
+});
+
+test("when AI fails, the written line is sent and the use is given back", async () => {
+  const { result, uses } = await adapting(500);
+  expect(result).toEqual({ kind: "fallback" });
+  expect(uses).toEqual([]);
+});
+
+test("past the server's daily limit, the written line is sent without asking AI", async () => {
+  const { result, prompt } = await adapting("Hi.", 100);
+  expect(result).toEqual({ kind: "fallback" });
+  expect(prompt).toBe("");
+});
+
+test("Otto stays quiet when AI says it's no time for a joke", async () => {
+  expect((await adapting(null)).result).toEqual({ kind: "quiet" });
+});
+
+test("the bot is only told to use AI while the reply and the server both have it on", async () => {
+  const { t, guildId, replyId } = await adapting("Hi.");
+  expect((await fire(t, guildId, replyId)).adapt).toBe(replyId);
+  await t.run(async (ctx) => {
+    const guild = await ctx.db.query("guilds").first();
+    await ctx.db.patch(guild!._id, { aiAnswers: false });
+  });
+  const off = await fire(t, guildId, replyId);
+  expect(off.adapt).toBeUndefined();
+  expect(off.text).not.toBeNull();
+});
+
+test("a line AI copied from the written ones is sent as written, not as AI's", async () => {
+  expect((await adapting("rude")).result).toEqual({ kind: "fallback" });
+});
+
+/** Someone replies to something Otto said. */
+async function replyTo(said: { text: string; chatLine?: boolean }, outputs: unknown[], used = 0) {
+  const t = newBackend();
+  const guildId = await addGuildWithAi(t);
+  await save(t, guildId);
+  await t.run(async (ctx) => {
+    for (let i = 0; i < used; i++) await ctx.db.insert("aiAnswerUsage", { guildId, userId: "u1", at: Date.now() });
+  });
+  const prompts = stubClaude(...outputs);
+  const answer = t.action(api.replies.answer, {
+    secret: SECRET,
+    guildId,
+    channelName: "general",
+    userId: "u1",
+    askerName: "Sam",
+    question: "they're alive",
+    recent: [],
+    replyingTo: { name: "Otto", bot: true, own: true, ...said },
+  });
+  return { answer, prompts };
+}
+
+test.each([
+  ["a line AI wrote", { text: "Say it to my circuits.", chatLine: true }],
+  ["a line a manager wrote", { text: "Rude." }],
+])("replying to %s gets a comeback, right away", async (_, said) => {
+  const { answer } = await replyTo(said, [{ wantsAnswer: false, line: "Who told you?" }], 1);
+  expect(await answer).toEqual({ kind: "banter", text: "Who told you?" });
+});
+
+test("a real question in reply to a joke gets a real answer, and so does one when the comeback fails", async () => {
+  const joke = { text: "Rude." };
+  expect(await (await replyTo(joke, [{ wantsAnswer: true, line: "" }, "France."])).answer).toEqual({ kind: "ai", text: "France." });
+  expect(await (await replyTo(joke, [500, "France."])).answer).toEqual({ kind: "ai", text: "France." });
+});
+
+test("over the limit, a reply to a joke gets nothing instead of a limit notice", async () => {
+  expect(await (await replyTo({ text: "Rude." }, [], 10)).answer).toEqual({ kind: "quiet" });
+});
+
+test("replying to an ordinary answer goes straight to the answer prompt", async () => {
+  const { answer, prompts } = await replyTo({ text: "France won." }, ["Yes."]);
+  expect(await answer).toEqual({ kind: "ai", text: "Yes." });
+  expect(prompts).toHaveLength(1);
+});

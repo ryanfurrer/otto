@@ -22,6 +22,7 @@ export const AI_FEATURES = {
   aiSuggestion: "AI suggestions",
   askOtto: "Ask Otto",
   aiAnswer: "AI answers",
+  chatReply: "Any-message replies",
   feedbackWriteUp: "Feedback write-ups",
   answerReview: "Not useful answer reviews",
 } as const;

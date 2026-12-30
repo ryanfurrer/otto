@@ -88,6 +88,7 @@ function render(text: string, channelExists: (name: string) => boolean): React.R
 export function DiscordReplyPreview({
   asker,
   question,
+  mentionsOtto = true,
   reply,
   channelNames,
   time,
@@ -95,6 +96,8 @@ export function DiscordReplyPreview({
 }: {
   asker: string
   question: string
+  /** False when the message being answered wasn't to Otto. */
+  mentionsOtto?: boolean
   reply: string
   /** The server's channel names, without "#". */
   channelNames: string[]
@@ -108,7 +111,10 @@ export function DiscordReplyPreview({
       <div className="flex min-w-0 items-center gap-1.5 ps-5 text-xs text-muted-foreground">
         <span aria-hidden className="h-2.5 w-6 shrink-0 self-end border-s-2 border-t-2 border-foreground/20" />
         <span className="shrink-0 font-medium text-foreground/80">{asker}</span>
-        <span className="truncate">@Otto {question}</span>
+        <span className="truncate">
+          {mentionsOtto && "@Otto "}
+          {question}
+        </span>
       </div>
       <div className="flex gap-3">
         <Image src="/otto-logo.png" alt="" width={40} height={40} className="size-10 shrink-0 rounded-full" />

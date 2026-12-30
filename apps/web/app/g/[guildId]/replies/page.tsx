@@ -6,8 +6,10 @@ import { useAction, useMutation, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import type { FunctionReturnType } from "convex/server"
 import {
+  CHAT_REPLY,
   chanceLabel,
   cooldownLabel,
+  inARowLabel,
   matchReply,
   MEMBER_REPLY,
   normalizeForMatch,
@@ -46,6 +48,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
+import { ChannelFilterField, type ChannelMode } from "@/components/app/trackers/fields"
 import { ClampedChips } from "@/components/app/clamped-chips"
 import { EmojiField, EmojiText } from "@/components/app/emoji"
 import { PhraseInput } from "@/components/app/phrase-input"
@@ -83,8 +86,10 @@ export default function SavedRepliesPage() {
   const data = useQuery(api.replies.list, { guildId })
   const full = !!data && data.replies.length >= data.max
 
+  const aiReady = !!data && data.aiAnswers && data.aiAvailable
   const newButton = (
     <ReplyDialog
+      aiReady={aiReady}
       trigger={
         <Button disabled={!data || full}>
           <Icon icon={Add01Icon} data-icon="inline-start" />
@@ -99,8 +104,8 @@ export default function SavedRepliesPage() {
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <p className="max-w-prose text-sm text-pretty text-muted-foreground">
-            Answers you write yourself, with no AI. Otto checks them first when someone asks @Otto something or
-            replies to one of its answers.
+            Answers you write yourself. Otto checks them first when someone asks @Otto something or replies to one of
+            its answers. A reply can also listen to every message.
           </p>
           {data && data.replies.length > 0 && newButton}
         </div>
@@ -129,7 +134,7 @@ export default function SavedRepliesPage() {
           <>
             <ItemGroup>
               {data.replies.map((reply) => (
-                <ReplyRow key={reply._id} reply={reply} />
+                <ReplyRow key={reply._id} reply={reply} aiReady={aiReady} />
               ))}
             </ItemGroup>
             <ListLimitFooter count={data.replies.length} max={data.max} things="saved replies" />
@@ -262,15 +267,24 @@ function plainText(text: string) {
     .replace(/\s+/g, " ")
 }
 
-/** "1 in 3 times, then waits 10 minutes." */
-function memberRule(reply: { chance?: number; cooldownMinutes?: number }) {
+/** "1 in 3 times, then waits 10 minutes.", or "Any message, every time. Rests 10 minutes after 5 replies." */
+function paceRule(reply: Reply, aiReady: boolean) {
+  if (reply.anyMessage) {
+    const rest = `Rests ${cooldownLabel(reply.cooldownMinutes)} after ${inARowLabel(reply.repliesBeforeRest ?? CHAT_REPLY.defaultInARow)}`
+    const ai = reply.aiAdapts && aiReady ? " Adapted by AI." : ""
+    return `Any message, ${chanceLabel(reply.chance).toLowerCase()}. ${rest}.${ai}`
+  }
   const wait = reply.cooldownMinutes ? `, then waits ${cooldownLabel(reply.cooldownMinutes)}` : ", with no wait"
   return `${chanceLabel(reply.chance)}${wait}.`
 }
 
-function ReplyRow({ reply }: { reply: Reply }) {
-  const { guildId } = useGuild()
+function ReplyRow({ reply, aiReady }: { reply: Reply; aiReady: boolean }) {
+  const { guildId, resources } = useGuild()
   const forMembers = reply.members.length > 0
+  const channelName = (id: string) => {
+    const channel = resources?.allChannels.find((c) => c.id === id)
+    return channel ? (channel.type === 4 ? channel.name : `#${channel.name}`) : "a deleted channel"
+  }
   const setEnabled = useMutation(api.replies.setEnabled)
   const [editing, setEditing] = React.useState(false)
   const [removing, setRemoving] = React.useState(false)
@@ -326,7 +340,13 @@ function ReplyRow({ reply }: { reply: Reply }) {
             +{reply.alternatives.length} more {reply.alternatives.length === 1 ? "reply" : "replies"}
           </ItemDescription>
         )}
-        {forMembers && <ItemDescription>{memberRule(reply)}</ItemDescription>}
+        {(forMembers || reply.anyMessage) && <ItemDescription>{paceRule(reply, aiReady)}</ItemDescription>}
+        {resources && reply.channelMode !== "all" && (
+          <ItemDescription>
+            {reply.channelMode === "only" ? "Only in" : "Everywhere except"}{" "}
+            {reply.channelIds.map(channelName).join(", ")}
+          </ItemDescription>
+        )}
       </ItemContent>
       <RowActions
         actions={[
@@ -341,7 +361,7 @@ function ReplyRow({ reply }: { reply: Reply }) {
           className="ms-2"
         />
       </RowActions>
-      <ReplyDialog reply={reply} open={editing} onOpenChange={setEditing} />
+      <ReplyDialog aiReady={aiReady} reply={reply} open={editing} onOpenChange={setEditing} />
       <RemoveReply reply={reply} open={removing} onOpenChange={setRemoving} />
     </Item>
   )
@@ -514,6 +534,7 @@ function ReplyTextField({
 }
 
 type Who = "anyone" | "members"
+type Listens = "mentions" | "any"
 
 const BLANK_DRAFT = {
   name: "",
@@ -523,9 +544,21 @@ const BLANK_DRAFT = {
   enabled: true,
   who: "anyone" as Who,
   members: [] as PickedMember[],
+  listens: "mentions" as Listens,
+  repliesBeforeRest: CHAT_REPLY.defaultInARow as number,
+  aiAdapts: false,
+  channelMode: "all" as ChannelMode,
+  channelIds: [] as string[],
   chance: MEMBER_REPLY.defaultChance as number,
   cooldownMinutes: MEMBER_REPLY.defaultCooldownMinutes as number,
 }
+
+type Draft = typeof BLANK_DRAFT
+
+const LISTENS_OPTIONS = [
+  { value: "mentions", label: "@Otto messages" },
+  { value: "any", label: "Any message" },
+] as const
 
 const WHO_OPTIONS = [
   { value: "anyone", label: "Anyone" },
@@ -534,6 +567,23 @@ const WHO_OPTIONS = [
 
 const CHANCE_ITEMS = MEMBER_REPLY.chances.map((value) => ({ value, label: chanceLabel(value) }))
 const COOLDOWN_ITEMS = MEMBER_REPLY.cooldowns.map((value) => ({ value, label: cooldownLabel(value) }))
+
+const REST_ITEMS = CHAT_REPLY.cooldowns.map((value) => ({ value, label: cooldownLabel(value) }))
+const IN_A_ROW_ITEMS = CHAT_REPLY.inARow.map((value) => ({ value, label: inARowLabel(value) }))
+
+/** Switch what a reply listens to. The pace moves to the new kind's defaults, unless someone chose their own. */
+function listenTo(draft: Draft, listens: Listens): Draft {
+  const [from, to] = listens === "any" ? [MEMBER_REPLY, CHAT_REPLY] : [CHAT_REPLY, MEMBER_REPLY]
+  return {
+    ...draft,
+    listens,
+    chance: draft.chance === from.defaultChance ? to.defaultChance : draft.chance,
+    cooldownMinutes:
+      listens === "any" && draft.cooldownMinutes < CHAT_REPLY.minCooldownMinutes
+        ? CHAT_REPLY.defaultCooldownMinutes
+        : draft.cooldownMinutes,
+  }
+}
 
 /** A choice from a short list of numbers, with the saved value kept if it isn't one of them. */
 function NumberSelect({
@@ -568,12 +618,70 @@ function NumberSelect({
   )
 }
 
+/** How often a reply fires and how long it waits after, for member and any-message replies. */
+function PaceFields({ id, draft, onChange }: { id: string; draft: Draft; onChange: (draft: Draft) => void }) {
+  const anyMessage = draft.listens === "any"
+  const howOften = (
+    <Field>
+      <FieldLabel htmlFor={`reply-chance-${id}`}>How often</FieldLabel>
+      <NumberSelect
+        id={`reply-chance-${id}`}
+        items={CHANCE_ITEMS}
+        value={draft.chance}
+        label={chanceLabel}
+        onChange={(chance) => onChange({ ...draft, chance })}
+      />
+    </Field>
+  )
+  return (
+    <>
+      {anyMessage && howOften}
+      <Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {anyMessage ? (
+            <Field>
+              <FieldLabel htmlFor={`reply-row-${id}`}>Rest after</FieldLabel>
+              <NumberSelect
+                id={`reply-row-${id}`}
+                items={IN_A_ROW_ITEMS}
+                value={draft.repliesBeforeRest}
+                label={inARowLabel}
+                onChange={(repliesBeforeRest) => onChange({ ...draft, repliesBeforeRest })}
+              />
+            </Field>
+          ) : (
+            howOften
+          )}
+          <Field>
+            <FieldLabel htmlFor={`reply-wait-${id}`}>{anyMessage ? "Rest for" : "Then wait"}</FieldLabel>
+            <NumberSelect
+              id={`reply-wait-${id}`}
+              items={anyMessage ? REST_ITEMS : COOLDOWN_ITEMS}
+              value={draft.cooldownMinutes}
+              label={cooldownLabel}
+              onChange={(cooldownMinutes) => onChange({ ...draft, cooldownMinutes })}
+            />
+          </Field>
+        </div>
+        <FieldDescription>
+          {anyMessage
+            ? "The whole server shares the rest, so Otto doesn't take over a chat."
+            : "All the chosen members share the wait. When Otto skips this reply, it answers as usual."}
+        </FieldDescription>
+      </Field>
+    </>
+  )
+}
+
 /** New and Edit for a saved reply: the form, with a Discord preview beside it on wider screens. */
 function ReplyDialog({
+  aiReady,
   reply,
   trigger,
   ...control
 }: {
+  /** AI answers are on in this server, so AI can adapt replies. */
+  aiReady: boolean
   reply?: Reply
   trigger?: React.ReactElement
   open?: boolean
@@ -602,6 +710,11 @@ function ReplyDialog({
               members: reply.members,
               chance: reply.chance ?? BLANK_DRAFT.chance,
               cooldownMinutes: reply.cooldownMinutes ?? BLANK_DRAFT.cooldownMinutes,
+              listens: reply.anyMessage ? "any" : "mentions",
+              repliesBeforeRest: reply.repliesBeforeRest ?? BLANK_DRAFT.repliesBeforeRest,
+              aiAdapts: reply.aiAdapts,
+              channelMode: reply.channelMode,
+              channelIds: reply.channelIds,
             }
           : BLANK_DRAFT
       )
@@ -617,9 +730,12 @@ function ReplyDialog({
   const variants = [draft.reply, ...draft.alternatives.filter((t) => t.trim())]
   const shownIndex = Math.min(previewIndex, variants.length - 1)
   const forMembers = draft.who === "members"
+  const anyMessage = draft.listens === "any"
   const ready =
     draft.name.trim() &&
-    (forMembers ? draft.members.length > 0 : draft.triggers.length > 0) &&
+    (!forMembers || draft.members.length > 0) &&
+    (draft.triggers.length > 0 || (forMembers && !anyMessage)) &&
+    (!anyMessage || draft.channelMode === "all" || draft.channelIds.length > 0) &&
     draft.reply.trim() &&
     !tooLong
 
@@ -629,6 +745,7 @@ function ReplyDialog({
     setPending(true)
     try {
       const { name, triggers, enabled, members, chance, cooldownMinutes, alternatives } = draft
+      const { repliesBeforeRest, aiAdapts, channelMode, channelIds } = draft
       await save({
         guildId,
         replyId: reply?._id,
@@ -637,10 +754,15 @@ function ReplyDialog({
         reply: draft.reply,
         alternatives,
         enabled,
-        // Back to everyone: the server drops the member settings.
-        ...(forMembers ? { members, chance, cooldownMinutes } : { members: [] }),
+        // The server drops the settings a reply no longer uses.
+        members: forMembers ? members : [],
+        ...(forMembers || anyMessage ? { chance, cooldownMinutes } : {}),
+        ...(anyMessage ? { anyMessage, repliesBeforeRest, aiAdapts, channelMode, channelIds } : {}),
       })
-      track(reply ? "saved_reply_edited" : "saved_reply_created", { triggers: triggers.length })
+      track(reply ? "saved_reply_edited" : "saved_reply_created", {
+        triggers: triggers.length,
+        any_message: anyMessage,
+      })
       toast.add({ title: reply ? "Saved" : "Reply added", type: "success" })
       setOpen(false)
     } catch (error) {
@@ -659,9 +781,11 @@ function ReplyDialog({
           <DialogHeader>
             <DialogTitle>{reply ? `Edit ${reply.name}` : "New reply"}</DialogTitle>
             <DialogDescription>
-              {forMembers
-                ? "Otto sends this when a chosen member @mentions it, anywhere in a message. Commands, like a reminder, still come first."
-                : "Otto sends this when an @Otto message includes one of its phrases, as whole words."}
+              {anyMessage
+                ? `Otto sends this when ${forMembers ? "a chosen member's message" : "any message"} includes one of its phrases, as whole words.`
+                : forMembers
+                  ? "Otto sends this when a chosen member @mentions it, anywhere in a message. Commands, like a reminder, still come first."
+                  : "Otto sends this when an @Otto message includes one of its phrases, as whole words."}
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-6 md:grid-cols-2">
@@ -676,6 +800,15 @@ function ReplyDialog({
                   onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                 />
                 <FieldDescription>Members don&apos;t see this.</FieldDescription>
+              </Field>
+              <Field>
+                <FieldTitle id={`reply-listens-${id}`}>Which messages</FieldTitle>
+                <SegmentedControl
+                  aria-labelledby={`reply-listens-${id}`}
+                  value={draft.listens}
+                  onValueChange={(listens) => setDraft(listenTo(draft, listens))}
+                  options={LISTENS_OPTIONS}
+                />
               </Field>
               <Field>
                 <FieldTitle id={`reply-who-${id}`}>Who it answers</FieldTitle>
@@ -697,35 +830,15 @@ function ReplyDialog({
                   />
                 </Field>
               )}
-              {/* The member settings sit together, under the members, so they're in view without scrolling. */}
-              {forMembers && (
-                <Field>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <Field>
-                      <FieldLabel htmlFor={`reply-chance-${id}`}>How often</FieldLabel>
-                      <NumberSelect
-                        id={`reply-chance-${id}`}
-                        items={CHANCE_ITEMS}
-                        value={draft.chance}
-                        label={chanceLabel}
-                        onChange={(chance) => setDraft({ ...draft, chance })}
-                      />
-                    </Field>
-                    <Field>
-                      <FieldLabel htmlFor={`reply-wait-${id}`}>Then wait</FieldLabel>
-                      <NumberSelect
-                        id={`reply-wait-${id}`}
-                        items={COOLDOWN_ITEMS}
-                        value={draft.cooldownMinutes}
-                        label={cooldownLabel}
-                        onChange={(cooldownMinutes) => setDraft({ ...draft, cooldownMinutes })}
-                      />
-                    </Field>
-                  </div>
-                  <FieldDescription>
-                    All the chosen members share the wait. When Otto skips this reply, it answers as usual.
-                  </FieldDescription>
-                </Field>
+              {/* These sit together, under the members, so they're in view without scrolling. */}
+              {(forMembers || anyMessage) && <PaceFields id={id} draft={draft} onChange={setDraft} />}
+              {anyMessage && (
+                <ChannelFilterField
+                  label="Where"
+                  mode={draft.channelMode}
+                  ids={draft.channelIds}
+                  onChange={(channelMode, channelIds) => setDraft({ ...draft, channelMode, channelIds })}
+                />
               )}
               <Field>
                 <div className="flex items-center justify-between gap-2">
@@ -752,10 +865,10 @@ function ReplyDialog({
                   max={REPLY_LIMITS.triggers}
                   maxLength={REPLY_LIMITS.trigger}
                   sameAs={normalizeForMatch}
-                  placeholder={forMembers ? "Anything they say" : "artist role"}
+                  placeholder={anyMessage ? "good bot" : forMembers ? "Anything they say" : "artist role"}
                 />
                 <FieldDescription>
-                  {forMembers
+                  {forMembers && !anyMessage
                     ? "Leave it empty to reply to anything they say to Otto."
                     : "Capitals and punctuation don't matter. Paste a list to add many."}
                 </FieldDescription>
@@ -811,6 +924,32 @@ function ReplyDialog({
                   With several, Otto picks one at random, never the same one twice in a row.
                 </FieldDescription>
               </Field>
+              {anyMessage && (
+                <Field orientation="horizontal" data-disabled={!aiReady || undefined}>
+                  <FieldContent>
+                    <FieldLabel htmlFor={`reply-ai-${id}`}>Let AI adapt this reply</FieldLabel>
+                    <FieldDescription>
+                      {aiReady ? (
+                        "Otto writes one that fits the chat, in the tone of yours. The message and up to 10 before it go to Claude."
+                      ) : (
+                        <>
+                          Needs AI answers, which are off.{" "}
+                          <Link href={`/g/${guildId}/settings#ai`} className={TEXT_LINK}>
+                            Turn them on in Settings
+                          </Link>
+                          .
+                        </>
+                      )}
+                    </FieldDescription>
+                  </FieldContent>
+                  <Switch
+                    id={`reply-ai-${id}`}
+                    checked={draft.aiAdapts}
+                    disabled={!aiReady}
+                    onCheckedChange={(aiAdapts) => setDraft({ ...draft, aiAdapts })}
+                  />
+                </Field>
+              )}
               <Field orientation="horizontal">
                 <FieldContent>
                   <FieldLabel htmlFor={`reply-on-${id}`}>On</FieldLabel>
@@ -839,7 +978,8 @@ function ReplyDialog({
               </div>
               <DiscordReplyPreview
                 asker={(forMembers && draft.members[0]?.name) || "Sam"}
-                question={draft.triggers[0] ?? (forMembers ? "hey" : "a question")}
+                mentionsOtto={!anyMessage}
+                question={draft.triggers[0] ?? (anyMessage ? "a message" : forMembers ? "hey" : "a question")}
                 reply={variants[shownIndex]}
                 channelNames={channelNames}
               />

@@ -12,6 +12,7 @@ export const FEATURE_LABELS: Record<string, string> = {
   reminder: "Reminder",
   "saved reply": "Saved reply",
   "member reply": "Member reply",
+  "chat reply": "Any-message reply",
   save: "Saved message",
   "live alert": "Live alert",
 }

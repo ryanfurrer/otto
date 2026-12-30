@@ -24,9 +24,11 @@ async function repliedToOtto(message: Message<true>, botId: string) {
  * messages (with or without the ping). In order (see routeMention):
  * 1. Each feature's `mentions` are tried in order on the text with Otto's
  *    mention removed. A match always wins.
- * 2. On "@Otto" messages, even mid-message, a member reply may answer
+ * 2. An any-message reply may answer (`chatReply`). This one also runs on
+ *    messages that aren't to Otto at all.
+ * 3. On "@Otto" messages, even mid-message, a member reply may answer
  *    (`mentionMemberReply`).
- * 3. If the message starts with the mention (or is only the mention), speaks to
+ * 4. If the message starts with the mention (or is only the mention), speaks to
  *    Otto further in ("… Hey @Otto, is that true?"), or replies to one of Otto's
  *    replies, the fallback runs. Talk about Otto gets nothing more.
  * See addressedToOtto for what counts as a reply, and how replies to Otto's
@@ -36,8 +38,9 @@ export function registerMentions(client: Client, features: Feature[]) {
   const commands = features.flatMap((f) => f.mentions ?? []);
   const fallback = features.find((f) => f.mentionFallback)?.mentionFallback;
   const memberReply = features.find((f) => f.mentionMemberReply)?.mentionMemberReply;
+  const chatReply = features.find((f) => f.chatReply)?.chatReply;
   const claims = features.flatMap((f) => (f.claimMessage ? [f.claimMessage] : []));
-  if (commands.length === 0 && !fallback && !memberReply && claims.length === 0) return;
+  if (commands.length === 0 && !fallback && !memberReply && !chatReply && claims.length === 0) return;
 
   client.on(Events.MessageCreate, async (message: Message) => {
     if (!message.inGuild() || message.author.bot || !client.user) return;
@@ -51,17 +54,21 @@ export function registerMentions(client: Client, features: Feature[]) {
     if (!addressed && message.reference) {
       addressed = addressedToOtto({ ...input, repliedTo: await repliedToOtto(message, botId) });
     }
-    if (!addressed) return;
+    if (!addressed) {
+      await chatReply?.(message);
+      return;
+    }
 
     const { how, text } = addressed;
     try {
       const route = routeMention(addressed, commands);
-      if (!route) return;
-      if (route.command) {
+      if (route?.command) {
         recordUse(`mention:${route.command.name}`);
         await route.command.handle(message, route.match);
         return;
       }
+      if (await chatReply?.(message)) return;
+      if (!route) return;
       if (route.memberReply && memberReply && (await memberReply(message, text))) return;
       if (!route.fallback || !fallback || how === "post-reply") return;
       recordUse(how === "reply" ? "mention:reply" : "mention:other");

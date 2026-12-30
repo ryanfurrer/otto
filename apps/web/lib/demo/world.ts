@@ -410,6 +410,11 @@ function repliesFor(now: number, aiAvailable = true): Replies {
     members: [],
     chance: undefined,
     cooldownMinutes: undefined,
+    anyMessage: false,
+    repliesBeforeRest: undefined,
+    aiAdapts: false,
+    channelMode: "all",
+    channelIds: [],
     ...extra,
   })
   return {
@@ -459,6 +464,14 @@ function repliesFor(now: number, aiAvailable = true): Replies {
         chance: 0.5,
         cooldownMinutes: 10,
         members: [{ name: "Juno Okafor", userId: PEOPLE[1].id }],
+      }),
+      reply(5, "Clanker", ["clanker", "clanka", "clankah"], 'I prefer "mechanically gifted", thank you.', {
+        alternatives: ["Beep boop. I heard that.", "Say it to my circuits. 🤖"],
+        anyMessage: true,
+        chance: 1,
+        cooldownMinutes: 10,
+        repliesBeforeRest: 5,
+        aiAdapts: true,
       }),
       reply(4, "How do I get a role?", ["how do i get a role"], "Ask a moderator in #welcome and they'll set you up.", {
         enabled: false,

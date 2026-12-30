@@ -21,7 +21,8 @@ beforeEach(() => action.mockReset());
 type Said = { from: string; text: string; bot?: boolean; picture?: string };
 
 const said = ({ from, text, bot = false, picture }: Said) => ({
-  author: { username: from, bot },
+  client: { user: { id: "otto" } },
+  author: { id: from, username: from, bot },
   cleanContent: text,
   createdTimestamp: Date.now(),
   attachments: new Map(
@@ -41,7 +42,9 @@ async function mention(original: Said | null, before: Said[] = [], picture?: str
     reference: original && { messageId: "1" },
     fetchReference: async () => original && said(original),
     channel: {
+      id: "c1",
       name: "general",
+      isThread: () => false,
       sendTyping: async () => {},
       messages: { fetch: async () => new Map(before.map((line, i) => [String(i), said(line)])) },
     },
@@ -80,4 +83,17 @@ test("Claude never reads its own label back from the channel", async () => {
 test("a saved reply isn't labelled as AI", async () => {
   action.mockResolvedValue({ kind: "saved", text: "Be kind.", name: "Rules" });
   expect(await mention({ from: "Ana", text: "rules?" })).toEqual(["Be kind."]);
+});
+
+test("a comeback to a joke gets the short label, so replying to it stays a joke", async () => {
+  action.mockResolvedValue({ kind: "banter", text: "Who told you?" });
+  const [first] = await mention({ from: "otto", bot: true, text: "Say it to my circuits.\n-# Written by AI" });
+  expect(first).toBe("Who told you?\n-# Written by AI");
+  expect(action.mock.lastCall?.[1].replyingTo).toEqual({
+    name: "otto",
+    text: "Say it to my circuits.",
+    bot: true,
+    own: true,
+    chatLine: true,
+  });
 });

@@ -1,4 +1,4 @@
-import type { AutocompleteInteraction, GuildTextBasedChannel } from "discord.js";
+import { MessageType, type AutocompleteInteraction, type GuildTextBasedChannel, type Message } from "discord.js";
 import { api, convex, secret } from "../../core/convex";
 
 export const PERIOD_CHOICES = [
@@ -42,6 +42,15 @@ export async function autocompleteTracker(
 
 export function medal(rank: number) {
   return rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : `**${rank}.**`;
+}
+
+/** Members' own messages: no bots, webhooks or system messages. */
+export function fromMember(message: Message) {
+  return (
+    !message.author.bot &&
+    !message.webhookId &&
+    (message.type === MessageType.Default || message.type === MessageType.Reply)
+  );
 }
 
 /** The channel, then its parent channel (for threads) and category: what channel filters match on. */
