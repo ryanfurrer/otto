@@ -20,7 +20,7 @@ another, or use `?demo=default`):
 | Scenario | What it shows |
 | --- | --- |
 | `default` | Everything on, a few notifications, nothing wrong |
-| `empty` | A new server: no trackers, alerts, summaries, replies or notifications |
+| `empty` | A new server: no trackers, alerts, summaries, replies or notifications, and nobody has chosen about AI features |
 | `problems` | The "Otto needs more permissions" banner, failed posts, unread and fixed notifications |
 | `limits` | Every list at its limit |
 | `member` | Signed in, but only a member: nothing to manage |

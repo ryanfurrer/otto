@@ -3,6 +3,7 @@
  * are set up show, so members see what this server actually uses.
  */
 import { v } from "convex/values";
+import { aiSettings } from "./lib/aiFeatures";
 import { botQuery, getGuild, vBotAuth } from "./lib/functions";
 import { trackerEmojis, trackerKind, trackerPhrases } from "./trackers";
 import { leaderboardVisibility } from "./lib/visibility";
@@ -57,7 +58,7 @@ export const forGuild = botQuery({
       name: guild.name,
       trackers,
       alertCount: alerts.length,
-      summaries: guild.summaries ?? false,
+      summaries: aiSettings(guild).summaries,
       personalActions: guild.personalActions ?? true,
       scheduledSummaries: schedules.length,
       leaderboardVisibility: leaderboardVisibility(guild),

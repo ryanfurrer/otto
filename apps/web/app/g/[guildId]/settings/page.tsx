@@ -6,6 +6,7 @@ import { api } from "@repo/backend/convex/_generated/api"
 import { KEPT_DAYS } from "@repo/backend/convex/lib/keptAnswers"
 
 import type { LeaderboardVisibility } from "@/components/app/copy-leaderboard-link"
+import { AI_DATA_NOTE } from "@/components/app/ai-features-prompt"
 import { useGuild } from "@/components/app/guild-context"
 import { TEXT_LINK } from "@/components/app/links"
 import { MenuPath } from "@/components/app/menu-path"
@@ -196,114 +197,139 @@ export default function SettingsPage() {
   )
 
   const ai = (
-    <PageSection id="ai" title="AI" titleHidden intro="When one of these runs, the messages it needs go to Anthropic.">
-      <SettingRow
-        id="ai-answers"
-        controlId="ai-answers-switch"
-        title="AI answers"
-        help="Members can ask @Otto anything."
-        details={
-          <p>
-            Otto uses AI when none of your{" "}
-            <Link href={`/g/${guildId}/replies`} className={TEXT_LINK}>
-              saved replies
-            </Link>{" "}
-            match. Each question goes with the channel&apos;s last 10 messages, the message it replies to, and up to two
-            images from the question or that message. Up to {settings.aiPerDay.toLocaleString()} answers a day for the
-            whole server.
-          </p>
-        }
-      >
-        <Switch
-          id="ai-answers-switch"
-          checked={settings.aiAnswers}
-          onCheckedChange={(on) => void save({ aiAnswers: on }, on ? "AI answers are on" : "AI answers are off")}
-        />
-      </SettingRow>
-      <SettingRow
-        controlId="ai-answers-replies"
-        title="Learn from saved replies"
-        help="AI answers can use them as facts about this server. They go to Anthropic too."
-        disabled={!settings.aiAnswers}
-      >
-        <Switch
-          id="ai-answers-replies"
-          checked={settings.aiAnswersUseReplies}
-          disabled={!settings.aiAnswers}
-          onCheckedChange={(on) =>
-            void save(
-              { aiAnswersUseReplies: on },
-              on ? "AI answers use your saved replies" : "AI answers don't use your saved replies"
-            )
-          }
-        />
-      </SettingRow>
-      <SettingRow
-        controlId="ai-summaries"
-        title="AI summaries"
-        help="Members can catch up on a channel with /summarize."
-        details={
-          <>
-            <p>Each summary sends up to 500 messages, and Otto doesn&apos;t store any of it. {summaryLimits(limits)}</p>
+    <>
+      <PageSection id="ai" title="AI" titleHidden>
+        <SettingRow
+          controlId="ai-features"
+          title="AI features"
+          help={`The main switch for everything below. ${AI_DATA_NOTE}`}
+        >
+          <Switch
+            id="ai-features"
+            checked={settings.aiFeatures}
+            onCheckedChange={(on) =>
+              void save({ aiFeatures: on }, on ? "AI features are on" : "AI features are off")
+            }
+          />
+        </SettingRow>
+      </PageSection>
+      <PageSection id="ai-parts" title="Choose what's on">
+        <SettingRow
+          id="ai-answers"
+          controlId="ai-answers-switch"
+          disabled={!settings.aiFeatures}
+          title="AI answers"
+          help="Members can ask @Otto anything."
+          details={
             <p>
-              Post one every day or week from{" "}
-              <Link href={`/g/${guildId}/summaries`} className={TEXT_LINK}>
-                Summaries
-              </Link>
-              . Choose who can use the command in Discord, under{" "}
-              <MenuPath steps={["Server Settings", "Integrations", "Otto"]} />.
+              Otto uses AI when none of your{" "}
+              <Link href={`/g/${guildId}/replies`} className={TEXT_LINK}>
+                saved replies
+              </Link>{" "}
+              match. Each question goes with the channel&apos;s last 10 messages, the message it replies to, and up to two
+              images from the question or that message. Up to {settings.aiPerDay.toLocaleString()} answers a day for the
+              whole server.
             </p>
-          </>
-        }
-      >
-        <Switch
-          id="ai-summaries"
-          checked={settings.summaries}
-          onCheckedChange={(on) => void save({ summaries: on }, on ? "AI summaries are on" : "AI summaries are off")}
-        />
-      </SettingRow>
-      <SettingRow
-        id="rating-buttons"
-        controlId="rating-buttons-switch"
-        title="Rating buttons"
-        help={`Members can mark AI replies Useful or Not useful. Otto keeps Not useful questions and answers for up to ${KEPT_DAYS} days.`}
-        details={
-          <p>
-            The asker&apos;s name and any mentions are removed first, then Otto&apos;s staff review it with
-            help from Anthropic&apos;s Claude. They see vote totals, never who voted. With this off, nothing
-            is kept. More in the{" "}
-            <Link href="/privacy#ai" className={TEXT_LINK}>
-              Privacy Policy
-            </Link>
-            .
-          </p>
-        }
-      >
-        <Switch
-          id="rating-buttons-switch"
-          checked={settings.ratingReactions}
-          onCheckedChange={(on) =>
-            void save({ ratingReactions: on }, on ? "Rating buttons are on" : "Rating buttons are off")
           }
-        />
-      </SettingRow>
-      <SettingRow
-        controlId="feedback-write-ups"
-        title="Feedback write-ups"
-        help="AI turns feedback into a clear write-up for the people who make Otto."
-        details={
-          <p>When the feedback is a Discord message, the 4 messages people wrote before it go to Anthropic too.</p>
-        }
-      >
-        <Switch
-          id="feedback-write-ups"
-          checked={settings.feedbackWriteUps}
-          onCheckedChange={(on) =>
-            void save({ feedbackWriteUps: on }, on ? "Feedback write-ups are on" : "Feedback write-ups are off")
+        >
+          <Switch
+            id="ai-answers-switch"
+            disabled={!settings.aiFeatures}
+            checked={settings.aiAnswers}
+            onCheckedChange={(on) => void save({ aiAnswers: on }, on ? "AI answers are on" : "AI answers are off")}
+          />
+        </SettingRow>
+        <SettingRow
+          controlId="ai-answers-replies"
+          title="Learn from saved replies"
+          help="AI answers can use them as facts about this server. They go to Anthropic too."
+          disabled={!settings.aiAnswers}
+        >
+          <Switch
+            id="ai-answers-replies"
+            checked={settings.aiAnswersUseReplies}
+            disabled={!settings.aiAnswers}
+            onCheckedChange={(on) =>
+              void save(
+                { aiAnswersUseReplies: on },
+                on ? "AI answers use your saved replies" : "AI answers don't use your saved replies"
+              )
+            }
+          />
+        </SettingRow>
+        <SettingRow
+          controlId="ai-summaries"
+          disabled={!settings.aiFeatures}
+          title="AI summaries"
+          help="Members can catch up on a channel with /summarize."
+          details={
+            <>
+              <p>Each summary sends up to 500 messages, and Otto doesn&apos;t store any of it. {summaryLimits(limits)}</p>
+              <p>
+                Post one every day or week from{" "}
+                <Link href={`/g/${guildId}/summaries`} className={TEXT_LINK}>
+                  Summaries
+                </Link>
+                . Choose who can use the command in Discord, under{" "}
+                <MenuPath steps={["Server Settings", "Integrations", "Otto"]} />.
+              </p>
+            </>
           }
-        />
-      </SettingRow>
-    </PageSection>
+        >
+          <Switch
+            id="ai-summaries"
+            disabled={!settings.aiFeatures}
+            checked={settings.summaries}
+            onCheckedChange={(on) => void save({ summaries: on }, on ? "AI summaries are on" : "AI summaries are off")}
+          />
+        </SettingRow>
+        <SettingRow
+          id="rating-buttons"
+          controlId="rating-buttons-switch"
+          disabled={!settings.aiFeatures}
+          title="Rating buttons"
+          help={`Members can mark AI replies Useful or Not useful. Otto keeps Not useful questions and answers for up to ${KEPT_DAYS} days.`}
+          details={
+            <p>
+              The asker&apos;s name and any mentions are removed first, then Otto&apos;s staff review it with
+              help from Anthropic&apos;s Claude. They see vote totals, never who voted. With this off, nothing
+              is kept. More in the{" "}
+              <Link href="/privacy#ai" className={TEXT_LINK}>
+                Privacy Policy
+              </Link>
+              .
+            </p>
+          }
+        >
+          <Switch
+            id="rating-buttons-switch"
+            disabled={!settings.aiFeatures}
+            checked={settings.ratingReactions}
+            onCheckedChange={(on) =>
+              void save({ ratingReactions: on }, on ? "Rating buttons are on" : "Rating buttons are off")
+            }
+          />
+        </SettingRow>
+        <SettingRow
+          controlId="feedback-write-ups"
+          disabled={!settings.aiFeatures}
+          title="Feedback write-ups"
+          help="AI turns feedback into a clear write-up for the people who make Otto."
+          details={
+            <p>When the feedback is a Discord message, the 4 messages people wrote before it go to Anthropic too.</p>
+          }
+        >
+          <Switch
+            id="feedback-write-ups"
+            disabled={!settings.aiFeatures}
+            checked={settings.feedbackWriteUps}
+            onCheckedChange={(on) =>
+              void save({ feedbackWriteUps: on }, on ? "Feedback write-ups are on" : "Feedback write-ups are off")
+            }
+          />
+        </SettingRow>
+      </PageSection>
+    </>
   )
 
   return (

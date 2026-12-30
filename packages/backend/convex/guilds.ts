@@ -1,5 +1,7 @@
 import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
+import { claudeConfigured } from "./lib/claude";
+import { AI_PART_KEYS, AI_PARTS, aiChoices, aiSettings, aiUndecided } from "./lib/aiFeatures";
 import { topRows } from "./lib/boards";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
@@ -164,13 +166,9 @@ export const getSettings = managerQuery({
       weekStart: guild.weekStart,
       managerRoleIds: guild.managerRoleIds,
       leaderboardVisibility: leaderboardVisibility(guild),
-      summaries: guild.summaries ?? false,
       personalActions: guild.personalActions ?? true,
-      aiAnswers: guild.aiAnswers ?? false,
-      aiAnswersUseReplies: guild.aiAnswersUseReplies ?? false,
+      ...aiSettings(guild),
       aiPerDay: await limit(ctx, "aiAnswersPerDay", guild.guildId),
-      ratingReactions: guild.ratingReactions ?? true,
-      feedbackWriteUps: guild.feedbackWriteUps ?? true,
       liveAlertChannelId: guild.liveAlertChannelId ?? null,
       noticesChannelId: guild.noticesChannelId ?? null,
       viewer: { discordId: actor.discordId, isAdmin: actor.isAdmin },
@@ -186,6 +184,8 @@ export const updateSettings = managerMutation({
     /** Older bots: true = public, false = managers only. */
     publicLeaderboard: v.optional(v.boolean()),
     managerRoleIds: v.optional(v.array(v.string())),
+    /** The main switch. The parts below can only change while it's on. */
+    aiFeatures: v.optional(v.boolean()),
     /** AI summaries on or off. */
     summaries: v.optional(v.boolean()),
     /** Personal reaction actions (🔖 saves a message) on or off. */
@@ -235,32 +235,24 @@ export const updateSettings = managerMutation({
       patch.managerRoleIds = [...new Set(changes.managerRoleIds)].slice(0, 25);
       notes.push(`manager roles → ${patch.managerRoleIds.length}`);
     }
-    if (changes.summaries !== undefined && changes.summaries !== (guild.summaries ?? false)) {
-      patch.summaries = changes.summaries;
-      notes.push(`AI summaries → ${changes.summaries ? "on" : "off"}`);
-    }
     if (changes.personalActions !== undefined && changes.personalActions !== (guild.personalActions ?? true)) {
       patch.personalActions = changes.personalActions;
       notes.push(`personal actions → ${changes.personalActions ? "on" : "off"}`);
     }
-    if (changes.aiAnswers !== undefined && changes.aiAnswers !== (guild.aiAnswers ?? false)) {
-      patch.aiAnswers = changes.aiAnswers;
-      notes.push(`AI answers → ${changes.aiAnswers ? "on" : "off"}`);
+    const ai = aiChoices(guild);
+    const nextAi = { ...ai };
+    if (changes.aiFeatures !== undefined && (changes.aiFeatures !== ai.aiFeatures || aiUndecided(guild))) {
+      nextAi.aiFeatures = changes.aiFeatures;
+      Object.assign(patch, nextAi);
+      notes.push(`AI features → ${changes.aiFeatures ? "on" : "off"}`);
     }
-    if (
-      changes.aiAnswersUseReplies !== undefined &&
-      changes.aiAnswersUseReplies !== (guild.aiAnswersUseReplies ?? false)
-    ) {
-      patch.aiAnswersUseReplies = changes.aiAnswersUseReplies;
-      notes.push(`AI answers use saved replies → ${changes.aiAnswersUseReplies ? "on" : "off"}`);
-    }
-    if (changes.ratingReactions !== undefined && changes.ratingReactions !== (guild.ratingReactions ?? true)) {
-      patch.ratingReactions = changes.ratingReactions;
-      notes.push(`rating buttons → ${changes.ratingReactions ? "on" : "off"}`);
-    }
-    if (changes.feedbackWriteUps !== undefined && changes.feedbackWriteUps !== (guild.feedbackWriteUps ?? true)) {
-      patch.feedbackWriteUps = changes.feedbackWriteUps;
-      notes.push(`feedback write-ups → ${changes.feedbackWriteUps ? "on" : "off"}`);
+    for (const part of AI_PART_KEYS) {
+      const on = changes[part];
+      if (on === undefined || on === ai[part]) continue;
+      if (!nextAi.aiFeatures) fail("NOT_ENABLED", "AI features are off in this server. Turn them on first.");
+      nextAi[part] = on;
+      Object.assign(patch, nextAi);
+      notes.push(`${AI_PARTS[part]} → ${on ? "on" : "off"}`);
     }
     if (
       changes.liveAlertChannelId !== undefined &&
@@ -287,7 +279,7 @@ export const updateSettings = managerMutation({
       await ctx.scheduler.runAfter(0, internal.trackers.rebuildGuild, { guildId });
     }
     // Rating off: Otto takes the buttons (or its own 👍 and 👎) off recent replies.
-    if (patch.ratingReactions === false) await startRemovingReactions(ctx, guildId);
+    if (aiSettings(guild).ratingReactions && !aiSettings({ ...guild, ...patch }).ratingReactions) await startRemovingReactions(ctx, guildId);
     return { changed: true };
   },
 });
@@ -433,6 +425,7 @@ export const overview = managerQuery({
       alertCount: subs.length,
       live,
       leaderboardVisibility: leaderboardVisibility(guild),
+      askAboutAi: aiUndecided(guild) && claudeConfigured(),
       recent: recent.map((r) => ({
         _id: r._id,
         at: r.at,
@@ -506,7 +499,7 @@ async function ruleApplies(
         .filter((q) => q.eq(q.field("kind"), "soundboard"))
         .first());
     case "askOtto":
-      if (context === "askOtto" || guild.aiAnswers === true) return true;
+      if (context === "askOtto" || aiSettings(guild).aiAnswers) return true;
       return !!(await ctx.db
         .query("agentConversations")
         .withIndex("by_guild_created", (q) => q.eq("guildId", guild.guildId))

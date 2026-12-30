@@ -9,7 +9,7 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { ISSUE_SAFETY_CEILING, capWriteUps, commentBody, issueBody, issueTitle, kindLabels, searchWords, type FeedbackKind, type FeedbackWriteUp } from "./lib/feedbackIssue";
 import { DASHBOARD_WRITE_UPS_PER_DAY } from "./lib/limits";
-import { addGuild, newBackend, signIn } from "./test.setup";
+import { addGuildWithAi, newBackend, signIn } from "./test.setup";
 
 const SECRET = "test-bot-secret";
 beforeEach(() => {
@@ -92,7 +92,7 @@ const writeUp: FeedbackWriteUp = {
 
 test("context is kept only with a quoted message, capped", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   const plain = await sendFeedback(t, { context: 3 });
   expect(plain.context).toBeUndefined();
 
@@ -105,7 +105,7 @@ test("context is kept only with a quoted message, capped", async () => {
 
 test("context leaves out messages by bots", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   // P0, P3, P6 and P9 are bots.
   const f = await sendFeedback(t, { messageId: "m1", withQuote: true, context: 10, botEvery: 3 });
   expect(f.context!.map((m) => m.authorName)).toEqual(["P4", "P5", "P7", "P8"]);
@@ -113,7 +113,7 @@ test("context leaves out messages by bots", async () => {
 
 test("write-ups are on by default, up to 25 a day", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   // No switch saved and no staff override.
   // Different people, since each person can send only 5 a day.
   for (let i = 0; i < 25; i++) {
@@ -126,7 +126,7 @@ test("write-ups are on by default, up to 25 a day", async () => {
 
 test("staff can turn write-ups off with a cap of 0", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await setCap(t, 0);
   const f = await sendFeedback(t);
   expect(await t.mutation(internal.feedback.claimWriteUp, { id: f._id })).toBe(false);
@@ -135,7 +135,7 @@ test("staff can turn write-ups off with a cap of 0", async () => {
 
 test("a server can turn write-ups off", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await setSwitch(t, false);
   const f = await sendFeedback(t);
   expect(await t.mutation(internal.feedback.claimWriteUp, { id: f._id })).toBe(false);
@@ -164,7 +164,7 @@ async function dashboardFeedback(t: Backend, fields: { userId?: string; guildId?
 
 test("dashboard feedback gets a write-up with no server switch and the cap at 0", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   const { as } = await signIn(t);
   await as.mutation(api.feedback.submitFromDashboard, { kind: "idea", note: "dark mode" });
   const f = (await t.run((ctx) => ctx.db.query("feedback").first()))!;
@@ -178,7 +178,7 @@ test("dashboard feedback gets a write-up with no server switch and the cap at 0"
 
 test("dashboard write-ups don't use up the servers' daily cap", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 1);
   for (let i = 0; i < 3; i++) {
     expect(await t.mutation(internal.feedback.claimWriteUp, { id: await dashboardFeedback(t) })).toBe(true);
@@ -224,7 +224,7 @@ test("over the limit, dashboard feedback is still filed, just without a write-up
 
 test("a dashboard write-up is recorded in AI usage, not against a server", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   linearEnv();
   const id = await dashboardFeedback(t, { guildId: "g1" });
   const { created } = fakeApis("ok");
@@ -240,7 +240,7 @@ test("a dashboard write-up is recorded in AI usage, not against a server", async
 
 test("the server switch shows in settings, saves and is audited", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   const { as, discordId } = await signIn(t);
   await t.run((ctx) =>
     ctx.db.insert("permissionCache", {
@@ -252,7 +252,7 @@ test("the server switch shows in settings, saves and is audited", async () => {
       checkedAt: Date.now(),
     }),
   );
-  // On by default.
+  // On with AI features.
   expect((await as.query(api.guilds.getSettings, { guildId: "g1" })).feedbackWriteUps).toBe(true);
   await as.mutation(api.guilds.updateSettings, { guildId: "g1", feedbackWriteUps: false });
   expect((await as.query(api.guilds.getSettings, { guildId: "g1" })).feedbackWriteUps).toBe(false);
@@ -265,7 +265,7 @@ test("the server switch shows in settings, saves and is audited", async () => {
 
 test("no more write-ups than the cap in a day", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 2);
   const ids: Id<"feedback">[] = [];
   for (let i = 0; i < 3; i++) ids.push((await sendFeedback(t))._id);
@@ -282,7 +282,7 @@ test("no more write-ups than the cap in a day", async () => {
 
 test("filing clears the text, the context and the write-up", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 1);
   const f = await sendFeedback(t, { messageId: "m1", withQuote: true, context: 2 });
   await t.mutation(internal.feedback.claimWriteUp, { id: f._id });
@@ -438,7 +438,7 @@ function linearEnv() {
 
 test("with the cap on, the filed issue has Claude's write-up", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 5);
   const f = await sendFeedback(t);
   linearEnv();
@@ -452,7 +452,7 @@ test("with the cap on, the filed issue has Claude's write-up", async () => {
 
 test("if Claude fails, it's filed anyway, as they wrote it", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 5);
   const f = await sendFeedback(t);
   linearEnv();
@@ -499,7 +499,7 @@ async function sendList(t: Backend, note = LIST_NOTE) {
 
 test("a list with two related items and one other is filed as two issues", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 5);
   linearEnv();
   const apis = fakeApis("ok", { drafts: [boardDraft, darkDraft], labels: TEAM_LABELS_BY_KIND });
@@ -548,7 +548,7 @@ test("a list with two related items and one other is filed as two issues", async
 
 test("a single-topic message is one issue, in the kind the person picked", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 5);
   linearEnv();
   // Claude says "idea" for the one issue; they picked bug, so it files as a bug.
@@ -567,7 +567,7 @@ test("a single-topic message is one issue, in the kind the person picked", async
 
 test("a single issue is still checked against open ones, a split list isn't", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 5);
   linearEnv();
   const single = fakeApis("ok", { openIssues: [sameIssue], match: "FB-7" });
@@ -579,7 +579,7 @@ test("a single issue is still checked against open ones, a split list isn't", as
 
 test("if Claude fails or finds nothing, a list is filed as one issue, as they wrote it", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 5);
   linearEnv();
   const failed = fakeApis("error");
@@ -602,7 +602,7 @@ test("if Claude fails or finds nothing, a list is filed as one issue, as they wr
 
 test("with write-ups off, a list is one issue and Claude isn't asked", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await setSwitch(t, false);
   linearEnv();
   const apis = fakeApis("ok", { drafts: [boardDraft, darkDraft] });
@@ -619,7 +619,7 @@ function distinctDrafts(n: number) {
 
 test("a list of 8 distinct items is filed as 8 issues: the number comes from the content", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 5);
   linearEnv();
   const apis = fakeApis("ok", { drafts: distinctDrafts(8) });
@@ -634,7 +634,7 @@ test("a list of 8 distinct items is filed as 8 issues: the number comes from the
 
 test("many tiny related items come back combined in one issue, with all their lines", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 5);
   linearEnv();
   // Claude put five small tweaks to the board together, and the other two apart.
@@ -649,7 +649,7 @@ test("many tiny related items come back combined in one issue, with all their li
 
 test("Claude is told to size the list by content and combine small similar items, with no number", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 5);
   linearEnv();
   const apis = fakeApis("ok", { drafts: [boardDraft, darkDraft] });
@@ -664,7 +664,7 @@ test("Claude is told to size the list by content and combine small similar items
 
 test("past the safety ceiling, the rest is folded into the last issue", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 5);
   linearEnv();
   const apis = fakeApis("ok", { drafts: distinctDrafts(ISSUE_SAFETY_CEILING + 2) });
@@ -682,7 +682,7 @@ test("past the safety ceiling, the rest is folded into the last issue", async ()
 
 test("a retry partway through a long list makes only the missing issues", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 5);
   linearEnv();
   const apis = fakeApis("ok", { drafts: distinctDrafts(10), failCreateAfter: 7 });
@@ -717,7 +717,7 @@ test("capWriteUps leaves a short list alone and folds a long one", () => {
 
 test("a failure partway through is retried without making the first issues again", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 5);
   linearEnv();
   // Linear fails the second issue.
@@ -744,7 +744,7 @@ test("a failure partway through is retried without making the first issues again
 
 test("a link between the issues that Linear refuses doesn't stop the filing", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 5);
   linearEnv();
   const apis = fakeApis("ok", { drafts: [boardDraft, darkDraft], relationFails: true });
@@ -756,7 +756,7 @@ test("a link between the issues that Linear refuses doesn't stop the filing", as
 
 test("filed feedback with several issues is pruned after 90 days like any other", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 5);
   linearEnv();
   fakeApis("ok", { drafts: [boardDraft, darkDraft] });
@@ -781,7 +781,7 @@ test("a part of a list names the lines it covers, only when it's one of several"
 
 test("write-ups use Haiku at low effort until staff pick another", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 5);
   linearEnv();
   const first = await sendFeedback(t);
@@ -804,7 +804,7 @@ test("write-ups use Haiku at low effort until staff pick another", async () => {
 
 test("a write-up's tokens and cost are recorded", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 5);
   linearEnv();
   const f = await sendFeedback(t);
@@ -827,7 +827,7 @@ test("a write-up's tokens and cost are recorded", async () => {
 
 test("the area becomes a Linear label, made once and then cached", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 5);
   linearEnv();
   const apis = fakeApis("ok", { labels: [{ id: "bug-label", name: "Bug" }] });
@@ -847,7 +847,7 @@ test("the area becomes a Linear label, made once and then cached", async () => {
 
 test("an area label the team already has is used, not made again", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 5);
   linearEnv();
   const apis = fakeApis("ok", { labels: [{ id: "area-label", name: "trackers and Leaderboards" }] });
@@ -859,7 +859,7 @@ test("an area label the team already has is used, not made again", async () => {
 
 test("Other gets the team's Other label, like any area", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 5);
   linearEnv();
   // The FB team's "Other" label.
@@ -875,7 +875,7 @@ test("Other gets the team's Other label, like any area", async () => {
 
 test("a cached area label Linear no longer has is dropped, and the issue still goes in", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 5);
   linearEnv();
   await t.run((ctx) =>
@@ -923,7 +923,7 @@ test("the comment says it's another report, then keeps their words", () => {
 
 test("feedback that matches an open issue is added to it as a comment", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 5);
   linearEnv();
   const apis = fakeApis("ok", { openIssues: [otherIssue, sameIssue], match: "FB-7" });
@@ -957,7 +957,7 @@ test("feedback that matches an open issue is added to it as a comment", async ()
 
 test("the bot can tell it was added to an existing issue", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 5);
   linearEnv();
   fakeApis("ok", { openIssues: [sameIssue], match: "FB-7" });
@@ -977,7 +977,7 @@ test("the bot can tell it was added to an existing issue", async () => {
 
 test("without LINEAR_PROJECT_ID, there's no search and no check", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 5);
   linearEnv();
   vi.stubEnv("LINEAR_PROJECT_ID", "");
@@ -1018,7 +1018,7 @@ test("the dashboard hears when it wasn't a match", async () => {
 
 test("when Claude finds no match, it's a new issue", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 5);
   linearEnv();
   const apis = fakeApis("ok", { openIssues: [otherIssue], match: "none" });
@@ -1035,7 +1035,7 @@ test("when Claude finds no match, it's a new issue", async () => {
 
 test("with no open issues to compare, Claude isn't asked", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 5);
   linearEnv();
   const apis = fakeApis("ok");
@@ -1048,7 +1048,7 @@ test("with no open issues to compare, Claude isn't asked", async () => {
 
 test("with the server's switch off, there's no search and no check", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await setSwitch(t, false);
   linearEnv();
   const apis = fakeApis("ok", { openIssues: [sameIssue], match: "FB-7" });
@@ -1061,7 +1061,7 @@ test("with the server's switch off, there's no search and no check", async () =>
 
 test("over the daily cap, there's no search and no check", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 1);
   await t.mutation(internal.feedback.claimWriteUp, { id: (await sendFeedback(t, { userId: "7" }))._id });
   linearEnv();
@@ -1080,7 +1080,7 @@ for (const [what, options] of [
 ] as const) {
   test(`if ${what}, it's filed as a new issue`, async () => {
     const t = newBackend();
-    await addGuild(t);
+    await addGuildWithAi(t);
     await turnOn(t, 5);
     linearEnv();
     const apis = fakeApis("ok", { openIssues: [sameIssue], ...options });
@@ -1097,7 +1097,7 @@ for (const [what, options] of [
 
 test("a retry uses the saved answer instead of asking again", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   await turnOn(t, 5);
   linearEnv();
   const f = await sendFeedback(t);
@@ -1138,7 +1138,7 @@ test("each kind maps to its own team label, plus the extra label", () => {
 
 test("an improvement from Discord is filed with the Improvement label", async () => {
   const t = newBackend();
-  await addGuild(t);
+  await addGuildWithAi(t);
   const f = await sendFeedback(t, { kind: "improvement" });
   expect(f.kind).toBe("improvement");
   linearEnv();

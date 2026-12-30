@@ -103,7 +103,7 @@ export default function SummariesPage() {
             {data.schedules.length > 0 && " Until then, the ones below won't post."}
           </AlertDescription>
           <AlertAction>
-            <Button size="sm" variant="outline" render={<Link href={`/g/${guildId}/settings`} />}>
+            <Button size="sm" variant="outline" render={<Link href={`/g/${guildId}/settings#ai`} />}>
               Open Settings
             </Button>
           </AlertAction>

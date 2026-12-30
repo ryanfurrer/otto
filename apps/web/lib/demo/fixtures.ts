@@ -1,5 +1,6 @@
 import { api } from "@repo/backend/convex/_generated/api"
 import type { Id } from "@repo/backend/convex/_generated/dataModel"
+import { AI_PART_KEYS, aiChoices, aiSettings, aiUndecided } from "@repo/backend/convex/lib/aiFeatures"
 import { bucketForDate, bucketLabel, localDate, type Period } from "@repo/backend/convex/lib/periods"
 
 import { action, DemoError, mutation, paginate, query } from "./registry"
@@ -188,11 +189,14 @@ action(api.serverList.completeInstall, () => null)
 
 query(api.guilds.getSettings, ({ guildId }, world) => {
   const g = guild(world, guildId)
-  return { ...g.settings, viewer: { discordId: world.viewer.discordId, isAdmin: g.isAdmin } }
+  return { ...g.settings, ...aiSettings(g.ai), viewer: { discordId: world.viewer.discordId, isAdmin: g.isAdmin } }
 })
 
 mutation(api.guilds.updateSettings, ({ guildId, publicLeaderboard, ...changes }, world) => {
   const g = guild(world, guildId)
+  for (const key of ["aiFeatures", ...AI_PART_KEYS] as const) {
+    if (changes[key] !== undefined) g.ai = { ...aiChoices(g.ai), [key]: changes[key] }
+  }
   patch(g.settings, changes)
   if (publicLeaderboard !== undefined) g.settings.leaderboardVisibility = publicLeaderboard ? "public" : "managers"
   return { changed: true }
@@ -221,6 +225,7 @@ query(api.guilds.overview, ({ guildId }, world) => {
   return {
     weekLabel: label,
     trackerCount: g.trackers.length,
+    askAboutAi: aiUndecided(g.ai),
     boards: g.trackers
       .filter((t) => t.enabled)
       .slice(0, 3)
@@ -572,7 +577,10 @@ mutation(api.streams.moveAll, ({ guildId, channelId }, world) => {
 
 // ------------------------------------------------------------------ summaries
 
-query(api.autoSummaries.list, ({ guildId }, world) => guild(world, guildId).summaries)
+query(api.autoSummaries.list, ({ guildId }, world) => {
+  const g = guild(world, guildId)
+  return { ...g.summaries, summariesOn: aiSettings(g.ai).summaries }
+})
 
 action(
   api.autoSummaries.save,
@@ -622,7 +630,11 @@ mutation(api.autoSummaries.remove, ({ guildId, scheduleId }, world) => {
 
 // ------------------------------------------------------------------ saved replies
 
-query(api.replies.list, ({ guildId }, world) => guild(world, guildId).replies)
+query(api.replies.list, ({ guildId }, world) => {
+  const g = guild(world, guildId)
+  const { aiAnswers, aiAnswersUseReplies } = aiSettings(g.ai)
+  return { ...g.replies, aiAnswers, aiAnswersUseReplies }
+})
 
 mutation(
   api.replies.save,
