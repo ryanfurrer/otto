@@ -14,6 +14,7 @@ import { createWorld, type DemoWorld } from "./world"
  * setters and connection state), and answers from the fixtures in `fixtures.ts`.
  *
  * - Queries answer on the next tick, like a fast network, then again after any mutation.
+ *   `window.__ottoDemo.setDelay(1500)` makes new ones take that many milliseconds.
  * - A query with no fixture fails loudly: it throws an error naming the function, which
  *   shows in the page (Next's error overlay) and the console.
  * - A mutation with no fixture succeeds and does nothing. An action with no fixture fails.
@@ -56,6 +57,8 @@ export function readScenario(): DemoScenario {
 
 class DemoBackend {
   world: DemoWorld
+  /** How long queries take to answer. Raise it to see how a page loads on a slow connection. */
+  delay = 0
   private cache = new Map<string, Entry>()
   private pending = new Set<string>()
   private listeners = new Map<string, Set<Listener>>()
@@ -118,7 +121,7 @@ class DemoBackend {
             this.pending.delete(key)
             this.cache.set(key, this.compute(name, args))
             this.notify(key)
-          }, 0)
+          }, this.delay)
         }
         return undefined
       },
@@ -247,6 +250,7 @@ export function createDemoBackend() {
       scenario: backend.world.scenario,
       world: () => backend.world,
       setScenario: (scenario: DemoScenario) => backend.setScenario(scenario),
+      setDelay: (ms: number) => void (backend.delay = ms),
     }
     console.info(`[demo] Demo mode: made-up data, scenario "${backend.world.scenario}". Nothing here is real.`)
   }

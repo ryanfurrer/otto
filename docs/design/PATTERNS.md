@@ -356,6 +356,22 @@ Toasts (`toast.add`):
 | Failed | "Couldn't *verb*", with the error as the description |
 | Copied | "Copied *thing*" ("Copied the Server Hub link", "Copied Lavender"), with the value as the description when it's short |
 
+**Loading new data on the same page.** When a tab, period or arrow asks for new data, keep what's
+there until the new data arrives. Never swap it for a skeleton.
+- `useKeepWhileLoading(data, pick)` (`lib/use-keep-while-loading.ts`) returns the last answer, what
+  it was for (`shownFor`), and whether the next one is on its way (`updating`). Label the content
+  from `shownFor` or from the answer itself, not from the new pick, so old numbers never pass as
+  the new tab's.
+- The picked tab changes at once. After 300ms, `UpdatingSpinner` shows beside the content's label and
+  `UPDATING_TEXT` mutes the old numbers (`components/app/updating.tsx`). A quick answer shows neither.
+- Put `aria-busy={updating}` on the card, and `role="status"` on the label, so a screen reader hears
+  the new one.
+- Nothing above the content moves. Keep space for controls that come and go (`invisible`, not
+  removed), start a new line on phones after a label that changes length, and call
+  `useHoldScroll(data)` (`hooks/use-hold-scroll.ts`) when the new content can be shorter.
+- Skeletons are for the first load only, as tall as the content they stand in for when that's known.
+- A pick kept in the URL uses `window.history.replaceState`, so it doesn't wait for the server.
+
 ## Copying
 
 Anything people will paste somewhere else (a link, a code, a hex, a token, a font name,

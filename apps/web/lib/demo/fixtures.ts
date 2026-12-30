@@ -37,7 +37,7 @@ const TRACKER_BASE = [140, 360, 90, 40, 120]
 /** The signed-in person does better on some trackers than others, so ranks differ. */
 const VIEWER_BOOST = [1, 2.1, 0.6, 2.4, 1.3]
 
-/** How many times each person counted on a tracker in a period, most first. */
+/** How many times each person counted on a tracker in a period, most first. Only a few people count in a day. */
 function standings(g: DemoGuild, t: Tracker, period: Period) {
   const base = TRACKER_BASE[g.trackers.indexOf(t)] ?? 50
   return g.people
@@ -46,6 +46,7 @@ function standings(g: DemoGuild, t: Tracker, period: Period) {
       return { person, count: Math.max(1, Math.round(base * person.weight * boost * PERIOD_SCALE[period])) }
     })
     .sort((a, b) => b.count - a.count)
+    .slice(0, period === "day" ? 3 : undefined)
 }
 
 const publicTracker = (t: Tracker) => ({
