@@ -34,7 +34,8 @@ real routes, like `/g/1000000000000000001/trackers`.
 
 Mutations work on a copy in memory: a switch flips, a reply is removed, notifications are marked
 read. Reloading puts everything back. In the browser console, `__ottoDemo.setScenario("empty")`
-changes the scenario without reloading.
+changes the scenario without reloading, and `__ottoDemo.setDelay(1500)` makes new queries take that
+long, to see how a page behaves on a slow connection.
 
 It's turned on by `NEXT_PUBLIC_DEMO_MODE=1`. It's off by default, and it can't be on where real
 people sign in: `next.config.ts` refuses to build or start with it on in Vercel production, whatever

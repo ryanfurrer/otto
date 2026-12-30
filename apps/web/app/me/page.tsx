@@ -6,6 +6,7 @@ import { useAction, useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import type { FunctionReturnType } from "convex/server"
 import { Icon } from "@/components/ui/icon"
+import { UPDATING_TEXT, UpdatingSpinner } from "@/components/app/updating"
 import { TEXT_LINK } from "@/components/app/links"
 import { ArrowRight01Icon, ServerStack01Icon, ViewOffSlashIcon } from "@hugeicons/core-free-icons"
 
@@ -22,6 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { errorMessage } from "@/lib/errors"
 import type { Period } from "@/lib/periods"
+import { useKeepWhileLoading } from "@/lib/use-keep-while-loading"
 import { cn } from "@/lib/utils"
 
 /** Short labels, so all five fit on a phone. */
@@ -37,7 +39,7 @@ type Server = NonNullable<FunctionReturnType<typeof api.member.home>>["servers"]
 /** The member home: your servers, and your rank on every leaderboard in one place. */
 export default function MemberHome() {
   const [period, setPeriod] = React.useState<Period>("week")
-  const home = useQuery(api.member.home, { period })
+  const { data: home, updating } = useKeepWhileLoading(useQuery(api.member.home, { period }), period)
 
   // Ask Discord which servers you're in now, once; the list above updates when it lands.
   const refresh = useAction(api.access.myGuilds)
@@ -53,15 +55,18 @@ export default function MemberHome() {
     <>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <p className="max-w-prose text-sm text-muted-foreground">Where you rank on each server&apos;s leaderboards.</p>
-        <Tabs value={period} onValueChange={(value) => setPeriod(value as Period)}>
-          <TabsList aria-label="Period">
-            {PERIODS.map((p) => (
-              <TabsTrigger key={p.value} value={p.value}>
-                {p.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+        <div className="flex flex-row-reverse items-center gap-2 sm:flex-row">
+          <UpdatingSpinner updating={updating} />
+          <Tabs value={period} onValueChange={(value) => setPeriod(value as Period)}>
+            <TabsList aria-label="Period">
+              {PERIODS.map((p) => (
+                <TabsTrigger key={p.value} value={p.value}>
+                  {p.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        </div>
       </div>
 
       {home?.hidden && (
@@ -108,16 +113,16 @@ export default function MemberHome() {
           </Empty>
         )
       ) : (
-        home.servers.map((server) => <ServerCard key={server.guildId} server={server} />)
+        home.servers.map((server) => <ServerCard key={server.guildId} server={server} updating={updating} />)
       )}
     </>
   )
 }
 
-function ServerCard({ server }: { server: Server }) {
+function ServerCard({ server, updating }: { server: Server; updating: boolean }) {
   const ranked = server.boards.filter((b) => b.rank !== null)
   return (
-    <Card>
+    <Card aria-busy={updating}>
       <CardHeader className={CARD_ACTION_BELOW_ON_PHONES.header}>
         <CardTitle className="flex min-w-0 items-center gap-2">
           <GuildAvatar name={server.name} iconUrl={server.iconUrl} className="size-7" />
@@ -126,11 +131,17 @@ function ServerCard({ server }: { server: Server }) {
           {server.canManage && <Badge variant="secondary">Manager</Badge>}
         </CardTitle>
         <CardDescription>
-          {!server.hubOpen
-            ? "Only server admins can see this server's leaderboards."
-            : server.boards.length === 0
-              ? "No leaderboards yet."
-              : `${server.label}: ranked on ${ranked.length} of ${server.boards.length} ${server.boards.length === 1 ? "leaderboard" : "leaderboards"}`}
+          {!server.hubOpen ? (
+            "Only server admins can see this server's leaderboards."
+          ) : server.boards.length === 0 ? (
+            "No leaderboards yet."
+          ) : (
+            <>
+              {server.label}: <br className="sm:hidden" />
+              ranked on {ranked.length} of {server.boards.length}{" "}
+              {server.boards.length === 1 ? "leaderboard" : "leaderboards"}
+            </>
+          )}
         </CardDescription>
         <CardAction className={cn("flex items-center gap-1", CARD_ACTION_BELOW_ON_PHONES.action)}>
           {server.hubOpen && (
@@ -143,7 +154,7 @@ function ServerCard({ server }: { server: Server }) {
       </CardHeader>
       {server.hubOpen ? (
         server.boards.length > 0 && (
-          <CardContent>
+          <CardContent data-updating={updating || undefined} className={UPDATING_TEXT}>
             <ul className="flex flex-col divide-y">
               {server.boards.map((board) => (
                 <li key={board.tracker.key} className="flex items-center gap-3 py-2 text-sm first:pt-0 last:pb-0">
