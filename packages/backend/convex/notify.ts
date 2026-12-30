@@ -8,7 +8,8 @@
  */
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalAction, internalMutation, internalQuery, type ActionCtx } from "./_generated/server";
+import { internalMutation, internalQuery, type ActionCtx } from "./_generated/server";
+import { internalAction, reportError } from "./lib/reportError";
 import { optionalEnv } from "./lib/env";
 import { DiscordApiError, discordRequest, postMessage, type DiscordMessage } from "./lib/discord";
 
@@ -88,7 +89,7 @@ export async function dmOwner(
     const sent = await sendDm(ctx, owner, { content: lines.join("\n"), allowed_mentions: { parse: [] } });
     if (!sent) console.warn(`Couldn't DM the owner about ${message.about}: their DMs are closed to Otto`);
   } catch (error) {
-    console.error(`Couldn't DM the owner about ${message.about}`, error);
+    await reportError("Couldn't DM the owner", error, { about: message.about });
   }
 }
 
@@ -111,7 +112,7 @@ export const tell = internalAction({
     try {
       if (await sendDm(ctx, args.userId, message)) return "dm";
     } catch (error) {
-      console.error(`DM to ${args.userId} failed`, error);
+      await reportError("DM failed", error, { userId: args.userId });
     }
     try {
       const posted = await postMessage(args.channelId, {

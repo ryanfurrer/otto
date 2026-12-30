@@ -144,7 +144,7 @@ test("a channel that fails both ways is reported and doesn't stop the others", a
   expect(alerts).toHaveLength(1);
   expect(alerts[0]).toContain("stream2");
   expect(console.error).toHaveBeenCalledTimes(1);
-  expect(String(vi.mocked(console.error).mock.calls[0][0])).toContain(channel(1));
+  expect(JSON.stringify(vi.mocked(console.error).mock.calls[0])).toContain(channel(1));
 });
 
 test("lookups stay within the limit, and every channel gets a turn", async () => {

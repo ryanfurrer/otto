@@ -1,11 +1,13 @@
-import { PostHog } from "posthog-node";
+import { cleanExceptionProperties, repeatGuard } from "@repo/backend/convex/lib/errorReport";
+import { type EventMessage, PostHog } from "posthog-node";
 import { env } from "./env";
 
 /**
  * Bot analytics (docs/analytics.md): one `command_used` event each time a slash
  * command, mention command or context menu command runs. Totals only: the
  * command's name and kind, and nothing about the server, the channel, who ran
- * it or what they typed. Off unless POSTHOG_PROJECT_TOKEN is set.
+ * it or what they typed. Error reports (report.ts) go through the same client.
+ * Off unless POSTHOG_PROJECT_TOKEN is set.
  */
 
 export type CommandKind = "slash" | "mention" | "context_menu";
@@ -30,6 +32,15 @@ export function commandUsed(feature: string): CommandUsed | null {
   return { command, kind };
 }
 
+/** PostHog's last step before queueing an event: clean error reports, and drop ones just sent. */
+export function errorFilter(allow = repeatGuard()) {
+  return (event: EventMessage | null) => {
+    if (event?.event !== "$exception") return event;
+    const properties = cleanExceptionProperties(event.properties ?? {}, "bot");
+    return allow(properties.$exception_fingerprint) ? { ...event, properties } : null;
+  };
+}
+
 let client: PostHog | null | undefined;
 
 /** The shared client, made on first use. Null while analytics is off. */
@@ -38,7 +49,13 @@ function posthog() {
   const token = env.posthogProjectToken;
   if (!token) return (client = null);
   // capture() only queues: events go out in batches of 20, or every 10 seconds.
-  client = new PostHog(token, { host: env.posthogHost, flushAt: 20, flushInterval: 10_000, disableGeoip: true });
+  client = new PostHog(token, {
+    host: env.posthogHost,
+    flushAt: 20,
+    flushInterval: 10_000,
+    disableGeoip: true,
+    before_send: errorFilter(),
+  });
   client.on("error", (error) => console.warn("PostHog error", error));
   return client;
 }
@@ -57,6 +74,15 @@ export function trackCommand(feature: string) {
     });
   } catch (error) {
     console.warn("Couldn't queue command_used", error);
+  }
+}
+
+/** Queue one error report. Never throws. Use reportError (report.ts), which also logs. */
+export function captureError(context: string, error: unknown) {
+  try {
+    posthog()?.captureException(error, { properties: { context } });
+  } catch (failure) {
+    console.warn("Couldn't queue an error report", failure);
   }
 }
 

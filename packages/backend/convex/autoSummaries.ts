@@ -10,7 +10,8 @@
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { type ActionCtx, internalAction, internalMutation, internalQuery } from "./_generated/server";
+import { type ActionCtx, internalMutation, internalQuery } from "./_generated/server";
+import { internalAction, reportError } from "./lib/reportError";
 import { audit } from "./lib/audit";
 import { claudeConfigured } from "./lib/claude";
 import { DiscordApiError, discordRequest, postMessage } from "./lib/discord";
@@ -406,7 +407,7 @@ export const run = internalAction({
               },
       });
     } catch (error) {
-      console.error(`Scheduled summary ${scheduleId} failed`, error);
+      await reportError("Scheduled summary failed", error, { scheduleId });
       await ctx.runMutation(internal.autoSummaries.finish, {
         scheduleId,
         run: { status: "failed", at: Date.now(), error: errorText(error) },

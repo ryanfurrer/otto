@@ -13,7 +13,8 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { type ActionCtx, internalAction, internalMutation, internalQuery } from "./_generated/server";
+import { type ActionCtx, internalMutation, internalQuery } from "./_generated/server";
+import { internalAction, reportError } from "./lib/reportError";
 import { deliverAlert, sourceUrl } from "./lib/streams";
 import {
   feedEntries,
@@ -110,13 +111,17 @@ async function recentVideoIds(channelIds: string[]): Promise<string[]> {
 
   const lookups = lookupsThisPoll([...feedErrors.keys()], Date.now());
   let recovered = 0;
+  const missed: { channelId: string; feedError: unknown; error: unknown }[] = [];
   for (const { channelId, result } of await settleInBatches(lookups, getUploadIds)) {
     if (result.status === "fulfilled") {
       recovered++;
       videoIds.push(...result.value);
     } else {
-      console.error(`Couldn't check YouTube channel ${channelId}, so alerts may be missed.`, feedErrors.get(channelId), result.reason);
+      missed.push({ channelId, feedError: feedErrors.get(channelId), error: result.reason });
     }
+  }
+  if (missed.length > 0) {
+    await reportError("Couldn't check YouTube channels, so alerts may be missed", missed[0].error, { missed });
   }
   console.warn(
     `YouTube's feed failed for ${feedErrors.size} of ${channelIds.length} channels. ` +
@@ -259,13 +264,13 @@ export const setUpSource = internalAction({
       await websubRequest(channelId, "subscribe");
     } catch (error) {
       // The daily renewal tries again.
-      console.error(error);
+      await reportError("Subscribing to YouTube pushes failed", error, { channelId });
     }
     try {
       await checkVideos(ctx, await recentVideoIds([channelId]), false);
     } catch (error) {
       // The feed check picks these up later (old streams won't be announced).
-      console.error(error);
+      await reportError("Reading a new YouTube channel's videos failed", error, { channelId });
     }
   },
 });
@@ -277,7 +282,7 @@ export const unsubscribe = internalAction({
     try {
       await websubRequest(channelId, "unsubscribe");
     } catch (error) {
-      console.error(error);
+      await reportError("Unsubscribing from YouTube pushes failed", error, { channelId });
     }
   },
 });
@@ -377,7 +382,7 @@ export const renewLeases = internalAction({
       try {
         await websubRequest(source.externalId, "subscribe");
       } catch (error) {
-        console.error(error);
+        await reportError("Renewing YouTube pushes failed", error, { channelId: source.externalId });
       }
     }
   },

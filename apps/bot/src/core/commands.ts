@@ -1,6 +1,7 @@
 import { DiscordAPIError, type Client } from "discord.js";
 import { inviteLink } from "@repo/backend/convex/lib/permissions";
 import { env } from "./env";
+import { reportError } from "./report";
 import type { Feature, MessageMenuCommand, SlashCommand } from "./types";
 
 const PUSH_DELAY_MS = 1500;
@@ -130,7 +131,7 @@ export class CommandRegistry {
             `applications.commands scope. Re-invite it with:\n  ${inviteLink({ clientId: client.user.id })}`,
         );
       } else {
-        console.error(`[${guild.name}] Registering commands failed`, error);
+        reportError("Registering a server's commands failed", error, { guild: guild.name });
       }
     }
   }

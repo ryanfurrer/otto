@@ -3,6 +3,7 @@ import { api } from "@repo/backend/convex/_generated/api"
 import type { FunctionReturnType } from "convex/server"
 
 import { DEMO_MODE } from "@/lib/demo/enabled"
+import { reportServerError } from "@/lib/report-server-error"
 
 export type LeaderboardPreview = NonNullable<FunctionReturnType<typeof api.leaderboards.preview>>
 
@@ -22,7 +23,7 @@ export async function getLeaderboardPreview(
   try {
     return await fetchQuery(api.leaderboards.preview, { guildId, tracker, period })
   } catch (error) {
-    console.error("Couldn't load the leaderboard preview", error)
+    await reportServerError("Couldn't load the leaderboard preview", error)
     return null
   }
 }

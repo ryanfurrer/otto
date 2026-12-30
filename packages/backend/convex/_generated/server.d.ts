@@ -40,6 +40,8 @@ type Env = {
   readonly LINEAR_PROJECT_ID: string | undefined;
   readonly LINEAR_TEAM_ID: string | undefined;
   readonly OTTO_OWNER_DISCORD_ID: string | undefined;
+  readonly POSTHOG_HOST: string | undefined;
+  readonly POSTHOG_PROJECT_TOKEN: string | undefined;
   readonly SITE_URL: string | undefined;
   readonly TWITCH_CLIENT_ID: string | undefined;
   readonly TWITCH_CLIENT_SECRET: string | undefined;

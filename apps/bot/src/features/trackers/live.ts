@@ -5,6 +5,7 @@
  */
 import type { FunctionReturnType } from "convex/server";
 import { api, convexLive, secret } from "../../core/convex";
+import { reportError } from "../../core/report";
 
 export type LiveGuild = FunctionReturnType<typeof api.trackers.liveForBot>[number];
 export type LiveTracker = LiveGuild["trackers"][number];
@@ -24,7 +25,7 @@ function start() {
       for (const g of guilds) byGuild.set(g.guildId, g.trackers);
       for (const listener of listeners) listener(guilds);
     },
-    (error) => console.error("Tracker subscription failed", error),
+    (error) => reportError("Tracker subscription failed", error),
   );
 }
 

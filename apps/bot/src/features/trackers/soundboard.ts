@@ -26,6 +26,7 @@ import {
   type VoiceChannel,
 } from "discord.js";
 import { api, convex, secret } from "../../core/convex";
+import { reportError } from "../../core/report";
 import { on } from "../../core/types";
 import { soundboardTrackers, watchTrackers, type LiveTracker } from "./live";
 
@@ -143,7 +144,7 @@ function sync(guild: Guild) {
     });
     // An unhandled "error" would crash the bot. Otto sends no audio, so a broken connection only means fewer counts.
     if (connection.listenerCount("error") === 0) {
-      connection.on("error", (error) => console.error(`Voice connection failed in ${guild.name}`, error));
+      connection.on("error", (error) => reportError("Voice connection failed", error, { guild: guild.name }));
     }
     console.log(`Listening for soundboard sounds in #${best.name} (${guild.name})`);
     return;
@@ -161,7 +162,7 @@ function syncAll(client: Client<true>) {
     try {
       sync(guild);
     } catch (error) {
-      console.error(`Couldn't update voice in ${guild.name}`, error);
+      reportError("Couldn't update voice", error, { guild: guild.name });
     }
   }
 }

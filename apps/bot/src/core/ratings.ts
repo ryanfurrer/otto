@@ -176,8 +176,7 @@ export async function handleRatingButton(interaction: ButtonInteraction<"cached"
     if (press.kind === "vote") await vote(interaction, press.vote);
     else await undo(interaction, press.messageId, press.to);
   } catch (error) {
-    console.error("A rating button press failed", error);
-    const content = errorMessage(error);
+    const content = errorMessage(error, "A rating button press failed");
     if (interaction.deferred || interaction.replied) {
       await interaction.followUp({ content, flags: MessageFlags.Ephemeral }).catch(() => {});
     } else {

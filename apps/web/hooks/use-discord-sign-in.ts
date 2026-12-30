@@ -4,7 +4,7 @@ import * as React from "react"
 import { useSignInWithDiscord } from "@convex-dev/auth/methods/discord/react"
 import { api } from "@repo/backend/convex/_generated/api"
 
-import { track } from "@/lib/analytics"
+import { reportError, track } from "@/lib/analytics"
 
 export const SIGN_IN_FAILED = { title: "Couldn't sign in", description: "Discord sign-in didn't start. Try again." }
 
@@ -18,7 +18,7 @@ export function useDiscordSignIn(from: "card" | "menu" | "hub") {
     track("sign_in_started", { from })
     const result = await signIn(redirectTo ? { redirectTo } : undefined)
     if (result.status === "redirect") return true
-    console.error("Discord sign-in failed to start", result)
+    reportError("Discord sign-in failed to start", new Error(`Sign-in returned ${result.status}`))
     setPending(false)
     return false
   }

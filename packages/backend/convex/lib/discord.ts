@@ -27,6 +27,11 @@ export class DiscordApiError extends Error {
   }
 }
 
+/** Otto can't see or post there, or their DMs are closed: something the server fixes, not a bug. */
+export function isAccessError(error: unknown) {
+  return error instanceof DiscordApiError && (error.status === 403 || error.status === 404);
+}
+
 export async function discordRequest<T>(
   path: string,
   init: {

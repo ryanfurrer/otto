@@ -14,6 +14,7 @@ import {
 import type { FunctionReturnType } from "convex/server";
 import { api, botAuth, convex, convexLive, errorMessage, secret } from "../../core/convex";
 import { UserError } from "../../core/errors";
+import { reportError } from "../../core/report";
 import type { SlashCommand } from "../../core/types";
 import {
   ANNOUNCE_PLACEHOLDERS,
@@ -708,7 +709,7 @@ function followBackfill(
       interaction.editReply({ content }).catch(() => {});
       if (finished) stop();
     },
-    (error) => console.error("Backfill progress failed", errorMessage(error)),
+    (error) => reportError("Backfill progress failed", error),
   );
   // In case it finished before onUpdate returned.
   if (done) unsubscribe();

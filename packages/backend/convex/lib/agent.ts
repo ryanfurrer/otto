@@ -12,6 +12,7 @@ import { z } from "zod";
 import { apiError, recordUsage, SUMMARY_MODEL, type AiCaller } from "./claude";
 import { fail } from "./functions";
 import { requireEnv } from "./env";
+import { reportError } from "./reportError";
 
 /** Most follow-up questions before Otto has to show a draft. */
 export const MAX_QUESTIONS = 4;
@@ -133,7 +134,7 @@ export async function agentStep(context: AgentContext, caller: AiCaller): Promis
       output_config: { effort: "low", format: zodOutputFormat(StepSchema) },
     });
   } catch (error) {
-    apiError(error, "Ask Otto");
+    throw await apiError(error, "Ask Otto");
   }
   await recordUsage(caller, SUMMARY_MODEL, response.usage);
   if (response.stop_reason === "refusal") {
@@ -141,7 +142,7 @@ export async function agentStep(context: AgentContext, caller: AiCaller): Promis
     return { action: "cannot", message: "I can't help with that one.", choices: [], tracker: null, alert: null, summary: null };
   }
   if (response.stop_reason === "max_tokens" || !response.parsed_output) {
-    console.error("Ask Otto incomplete", response.stop_reason);
+    await reportError("Ask Otto incomplete", new Error(`Claude stopped: ${response.stop_reason}`));
     fail("UNAVAILABLE", "Otto's answer came back incomplete. Try again.");
   }
   const step = response.parsed_output;

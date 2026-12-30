@@ -1,6 +1,7 @@
 import { Events, MessageReferenceType, type Client, type Message } from "discord.js";
 import { addressedToOtto, routeMention } from "./addressed";
 import { recordUse } from "./convex";
+import { reportError } from "./report";
 import type { Feature } from "./types";
 
 /**
@@ -66,7 +67,7 @@ export function registerMentions(client: Client, features: Feature[]) {
       recordUse(how === "reply" ? "mention:reply" : "mention:other");
       await fallback(message, text, how);
     } catch (error) {
-      console.error(`Mention handler failed for "${text.slice(0, 80)}"`, error);
+      reportError("Mention handler failed", error, { text: text.slice(0, 80) });
     }
   });
 }
@@ -77,7 +78,7 @@ async function claimed(message: Message<true>, claims: NonNullable<Feature["clai
     try {
       if (await claim(message)) return true;
     } catch (error) {
-      console.error("Claiming a message failed", error);
+      reportError("Claiming a message failed", error);
     }
   }
   return false;

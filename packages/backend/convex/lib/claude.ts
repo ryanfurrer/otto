@@ -15,6 +15,7 @@ import { MAX_THEMES, MIN_THEME_ANSWERS } from "./keptAnswers";
 import { DESCRIPTION_MAX } from "./trackerLists";
 import { CDN } from "./discord";
 import { FEEDBACK_AREAS, ISSUE_SAFETY_CEILING, capWriteUps, type FeedbackKind, type FeedbackWriteUp } from "./feedbackIssue";
+import { reportError } from "./reportError";
 
 /** One place to change the model. */
 export const SUMMARY_MODEL = "claude-haiku-5-5";
@@ -112,17 +113,17 @@ export function summaryMessage(transcript: string, context: { server: string; ch
   return fill(SUMMARY_PROMPT.user, { ...context, transcript });
 }
 
-/** Turn Claude API errors into messages for whoever asked. `feature` names what's broken. */
-export function apiError(error: unknown, feature: string): never {
+/** Turn Claude API errors into messages for whoever asked: `throw await apiError(…)`. `feature` names what's broken. */
+export async function apiError(error: unknown, feature: string): Promise<never> {
   if (error instanceof Anthropic.RateLimitError) {
     fail("BUSY", "The AI is busy right now. Try again in a minute.");
   }
   if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
-    console.error("Claude API key rejected", error.status);
+    await reportError("Claude API key rejected", error);
     fail("NOT_CONFIGURED", `${feature} aren't set up correctly on this bot. Let the bot's owner know.`);
   }
   if (error instanceof Anthropic.APIError) {
-    console.error("Claude API error", error.status, error.message);
+    await reportError("Claude API error", error);
     fail("UNAVAILABLE", "The AI service didn't respond. Try again in a minute.");
   }
   throw error;
@@ -145,7 +146,7 @@ export async function summarizeTranscript(
       output_config: { effort: SUMMARY_PROMPT.effort, format: zodOutputFormat(SummarySchema) },
     });
   } catch (error) {
-    apiError(error, "AI summaries");
+    throw await apiError(error, "AI summaries");
   }
   await recordUsage(caller, SUMMARY_MODEL, response.usage);
 
@@ -154,7 +155,7 @@ export async function summarizeTranscript(
     fail("REFUSED", "The AI declined to summarize these messages.");
   }
   if (response.stop_reason === "max_tokens" || !response.parsed_output) {
-    console.error("Summary incomplete", response.stop_reason);
+    await reportError("Summary incomplete", new Error(`Claude stopped: ${response.stop_reason}`));
     fail("UNAVAILABLE", "The summary came back incomplete. Try a shorter stretch of messages.");
   }
   return response.parsed_output;
@@ -263,7 +264,7 @@ export async function writeTrackerDescription(tracker: {
       output_config: { effort: "low", format: zodOutputFormat(DescriptionSchema) },
     });
   } catch (error) {
-    apiError(error, "AI helpers");
+    throw await apiError(error, "AI helpers");
   }
   await recordUsage(caller, SUMMARY_MODEL, response.usage);
   if (response.stop_reason === "refusal" || !response.parsed_output) {
@@ -336,7 +337,7 @@ export async function buildTrackerPattern(
         output_config: { effort: "low", format: zodOutputFormat(PatternSchema) },
       });
     } catch (error) {
-      apiError(error, "AI helpers");
+      throw await apiError(error, "AI helpers");
     }
     await recordUsage(caller, SUMMARY_MODEL, response.usage);
     if (response.stop_reason === "refusal" || !response.parsed_output) break;
@@ -456,7 +457,7 @@ export async function answerQuestion(context: AnswerContext, caller: AiCaller): 
       output_config: { effort },
     });
   } catch (error) {
-    apiError(error, "AI answers");
+    throw await apiError(error, "AI answers");
   }
   await recordUsage(caller, model, response.usage);
   if (response.stop_reason === "refusal") {
@@ -499,7 +500,7 @@ export async function suggestTriggers(
       output_config: { effort: "low", format: zodOutputFormat(TriggersSchema) },
     });
   } catch (error) {
-    apiError(error, "AI helpers");
+    throw await apiError(error, "AI helpers");
   }
   await recordUsage(caller, SUMMARY_MODEL, response.usage);
   if (response.stop_reason === "refusal" || !response.parsed_output) {
@@ -544,7 +545,7 @@ export async function suggestVariations(
       output_config: { effort: "low", format: zodOutputFormat(VariationsSchema) },
     });
   } catch (error) {
-    apiError(error, "AI helpers");
+    throw await apiError(error, "AI helpers");
   }
   await recordUsage(caller, SUMMARY_MODEL, response.usage);
   if (response.stop_reason === "refusal" || !response.parsed_output) {

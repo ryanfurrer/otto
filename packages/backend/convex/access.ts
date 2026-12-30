@@ -6,12 +6,12 @@
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import {
-  action,
   internalMutation,
   internalQuery,
   query,
   type ActionCtx,
 } from "./_generated/server";
+import { action, reportError } from "./lib/reportError";
 import { internal } from "./_generated/api";
 import {
   DiscordApiError,
@@ -173,7 +173,7 @@ export const myGuilds = action({
         } catch (error) {
           // The bot is no longer in this server (it left while offline): skip it quietly.
           if (error instanceof DiscordApiError && error.status === 404) return null;
-          console.error(`Permission check failed for ${guild.guildId}`, error);
+          await reportError("Permission check failed", error, { guildId: guild.guildId });
           return null;
         }
       }),

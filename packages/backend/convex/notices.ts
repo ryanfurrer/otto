@@ -9,7 +9,8 @@
  */
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalAction, internalQuery } from "./_generated/server";
+import { internalQuery } from "./_generated/server";
+import { internalAction } from "./lib/reportError";
 import { fetchMemberAccess, postMessage } from "./lib/discord";
 import { requireEnv, optionalEnv } from "./lib/env";
 import { getGuild } from "./lib/functions";
