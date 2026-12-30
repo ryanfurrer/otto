@@ -162,7 +162,7 @@ export function NameFields({
 }) {
   const hasIcon = icon !== undefined && onIconChange !== undefined
   return (
-    <div className={cn("grid gap-4", hasIcon && "sm:grid-cols-[1fr_12rem]")}>
+    <div className={cn("grid gap-x-4 gap-y-6", hasIcon && "sm:grid-cols-[1fr_12rem]")}>
       <Field>
         <FieldLabel htmlFor={`${idPrefix}-name`}>Name</FieldLabel>
         <Input

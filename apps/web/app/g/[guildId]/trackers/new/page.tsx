@@ -52,7 +52,7 @@ const KINDS: { value: Kind; label: string; description: string }[] = [
   {
     value: "emojiUse",
     label: "Emoji use",
-    description: "A point for each message you use its emoji in, and for reacting with it.",
+    description: "A point for each message you use its emoji in. Reacting with it can count too.",
   },
   {
     value: "soundboard",
@@ -176,9 +176,7 @@ function NewTrackerForm() {
       <Card variant="plain">
         <CardHeader>
           <CardTitle>What it counts</CardTitle>
-          <CardDescription>
-            You can&apos;t change the kind later. You can change everything else.
-          </CardDescription>
+          <CardDescription>You can&apos;t change the kind later. You can change everything else.</CardDescription>
         </CardHeader>
         <CardContent>
           <FieldGroup>

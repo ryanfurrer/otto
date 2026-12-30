@@ -171,7 +171,7 @@ export function VoiceFields({
           {busiest
             ? "Otto stays in a channel until everyone leaves, then goes to the busiest one. It's always muted and deafened."
             : "Otto joins muted and deafened while people are there."}{" "}
-          Sounds it misses can&apos;t be counted later. It needs View Channel and Connect.
+          Sounds it misses can&apos;t be counted later. Otto needs the View Channel and Connect permissions.
         </FieldDescription>
       </Field>
       {showFilter && (
