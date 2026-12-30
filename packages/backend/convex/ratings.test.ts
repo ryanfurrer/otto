@@ -780,6 +780,14 @@ test("the user messages are built from the templates in the version", () => {
       "<question from=\"Bo 'B'\">\nwhen?\n</question>",
     ].join("\n\n"),
   );
+  const image = { url: "https://media.discordapp.net/attachments/1/2/a.png", width: 10, height: 10 };
+  const replyingTo = (total: number, shown: number) =>
+    /<replying_to>\n(.*)\n/.exec(
+      answerMessage({ ...base, replyingTo: "Ana:", images: Array.from({ length: total }, () => image) }, shown),
+    )?.[1];
+  expect(replyingTo(1, 1)).toBe("Ana: [1 image attached]");
+  expect(replyingTo(1, 0)).toBe("Ana: [1 image attached, 1 couldn't be opened]");
+  expect(replyingTo(3, 1)).toBe("Ana: [3 images attached, only the first 2 were opened, 1 couldn't be opened]");
 });
 
 test("each rating keeps the prompt version it was posted with", async () => {

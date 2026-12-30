@@ -6,12 +6,13 @@
  *    (see `fireMemberReply`). Otherwise the message is handled as below.
  * 1. Saved replies: answers a server wrote, matched by phrase with no AI.
  * 2. AI answers, if the server turned them on: Claude answers with the last
- *    few messages in the channel for context, and the server's saved replies
- *    if its managers agreed. Limited per person and per server.
+ *    few messages in the channel for context, up to two images from the
+ *    message being replied to, and the server's saved replies if its managers
+ *    agreed. Limited per person and per server.
  * 3. Otherwise the bot shows its help, as before.
  *
- * Questions and messages go to Claude for that one answer; only who asked and
- * when is stored, for the limits.
+ * Questions, messages and images go to Claude for that one answer; only who
+ * asked and when is stored, for the limits.
  */
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
@@ -393,6 +394,7 @@ export const pruneUsage = internalMutation({
   },
 });
 
+const vImage = v.object({ url: v.string(), width: v.number(), height: v.number() });
 const vLine = v.object({ name: v.string(), text: v.string(), bot: v.optional(v.boolean()) });
 
 export type Answer =
@@ -416,6 +418,8 @@ export const answer = botAction({
     recent: v.array(vLine),
     /** The message they replied to, if any. */
     replyingTo: v.optional(vLine),
+    /** The images in that message. */
+    images: v.optional(v.array(vImage)),
   },
   handler: async (ctx, args): Promise<Answer> => {
     const server = await ctx.runQuery(internal.replies.forAnswer, { guildId: args.guildId });
@@ -434,7 +438,7 @@ export const answer = botAction({
     const usageId = await ctx.runMutation(internal.replies.reserve, { guildId: args.guildId, userId: args.userId });
     try {
       const line = (l: typeof vLine.type) =>
-        `${l.name}${l.bot ? " (bot)" : ""}: ${l.text.replace(/\s+/g, " ").slice(0, ANSWER_CONTEXT.chars)}`;
+        `${l.name}${l.bot ? " (bot)" : ""}: ${l.text.replace(/\s+/g, " ").slice(0, ANSWER_CONTEXT.chars)}`.trimEnd();
       const text = await answerQuestion({
         server: server.name,
         channel: args.channelName,
@@ -442,6 +446,7 @@ export const answer = botAction({
         question,
         recent: args.recent.slice(-ANSWER_CONTEXT.messages).map(line),
         replyingTo: args.replyingTo && line(args.replyingTo),
+        images: args.images,
         facts: server.useReplies ? factsFrom(server.replies) : [],
         setup: server.setup,
       }, { ctx, feature: "aiAnswer", guildId: args.guildId });

@@ -272,3 +272,38 @@ export function youtubeThumbnail<M extends SavedMedia>(embed: { thumbnail?: M })
   const thumbnail = embed.thumbnail;
   return thumbnail?.proxyUrl ? (thumbnail as M & { proxyUrl: string }) : null;
 }
+
+// ------------------------------------------------------- images for Claude
+
+/** Images an AI answer looks at, from the message someone replied to. */
+export const ANSWER_IMAGES = { max: 2, longEdge: 1568, bytes: 5 * 1024 * 1024 } as const;
+
+/** An image in a Discord message, by Discord's proxy link, which can resize it. */
+export type MessageImage = { url: string; width: number; height: number };
+
+/** The images in a message: uploads first, then image links Discord shows as pictures. */
+export function messageImages(message: {
+  attachments: { contentType: string | null; proxyURL: string; width: number | null; height: number | null }[];
+  embeds: ApiEmbed[];
+}): MessageImage[] {
+  const uploads = message.attachments
+    .filter((file) => file.contentType?.startsWith("image/"))
+    .map((file) => ({ url: file.proxyURL, width: file.width, height: file.height }));
+  const links = message.embeds
+    .filter((embed) => embed.type === "image")
+    .map(({ thumbnail }) => ({ url: thumbnail?.proxy_url, width: thumbnail?.width, height: thumbnail?.height }));
+  return [...uploads, ...links].flatMap(({ url, width, height }) =>
+    url && width && height ? [{ url, width, height }] : [],
+  );
+}
+
+/** The link to a WebP copy no larger than `longEdge` a side. Null unless it's on Discord's image proxy. */
+export function resizedImageUrl({ url, width, height }: MessageImage, longEdge: number = ANSWER_IMAGES.longEdge) {
+  const parsed = parse(url);
+  if (!parsed || parsed.protocol !== "https:" || !PROXY_HOST.test(parsed.hostname)) return null;
+  const scale = Math.min(1, longEdge / Math.max(width, height));
+  parsed.searchParams.set("width", String(Math.max(1, Math.round(width * scale))));
+  parsed.searchParams.set("height", String(Math.max(1, Math.round(height * scale))));
+  parsed.searchParams.set("format", "webp");
+  return parsed.toString();
+}
