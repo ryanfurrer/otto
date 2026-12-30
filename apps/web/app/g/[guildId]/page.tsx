@@ -14,6 +14,7 @@ import {
   TallyFiveIcon,
 } from "@hugeicons/core-free-icons"
 
+import { AiFeaturesPrompt } from "@/components/app/ai-features-prompt"
 import { EmojiGlyph } from "@/components/app/emoji"
 import { GHOST_BLEED } from "@/components/app/ghost-bleed"
 import { MoreLink, TEXT_LINK } from "@/components/app/links"
@@ -55,6 +56,7 @@ export default function OverviewPage() {
     <div className="flex max-w-5xl flex-col gap-10">
       <RestoreDataNotice />
       <PostProblems />
+      {data.askAboutAi && <AiFeaturesPrompt />}
       <Suggestions data={data} base={base} />
 
       <section className="flex flex-col gap-4">

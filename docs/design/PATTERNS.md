@@ -458,6 +458,12 @@ A feature a server turns on or off is a `Card variant="plain"` with a `CardTitle
 `CardDescription` and a `Switch` in `CardAction`. Settings inside it are horizontal
 Fields with switches. If it sends anything to an AI provider, its description says so.
 
+**AI features have one main switch**, at the top of Settings → AI. It's off until a server admin turns
+it on, and says what gets sent. Each part keeps its own switch under it, dimmed while the main one is
+off. Turning it off and on again keeps what the server opted out of. A new part goes in `AI_PARTS`
+(`convex/lib/aiFeatures.ts`), and features read `aiSettings`, never the guild's own fields. Tools an
+admin starts themselves (Ask Otto, "Write with AI") aren't part of it.
+
 ## AI buttons
 
 Ghost, `size="xs"`, `AiMagicIcon`:
