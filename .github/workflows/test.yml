@@ -5,6 +5,13 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
+# Pushes to main run one at a time, so an older commit can't deploy over a newer one.
+concurrency:
+  group: tests-${{ github.event_name == 'push' && 'main' || github.run_id }}
+
 jobs:
   tests:
     runs-on: ubuntu-latest
@@ -54,3 +61,49 @@ jobs:
       # Builds the dashboard in demo mode, serves it on port 3100 and opens every page in headless Chrome.
       # Each page gets a second try, so a hiccup isn't a failure but a missing fixture is.
       - run: pnpm shots --check --production
+
+  # Vercel's Deployment Checks find this job by its name before releasing the website (README, "Deploying").
+  deploy-backend:
+    name: Deploy backend
+    needs: [tests, demo]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: convex-production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - name: Deploy to Convex
+        env:
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: |
+          : "${CONVEX_DEPLOY_KEY:?Add it to the convex-production environment in GitHub}"
+          pnpm --filter @repo/backend exec convex deploy --message "$GITHUB_SHA"
+
+  # Replaces Railway's own auto deploys, which have to stay off or the bot can go live before the backend.
+  deploy-bot:
+    name: Deploy bot
+    needs: deploy-backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: railway-production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: 24
+      - run: npm install --global @railway/cli@5.91.2
+      - name: Deploy to Railway
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: |
+          : "${RAILWAY_TOKEN:?Add it to the railway-production environment in GitHub}"
+          railway up --ci --service otto --message "$GITHUB_SHA"
