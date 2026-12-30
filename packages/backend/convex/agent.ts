@@ -152,7 +152,12 @@ export const reply = managerMutation({
     if (c.status === "thinking") fail("BUSY", "Otto is still thinking. One moment.");
     if (c.status === "saved" || c.status === "closed") fail("INVALID", "This conversation is over. Start a new one.");
     if (c.messages.length >= MAX_TURNS) {
-      fail("LIMIT", "This conversation can't get any longer. Save the draft, or start a new conversation.");
+      fail(
+        "LIMIT",
+        c.draft
+          ? "This conversation has reached its message limit. Save the draft and finish it on the dashboard, or start a new conversation."
+          : "This conversation has reached its message limit. Start a new one to keep going.",
+      );
     }
     const now = Date.now();
     await ctx.db.patch(c._id, {
