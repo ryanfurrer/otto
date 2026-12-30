@@ -1,5 +1,7 @@
 /**
  * Talk to Otto: what "@Otto …" questions get when no built-in command matches.
+ * Any-message replies also answer messages that never mention Otto, and get the
+ * first try at ones that do (see `fireChatReply`).
  *
  * 0. Member replies: saved replies only chosen members set off. The bot tries
  *    them on @Otto messages no command matched, and they win when they fire
@@ -20,26 +22,29 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { aiSettings } from "./lib/aiFeatures";
 import { audit } from "./lib/audit";
-import { answerQuestion, claudeConfigured } from "./lib/claude";
+import { adaptReply, answerQuestion, banter, claudeConfigured } from "./lib/claude";
 import { DiscordApiError, discordRequest, userAvatarUrl } from "./lib/discord";
 import { botAction, botMutation, botQuery, fail, getGuild, managerAction, managerMutation, managerQuery } from "./lib/functions";
 import { isOwner, limit } from "./lib/limits";
 import { noteLimitReached } from "./lib/noticeCenter";
 import { matchText } from "./lib/pattern";
 import {
+  CHAT_REPLY,
   cleanMemberName,
   cleanTriggers,
   isMemberReply,
   matchReply,
   MEMBER_REPLY,
   memberReplyCandidates,
+  normalizeForMatch,
   pickVariant,
   REPLY_LIMITS,
   replyVariants,
   cleanAlternatives,
 } from "./lib/replies";
 import { countUse } from "./lib/usage";
-import { trackerEmojis, trackerKind, trackerPhrases } from "./trackers";
+import { vChannelMode } from "./schema";
+import { checkChannels, trackerEmojis, trackerKind, trackerPhrases } from "./trackers";
 
 const DAY = 24 * 60 * 60 * 1000;
 /** Most recent messages an AI answer reads, and how far back. */
@@ -71,6 +76,11 @@ function publicReply(reply: Doc<"savedReplies">) {
     members: reply.members ?? [],
     chance: reply.chance,
     cooldownMinutes: reply.cooldownMinutes,
+    anyMessage: reply.anyMessage ?? false,
+    repliesBeforeRest: reply.repliesBeforeRest,
+    aiAdapts: reply.aiAdapts ?? false,
+    channelMode: reply.channelMode ?? ("all" as const),
+    channelIds: reply.channelIds ?? [],
   };
 }
 
@@ -150,10 +160,19 @@ export const save = managerMutation({
     enabled: v.optional(v.boolean()),
     /** Only these members set it off. Empty or missing = anyone, by phrase. */
     members: v.optional(v.array(vMember)),
-    /** Member replies: reply 1 in this many times. */
+    /** Member and any-message replies: reply 1 in this many times. */
     chance: v.optional(v.number()),
-    /** Member replies: minutes before it can fire again. */
+    /** Member and any-message replies: minutes before it can fire again. */
     cooldownMinutes: v.optional(v.number()),
+    /** Any message with a phrase sets it off, not only messages to Otto. */
+    anyMessage: v.optional(v.boolean()),
+    /** Any-message replies: how many it sends before it rests. */
+    repliesBeforeRest: v.optional(v.number()),
+    /** Any-message replies: AI writes one that fits the chat, in the tone of these. */
+    aiAdapts: v.optional(v.boolean()),
+    /** Any-message replies: where it listens. */
+    channelMode: v.optional(vChannelMode),
+    channelIds: v.optional(v.array(v.string())),
   },
   handler: async (ctx, { guildId, replyId, ...input }) => {
     const name = input.name.replace(/\s+/g, " ").trim();
@@ -161,10 +180,11 @@ export const save = managerMutation({
     const text = input.reply.trim();
     const members = cleanMembers(input.members ?? []);
     const forMembers = members.length > 0;
+    const anyMessage = input.anyMessage ?? false;
     if (!name) fail("INVALID", "Give the reply a name.");
     if (name.length > REPLY_LIMITS.name) fail("INVALID", `Keep the name to ${REPLY_LIMITS.name} characters or fewer.`);
     // A member reply can answer anything its members say to Otto, so phrases are optional there.
-    if (triggers.length === 0 && !forMembers) fail("INVALID", "Add at least one phrase to listen for.");
+    if (triggers.length === 0 && (!forMembers || anyMessage)) fail("INVALID", "Add at least one phrase to listen for.");
     if (!text) fail("INVALID", "Write the reply.");
     if (text.length > REPLY_LIMITS.reply) {
       fail("INVALID", `Discord messages can be ${REPLY_LIMITS.reply} characters at most. This one is ${text.length}.`);
@@ -173,21 +193,31 @@ export const save = managerMutation({
     if (!more.ok) fail("INVALID", more.message);
     const alternatives = more.value.length > 0 ? more.value : undefined;
 
-    // Everyone's replies don't keep member settings, so switching back leaves nothing hidden behind.
-    const who = forMembers
-      ? {
-          members,
-          forMembers: true,
-          chance: wholeNumber(input.chance, MEMBER_REPLY.defaultChance, 1, MEMBER_REPLY.maxChance, "chance"),
-          cooldownMinutes: wholeNumber(
+    // Settings a reply doesn't use aren't kept, so switching back leaves nothing hidden behind.
+    const defaults = anyMessage ? CHAT_REPLY : MEMBER_REPLY;
+    const paced = forMembers || anyMessage;
+    const channels = anyMessage ? checkChannels(input.channelMode ?? "all", input.channelIds, "A reply") : undefined;
+    const settings = {
+      members: forMembers ? members : undefined,
+      forMembers: forMembers || undefined,
+      chance: paced ? wholeNumber(input.chance, defaults.defaultChance, 1, MEMBER_REPLY.maxChance, "chance") : undefined,
+      cooldownMinutes: paced
+        ? wholeNumber(
             input.cooldownMinutes,
-            MEMBER_REPLY.defaultCooldownMinutes,
-            0,
+            defaults.defaultCooldownMinutes,
+            anyMessage ? CHAT_REPLY.minCooldownMinutes : 0,
             MEMBER_REPLY.maxCooldownMinutes,
             "wait",
-          ),
-        }
-      : { members: undefined, forMembers: undefined, chance: undefined, cooldownMinutes: undefined };
+          )
+        : undefined,
+      anyMessage: anyMessage || undefined,
+      repliesBeforeRest: anyMessage
+        ? wholeNumber(input.repliesBeforeRest, CHAT_REPLY.defaultInARow, 1, CHAT_REPLY.maxInARow, "number of replies")
+        : undefined,
+      aiAdapts: (anyMessage && input.aiAdapts) || undefined,
+      channelMode: channels?.channelMode,
+      channelIds: channels?.channelIds,
+    };
 
     const now = Date.now();
     if (replyId) {
@@ -200,7 +230,7 @@ export const save = managerMutation({
         alternatives,
         enabled: input.enabled ?? existing.enabled,
         updatedAt: now,
-        ...who,
+        ...settings,
       });
       await audit(ctx, guildId, ctx.actor, "reply.update", name);
       return replyId;
@@ -218,7 +248,7 @@ export const save = managerMutation({
       ...(alternatives ? { alternatives } : {}),
       enabled: input.enabled ?? true,
       updatedAt: now,
-      ...(forMembers ? who : {}),
+      ...settings,
     });
     await audit(ctx, guildId, ctx.actor, "reply.create", name);
     return id;
@@ -254,7 +284,7 @@ export const forAnswer = internalQuery({
   handler: async (ctx, { guildId }) => {
     const guild = await getGuild(ctx, guildId);
     if (!guild?.active) return null;
-    // Member replies are the bot's to send (`fireMemberReply`), and often jokes: not facts for the AI.
+    // Member replies are the bot's to send (`fireMemberReply`).
     const replies = (await repliesOf(ctx, guildId)).filter((r) => r.enabled && !isMemberReply(r));
     const trackers = (
       await ctx.db
@@ -290,6 +320,10 @@ export const forAnswer = internalQuery({
         // Only the count: the text is picked in `pickSaved`, so the bot's answer has one source of truth.
         extraReplies: r.alternatives?.length ?? 0,
         enabled: true,
+        anyMessage: r.anyMessage ?? false,
+        variants: replyVariants(r),
+        channelMode: r.channelMode,
+        channelIds: r.channelIds,
       })),
     };
   },
@@ -334,10 +368,25 @@ async function pickAndRemember(ctx: MutationCtx, reply: Doc<"savedReplies">): Pr
   return variants[picked];
 }
 
+/** The server's AI answers in the last day, up to its limit. */
+async function usedToday(ctx: MutationCtx, guildId: string, now: number) {
+  const perDay = await limit(ctx, "aiAnswersPerDay", guildId);
+  const today = await ctx.db
+    .query("aiAnswerUsage")
+    .withIndex("by_guild_at", (q) => q.eq("guildId", guildId).gte("at", now - DAY))
+    .take(perDay);
+  return { perDay, today };
+}
+
 /** Check the limits allow an AI answer, then record it. Null id = the owner, who skips them. */
 export const reserve = internalMutation({
-  args: { guildId: v.string(), userId: v.string() },
-  handler: async (ctx, { guildId, userId }): Promise<Id<"aiAnswerUsage"> | null> => {
+  args: {
+    guildId: v.string(),
+    userId: v.string(),
+    /** Back-and-forth over a joke comes quickly, so it skips the wait between answers. It still counts. */
+    noWait: v.optional(v.boolean()),
+  },
+  handler: async (ctx, { guildId, userId, noWait }): Promise<Id<"aiAnswerUsage"> | null> => {
     await countUse(ctx, "ai answer");
     if (isOwner(userId)) return null;
     const now = Date.now();
@@ -349,7 +398,7 @@ export const reserve = internalMutation({
       .withIndex("by_guild_user_at", (q) => q.eq("guildId", guildId).eq("userId", userId).gte("at", now - DAY))
       .order("desc")
       .take(Math.max(perPerson, 1));
-    if (mine[0] && mine[0].at > now - cooldownMs) {
+    if (!noWait && mine[0] && mine[0].at > now - cooldownMs) {
       const wait = Math.ceil((mine[0].at + cooldownMs - now) / 1000);
       fail("COOLDOWN", `One moment. Ask me again in ${wait} ${wait === 1 ? "second" : "seconds"}.`);
     }
@@ -358,11 +407,7 @@ export const reserve = internalMutation({
       fail("LIMIT", `You've asked me ${perPerson} questions today. Ask again <t:${reopens}:R>.`);
     }
 
-    const perDay = await limit(ctx, "aiAnswersPerDay", guildId);
-    const today = await ctx.db
-      .query("aiAnswerUsage")
-      .withIndex("by_guild_at", (q) => q.eq("guildId", guildId).gte("at", now - DAY))
-      .take(perDay);
+    const { perDay, today } = await usedToday(ctx, guildId, now);
     if (today.length >= perDay) {
       const reopens = Math.floor(((today[0]?.at ?? now) + DAY) / 1000);
       fail(
@@ -398,11 +443,35 @@ export const pruneUsage = internalMutation({
 });
 
 const vImage = v.object({ url: v.string(), width: v.number(), height: v.number() });
-const vLine = v.object({ name: v.string(), text: v.string(), bot: v.optional(v.boolean()) });
+const vLine = v.object({
+  name: v.string(),
+  text: v.string(),
+  bot: v.optional(v.boolean()),
+  /** Otto said it. */
+  own: v.optional(v.boolean()),
+  /** Otto said it joining in on a chat, in words AI wrote. */
+  chatLine: v.optional(v.boolean()),
+});
+
+/** A message as Claude reads it: "Sam: hello", "Otto (you): hi". */
+function lineText({ name, text, bot, own }: typeof vLine.type) {
+  const who = own ? " (you)" : bot ? " (bot)" : "";
+  return `${name}${who}: ${text.replace(/\s+/g, " ").slice(0, ANSWER_CONTEXT.chars)}`.trimEnd();
+}
+
+/** Whether `text` is one of the server's own any-message replies, word for word. */
+function isWrittenJoke(text: string, replies: { anyMessage: boolean; variants: string[] }[]) {
+  const said = normalizeForMatch(text);
+  return replies.some((r) => r.anyMessage && r.variants.some((variant) => normalizeForMatch(variant) === said));
+}
 
 export type Answer =
   | { kind: "saved"; text: string; name: string }
   | { kind: "ai"; text: string }
+  /** A comeback to someone who replied to Otto's joke. */
+  | { kind: "banter"; text: string }
+  /** Say nothing at all: a limit notice would spoil the joke. */
+  | { kind: "quiet" }
   /** Nothing to say: the bot shows its help. */
   | { kind: "none" };
 
@@ -414,6 +483,8 @@ export const answer = botAction({
   args: {
     guildId: v.string(),
     channelName: v.string(),
+    /** The channel and what it sits in, for replies that only listen in some channels. */
+    channelPath: v.optional(v.array(v.string())),
     userId: v.string(),
     askerName: v.string(),
     question: v.string(),
@@ -431,7 +502,7 @@ export const answer = botAction({
     if (!server) return { kind: "none" };
     const question = args.question.slice(0, 1000);
 
-    const match = matchReply(question, server.replies);
+    const match = matchReply(question, server.replies, args.channelPath);
     if (match) {
       const picked = await ctx.runMutation(internal.replies.countSaved, {
         replyId: match.reply.extraReplies > 0 ? match.reply.id : undefined,
@@ -440,20 +511,42 @@ export const answer = botAction({
     }
     if (!server.aiAnswers || !claudeConfigured()) return { kind: "none" };
 
-    const usageId = await ctx.runMutation(internal.replies.reserve, { guildId: args.guildId, userId: args.userId });
+    const { guildId, userId, replyingTo } = args;
+    const joke = replyingTo?.own && (replyingTo.chatLine || isWrittenJoke(replyingTo.text, server.replies));
+    let usageId: Id<"aiAnswerUsage"> | null;
     try {
-      const line = (l: typeof vLine.type) =>
-        `${l.name}${l.bot ? " (bot)" : ""}: ${l.text.replace(/\s+/g, " ").slice(0, ANSWER_CONTEXT.chars)}`.trimEnd();
+      usageId = await ctx.runMutation(internal.replies.reserve, { guildId, userId, noWait: joke });
+    } catch (error) {
+      if (joke) return { kind: "quiet" };
+      throw error;
+    }
+    if (joke) {
+      const moment = {
+        server: server.name,
+        channel: args.channelName,
+        asker: args.askerName,
+        message: question,
+        recent: args.recent.slice(-ANSWER_CONTEXT.messages).map(lineText),
+        joke: replyingTo.text,
+      };
+      const line = await banter(moment, { ctx, feature: "chatReply", guildId }).catch((error) => {
+        console.warn("Playing along failed; answering normally", error);
+        return null;
+      });
+      if (line) return { kind: "banter", text: line };
+    }
+    try {
       const text = await answerQuestion({
         server: server.name,
         channel: args.channelName,
         asker: args.askerName,
         question,
-        recent: args.recent.slice(-ANSWER_CONTEXT.messages).map(line),
-        replyingTo: args.replyingTo && line(args.replyingTo),
+        recent: args.recent.slice(-ANSWER_CONTEXT.messages).map(lineText),
+        replyingTo: args.replyingTo && lineText(args.replyingTo),
         questionImages: args.questionImages,
         replyingToImages: args.replyingToImages,
-        facts: server.useReplies ? factsFrom(server.replies) : [],
+        // Any-message replies are often jokes, so they aren't facts for the AI.
+        facts: server.useReplies ? factsFrom(server.replies.filter((r) => !r.anyMessage)) : [],
         setup: server.setup,
       }, { ctx, feature: "aiAnswer", guildId: args.guildId });
       return { kind: "ai", text };
@@ -480,10 +573,10 @@ export const memberRepliesForBot = botQuery({
         .withIndex("by_for_members_guild", (q) => q.eq("forMembers", true))
         .collect()
     ).filter((r) => r.enabled && isMemberReply(r));
-    const byGuild = new Map<string, { id: Id<"savedReplies">; members: { userId: string; name: string }[]; triggers: string[]; enabled: true }[]>();
+    const byGuild = new Map<string, { id: Id<"savedReplies">; members: { userId: string; name: string }[]; triggers: string[]; enabled: true; anyMessage: boolean }[]>();
     for (const r of rows) {
       const list = byGuild.get(r.guildId) ?? [];
-      list.push({ id: r._id, members: r.members ?? [], triggers: r.triggers, enabled: true });
+      list.push({ id: r._id, members: r.members ?? [], triggers: r.triggers, enabled: true, anyMessage: r.anyMessage ?? false });
       byGuild.set(r.guildId, list);
     }
     const out: { guildId: string; replies: NonNullable<ReturnType<typeof byGuild.get>> }[] = [];
@@ -507,29 +600,113 @@ export const fireMemberReply = botMutation({
   handler: async (ctx, { guildId, userId, text, name }): Promise<{ text: string; name: string } | null> => {
     const guild = await getGuild(ctx, guildId);
     if (!guild?.active) return null;
-    const candidates = memberReplyCandidates(text.slice(0, 1000), userId, await repliesOf(ctx, guildId));
-    const now = Date.now();
-    for (const reply of candidates) {
-      const fire = await ctx.db
-        .query("replyFires")
-        .withIndex("by_reply", (q) => q.eq("replyId", reply._id))
-        .unique();
-      const cooldownMs = (reply.cooldownMinutes ?? 0) * 60_000;
-      if (fire && now - fire.at < cooldownMs) continue;
-      const chance = reply.chance ?? 1;
-      if (chance > 1 && Math.random() >= 1 / chance) continue;
-
-      // With variations, send one that isn't the last one sent. Remember it with the cooldown clock, in one write.
-      const variants = replyVariants(reply);
-      const picked = variants.length > 1 ? pickVariant(variants.length, fire?.lastVariant) : undefined;
-      const lastVariant = picked === undefined ? {} : { lastVariant: picked };
-      if (fire) await ctx.db.patch(fire._id, { at: now, ...lastVariant });
-      else await ctx.db.insert("replyFires", { replyId: reply._id, at: now, ...lastVariant });
+    // Any-message replies had their turn before this (`fireChatReply`).
+    const replies = (await repliesOf(ctx, guildId)).filter((r) => !r.anyMessage);
+    for (const reply of memberReplyCandidates(text.slice(0, 1000), userId, replies)) {
+      const result = await fireIfReady(ctx, reply);
+      if (result.sent === undefined) continue;
       await countUse(ctx, "member reply");
       if (name) await renameMemberOnReplies(ctx, guildId, userId, name);
-      return { text: variants[picked ?? 0], name: reply.name };
+      return { text: result.sent, name: reply.name };
     }
     return null;
+  },
+});
+
+/**
+ * Send a reply unless it's resting or misses its chance: picks the text and
+ * records it. An any-message reply rests after `repliesBeforeRest` in a row, a
+ * member reply after each one. `restingUntil` is set only when it's resting.
+ */
+async function fireIfReady(
+  ctx: MutationCtx,
+  reply: Doc<"savedReplies">,
+): Promise<{ sent: string } | { sent?: undefined; restingUntil?: number }> {
+  const now = Date.now();
+  const fire = await ctx.db
+    .query("replyFires")
+    .withIndex("by_reply", (q) => q.eq("replyId", reply._id))
+    .unique();
+  const restsAt = reply.anyMessage ? (reply.repliesBeforeRest ?? CHAT_REPLY.defaultInARow) : 1;
+  const readyAt = fire ? fire.at + (reply.cooldownMinutes ?? 0) * 60_000 : 0;
+  const recent = fire && now < readyAt ? (fire.inARow ?? 1) : 0;
+  if (recent >= restsAt) return { restingUntil: readyAt };
+  const chance = reply.chance ?? 1;
+  if (chance > 1 && Math.random() >= 1 / chance) return {};
+
+  // With variations, send one that isn't the last one sent. Remember it with the cooldown clock, in one write.
+  const variants = replyVariants(reply);
+  const picked = variants.length > 1 ? pickVariant(variants.length, fire?.lastVariant) : undefined;
+  const sent = {
+    at: now,
+    ...(picked === undefined ? {} : { lastVariant: picked }),
+    ...(reply.anyMessage ? { inARow: recent + 1 } : {}),
+  };
+  if (fire) await ctx.db.patch(fire._id, sent);
+  else await ctx.db.insert("replyFires", { replyId: reply._id, ...sent });
+  return { sent: variants[picked ?? 0] };
+}
+
+// ------------------------------------------------------------ any-message replies
+
+/**
+ * Every turned-on any-message reply, by server, for the bot to keep live. The
+ * bot matches phrases itself, so message text stays there and most messages
+ * cost no request.
+ */
+export const chatRepliesForBot = botQuery({
+  args: {},
+  handler: async (ctx) => {
+    const rows = await ctx.db
+      .query("savedReplies")
+      .withIndex("by_any_message", (q) => q.eq("anyMessage", true))
+      .collect();
+    const toReply = (r: Doc<"savedReplies">) => ({
+      id: r._id,
+      triggers: r.triggers,
+      members: r.members,
+      enabled: true,
+      anyMessage: true,
+      channelMode: r.channelMode,
+      channelIds: r.channelIds,
+    });
+    const byGuild = new Map<string, ReturnType<typeof toReply>[]>();
+    for (const r of rows) {
+      if (r.enabled) byGuild.set(r.guildId, [...(byGuild.get(r.guildId) ?? []), toReply(r)]);
+    }
+    const out: { guildId: string; replies: ReturnType<typeof toReply>[] }[] = [];
+    for (const [guildId, replies] of byGuild) {
+      if ((await getGuild(ctx, guildId))?.active) out.push({ guildId, replies });
+    }
+    return out;
+  },
+});
+
+/**
+ * A message had a phrase of these any-message replies, best match first: send
+ * the first one that's ready. The bot did the matching, so the text never gets
+ * here. `resting` tells the bot which ones not to ask about until when. With
+ * `adapt`, AI should write the line (`adaptChatReply`), and `text` is what to
+ * send if it can't.
+ */
+export const fireChatReply = botMutation({
+  args: { guildId: v.string(), replyIds: v.array(v.id("savedReplies")) },
+  handler: async (ctx, { guildId, replyIds }) => {
+    const resting: { id: Id<"savedReplies">; until: number }[] = [];
+    const guild = await getGuild(ctx, guildId);
+    if (!guild?.active) return { text: null, resting };
+    for (const id of replyIds) {
+      const reply = await ctx.db.get(id);
+      if (!reply || reply.guildId !== guildId || !reply.enabled || !reply.anyMessage) continue;
+      const result = await fireIfReady(ctx, reply);
+      if (result.sent !== undefined) {
+        await countUse(ctx, "chat reply");
+        const adapt = reply.aiAdapts && aiSettings(guild).aiAnswers && claudeConfigured() ? id : undefined;
+        return { text: result.sent, adapt, resting };
+      }
+      if (result.restingUntil) resting.push({ id, until: result.restingUntil });
+    }
+    return { text: null, resting };
   },
 });
 
@@ -599,5 +776,66 @@ export const searchMembers = managerAction({
         username: m.user.username,
         avatarUrl: userAvatarUrl(m.user),
       }));
+  },
+});
+
+/** What adapting a reply needs, once the server's daily AI limit allows it. Null when it shouldn't. */
+export const reserveAdapt = internalMutation({
+  args: { guildId: v.string(), replyId: v.id("savedReplies") },
+  handler: async (ctx, { guildId, replyId }) => {
+    const guild = await getGuild(ctx, guildId);
+    const reply = await ctx.db.get(replyId);
+    if (!guild?.active || !aiSettings(guild).aiAnswers) return null;
+    if (!reply || reply.guildId !== guildId || !reply.enabled || !reply.anyMessage || !reply.aiAdapts) return null;
+    const now = Date.now();
+    const { perDay, today } = await usedToday(ctx, guildId, now);
+    if (today.length >= perDay) return null;
+    const usageId = await ctx.db.insert("aiAnswerUsage", { guildId, at: now });
+    await noteLimitReached(ctx, guildId, "aiAnswersPerDay", perDay, today.length + 1);
+    return { usageId, server: guild.name, variants: replyVariants(reply) };
+  },
+});
+
+/**
+ * Write an any-message reply that fits the chat. `fallback` means send the
+ * written line instead (AI is off, over its limit or failed), and `quiet`
+ * means the moment is wrong for it: send nothing.
+ */
+export const adaptChatReply = botAction({
+  args: {
+    guildId: v.string(),
+    replyId: v.id("savedReplies"),
+    channelName: v.string(),
+    askerName: v.string(),
+    message: v.string(),
+    /** Recent messages in the channel, oldest first, not including the message. */
+    recent: v.array(vLine),
+  },
+  handler: async (ctx, args): Promise<{ kind: "ai"; text: string } | { kind: "quiet" } | { kind: "fallback" }> => {
+    if (!claudeConfigured()) return { kind: "fallback" };
+    const { guildId, replyId } = args;
+    const reserved = await ctx.runMutation(internal.replies.reserveAdapt, { guildId, replyId });
+    if (!reserved) return { kind: "fallback" };
+    try {
+      const text = await adaptReply(
+        {
+          server: reserved.server,
+          channel: args.channelName,
+          asker: args.askerName,
+          message: args.message.slice(0, 1000),
+          recent: args.recent.slice(-ANSWER_CONTEXT.messages).map(lineText),
+          variants: reserved.variants,
+        },
+        { ctx, feature: "chatReply", guildId },
+      );
+      if (text === null) return { kind: "quiet" };
+      // Word for word what a manager wrote isn't AI's.
+      const copied = reserved.variants.some((variant) => normalizeForMatch(variant) === normalizeForMatch(text));
+      return copied ? { kind: "fallback" } : { kind: "ai", text };
+    } catch (error) {
+      console.warn("Adapting a reply failed; sending the written one", error);
+      await ctx.runMutation(internal.replies.release, { usageId: reserved.usageId });
+      return { kind: "fallback" };
+    }
   },
 });

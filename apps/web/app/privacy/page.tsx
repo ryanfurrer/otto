@@ -44,9 +44,9 @@ export default function PrivacyPage() {
             to keep.
           </li>
           <li>
-            It reads messages to count phrases and answer when you mention it, but it doesn&apos;t keep a copy of your
-            messages. The one exception: when someone marks an AI answer Not useful, Otto keeps the question and the
-            answer for up to 30 days so it can be improved.
+            It reads messages to count phrases, answer when you mention it, and send replies a server set up for certain
+            phrases, but it doesn&apos;t keep a copy of your messages. The one exception: when someone marks an AI
+            answer Not useful, Otto keeps the question and the answer for up to 30 days so it can be improved.
           </li>
           <li>
             Some features use Anthropic&apos;s Claude. When one runs, only what it needs goes to Claude. Summaries,
@@ -173,6 +173,7 @@ export default function PrivacyPage() {
             Answer when someone mentions it, with a saved reply, a command, or an AI answer if the server turned those
             on.
           </li>
+          <li>Reply to messages with a phrase a server chose, even when nobody mentions it.</li>
           <li>Count past messages, when a manager asks a new tracker to look back through a channel&apos;s history.</li>
           <li>Summarize a channel, when someone asks or a manager scheduled it.</li>
         </LegalList>
@@ -206,6 +207,11 @@ export default function PrivacyPage() {
             The question and who asked it, the message it replies to, up to two images from those two messages, up to 10
             messages from the last 30 minutes with their authors&apos; names, and what the server&apos;s trackers count.
             Also the server&apos;s saved replies, unless its managers turn that off.
+          </li>
+          <li>
+            <Lead>Saved replies AI adapts.</Lead>
+            Only for replies a manager turns this on for. When a message has one of the reply&apos;s phrases: the
+            message, up to 10 before it from the last 30 minutes, their authors&apos; names, and the reply.
           </li>
           <li>
             <Lead>Ask Otto.</Lead>

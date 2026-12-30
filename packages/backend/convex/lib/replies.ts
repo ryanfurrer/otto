@@ -4,6 +4,8 @@
  * the same code in the browser.
  */
 
+import { countsInChannel, type ChannelFilter } from "./channels";
+
 export const REPLY_LIMITS = {
   name: 60,
   trigger: 100,
@@ -47,23 +49,37 @@ export function normalizeForMatch(text: string) {
     .trim();
 }
 
-type Matchable = { triggers: string[]; enabled: boolean; members?: { userId: string }[] };
+type Matchable = ChannelFilter & { triggers: string[]; enabled: boolean; members?: { userId: string }[] };
+
+/** The length of the longest of `triggers` in `text` as whole words, and which it is. Null when none is there. */
+function longestPhrase(text: string, triggers: string[]): { trigger: string; length: number } | null {
+  const haystack = ` ${normalizeForMatch(text)} `;
+  let best: { trigger: string; length: number } | null = null;
+  for (const trigger of triggers) {
+    const needle = normalizeForMatch(trigger);
+    if (!needle || !haystack.includes(` ${needle} `)) continue;
+    if (!best || needle.length > best.length) best = { trigger, length: needle.length };
+  }
+  return best;
+}
 
 /**
  * The enabled reply with a trigger phrase in `text`, as whole words. When
  * several match, the longest phrase wins: it's the most specific. Member
  * replies are skipped: only their members set them off (`memberReplyCandidates`).
+ * With `path` (see `countsInChannel`), so are replies that don't listen in that channel.
  */
-export function matchReply<T extends Matchable>(text: string, replies: T[]): { reply: T; trigger: string } | null {
-  const haystack = ` ${normalizeForMatch(text)} `;
+export function matchReply<T extends Matchable>(
+  text: string,
+  replies: T[],
+  path?: string[],
+): { reply: T; trigger: string } | null {
   let best: { reply: T; trigger: string; length: number } | null = null;
   for (const reply of replies) {
     if (!reply.enabled || (reply.members && reply.members.length > 0)) continue;
-    for (const trigger of reply.triggers) {
-      const needle = normalizeForMatch(trigger);
-      if (!needle || !haystack.includes(` ${needle} `)) continue;
-      if (!best || needle.length > best.length) best = { reply, trigger, length: needle.length };
-    }
+    if (path && !countsInChannel(reply, path)) continue;
+    const found = longestPhrase(text, reply.triggers);
+    if (found && (!best || found.length > best.length)) best = { reply, ...found };
   }
   return best && { reply: best.reply, trigger: best.trigger };
 }
@@ -177,7 +193,6 @@ export function isMemberReply(reply: { members?: ReplyMember[] }) {
  */
 export function memberReplyCandidates<T extends MemberMatchable>(text: string, userId: string, replies: T[]): T[] {
   const mine = replies.filter((r) => r.enabled && r.members?.some((m) => m.userId === userId));
-  const haystack = ` ${normalizeForMatch(text)} `;
   const phrased: { reply: T; length: number }[] = [];
   const anything: T[] = [];
   for (const reply of mine) {
@@ -185,15 +200,52 @@ export function memberReplyCandidates<T extends MemberMatchable>(text: string, u
       anything.push(reply);
       continue;
     }
-    let best = 0;
-    for (const trigger of reply.triggers) {
-      const needle = normalizeForMatch(trigger);
-      if (needle && haystack.includes(` ${needle} `)) best = Math.max(best, needle.length);
-    }
-    if (best > 0) phrased.push({ reply, length: best });
+    const found = longestPhrase(text, reply.triggers);
+    if (found) phrased.push({ reply, length: found.length });
   }
   phrased.sort((a, b) => b.length - a.length);
   return [...phrased.map((p) => p.reply), ...anything];
+}
+
+// ------------------------------------------------------------ any-message replies
+
+/**
+ * A saved reply with `anyMessage` listens to every message, not only ones to
+ * Otto. People pile on when Otto first joins in, so it sends a few in a row
+ * before it rests. It always rests, so it can't take over a chat.
+ */
+export const CHAT_REPLY = {
+  /** Replies it sends before a rest. */
+  inARow: [1, 2, 3, 5, 10],
+  maxInARow: 20,
+  /** Minutes it rests. */
+  cooldowns: MEMBER_REPLY.cooldowns.filter((minutes) => minutes > 0),
+  minCooldownMinutes: 1,
+  defaultChance: 1,
+  defaultInARow: 5,
+  defaultCooldownMinutes: 10,
+} as const;
+
+/** The any-message replies this message could set off, longest phrase first. Chance and rest are checked by whoever sends it. */
+export function chatReplyCandidates<T extends MemberMatchable & { anyMessage?: boolean }>(
+  message: { text: string; userId: string; channelPath: string[] },
+  replies: T[],
+): T[] {
+  return replies
+    .flatMap((reply) => {
+      if (!reply.enabled || !reply.anyMessage) return [];
+      if (isMemberReply(reply) && !reply.members?.some((m) => m.userId === message.userId)) return [];
+      if (!countsInChannel(reply, message.channelPath)) return [];
+      const found = longestPhrase(message.text, reply.triggers);
+      return found ? [{ reply, length: found.length }] : [];
+    })
+    .sort((a, b) => b.length - a.length)
+    .map((c) => c.reply);
+}
+
+/** "1 reply", "3 replies". */
+export function inARowLabel(count: number) {
+  return count === 1 ? "1 reply" : `${count} replies`;
 }
 
 /** "1 in 3 times", "every time". */

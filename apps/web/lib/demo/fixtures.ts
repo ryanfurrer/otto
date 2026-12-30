@@ -638,7 +638,26 @@ query(api.replies.list, ({ guildId }, world) => {
 
 mutation(
   api.replies.save,
-  ({ guildId, replyId, name, triggers, reply, alternatives, enabled, chance, cooldownMinutes, members }, world) => {
+  (
+    {
+      guildId,
+      replyId,
+      name,
+      triggers,
+      reply,
+      alternatives,
+      enabled,
+      chance,
+      cooldownMinutes,
+      members,
+      anyMessage = false,
+      repliesBeforeRest,
+      aiAdapts = false,
+      channelMode = "all",
+      channelIds = [],
+    },
+    world
+  ) => {
     const g = guild(world, guildId)
     const existing = g.replies.replies.find((r) => r._id === replyId)
     // The server trims them and drops empty ones and repeats of the first reply.
@@ -653,6 +672,11 @@ mutation(
         chance,
         cooldownMinutes,
         members: members ?? [],
+        anyMessage,
+        repliesBeforeRest,
+        aiAdapts,
+        channelMode,
+        channelIds,
         updatedAt: world.now,
       })
       return existing._id
@@ -668,8 +692,13 @@ mutation(
       members: members ?? [],
       chance,
       cooldownMinutes,
+      anyMessage,
+      repliesBeforeRest,
+      aiAdapts,
+      channelMode,
+      channelIds,
     }
-    g.replies.replies.unshift(created)
+    g.replies.replies = [created, ...g.replies.replies]
     return created._id
   }
 )

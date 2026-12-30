@@ -142,7 +142,7 @@ export const LIMITS = {
   aiAnswersPerDay: {
     group: "AI answers",
     label: "AI answers a server can get a day",
-    help: "In any 24 hours, for @Otto questions no saved reply covers.",
+    help: "In any 24 hours. Counts @Otto questions no saved reply covers, and saved replies AI adapts.",
     default: 100,
     unit: "a day",
     perServer: true,

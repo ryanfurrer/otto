@@ -385,9 +385,23 @@ export default defineSchema({
     chance: v.optional(v.number()),
     /** Member replies: minutes before it can fire again, server-wide. Missing = no wait. */
     cooldownMinutes: v.optional(v.number()),
+    /**
+     * True when any message with one of its phrases sets it off, not only
+     * messages to Otto. It uses `chance` and `cooldownMinutes` too, and works
+     * with or without `members`.
+     */
+    anyMessage: v.optional(v.boolean()),
+    /** Any-message replies: how many it sends before the wait starts. */
+    repliesBeforeRest: v.optional(v.number()),
+    /** Any-message replies: AI writes one that fits the chat, in the tone of the written ones. */
+    aiAdapts: v.optional(v.boolean()),
+    /** Any-message replies: where it listens. Missing = everywhere Otto can read. */
+    channelMode: v.optional(vChannelMode),
+    channelIds: v.optional(v.array(v.string())),
   })
     .index("by_guild", ["guildId"])
-    .index("by_for_members_guild", ["forMembers", "guildId"]),
+    .index("by_for_members_guild", ["forMembers", "guildId"])
+    .index("by_any_message", ["anyMessage"]),
 
   /**
    * When each member reply last fired, for its cooldown, and which variation
@@ -397,6 +411,8 @@ export default defineSchema({
   replyFires: defineTable({
     replyId: v.id("savedReplies"),
     at: v.number(),
+    /** Any-message replies: how many it has sent since its last rest. */
+    inARow: v.optional(v.number()),
     /**
      * Which variation went out last, so the next one is different. Only
      * written for replies with variations. Here and not on `savedReplies` for
@@ -408,7 +424,8 @@ export default defineSchema({
   /** One row per AI answer, for the per-person and per-server limits. Pruned after 2 days. */
   aiAnswerUsage: defineTable({
     guildId: v.string(),
-    userId: v.string(),
+    /** Who asked. Missing for an any-message reply AI adapted: nobody asked, so it counts for the server only. */
+    userId: v.optional(v.string()),
     at: v.number(),
   })
     .index("by_guild_at", ["guildId", "at"])

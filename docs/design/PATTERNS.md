@@ -278,6 +278,8 @@ list.
 two selects side by side: "How often" ("Every time", "Half the time", "1 in 3 times") and
 "Then wait" ("No wait", "10 minutes", "1 hour"). The labels come from `chanceLabel` and
 `cooldownLabel` in `lib/replies.ts`, so the dashboard and the list rows say the same thing.
+Something people pile onto (a reply to any message) sends a few in a row first: "How often" on
+its own row, then "Rest after" ("5 replies") beside "Rest for" ("10 minutes"). It always rests.
 
 **Tall dialogs.** `DialogContent` fits the screen and scrolls inside. Put the buttons in
 `DialogFooter`, last: it sticks to the bottom, so Save is always in view, even on a phone.

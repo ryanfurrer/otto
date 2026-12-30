@@ -36,7 +36,8 @@ function start() {
  */
 export async function memberReply(message: Message<true>, text: string): Promise<boolean> {
   start();
-  const replies = byGuild.get(message.guildId);
+  // Any-message replies had their turn before this (chat-replies.ts).
+  const replies = byGuild.get(message.guildId)?.filter((r) => !r.anyMessage);
   if (!replies || memberReplyCandidates(text, message.author.id, replies).length === 0) return false;
   try {
     const fired = await convex().mutation(api.replies.fireMemberReply, {

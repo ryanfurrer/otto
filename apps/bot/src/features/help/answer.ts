@@ -1,15 +1,18 @@
 import type { Message } from "discord.js";
 import type { ratingButtonRow } from "@repo/backend/convex/lib/ratings";
-import { labelAnswer, withoutAnswerLabel } from "@repo/backend/convex/lib/aiLabel";
+import { isChatLine, labelAnswer, labelChatLine, withoutAnswerLabel } from "@repo/backend/convex/lib/aiLabel";
 import { messageImages } from "@repo/backend/convex/lib/media";
 import { api, convex, errorMessage, secret } from "../../core/convex";
 import { authorName, loadMembers } from "../../core/members";
 import { makeRateable, ratingRows } from "../../core/ratings";
+import { channelPath } from "../trackers/shared";
 
 /** How much of the channel goes along with a question. Matches ANSWER_CONTEXT in the backend. */
 const RECENT = { messages: 10, minutes: 30 };
 
-type Line = { name: string; text: string; bot?: boolean };
+type Line = { name: string; text: string; bot?: boolean; own?: boolean; chatLine?: boolean };
+
+const isOwn = (message: Message) => message.author.id === message.client.user?.id;
 
 /** A message as Claude reads it. Without the AI label, so Claude doesn't start writing it too. */
 function lineOf(message: Message): Line {
@@ -17,6 +20,8 @@ function lineOf(message: Message): Line {
     name: authorName(message),
     text: withoutAnswerLabel(message.cleanContent.trim()),
     ...(message.author.bot ? { bot: true } : {}),
+    ...(isOwn(message) ? { own: true } : {}),
+    ...(isOwn(message) && isChatLine(message.cleanContent.trim()) ? { chatLine: true } : {}),
   };
 }
 
@@ -36,6 +41,21 @@ async function recentMessages(message: Message<true>) {
     .catch(() => undefined);
   if (!fetched) return [];
   return [...fetched.values()].filter((m) => m.createdTimestamp >= after).reverse();
+}
+
+const channelNameOf = (message: Message<true>) => ("name" in message.channel ? message.channel.name : "a channel");
+
+/** What Claude reads to join a chat: the message, who said it (by server nickname) and what came before. */
+export async function chatContext(message: Message<true>) {
+  const before = await recentMessages(message);
+  await loadMembers(message.guild, [message, ...before]);
+  const { name: askerName, text } = lineOf(message);
+  return {
+    channelName: channelNameOf(message),
+    askerName,
+    message: text,
+    recent: before.map(lineOf).filter((line) => line.text),
+  };
 }
 
 /** "#general" in an answer becomes a clickable channel link when the server has that channel. */
@@ -72,7 +92,8 @@ export async function answerMention(message: Message<true>, question: string): P
     const result = await convex().action(api.replies.answer, {
       secret: secret(),
       guildId: message.guildId,
-      channelName: "name" in message.channel ? message.channel.name : "a channel",
+      channelName: channelNameOf(message),
+      channelPath: channelPath(message.channel),
       userId: message.author.id,
       askerName: authorName(message),
       question,
@@ -81,13 +102,14 @@ export async function answerMention(message: Message<true>, question: string): P
       ...(replyingTo && (replyingTo.text || replyingToImages.length > 0) ? { replyingTo, replyingToImages } : {}),
     });
     if (result.kind === "none") return false;
+    if (result.kind === "quiet") return true;
     if (result.kind === "ai") {
       // AI answers can be rated like summaries; saved replies are the server's own words.
       const buttons = await rows;
       const posted = await reply(labelAnswer(linkChannels(message, result.text)), buttons);
       if (buttons.length > 0) makeRateable(posted, "ai answer");
     } else {
-      await reply(result.text);
+      await reply(result.kind === "banter" ? labelChatLine(result.text) : result.text);
     }
     return true;
   } catch (error) {

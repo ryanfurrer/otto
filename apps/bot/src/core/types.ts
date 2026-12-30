@@ -81,6 +81,12 @@ export type Feature = {
    */
   mentionFallback?: (message: Message<true>, text: string, how: "mention" | "mid-message" | "reply") => Promise<unknown>;
   /**
+   * Runs on every message, to Otto or not, that no mention command matched.
+   * Return true when it answered, and nothing else does. One feature sets this
+   * (help, for any-message replies).
+   */
+  chatReply?: (message: Message<true>) => Promise<boolean>;
+  /**
    * Runs on "@Otto" messages (the mention can be anywhere in it) that no
    * mention command matched, before the fallback. Return true when it
    * answered, and the fallback doesn't run. One feature sets this (help, for
