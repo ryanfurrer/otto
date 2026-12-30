@@ -4,8 +4,9 @@
  *
  * YouTube has no "went live" webhook. WebSub tells us when a channel publishes
  * or edits a video (live streams included), and the uploads feed is checked
- * every few minutes as a backup. Both only give video ids, so the Data API
- * (1 quota unit per 50 videos) says which of them are live.
+ * every few minutes as a backup. When the feed fails, the Data API lists the
+ * uploads instead. All of these only give video ids, so the Data API (1 quota
+ * unit per 50 videos) says which of them are live.
  */
 import { optionalEnv, requireEnv } from "./env";
 
@@ -79,6 +80,15 @@ export function youtubeVideoUrl(videoId: string) {
 
 type Thumbnails = Partial<Record<"default" | "medium" | "high" | "standard" | "maxres", { url: string }>>;
 
+class DataApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 async function dataApi<T>(path: string, params: Record<string, string>): Promise<T> {
   const query = new URLSearchParams({ ...params, key: requireEnv("YOUTUBE_API_KEY") });
   const response = await fetch(`${DATA_API}/${path}?${query}`);
@@ -89,7 +99,7 @@ async function dataApi<T>(path: string, params: Record<string, string>): Promise
     try {
       reason = (JSON.parse(text) as { error?: { message?: string } }).error?.message ?? reason;
     } catch {}
-    throw new Error(`YouTube ${path} failed: ${response.status} ${reason}`);
+    throw new DataApiError(response.status, `YouTube ${path} failed: ${response.status} ${reason}`);
   }
   return JSON.parse(text) as T;
 }
@@ -144,6 +154,24 @@ export async function getVideos(ids: string[]): Promise<YouTubeVideo[]> {
   return videos;
 }
 
+/**
+ * The channel's latest 50 uploads, streams included, newest first (1 quota unit).
+ * YouTube names a channel's uploads playlist after its id, with UU in place of UC.
+ */
+export async function getUploadIds(channelId: string): Promise<string[]> {
+  try {
+    const data = await dataApi<{ items?: { contentDetails: { videoId: string } }[] }>("playlistItems", {
+      part: "contentDetails",
+      playlistId: channelId.replace(/^UC/, "UU"),
+      maxResults: "50",
+    });
+    return (data.items ?? []).map((item) => item.contentDetails.videoId);
+  } catch (error) {
+    if (error instanceof DataApiError && error.status === 404) return []; // Nothing uploaded, or the channel is gone.
+    throw error;
+  }
+}
+
 export function videoThumbnail(video: YouTubeVideo) {
   const t = video.snippet.thumbnails;
   return (t?.maxres ?? t?.standard ?? t?.high ?? t?.medium ?? t?.default)?.url;
@@ -168,10 +196,12 @@ export function parseFeedEntries(xml: string): FeedEntry[] {
   return entries;
 }
 
-/** The channel's latest 15 uploads, streams included. Free: no API key or quota. */
+/**
+ * The channel's latest 15 uploads, streams included. Free: no API key or quota.
+ * YouTube also answers 404 for channels that exist when the feed is failing, so a 404 is an error too.
+ */
 export async function feedEntries(channelId: string): Promise<FeedEntry[]> {
   const response = await fetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channelId)}`);
-  if (response.status === 404) return [];
   if (!response.ok) throw new Error(`YouTube feed for ${channelId} failed: ${response.status}`);
   return parseFeedEntries(await response.text());
 }

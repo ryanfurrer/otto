@@ -4,7 +4,8 @@
  * Two ways to hear about new videos (streams are videos on YouTube):
  * - WebSub pushes from YouTube's hub when a channel publishes or edits one.
  * - Every few minutes, the channel's public uploads feed (free, no quota),
- *   in case a push never came.
+ *   in case a push never came. When the feed fails, the Data API's list of
+ *   uploads is used instead.
  * Either way only video ids arrive, so `checkVideos` asks the Data API which
  * are live. Upcoming streams are re-checked around their start time, and live
  * ones until they end, so the dashboard's "Live" badge stays right.
@@ -16,6 +17,7 @@ import { type ActionCtx, internalAction, internalMutation, internalQuery } from 
 import { deliverAlert, sourceUrl } from "./lib/streams";
 import {
   feedEntries,
+  getUploadIds,
   getVideos,
   videoThumbnail,
   websubRequest,
@@ -30,6 +32,12 @@ const HOUR = 60 * MINUTE;
 const ANNOUNCE_WITHIN = 3 * HOUR;
 /** Renew a WebSub lease when it has less than this left. */
 const RENEW_BEFORE = 3 * 24 * HOUR;
+const POLL_EVERY = 5 * MINUTE;
+/**
+ * Channels looked up through the Data API per poll while their feeds fail. At one quota unit each, an
+ * all-day outage uses 5,760 of the default 10,000 a day, which `checkVideos` needs for every alert.
+ */
+const MAX_LOOKUPS_PER_POLL = 20;
 
 const vState = v.union(v.literal("upcoming"), v.literal("live"), v.literal("done"));
 
@@ -73,6 +81,48 @@ function classify(videoId: string, video: YouTubeVideo | undefined, now: number)
   }
 
   return { ...base, state: "done", nextCheckAt: now }; // An upload, or a stream that ended.
+}
+
+async function settleInBatches<T>(channelIds: string[], load: (channelId: string) => Promise<T>) {
+  const results: { channelId: string; result: PromiseSettledResult<T> }[] = [];
+  for (let i = 0; i < channelIds.length; i += 10) {
+    const batch = channelIds.slice(i, i + 10);
+    const settled = await Promise.allSettled(batch.map(load));
+    results.push(...settled.map((result, j) => ({ channelId: batch[j], result })));
+  }
+  return results;
+}
+
+function lookupsThisPoll(channelIds: string[], now: number) {
+  if (channelIds.length <= MAX_LOOKUPS_PER_POLL) return channelIds;
+  const start = (Math.floor(now / POLL_EVERY) * MAX_LOOKUPS_PER_POLL) % channelIds.length;
+  return [...channelIds.slice(start), ...channelIds.slice(0, start)].slice(0, MAX_LOOKUPS_PER_POLL);
+}
+
+async function recentVideoIds(channelIds: string[]): Promise<string[]> {
+  const videoIds: string[] = [];
+  const feedErrors = new Map<string, unknown>();
+  for (const { channelId, result } of await settleInBatches(channelIds, feedEntries)) {
+    if (result.status === "fulfilled") videoIds.push(...result.value.map((entry) => entry.videoId));
+    else feedErrors.set(channelId, result.reason);
+  }
+  if (feedErrors.size === 0) return videoIds;
+
+  const lookups = lookupsThisPoll([...feedErrors.keys()], Date.now());
+  let recovered = 0;
+  for (const { channelId, result } of await settleInBatches(lookups, getUploadIds)) {
+    if (result.status === "fulfilled") {
+      recovered++;
+      videoIds.push(...result.value);
+    } else {
+      console.error(`Couldn't check YouTube channel ${channelId}, so alerts may be missed.`, feedErrors.get(channelId), result.reason);
+    }
+  }
+  console.warn(
+    `YouTube's feed failed for ${feedErrors.size} of ${channelIds.length} channels. ` +
+      `The Data API covered ${recovered}; ${feedErrors.size - lookups.length} wait for a later check.`,
+  );
+  return videoIds;
 }
 
 /** Look videos up and act on what changed. `announce: false` only records. */
@@ -212,12 +262,7 @@ export const setUpSource = internalAction({
       console.error(error);
     }
     try {
-      const entries = await feedEntries(channelId);
-      await checkVideos(
-        ctx,
-        entries.map((e) => e.videoId),
-        false,
-      );
+      await checkVideos(ctx, await recentVideoIds([channelId]), false);
     } catch (error) {
       // The feed check picks these up later (old streams won't be announced).
       console.error(error);
@@ -293,18 +338,7 @@ export const pollFeeds = internalAction({
     if (!youtubeConfigured()) return;
     const sources = await ctx.runQuery(internal.youtube.youtubeSources, {});
     if (sources.length === 0) return;
-    const ids: string[] = [];
-    for (let i = 0; i < sources.length; i += 10) {
-      const batch = await Promise.all(
-        sources.slice(i, i + 10).map((source) =>
-          feedEntries(source.externalId).catch((error) => {
-            console.error(error);
-            return [];
-          }),
-        ),
-      );
-      for (const entries of batch) ids.push(...entries.map((e) => e.videoId));
-    }
+    const ids = await recentVideoIds(sources.map((source) => source.externalId));
     const unknown = await ctx.runQuery(internal.youtube.unknownVideos, { videoIds: ids });
     await checkVideos(ctx, unknown, true);
   },
