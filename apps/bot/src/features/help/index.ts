@@ -188,7 +188,7 @@ export const help: Feature = {
     if (await answerMention(message, text)) return;
     const suggestion = suggestionOf(text);
     if (suggestion) return offerFeedback(message, text, suggestion.kind);
-    if (how === "reply") return;
+    if (how !== "mention") return;
     await replyToMention(message, "I don't know how to do that yet. Here's what I can do:");
   },
 };

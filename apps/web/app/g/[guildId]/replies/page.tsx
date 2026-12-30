@@ -99,8 +99,8 @@ export default function SavedRepliesPage() {
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <p className="max-w-prose text-sm text-pretty text-muted-foreground">
-            Answers you write yourself, with no AI. Otto checks them first when a message starts with @Otto or replies
-            to one of its answers.
+            Answers you write yourself, with no AI. Otto checks them first when someone asks @Otto something or
+            replies to one of its answers.
           </p>
           {data && data.replies.length > 0 && newButton}
         </div>

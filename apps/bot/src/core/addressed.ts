@@ -20,6 +20,8 @@ export type Addressed = {
   text: string;
   /** "@Otto" starts the message, or it's only the mention. */
   startsWithMention: boolean;
+  /** "@Otto" is further in, in a sentence that speaks to Otto ("Mayans invented it. Hey @Otto, is that true?"). */
+  asksMidMessage: boolean;
 };
 
 /** Replies that only say thanks or laugh, which Otto lets be. */
@@ -38,6 +40,37 @@ const CUSTOM_EMOJI = /<a?:\w+:\d+>/g;
 /** Someone other than Otto is mentioned: a reply that's talking to them. */
 const OTHER_MENTION = /<@[!&]?\d+>/;
 
+const GREETINGS = String.raw`(?:(?:hey|hi|hello|yo|ok(?:ay)?)[\s,]+)*`;
+/** A question mark with no words after it, so one inside a link doesn't count. */
+const QUESTION = /\?[^\p{L}\p{N}]*$/u;
+
+/** How a question starts, for people who skip the question mark. "What a day" isn't one. */
+const QUESTION_OPENER = String.raw`(?:(?:is|are|was|were|do|does|did|can|could|would|will|should|has)(?:n['’]?t)?|(?:what|who|when|where|why|how)(?:['’]?(?:s|re|d))?|which|whose)\b(?!\s+an?\b)`;
+
+/** The text without Discord's quoted lines: "> …", and everything after ">>> ". */
+const withoutQuotes = (content: string) => content.replace(/^\s*>>> [\s\S]*/m, "").replace(/^\s*> .*$/gm, "");
+
+/**
+ * Whether a sentence with Otto's mention in it speaks to Otto: it starts with the mention
+ * (or a greeting and the mention), or it's a question that isn't put to someone else. Without
+ * a question mark, it has to start like a question and end with the mention ("is this true @Otto").
+ * Talk about Otto ("lol ask @Otto") and thanks ("@Otto thanks!") don't count.
+ */
+function speaksToOtto(content: string, tag: string) {
+  const mention = new RegExp(tag, "g");
+  const asksOttoLast = new RegExp(`^${GREETINGS}${QUESTION_OPENER}.*${tag}[^\\p{L}\\p{N}]*$`, "iu");
+  const opensWithOtto = new RegExp(`^${GREETINGS}${tag}`, "i");
+  return withoutQuotes(content)
+    .split(/(?<=[.!?…])\s+|\n+/)
+    .map((sentence) => sentence.trim())
+    .some((sentence) => {
+      const words = sentence.replace(mention, " ").trim();
+      if (words === sentence || SMALL_TALK.test(words)) return false;
+      if (opensWithOtto.test(sentence)) return true;
+      return (QUESTION.test(sentence) || asksOttoLast.test(sentence)) && !/^<@[!&]?\d+>/.test(sentence);
+    });
+}
+
 export function addressedToOtto(input: {
   content: string;
   botId: string;
@@ -51,13 +84,18 @@ export function addressedToOtto(input: {
   if (mention.test(input.content)) {
     const text = input.content.replace(mention, " ").replace(/\s+/g, " ").trim();
     const startsWithMention = new RegExp(`^\\s*${tag}`).test(input.content) || text === "";
-    return { how: "mention", text, startsWithMention };
+    return {
+      how: "mention",
+      text,
+      startsWithMention,
+      asksMidMessage: !startsWithMention && speaksToOtto(input.content, tag),
+    };
   }
 
   if (!input.repliedTo) return null;
   const text = input.content.replace(/\s+/g, " ").trim();
   if (!HAS_WORDS.test(text.replace(CUSTOM_EMOJI, "")) || OTHER_MENTION.test(text) || SMALL_TALK.test(text)) return null;
-  return { how: input.repliedTo === "conversation" ? "reply" : "post-reply", text, startsWithMention: false };
+  return { how: input.repliedTo === "conversation" ? "reply" : "post-reply", text, startsWithMention: false, asksMidMessage: false };
 }
 
 /**
@@ -69,7 +107,8 @@ export function addressedToOtto(input: {
  * 2. A member reply, when `memberReply` is true: "@Otto" messages only, even
  *    when the mention is mid-message ("lol ask @Otto").
  * 3. The fallback (saved replies, AI answers, help), when `fallback` is true:
- *    "@Otto" started the message, or it's a reply to one of Otto's replies.
+ *    "@Otto" started the message, a sentence further in speaks to Otto, or it's
+ *    a reply to one of Otto's replies.
  *    Never for replies to Otto's own posts.
  */
 export type MentionRoute<C> =
@@ -87,6 +126,6 @@ export function routeMention<C extends { pattern: RegExp }>(
     if (match && (addressed.how === "mention" || match.index === 0)) return { command, match };
   }
   const memberReply = addressed.how === "mention";
-  const fallback = addressed.how === "reply" || (addressed.how === "mention" && addressed.startsWithMention);
+  const fallback = addressed.how === "reply" || addressed.startsWithMention || addressed.asksMidMessage;
   return memberReply || fallback ? { memberReply, fallback } : null;
 }

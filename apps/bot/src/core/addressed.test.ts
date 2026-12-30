@@ -13,6 +13,7 @@ describe("mentions", () => {
       how: "mention",
       text: "we should add polls",
       startsWithMention: true,
+      asksMidMessage: false,
     });
   });
 
@@ -26,7 +27,7 @@ describe("mentions", () => {
   });
 
   test("only the mention counts as the start", () => {
-    expect(say("<@111>")).toEqual({ how: "mention", text: "", startsWithMention: true });
+    expect(say("<@111>")).toMatchObject({ how: "mention", text: "", startsWithMention: true });
   });
 
   test("a mention wins over a reply", () => {
@@ -46,6 +47,7 @@ describe("replies to Otto without the @", () => {
       how: "reply",
       text: "we should add an 'improvement' type",
       startsWithMention: false,
+      asksMidMessage: false,
     });
   });
 
@@ -102,9 +104,41 @@ describe("routing", () => {
     expect(routed(say("<@111>"))).toBe("member reply, fallback");
   });
 
-  test("a mid-message mention that matches nothing tries member replies only", () => {
-    expect(routed(say("ask <@111> how trackers work"))).toBe("member reply");
-    expect(routed(say("lol ask <@&222>"))).toBe("member reply");
+  test("the whole message goes along with a question further in, so the answer has its context", () => {
+    expect(say("I really think the Mayans invented ice cream. Hey <@111>, what do you think?")?.text).toBe(
+      "I really think the Mayans invented ice cream. Hey , what do you think?",
+    );
+  });
+
+  test.each([
+    "I really think the Mayans invented ice cream. Hey <@111>, what do you think?",
+    "The Mayans invented ice cream. What do you think, <@111>?",
+    "we've argued for an hour\n<@!111> settle this",
+    "hey <@111> how do trackers work",
+    "is this true <@&222>?!",
+    "is this true <@111>",
+    "lol no way. whats the capital of Peru <@111>",
+    "Isn't that Tuesday, <@111> 😂",
+    "<@333> says it's Tuesday. Hey <@111>, is it?",
+    "> is it Tuesday\nis that right <@111>?",
+  ])("a sentence that speaks to Otto gets an answer: %s", (content) => {
+    expect(routed(say(content))).toBe("member reply, fallback");
+  });
+
+  test.each([
+    "ask <@111> how trackers work",
+    "lol ask <@&222>",
+    "It works now. <@111> thanks!",
+    "I asked <@111> yesterday. Did you see it?",
+    "when <@111> is wrong it's hilarious",
+    "what a legend <@111>",
+    "island time <@111>",
+    "<@333> did you ask <@111>?",
+    "saw it in <@111> https://example.com/?page=2",
+    "> hey <@111>, is it Tuesday?\nno idea",
+    ">>> it's Tuesday\nhey <@111>, is it?",
+  ])("talk about Otto only tries member replies: %s", (content) => {
+    expect(routed(say(content))).toBe("member reply");
   });
 
   test("replies only run commands said first", () => {
