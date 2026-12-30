@@ -5,10 +5,11 @@
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import type { ActionCtx, MutationCtx } from "../_generated/server";
-import { DiscordApiError, postMessage } from "./discord";
+import { isAccessError, postMessage } from "./discord";
 import { notePostFailure, notePostSuccess } from "./postFailures";
 import { type AlertVars, DEFAULT_TEMPLATES, PLATFORM_NAMES, renderTemplate } from "./streamTemplates";
 import { youtubeChannelUrl } from "./youtube";
+import { reportError } from "./reportError";
 
 export function sourceUrl(source: Pick<Doc<"streamSources">, "platform" | "login">) {
   return source.platform === "youtube" ? youtubeChannelUrl(source.login) : `https://twitch.tv/${source.login}`;
@@ -44,11 +45,9 @@ export async function deliverAlert(
       await notePostSuccess(ctx, target, sub.failing);
     } catch (error) {
       await notePostFailure(ctx, target, error);
-      const reason =
-        error instanceof DiscordApiError && error.status === 403 ? "missing permission to post" : String(error);
-      console.error(
-        `${PLATFORM_NAMES[source.platform]} alert for ${source.login} to ${sub.guildId}/${sub.channelId} failed: ${reason}`,
-      );
+      const details = { login: source.login, guildId: sub.guildId, channelId: sub.channelId };
+      if (isAccessError(error)) console.warn("Otto can't post a live alert", details, error);
+      else await reportError(`${PLATFORM_NAMES[source.platform]} alert failed`, error, details);
     }
   }
 }

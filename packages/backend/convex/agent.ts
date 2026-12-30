@@ -11,7 +11,8 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalAction, internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
+import { internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
+import { internalAction, reportError } from "./lib/reportError";
 import { agentStep, MAX_QUESTIONS, type AgentStep } from "./lib/agent";
 import { claudeConfigured } from "./lib/claude";
 import { fetchGuildResources, type GuildResources } from "./lib/discord";
@@ -428,7 +429,7 @@ export const step = internalAction({
         error instanceof Error && "data" in error
           ? ((error as { data?: { message?: string } }).data?.message ?? "Something went wrong.")
           : "Something went wrong. Try again in a minute.";
-      if (!(error instanceof Error && "data" in error)) console.error("Ask Otto step failed", error);
+      if (!(error instanceof Error && "data" in error)) await reportError("Ask Otto step failed", error);
       await ctx.runMutation(internal.agent.record, { conversationId, status: "failed", error: message });
     }
   },

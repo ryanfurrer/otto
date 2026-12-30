@@ -11,7 +11,8 @@
  */
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { action, internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
+import { action, reportError } from "./lib/reportError";
 import { guildIconUrl } from "./lib/discord";
 import { requireEnv } from "./lib/env";
 import { fail, getDashboardDiscordId } from "./lib/functions";
@@ -120,7 +121,9 @@ async function readServerList(code: string, redirectUri: string) {
     body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: redirectUri, ...credentials }),
   });
   if (!tokenResponse.ok) {
-    console.error("Discord token exchange failed", tokenResponse.status, await tokenResponse.text());
+    await reportError("Discord token exchange failed", new Error(`Discord said ${tokenResponse.status}`), {
+      body: await tokenResponse.text(),
+    });
     fail("DISCORD", "Discord didn't accept that. Please try again.");
   }
   const { access_token, scope } = (await tokenResponse.json()) as { access_token: string; scope?: string };

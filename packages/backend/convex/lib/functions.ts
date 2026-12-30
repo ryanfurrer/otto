@@ -18,10 +18,11 @@ import {
 } from "convex-helpers/server/customFunctions";
 import { ConvexError, v, type Infer } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
-import { action, mutation, query, type QueryCtx } from "../_generated/server";
+import { mutation, query, type QueryCtx } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
 import { requireEnv } from "./env";
+import { action } from "./reportError";
 
 /** How long a dashboard permission check stays valid. */
 export const PERMISSION_TTL_MS = 12 * 60 * 60 * 1000;

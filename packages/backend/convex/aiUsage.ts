@@ -5,7 +5,8 @@
  */
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalAction, internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
+import { internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
+import { internalAction } from "./lib/reportError";
 import {
   AI_CHOICE_DEFAULTS,
   BUDGET_ALERT_SHARE,

@@ -11,7 +11,6 @@ import { v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
-  internalAction,
   internalMutation,
   internalQuery,
   mutation,
@@ -19,6 +18,7 @@ import {
   type ActionCtx,
   type MutationCtx,
 } from "./_generated/server";
+import { internalAction, reportError } from "./lib/reportError";
 import { claudeConfigured, matchFeedback, writeUpFeedback, type MatchCandidate } from "./lib/claude";
 import {
   CONTEXT_LIMITS,
@@ -568,7 +568,7 @@ export const send = internalAction({
         ...(many ? { linearUrls: filed.map((f) => f.url) } : {}),
       });
     } catch (error) {
-      console.error(`Filing feedback ${id} in Linear failed`, error);
+      await reportError("Filing feedback in Linear failed", error, { id });
       await ctx.runMutation(internal.feedback.markFailed, { id, error: String(error) });
     }
   },

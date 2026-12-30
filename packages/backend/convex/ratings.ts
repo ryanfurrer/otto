@@ -27,7 +27,8 @@
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
-import { internalAction, internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import { internalAction } from "./lib/reportError";
 import { aiChoice } from "./aiUsage";
 import { ANSWER_PROMPT, SUMMARY_PROMPT } from "./lib/claude";
 import { DiscordApiError, discordRequest } from "./lib/discord";

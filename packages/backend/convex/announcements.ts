@@ -7,9 +7,10 @@
  */
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalAction, internalMutation, internalQuery } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server";
+import { internalAction, reportError } from "./lib/reportError";
 import { announceTemplate, ordinal, renderAnnouncement } from "./lib/announce";
-import { DiscordApiError, discordRequest, everyoneCanView, postMessage, userAvatarUrl } from "./lib/discord";
+import { DiscordApiError, discordRequest, everyoneCanView, isAccessError, postMessage, userAvatarUrl } from "./lib/discord";
 import { failingChannels, notePostFailure, notePostSuccess } from "./lib/postFailures";
 import { allowOttoText, FEATURE_NEEDS } from "./lib/postProblems";
 import { SUMMARY_COLOR } from "./lib/summaryEmbed";
@@ -98,7 +99,8 @@ export const send = internalAction({
         await notePostSuccess(ctx, target, failing);
       }
     } catch (e) {
-      console.error("Announcement failed", e);
+      if (isAccessError(e)) console.warn("Announcement failed", e);
+      else await reportError("Announcement failed", e);
       await notePostFailure(ctx, target, e);
       error = failure(e);
     }

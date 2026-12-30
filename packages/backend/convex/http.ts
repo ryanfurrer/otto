@@ -1,5 +1,5 @@
 import { httpRouter } from "convex/server";
-import { httpAction } from "./_generated/server";
+import { httpAction } from "./lib/reportError";
 import { internal } from "./_generated/api";
 import { EVENTSUB_PATH, twitchConfigured, verifyEventSubSignature } from "./lib/twitch";
 import {

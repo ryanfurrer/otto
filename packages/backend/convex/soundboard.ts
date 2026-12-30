@@ -5,6 +5,7 @@
  */
 import { DiscordApiError, discordRequest } from "./lib/discord";
 import { fail, managerAction } from "./lib/functions";
+import { reportError } from "./lib/reportError";
 
 type ApiSound = {
   name: string;
@@ -48,10 +49,10 @@ export const list = managerAction({
         ...builtIn.map((s) => toSound(s, false)),
       ];
     } catch (error) {
-      console.error("Couldn't list soundboard sounds", error);
       if (error instanceof DiscordApiError && error.status === 403) {
         fail("INVALID", "Otto can't see this server's soundboard.");
       }
+      await reportError("Couldn't list soundboard sounds", error);
       fail("UNAVAILABLE", "Couldn't get the soundboard from Discord. Try again in a moment.");
     }
   },

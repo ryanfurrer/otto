@@ -19,7 +19,8 @@
  */
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalAction, internalMutation, internalQuery } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server";
+import { internalAction, reportError } from "./lib/reportError";
 import { claudeConfigured, findAnswerThemes } from "./lib/claude";
 import { botMutation, getGuild } from "./lib/functions";
 import {
@@ -183,7 +184,7 @@ export const weeklyReview = internalAction({
           })),
         });
       } catch (error) {
-        console.error("Grouping the Not-useful answers failed", error);
+        await reportError("Grouping the Not-useful answers failed", error);
       }
     }
 

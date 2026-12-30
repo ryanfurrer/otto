@@ -43,6 +43,12 @@ const app = defineApp({
      * the staff area.
      */
     OTTO_OWNER_DISCORD_ID: v.optional(v.string()),
+    /**
+     * Optional: error reports (docs/analytics.md). The same PostHog project token the
+     * dashboard and the bot use. The host defaults to PostHog's US cloud.
+     */
+    POSTHOG_PROJECT_TOKEN: v.optional(v.string()),
+    POSTHOG_HOST: v.optional(v.string()),
   },
 });
 
