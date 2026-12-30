@@ -106,4 +106,4 @@ jobs:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
         run: |
           : "${RAILWAY_TOKEN:?Add it to the railway-production environment in GitHub}"
-          railway up --ci --service otto --message "$GITHUB_SHA"
+          node scripts/deploy-bot.mjs
