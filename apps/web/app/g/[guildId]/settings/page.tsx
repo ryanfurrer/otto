@@ -35,19 +35,19 @@ const TIMEZONES = Intl.supportedValuesOf("timeZone")
 const VISIBILITY_OPTIONS: { value: LeaderboardVisibility; label: string }[] = [
   { value: "public", label: "Public" },
   { value: "members", label: "Members only" },
-  { value: "managers", label: "Managers only" },
+  { value: "managers", label: "Admins only" },
 ]
 
 const VISIBILITY_HELP: Record<LeaderboardVisibility, string> = {
   public: "Anyone with the link can see it.",
   members: "People in this server can see it, signed in with Discord.",
-  managers: "Only bot managers can see it, on this dashboard. Commands like /kudos still work, without the link.",
+  managers: "Only server admins can see it, on this dashboard. Commands like /kudos still work, without the link.",
 }
 
 const VISIBILITY_SAVED: Record<LeaderboardVisibility, string> = {
   public: "Server Hub is public",
   members: "Server Hub is members only",
-  managers: "Server Hub is managers only",
+  managers: "Server Hub is admins only",
 }
 
 /** "Each person can make one every 5 minutes, and the server 10 a day." Empty for the owner, who has no limits. */

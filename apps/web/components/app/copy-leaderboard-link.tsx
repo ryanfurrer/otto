@@ -60,8 +60,8 @@ export function CopyLeaderboardLink({
       : visibility === "members"
         ? "Copy the Server Hub link (members sign in with Discord to see it)"
         : canManage
-          ? "Only bot managers can see the Server Hub. To share it, change that in Settings."
-          : "Only bot managers can see the Server Hub."
+          ? "Only server admins can see the Server Hub. To share it, change that in Settings."
+          : "Only server admins can see the Server Hub."
   const icon = <Icon icon={copied ? Tick02Icon : Link04Icon} data-icon={label ? "inline-start" : undefined} />
 
   return (

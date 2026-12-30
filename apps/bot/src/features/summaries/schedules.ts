@@ -20,7 +20,7 @@ function label(s: ScheduleRow, guild: Guild) {
 export const autoSummary: SlashCommand = {
   data: new SlashCommandBuilder()
     .setName("auto-summary")
-    .setDescription("Scheduled summaries (bot managers).")
+    .setDescription("Scheduled summaries (server admins).")
     .setContexts(InteractionContextType.Guild)
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addSubcommand((s) =>

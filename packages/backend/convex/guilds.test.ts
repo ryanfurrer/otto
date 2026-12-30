@@ -37,7 +37,7 @@ test("the bot is refused for a regular member", async () => {
   const guildId = await addGuild(t);
   await expect(
     t.query(api.guilds.getSettings, { guildId, bot: bot({ roleIds: ["role-other"] }) }),
-  ).rejects.toThrow(/bot managers can do this/);
+  ).rejects.toThrow(/admins can do this/);
 });
 
 test("a wrong bot secret is refused", async () => {
@@ -87,7 +87,7 @@ test("the dashboard refuses a member who can't manage", async () => {
       checkedAt: Date.now(),
     }),
   );
-  await expect(as.query(api.guilds.getSettings, { guildId })).rejects.toThrow(/bot managers can do this/);
+  await expect(as.query(api.guilds.getSettings, { guildId })).rejects.toThrow(/admins can do this/);
 });
 
 test("signed-out visitors are refused", async () => {

@@ -20,7 +20,7 @@ function mentions(roleIds: string[], guildId: string) {
 const streams: SlashCommand = {
   data: new SlashCommandBuilder()
     .setName("streams")
-    .setDescription("Twitch and YouTube live alerts (bot managers).")
+    .setDescription("Twitch and YouTube live alerts (server admins).")
     .setContexts(InteractionContextType.Guild)
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addSubcommand((s) =>

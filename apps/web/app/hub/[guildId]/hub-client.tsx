@@ -94,7 +94,7 @@ export function HubClient() {
               description={
                 guild.visibility === "members"
                   ? "Only members can see it, so Otto checks that you're in the server."
-                  : "Only this server's bot managers can see it."
+                  : "Only this server's admins can see it."
               }
             />
           </div>
@@ -114,7 +114,7 @@ export function HubClient() {
               <EmptyDescription>
                 {guild.visibility === "members"
                   ? "Your Discord account isn't in this server. Just joined? Check again."
-                  : "Only this server's bot managers can see it."}
+                  : "Only this server's admins can see it."}
               </EmptyDescription>
             </EmptyHeader>
             {guild.visibility === "members" && <CheckAgain guildId={guildId} />}

@@ -251,7 +251,7 @@ test("members who aren't managers can't see problems", async () => {
   await addGuild(t);
   await expect(
     t.query(api.postFailures.list, { guildId: "g1", bot: { ...manager, isAdmin: false } }),
-  ).rejects.toThrow(/bot managers can do this/);
+  ).rejects.toThrow(/admins can do this/);
 });
 
 // ------------------------------------------------------------ from a real post

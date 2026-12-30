@@ -127,7 +127,7 @@ function ServerCard({ server }: { server: Server }) {
         </CardTitle>
         <CardDescription>
           {!server.hubOpen
-            ? "Only bot managers can see this server's leaderboards."
+            ? "Only server admins can see this server's leaderboards."
             : server.boards.length === 0
               ? "No leaderboards yet."
               : `${server.label}: ranked on ${ranked.length} of ${server.boards.length} ${server.boards.length === 1 ? "leaderboard" : "leaderboards"}`}

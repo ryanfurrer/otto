@@ -112,7 +112,7 @@ export function helpEmbed(guild: Guild, info: HelpInfo, { managers }: { managers
 
   if (managers) {
     embed.addFields({
-      name: "For bot managers",
+      name: "For server admins",
       value: [
         `Use ${command(guild, "setup")} or say \`@Otto set up …\` to add a tracker, live alert or scheduled summary with Otto in a thread.`,
         `${command(guild, "streams add")} adds a live alert, and ${command(guild, "auto-summary run")} posts a scheduled summary now.`,

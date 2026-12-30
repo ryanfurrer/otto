@@ -119,8 +119,8 @@ export default function TrackersPage() {
                             : tracker.access === "everyone"
                               ? "Anyone can react"
                               : tracker.roleIds.length
-                                ? `Bot managers and ${tracker.roleIds.map(roleName).join(", ")} can react`
-                                : "Only bot managers can react"}
+                                ? `Server admins and ${tracker.roleIds.map(roleName).join(", ")} can react`
+                                : "Only server admins can react"}
                       {tracker.channelMode !== "all" && (
                         <>
                           . {tracker.channelMode === "only" ? "Only in" : "Everywhere except"}{" "}

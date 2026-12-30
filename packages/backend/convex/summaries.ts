@@ -62,7 +62,7 @@ export const reserve = internalMutation({
     if (!guild.summaries) {
       fail(
         "NOT_ENABLED",
-        "AI summaries are off in this server. A bot manager can turn them on in the dashboard's Settings.",
+        "AI summaries are off in this server. A server admin can turn them on in the dashboard's Settings.",
       );
     }
     await countUse(ctx, "summary");

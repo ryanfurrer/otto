@@ -70,7 +70,7 @@ function errorCode(error: unknown) {
 
 /** What to say when a conversation can't start: the daily limit, Ask Otto being off, or not being a manager. */
 function startError(error: unknown) {
-  if (errorCode(error) === "FORBIDDEN") return "Only bot managers can set things up with Otto.";
+  if (errorCode(error) === "FORBIDDEN") return "Only server admins can set things up with Otto.";
   return errorMessage(error);
 }
 
@@ -430,7 +430,7 @@ const setupMention: MentionCommand = {
 const setupCommand: SlashCommand = {
   data: new SlashCommandBuilder()
     .setName("setup")
-    .setDescription("Set up a tracker, live alert or scheduled summary by chatting with Otto (bot managers).")
+    .setDescription("Set up a tracker, live alert or scheduled summary by chatting with Otto (server admins).")
     .setContexts(InteractionContextType.Guild)
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addStringOption((o) =>

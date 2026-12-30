@@ -46,7 +46,7 @@ const MORE: { icon: React.ComponentProps<typeof Icon>["icon"]; title: string; bo
   },
   {
     icon: DashboardSquare01Icon,
-    title: "A dashboard for managers",
+    title: "A dashboard for admins",
     body: "Choose who can manage Otto, and see every change in the audit log.",
   },
   {

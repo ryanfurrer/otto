@@ -130,7 +130,7 @@ const BANS: Row = {
       /bans
     </Badge>
   ),
-  description: "Bot managers only",
+  description: "Server admins only",
   enabled: false,
   buttons: [editPage],
   more: [copyLink],
