@@ -77,7 +77,7 @@ async function submit(
       .withIndex("by_user", (q) => q.eq("userId", args.userId).gt("createdAt", Date.now() - DAY))
       .take(perDay);
     if (recent.length >= perDay) {
-      fail("LIMIT", `Feedback is limited to ${perDay} a day. Thanks for all of it! Try again tomorrow.`);
+      fail("LIMIT", `You've reached the feedback limit (${perDay} a day). Thanks for all of it! Try again later.`);
     }
   }
   if (args.messageId) {

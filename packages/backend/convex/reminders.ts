@@ -132,7 +132,7 @@ export const create = botMutation({
         .withIndex("by_user", (q) => q.eq("userId", args.userId))
         .take(perPerson);
       if (waiting.length >= perPerson) {
-        fail("LIMIT", `You have ${perPerson} reminders waiting. Cancel one with /remind cancel first.`);
+        fail("LIMIT", `You have ${perPerson} reminders waiting, the most you can have. Cancel one with /remind cancel to set another.`);
       }
     }
 
@@ -280,7 +280,7 @@ export const showHeld = botQuery({
     const heldId = ctx.db.normalizeId("heldReminders", id);
     const held = heldId ? await ctx.db.get(heldId) : null;
     if (!held) fail("NOT_FOUND", "This reminder went off more than 3 days ago, so it's gone.");
-    if (held.userId !== userId) fail("FORBIDDEN", "This reminder isn't yours, so only the person it's for can open it.");
+    if (held.userId !== userId) fail("FORBIDDEN", "Only the person this reminder is for can open it.");
     return { what: held.what, linkUrl: held.linkUrl, setAt: held.setAt };
   },
 });

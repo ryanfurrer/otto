@@ -28,7 +28,7 @@ export const autoSummary: SlashCommand = {
         .setName("run")
         .setDescription("Post a scheduled summary now, covering everything since the last one.")
         .addStringOption((o) =>
-          o.setName("schedule").setDescription("The scheduled summary").setRequired(true).setAutocomplete(true),
+          o.setName("schedule").setDescription("Which scheduled summary to post").setRequired(true).setAutocomplete(true),
         ),
     ),
 

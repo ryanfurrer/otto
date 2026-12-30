@@ -53,7 +53,7 @@ const streams: SlashCommand = {
         .setName("remove")
         .setDescription("Remove a streamer's live alerts.")
         .addStringOption((o) =>
-          o.setName("streamer").setDescription("The streamer").setRequired(true).setAutocomplete(true),
+          o.setName("streamer").setDescription("Whose live alerts to remove").setRequired(true).setAutocomplete(true),
         ),
     )
     .addSubcommand((s) => s.setName("list").setDescription("List streamers with live alerts.")),
@@ -103,7 +103,7 @@ const streams: SlashCommand = {
             if (postsHere && missing.length === 0) {
               channel = fallback;
             } else if (missing.length > 0) {
-              note = ` The default live alert channel is <#${fallback.id}>, so Otto used this channel instead. ${cantPostInText(`<#${fallback.id}>`, missing)}`;
+              note = ` Otto used this channel instead of the default one. ${cantPostInText(`<#${fallback.id}>`, missing)}`;
             } else {
               note = ` Otto can't post in <#${fallback.id}>, the default live alert channel, so it used this channel instead.`;
             }
@@ -134,7 +134,7 @@ const streams: SlashCommand = {
       case "remove": {
         const login = interaction.options.getString("streamer", true);
         const sub = await convex().query(api.streams.findByLogin, { ...base, login });
-        if (!sub) throw new UserError(`This server isn't following "${login.replace(/^(twitch|youtube):/, "")}".`);
+        if (!sub) throw new UserError(`There's no live alert for "${login.replace(/^(twitch|youtube):/, "")}" in this server. See them all with \`/streams list\`.`);
         await convex().mutation(api.streams.remove, { ...base, subscriptionId: sub._id });
         return interaction.reply({
           content: `Removed **${sub.source?.displayName ?? login}** from live alerts.`,

@@ -208,7 +208,7 @@ export const start = managerMutation({
       }
       // One at a time per server keeps us well inside Discord's rate limits.
       const other = job.trackerId === trackerId ? "this tracker" : "another tracker";
-      fail("BUSY", `Already counting past messages for ${other}. Wait for it to finish or cancel it.`);
+      fail("BUSY", `Otto is already counting past messages for ${other}. Wait for it to finish or cancel it.`);
     }
 
     const now = Date.now();
@@ -961,7 +961,7 @@ function alertText(job: Doc<"backfills">, label: string, guildName: string) {
     );
   }
   return (
-    `⚠️ Counting past messages for ${label} (${range}) in **${guildName}** stopped: ${job.error ?? "something went wrong"}\n` +
+    `⚠️ Counting past messages for ${label} (${range}) in **${guildName}** stopped early. ${job.error ?? "Something went wrong."}\n` +
     `It found ${found} first. Those counts are kept, and running it again won't count anything twice.` +
     link
   );
