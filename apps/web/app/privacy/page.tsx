@@ -34,7 +34,7 @@ export default function PrivacyPage() {
     <LegalPage
       title="Privacy Policy"
       intro={`What ${SITE.name} collects when it's in your Discord server or you use this website, why, and how to have it deleted. ${SITE.name} is run by Ryan Furrer, and keeps as little as it can.`}
-      updated="December 29, 2026"
+      updated="December 30, 2026"
       sections={SECTIONS}
     >
       <LegalSection id="short-version" title="The short version">
@@ -284,7 +284,8 @@ export default function PrivacyPage() {
           {ANALYTICS_ENABLED && (
             <li>
               <Lead>PostHog.</Lead>
-              Counts how the website and the bot&apos;s commands are used, as described under Analytics.
+              Counts how the website and the bot&apos;s commands are used and collects error reports, as described under
+              Analytics.
             </li>
           )}
           <li>
@@ -386,6 +387,12 @@ export default function PrivacyPage() {
               <li>
                 <Lead>Bot command totals.</Lead>
                 How often each command is used. Not which server, channel or person used it.
+              </li>
+              <li>
+                <Lead>Error reports.</Lead>
+                When something breaks on the website or in the bot, we get what went wrong and where in the code. IDs,
+                email addresses and quoted text are taken out before it&apos;s sent, and pages are named by type, never
+                by which server.
               </li>
             </LegalList>
             <p>

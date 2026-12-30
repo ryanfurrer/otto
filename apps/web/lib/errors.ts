@@ -1,5 +1,7 @@
 import { ConvexError } from "convex/values"
 
+import { reportError } from "@/lib/analytics"
+
 /** A message fit for a toast, from anything a Convex call threw. */
 export function errorMessage(error: unknown): string {
   if (error instanceof ConvexError) {
@@ -7,7 +9,7 @@ export function errorMessage(error: unknown): string {
     if (typeof data === "string") return data
     if (data?.message) return data.message
   }
-  console.error(error)
+  reportError("Something went wrong for a user", error)
   return "Something went wrong. Please try again."
 }
 

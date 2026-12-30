@@ -9,6 +9,8 @@
  */
 import type { PostHog } from "posthog-js"
 
+import { isExpected } from "@repo/backend/convex/lib/errorReport"
+
 import { ANALYTICS_ENABLED } from "./config"
 import type { AnalyticsEvent, AnalyticsEvents, EventArgs } from "./events"
 import { sanitizePath } from "./sanitize"
@@ -39,9 +41,30 @@ function withPostHog(run: (posthog: PostHog) => void) {
   })
 }
 
-/** Load PostHog early. Called from instrumentation-client.ts. */
+/** Load PostHog early, and watch for errors nothing catches. Called from instrumentation-client.ts. */
 export function initAnalytics() {
+  if (!ANALYTICS_ENABLED) return
   void load()
+  window.addEventListener("error", (event) => captureUncaught(event.error))
+  window.addEventListener("unhandledrejection", (event) => captureUncaught(event.reason))
+}
+
+/** Browser extensions run in the page too. Only errors with this site's code in their stack are ours. */
+function captureUncaught(error: unknown) {
+  if (error instanceof Error && error.stack?.includes(window.location.origin)) captureError("Uncaught error", error)
+}
+
+function captureError(context: string, error: unknown) {
+  if (!isExpected(error)) withPostHog((posthog) => posthog.captureException(error, { context }))
+}
+
+/**
+ * Log an error, and send it to PostHog when analytics is on (docs/analytics.md, "Errors").
+ * `context` says what failed, in fixed text: never names or ids.
+ */
+export function reportError(context: string, error: unknown) {
+  console.error(context, error)
+  captureError(context, error)
 }
 
 /** Send one of the events in events.ts. Events with no properties take none. */
