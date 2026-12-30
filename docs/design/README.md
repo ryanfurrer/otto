@@ -30,3 +30,5 @@ browser. Nothing here is used by the app.
 - [notifications.md](notifications.md): the notification center (FB-73). The bell, popover,
   list page and DM settings, the data model and its cost, and a phased plan. Screenshots in
   [mockups/notifications](mockups/notifications/screenshots).
+- [slash-commands.md](slash-commands.md): fewer slash commands (FB-104). What each command
+  is for, three sizes for the bot manager list, and a recommendation.
