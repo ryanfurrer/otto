@@ -26,6 +26,7 @@ import {
   voteFor,
   withRatingCounts,
 } from "@repo/backend/convex/lib/ratings";
+import { withoutAnswerLabel } from "@repo/backend/convex/lib/aiLabel";
 import { api, convex, errorMessage, secret } from "./convex";
 import { authorName } from "./members";
 
@@ -109,7 +110,7 @@ async function keepNotUseful(rated: Message) {
       secret: secret(),
       messageId: rated.id,
       question: asked?.content ?? "",
-      answer: rated.content,
+      answer: withoutAnswerLabel(rated.content),
       names,
     });
   } catch (error) {

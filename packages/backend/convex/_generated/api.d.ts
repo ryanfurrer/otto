@@ -29,6 +29,7 @@ import type * as keptAnswers from "../keptAnswers.js";
 import type * as leaderboards from "../leaderboards.js";
 import type * as lib_agent from "../lib/agent.js";
 import type * as lib_aiCost from "../lib/aiCost.js";
+import type * as lib_aiLabel from "../lib/aiLabel.js";
 import type * as lib_announce from "../lib/announce.js";
 import type * as lib_audit from "../lib/audit.js";
 import type * as lib_boards from "../lib/boards.js";
@@ -118,6 +119,7 @@ declare const fullApi: ApiFromModules<{
   leaderboards: typeof leaderboards;
   "lib/agent": typeof lib_agent;
   "lib/aiCost": typeof lib_aiCost;
+  "lib/aiLabel": typeof lib_aiLabel;
   "lib/announce": typeof lib_announce;
   "lib/audit": typeof lib_audit;
   "lib/boards": typeof lib_boards;
