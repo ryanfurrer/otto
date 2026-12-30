@@ -5,6 +5,8 @@ import { useAction } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import type { FunctionReturnType } from "convex/server"
 
+import { reportError } from "@/lib/analytics"
+
 export type Resources = FunctionReturnType<typeof api.access.guildResources>
 
 type GuildContextValue = {
@@ -34,7 +36,7 @@ export function GuildProvider({
   const reloadResources = React.useCallback(() => {
     fetchResources({ guildId })
       .then(setResources)
-      .catch((e) => console.error("Couldn't load channels/roles", e))
+      .catch((e) => reportError("Couldn't load channels/roles", e))
   }, [fetchResources, guildId])
 
   React.useEffect(reloadResources, [reloadResources])

@@ -6,7 +6,8 @@
  */
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalAction, internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalMutation, internalQuery, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { internalAction, reportError } from "./lib/reportError";
 import { DiscordApiError, discordRequest, postMessage, type DiscordMessage } from "./lib/discord";
 import { sendDm } from "./notify";
 import { isOwner, limit } from "./lib/limits";
@@ -356,7 +357,7 @@ export const deliver = internalAction({
       } catch (error) {
         // 403/404: DMs closed, or Otto can't post in that channel anymore. Try the other way.
         if (!(error instanceof DiscordApiError) || (error.status !== 403 && error.status !== 404)) {
-          console.error(`Reminder ${id} failed to post`, error);
+          await reportError("Reminder failed to post", error, { id });
           unexpected = true;
         }
       }

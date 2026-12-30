@@ -17,6 +17,7 @@ import { voteFor } from "@repo/backend/convex/lib/ratings";
 import { api, convex, memberAuth, secret } from "../../core/convex";
 import { inOrder } from "../../core/in-order";
 import { removeReplacedReaction } from "../../core/ratings";
+import { reportError } from "../../core/report";
 import { on } from "../../core/types";
 import { channelPath } from "./shared";
 
@@ -140,7 +141,7 @@ async function countReaction(
 
   // Saving works on any message, Otto's and other bots' included.
   if (!reaction.emoji.id && reaction.emoji.name === SAVE_EMOJI) {
-    await save(message, user).catch((error) => console.error("Couldn't save a message", error));
+    await save(message, user).catch((error) => reportError("Couldn't save a message", error));
   }
   // 👍/👎 on Otto's own AI replies from before the rating buttons rate them
   // (ratings.ts ignores replies with buttons). Otto's own reactions never get
@@ -151,7 +152,7 @@ async function countReaction(
     await convex()
       .mutation(api.ratings.vote, { secret: secret(), messageId: message.id, userId: user.id, vote })
       .then((result) => result.replaced && removeReplacedReaction(message, user.id, result.replaced))
-      .catch((error) => console.error("Couldn't count a rating", error));
+      .catch((error) => reportError("Couldn't count a rating", error));
   }
   if (message.author.bot) return;
 
@@ -209,7 +210,7 @@ async function uncountReaction(
   if (!reaction.emoji.id && reaction.emoji.name === SAVE_EMOJI) {
     await convex()
       .mutation(api.saved.unsaveFromBot, { secret: secret(), userId: user.id, messageId: reaction.message.id })
-      .catch((error) => console.error("Couldn't un-save a message", error));
+      .catch((error) => reportError("Couldn't un-save a message", error));
   }
   if (!reaction.emoji.id && (await hasOtherVariant(reaction, user.id))) return;
   // Taking a rating back. The message may not be cached, so the author can't
@@ -218,7 +219,7 @@ async function uncountReaction(
   if (vote && (reaction.message.partial || reaction.message.author.id === reaction.client.user.id)) {
     await convex()
       .mutation(api.ratings.unvote, { secret: secret(), messageId: reaction.message.id, userId: user.id, vote })
-      .catch((error) => console.error("Couldn't take back a rating", error));
+      .catch((error) => reportError("Couldn't take back a rating", error));
   }
   await convex().mutation(api.trackers.removeReaction, {
     secret: secret(),

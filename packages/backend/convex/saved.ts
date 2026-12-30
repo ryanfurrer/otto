@@ -12,7 +12,6 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import {
-  action,
   internalMutation,
   internalQuery,
   mutation,
@@ -20,6 +19,7 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
+import { action, reportError } from "./lib/reportError";
 import { DiscordApiError, discordRequest } from "./lib/discord";
 import { botMutation, fail, getDashboardDiscordId, getGuild } from "./lib/functions";
 import {
@@ -667,7 +667,7 @@ export const refreshMedia = action({
           else failed.push({ url: link.url, expiresAt: link.expiresAt, retryAt: now + RETRY_REFUSED_AFTER_MS });
         }
       } catch (error) {
-        console.error("Couldn't refresh saved media links", error);
+        await reportError("Couldn't refresh saved media links", error);
         const wait = failureWait(error, now);
         failed.push(...batch.map(({ url, expiresAt }) => ({ url, expiresAt, retryAt: wait.retryAt })));
         if (wait.rateLimitedUntil !== undefined) limitedUntil = newLimit = wait.rateLimitedUntil;

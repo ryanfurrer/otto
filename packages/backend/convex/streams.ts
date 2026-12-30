@@ -8,10 +8,10 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
-  internalAction,
   internalMutation,
   internalQuery,
 } from "./_generated/server";
+import { internalAction, reportError } from "./lib/reportError";
 import { audit } from "./lib/audit";
 import {
   fail,
@@ -416,7 +416,7 @@ export const unsubscribe = internalAction({
       try {
         await deleteSubscription(ctx, id);
       } catch (error) {
-        console.error(`Failed to delete EventSub subscription ${id}`, error);
+        await reportError("Failed to delete an EventSub subscription", error, { id });
       }
     }
   },
@@ -503,7 +503,7 @@ export const announce = internalAction({
     try {
       stream = await getStream(ctx, args.externalId);
     } catch (error) {
-      console.error("Get Streams failed", error);
+      await reportError("Get Streams failed", error);
     }
     // Helix can lag a few seconds behind EventSub.
     if (!stream && args.attempt < 3) {

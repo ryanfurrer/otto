@@ -14,12 +14,12 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
-  internalAction,
   internalMutation,
   internalQuery,
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
+import { internalAction, reportError } from "./lib/reportError";
 import { audit } from "./lib/audit";
 import {
   type ApiChannel,
@@ -33,6 +33,7 @@ import {
   memberAccessIn,
   type MemberAccess,
   postMessage,
+  isAccessError,
 } from "./lib/discord";
 import { countsInChannel } from "./lib/channels";
 import { emojiKey } from "./lib/emoji";
@@ -923,7 +924,8 @@ export const sendAlert = internalAction({
       }
       await postMessage(channelId, { content, allowed_mentions: { parse: [] } });
     } catch (error) {
-      console.error("Backfill alert failed", error);
+      if (isAccessError(error)) console.warn("Backfill alert failed", error);
+      else await reportError("Backfill alert failed", error);
       await ctx.runMutation(internal.backfill.setAlertError, {
         backfillId,
         error: alertFailure(alert.type, error),

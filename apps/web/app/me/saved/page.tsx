@@ -38,7 +38,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/components/ui/toast"
-import { track } from "@/lib/analytics"
+import { reportError, track } from "@/lib/analytics"
 import { errorMessage } from "@/lib/errors"
 import { fullTime, timeAgo } from "@/lib/time"
 import { cn } from "@/lib/utils"
@@ -70,7 +70,7 @@ function useFreshMedia(results: Saved[]): MediaContext {
     for (const id of ids) asked.current.add(id)
     for (let i = 0; i < ids.length; i += REFRESH_IDS_MAX) {
       refresh({ ids: ids.slice(i, i + REFRESH_IDS_MAX) }).catch((error) => {
-        console.error("Couldn't refresh saved images", error)
+        reportError("Couldn't refresh saved images", error)
         setRefreshFailed(true)
       })
     }

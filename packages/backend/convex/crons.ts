@@ -1,7 +1,12 @@
-import { cronJobs } from "convex/server";
+import { cronJobs, type FunctionReference, getFunctionName } from "convex/server";
 import { internal } from "./_generated/api";
 
 const crons = cronJobs();
+
+/** A mutation for errorReports.runMutation, so a failure is reported. Actions report their own. */
+function job<M extends FunctionReference<"mutation", "internal">>(mutation: {} extends M["_args"] ? M : never) {
+  return { name: getFunctionName(mutation) };
+}
 
 crons.daily(
   "reconcile twitch eventsub",
@@ -12,7 +17,8 @@ crons.daily(
 crons.weekly(
   "prune old stream announcements",
   { dayOfWeek: "monday", hourUTC: 10, minuteUTC: 0 },
-  internal.streams.pruneAnnouncements,
+  internal.errorReports.runMutation,
+  job(internal.streams.pruneAnnouncements),
 );
 
 crons.interval(
@@ -24,7 +30,8 @@ crons.interval(
 crons.interval(
   "recheck upcoming and live youtube streams",
   { minutes: 2 },
-  internal.youtube.checkDue,
+  internal.errorReports.runMutation,
+  job(internal.youtube.checkDue),
 );
 
 crons.daily(
@@ -36,43 +43,50 @@ crons.daily(
 crons.interval(
   "start scheduled summaries",
   { minutes: 5 },
-  internal.autoSummaries.startDue,
+  internal.errorReports.runMutation,
+  job(internal.autoSummaries.startDue),
 );
 
 crons.daily(
   "prune old summary usage",
   { hourUTC: 10, minuteUTC: 30 },
-  internal.summaries.pruneUsage,
+  internal.errorReports.runMutation,
+  job(internal.summaries.pruneUsage),
 );
 
 crons.daily(
   "prune old ai helper usage",
   { hourUTC: 10, minuteUTC: 45 },
-  internal.aiHelpers.pruneUsage,
+  internal.errorReports.runMutation,
+  job(internal.aiHelpers.pruneUsage),
 );
 
 crons.daily(
   "prune old ask otto conversations",
   { hourUTC: 10, minuteUTC: 55 },
-  internal.agent.prune,
+  internal.errorReports.runMutation,
+  job(internal.agent.prune),
 );
 
 crons.daily(
   "prune old ai answer usage",
   { hourUTC: 10, minuteUTC: 50 },
-  internal.replies.pruneUsage,
+  internal.errorReports.runMutation,
+  job(internal.replies.pruneUsage),
 );
 
 crons.daily(
   "clear voters on old ratings",
   { hourUTC: 11, minuteUTC: 5 },
-  internal.ratings.clearOldVoters,
+  internal.errorReports.runMutation,
+  job(internal.ratings.clearOldVoters),
 );
 
 crons.daily(
   "delete not-useful answers kept 30 days without a review",
   { hourUTC: 11, minuteUTC: 10 },
-  internal.keptAnswers.prune,
+  internal.errorReports.runMutation,
+  job(internal.keptAnswers.prune),
 );
 
 crons.weekly(
@@ -84,50 +98,63 @@ crons.weekly(
 crons.hourly(
   "file waiting feedback in linear",
   { minuteUTC: 15 },
-  internal.feedback.sendWaiting,
+  internal.errorReports.runMutation,
+  job(internal.feedback.sendWaiting),
 );
 
 crons.weekly(
   "prune old feedback",
   { dayOfWeek: "monday", hourUTC: 11, minuteUTC: 0 },
-  internal.feedback.prune,
+  internal.errorReports.runMutation,
+  job(internal.feedback.prune),
 );
 
 crons.daily(
   "forget closed dms after a day",
   { hourUTC: 11, minuteUTC: 15 },
-  internal.notify.pruneClosedDms,
+  internal.errorReports.runMutation,
+  job(internal.notify.pruneClosedDms),
 );
 
 crons.daily(
   "clear saved media links expired over a week",
   { hourUTC: 11, minuteUTC: 45 },
-  internal.saved.pruneMediaLinks,
+  internal.errorReports.runMutation,
+  job(internal.saved.pruneMediaLinks),
 );
 
 crons.daily(
   "prune old ai call records",
   { hourUTC: 11, minuteUTC: 30 },
-  internal.aiUsage.prune,
+  internal.errorReports.runMutation,
+  job(internal.aiUsage.prune),
 );
 
 crons.daily(
   "forget post problems a week after the last failure",
   { hourUTC: 11, minuteUTC: 20 },
-  internal.postFailures.prune,
+  internal.errorReports.runMutation,
+  job(internal.postFailures.prune),
 );
 
 crons.daily(
   "delete notifications 30 days after they last came up",
   { hourUTC: 11, minuteUTC: 25 },
-  internal.notifications.prune,
+  internal.errorReports.runMutation,
+  job(internal.notifications.prune),
 );
 
 crons.daily(
   "erase the data of servers Otto left 30 days ago",
   { hourUTC: 12, minuteUTC: 0 },
-  internal.guildData.purgeLeft,
-  {},
+  internal.errorReports.runMutation,
+  job(internal.guildData.purgeLeft),
+);
+
+crons.hourly(
+  "report failed scheduled jobs",
+  { minuteUTC: 40 },
+  internal.errorReports.reportFailedJobs,
 );
 
 export default crons;

@@ -8,7 +8,8 @@
  */
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { action, internalMutation, internalQuery } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server";
+import { action, reportError } from "./lib/reportError";
 import { fail } from "./lib/functions";
 import {
   createLinearIssue,
@@ -131,7 +132,7 @@ export const refresh = action({
       await ctx.runMutation(internal.issues.saveIssues, { issues });
       return { refreshed: true };
     } catch (error) {
-      console.error("Refreshing Linear issues failed", error);
+      await reportError("Refreshing Linear issues failed", error);
       await ctx.runMutation(internal.issues.saveError, { error: errorText(error) });
       return { refreshed: false };
     }
@@ -204,7 +205,7 @@ export const create = action({
         ...(labelIds.length ? { labelIds } : {}),
       });
     } catch (error) {
-      console.error("Creating a Linear issue failed", error);
+      await reportError("Creating a Linear issue failed", error);
       fail("LINEAR", `Linear said no: ${errorText(error)}`);
     }
     await ctx.runMutation(internal.issues.recordCreated, { actorId: me.discordId, issue, closes: args.closes });

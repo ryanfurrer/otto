@@ -4,6 +4,7 @@ import { PermissionFlagsBits, type GuildMember, type Interaction } from "discord
 import { trackCommand } from "./analytics";
 import { env } from "./env";
 import { UserError } from "./errors";
+import { reportError } from "./report";
 
 import { api } from "@repo/backend/convex/_generated/api";
 
@@ -58,14 +59,17 @@ export function isAdmin(member: GuildMember) {
   );
 }
 
-/** A friendly message from a Convex error, for replying to the user. */
-export function errorMessage(error: unknown): string {
+/**
+ * A friendly message from an error, for replying to the user. An error that isn't meant for
+ * them is reported, with `context` saying what failed (see reportError).
+ */
+export function errorMessage(error: unknown, context = "Something went wrong for a user"): string {
   if (error instanceof UserError) return error.message;
   if (error instanceof ConvexError) {
     const data = error.data as { message?: string } | string;
     if (typeof data === "string") return data;
     if (data?.message) return data.message;
   }
-  console.error(error);
+  reportError(context, error);
   return "Something went wrong. Try again.";
 }

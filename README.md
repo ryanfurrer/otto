@@ -139,6 +139,13 @@ The bot can send command totals (`command_used`) to the same project. It's off
 unless `POSTHOG_PROJECT_TOKEN` is set on the bot's host. `POSTHOG_HOST` is
 optional and defaults to the US cloud.
 
+With the same token set, the website and the bot also send error reports. For the
+backend's, set it on the Convex deployment too:
+
+```sh
+pnpm convex env set POSTHOG_PROJECT_TOKEN <token>
+```
+
 ## Adding a feature
 
 1. **Backend:** add `packages/backend/convex/<feature>.ts`. Use `managerQuery` /

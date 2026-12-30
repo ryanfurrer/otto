@@ -7,6 +7,7 @@ import type { Client, GuildMember, Message, PartialGuildMember, User } from "dis
 import type { FunctionReturnType } from "convex/server";
 import { cleanMemberName, memberReplyCandidates } from "@repo/backend/convex/lib/replies";
 import { api, convex, convexLive, recordUse, secret } from "../../core/convex";
+import { reportError } from "../../core/report";
 
 type LiveReply = FunctionReturnType<typeof api.replies.memberRepliesForBot>[number]["replies"][number];
 
@@ -23,7 +24,7 @@ function start() {
       byGuild.clear();
       for (const g of guilds) byGuild.set(g.guildId, g.replies);
     },
-    (error) => console.error("Member reply subscription failed", error),
+    (error) => reportError("Member reply subscription failed", error),
   );
 }
 
@@ -52,7 +53,7 @@ export async function memberReply(message: Message<true>, text: string): Promise
     return true;
   } catch (error) {
     // A member reply is a bonus: if it fails, answer the message normally.
-    console.error("Member reply failed", error);
+    reportError("Member reply failed", error);
     return false;
   }
 }
@@ -85,7 +86,7 @@ export async function refreshMemberName(member: GuildMember | PartialGuildMember
       name,
     });
   } catch (error) {
-    console.error("Couldn't update a member reply's saved name", error);
+    reportError("Couldn't update a member reply's saved name", error);
   }
 }
 
