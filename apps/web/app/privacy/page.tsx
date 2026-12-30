@@ -34,7 +34,7 @@ export default function PrivacyPage() {
     <LegalPage
       title="Privacy Policy"
       intro={`What ${SITE.name} collects when it's in your Discord server or you use this website, why, and how to have it deleted. ${SITE.name} is run by Ryan Furrer, and keeps as little as it can.`}
-      updated="December 29, 2026"
+      updated="December 30, 2026"
       sections={SECTIONS}
     >
       <LegalSection id="short-version" title="The short version">
@@ -49,8 +49,8 @@ export default function PrivacyPage() {
             answer for up to 30 days so it can be improved.
           </li>
           <li>
-            Some features use Anthropic&apos;s Claude. When one runs, only the text it needs goes to Claude. Summaries
-            and AI answers are off until a server turns them on.
+            Some features use Anthropic&apos;s Claude. When one runs, only what it needs goes to Claude. Summaries and
+            AI answers are off until a server turns them on.
           </li>
           <li>
             We don&apos;t sell your data, show ads, or share it with anyone except the services that run {SITE.name}.
@@ -202,9 +202,9 @@ export default function PrivacyPage() {
           </li>
           <li>
             <Lead>AI answers.</Lead>
-            The question and who asked it, the message it replies to, up to 10 messages from the last 30 minutes with
-            their authors&apos; names, and what the server&apos;s trackers count. Also the server&apos;s saved replies,
-            if its managers allowed that.
+            The question and who asked it, the message it replies to (with up to two of its images), up to 10 messages
+            from the last 30 minutes with their authors&apos; names, and what the server&apos;s trackers count. Also the
+            server&apos;s saved replies, if its managers allowed that.
           </li>
           <li>
             <Lead>Ask Otto.</Lead>
