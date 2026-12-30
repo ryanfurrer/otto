@@ -2,7 +2,8 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { cn } from "cn"
+import { usePathname, useSearchParams } from "next/navigation"
 import { useQuery } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 import { Icon } from "@/components/ui/icon"
@@ -18,8 +19,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { TEXT_LINK } from "@/components/app/links"
 import { LineTabsRow } from "@/components/app/line-tabs"
+import { UPDATING_TEXT, UpdatingSpinner } from "@/components/app/updating"
+import { useHoldScroll } from "@/hooks/use-hold-scroll"
 import { shownEmojiTotals } from "@/lib/emoji-totals"
 import { PERIODS, shiftBucket, type Period } from "@/lib/periods"
+import { useKeepWhileLoading } from "@/lib/use-keep-while-loading"
 
 type TrackerEmoji = { emoji: string; emojiDisplay: string; emojiImageUrl?: string }
 type Tracker = {
@@ -126,7 +130,6 @@ function LeaderboardViewInner({
   trackers: Tracker[]
   settingsHref?: (trackerKey: string) => string
 }) {
-  const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const trackerKey = searchParams.get("tracker")
@@ -138,7 +141,7 @@ function LeaderboardViewInner({
   const setParams = (changes: { tracker?: string; period?: Period; view?: View }) => {
     const params = new URLSearchParams(searchParams.toString())
     for (const [key, value] of Object.entries(changes)) params.set(key, value)
-    router.replace(`${pathname}?${params.toString()}`, { scroll: false })
+    window.history.replaceState(null, "", `${pathname}?${params.toString()}`)
     setDate(undefined)
   }
 
@@ -151,13 +154,15 @@ function LeaderboardViewInner({
       : tracker?.showTopSounds && viewParam === "sounds"
         ? "sounds"
         : "top"
-  const board = useQuery(
+  const latest = useQuery(
     api.leaderboards.get,
     tracker ? { guildId, tracker: tracker.key, period, date, limit: 25, view } : "skip"
   )
+  const { data: board, shownFor: shown, updating } = useKeepWhileLoading(latest, { tracker, period, view })
+  useHoldScroll(board)
 
   // Trackers that count more than one emoji show which, and each row's breakdown.
-  const emojis = board?.tracker.emojis ?? tracker?.emojis ?? []
+  const emojis = board?.tracker.emojis ?? shown.tracker?.emojis ?? []
   const breakdown = emojis.length > 1
   // Each emoji's uses across everyone in this period, like the tracker page's line.
   // None for a board without totals, like a period from before a second emoji.
@@ -166,7 +171,7 @@ function LeaderboardViewInner({
   const overlaps =
     breakdown && board?.entries.some((e) => (e.emojis ?? []).reduce((sum, x) => sum + x.count, 0) > e.count)
 
-  if (!tracker) {
+  if (!tracker || !shown.tracker) {
     return (
       <Empty className="border">
         <EmptyHeader>
@@ -178,6 +183,16 @@ function LeaderboardViewInner({
         </EmptyHeader>
       </Empty>
     )
+  }
+
+  const step = (by: 1 | -1) => {
+    const from = date ?? (shown.period === period ? board?.bucket : undefined)
+    if (!from) return
+    const next = shiftBucket(period, from, by)
+    const afterNext = next && shiftBucket(period, next, 1)
+    const today = new Date().toISOString().slice(0, 10)
+    // Stepping into the current period: follow "now" again.
+    setDate(by === 1 && afterNext && afterNext > today ? undefined : next)
   }
 
   return (
@@ -206,16 +221,20 @@ function LeaderboardViewInner({
         )}
       </div>
 
-      <Card>
+      <Card aria-busy={updating}>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <EmojiGlyph display={tracker.emojiDisplay} imageUrl={tracker.emojiImageUrl} className="size-5" />
-            {tracker.name}
+            <EmojiGlyph
+              display={shown.tracker.emojiDisplay}
+              imageUrl={shown.tracker.emojiImageUrl}
+              className="size-5"
+            />
+            {shown.tracker.name}
           </CardTitle>
           <CardDescription className="flex flex-col gap-1">
-            {tracker.description && <span className="text-foreground">{tracker.description}</span>}
-            {view === "reactors" && <span>Who reacted the most.</span>}
-            {view === "sounds" && <span>The sounds played the most, and who played each one.</span>}
+            {shown.tracker.description && <span className="text-foreground">{shown.tracker.description}</span>}
+            {shown.view === "reactors" && <span>Who reacted the most.</span>}
+            {shown.view === "sounds" && <span>The sounds played the most, and who played each one.</span>}
             {breakdown && (
               <span className="flex flex-wrap items-center gap-1.5">
                 Counts
@@ -224,17 +243,15 @@ function LeaderboardViewInner({
                 ))}
               </span>
             )}
-            <span>{board ? board.label : "Loading…"}</span>
+            <span className="flex items-center gap-1.5">
+              <span role="status">{board ? board.label : "Loading…"}</span>
+              <UpdatingSpinner updating={updating} />
+            </span>
             {emojiTotals && <EmojiBreakdown emojis={emojis} counts={emojiTotals} />}
           </CardDescription>
-          {period !== "all" && board && (
-            <CardAction className="flex gap-1">
-              <Button
-                variant="outline"
-                size="icon"
-                aria-label="Previous period"
-                onClick={() => setDate(shiftBucket(period, board.bucket, -1))}
-              >
+          {board && (
+            <CardAction className={cn("flex gap-1", shown.period === "all" && "invisible")}>
+              <Button variant="outline" size="icon" aria-label="Previous period" onClick={() => step(-1)}>
                 <Icon icon={ArrowLeft01Icon} />
               </Button>
               <Button
@@ -242,27 +259,21 @@ function LeaderboardViewInner({
                 size="icon"
                 aria-label="Next period"
                 disabled={date === undefined}
-                onClick={() => {
-                  const next = shiftBucket(period, board.bucket, 1)
-                  const afterNext = next && shiftBucket(period, next, 1)
-                  const today = new Date().toISOString().slice(0, 10)
-                  // Stepping into the current period: follow "now" again.
-                  setDate(afterNext && afterNext > today ? undefined : next)
-                }}
+                onClick={() => step(1)}
               >
                 <Icon icon={ArrowRight01Icon} />
               </Button>
             </CardAction>
           )}
         </CardHeader>
-        <CardContent>
+        <CardContent data-updating={updating || undefined} className={UPDATING_TEXT}>
           {!board ? (
             <div className="flex flex-col gap-2">
               <Skeleton className="h-10" />
               <Skeleton className="h-10" />
               <Skeleton className="h-10" />
             </div>
-          ) : view === "sounds" ? (
+          ) : shown.view === "sounds" ? (
             <TopSounds sounds={board.sounds ?? []} />
           ) : board.entries.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">Nobody yet in this period.</p>
@@ -275,7 +286,7 @@ function LeaderboardViewInner({
                   <TableHead className="text-end">
                     {breakdown || board.tracker.kind === "soundboard"
                       ? "Total"
-                      : view === "reactors"
+                      : shown.view === "reactors"
                         ? "Reactions"
                         : "Count"}
                   </TableHead>
@@ -319,17 +330,17 @@ function LeaderboardViewInner({
           )}
           {overlaps && (
             <p className="mt-3 text-xs text-muted-foreground">
-              {(board?.tracker.kind ?? tracker.kind) === "emojiUse"
+              {(board?.tracker.kind ?? shown.tracker.kind) === "emojiUse"
                 ? "A message using more than one of these counts once in the total."
                 : "Someone reacting with more than one of these on a message counts once in the total."}
             </p>
           )}
         </CardContent>
       </Card>
-      {settingsHref && tracker.kind === "reaction" && !tracker.showTopReactors && (
+      {settingsHref && shown.tracker.kind === "reaction" && !shown.tracker.showTopReactors && (
         <p className="max-w-prose text-sm text-pretty text-muted-foreground">
-          {trackerLabel(tracker)} doesn&apos;t show top reactors.{" "}
-          <Link href={settingsHref(tracker.key)} className={TEXT_LINK}>
+          {trackerLabel(shown.tracker)} doesn&apos;t show top reactors.{" "}
+          <Link href={settingsHref(shown.tracker.key)} className={TEXT_LINK}>
             Turn them on in its settings
           </Link>
           .
