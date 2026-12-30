@@ -112,7 +112,8 @@ YouTube has no "went live" webhook. Otto subscribes to each channel's uploads th
 YouTube's WebSub hub (which calls `<CONVEX_SITE_URL>/youtube/websub`), checks the free
 uploads feed every 5 minutes as a backup, and asks the Data API whether new videos are
 live. That costs about 1 quota unit per check of up to 50 videos, well inside the default
-10,000 units a day.
+10,000 units a day. When the feed fails, the Data API lists the uploads instead, for up to
+20 channels per check (at most 5,760 units a day). With more channels, they take turns.
 
 ### 7. AI summaries (optional)
 
