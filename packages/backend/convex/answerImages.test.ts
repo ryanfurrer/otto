@@ -1,6 +1,6 @@
 /**
- * "@Otto what's this?" as a reply to a message with images: which images Otto
- * finds, what it fetches, and what Claude gets.
+ * "@Otto what's this?" with images, or as a reply to a message with images: which
+ * images Otto finds, what it fetches, and what Claude gets.
  */
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
@@ -22,8 +22,8 @@ const image = (name: string): MessageImage => ({ url: upload(name), width: 3136,
 
 type Block = { type: "text"; text: string } | { type: "image"; source: { media_type: string; data: string } };
 
-/** Ask a question with these images. `serve` answers the image requests. */
-async function ask(images: MessageImage[], { aiAnswers = true, serve = () => webp() }: { aiAnswers?: boolean; serve?: (url: URL) => Response } = {}) {
+/** Ask a question in reply to a message with these images, and `attached` on the question itself. `serve` answers the image requests. */
+async function ask(images: MessageImage[], { aiAnswers = true, attached, serve = () => webp() }: { aiAnswers?: boolean; attached?: MessageImage[]; serve?: (url: URL) => Response } = {}) {
   const t = newBackend();
   await addGuild(t);
   await t.run(async (ctx) => {
@@ -60,9 +60,10 @@ async function ask(images: MessageImage[], { aiAnswers = true, serve = () => web
     question: "what's this?",
     recent: [],
     replyingTo: { name: "Ana", text: "" },
-    images,
+    replyingToImages: images,
+    questionImages: attached,
   });
-  const text = content.map((block) => (block.type === "text" ? block.text : "")).join("");
+  const text = content.map((block) => (block.type === "text" ? block.text : "<image>")).join("");
   return { t, result, fetched, text, pictures: content.filter((block) => block.type === "image") };
 }
 
@@ -86,8 +87,22 @@ test("only the first two images are opened", async () => {
   expect(text).toContain("[3 images attached, only the first 2 were opened]");
 });
 
+test("an image on the question itself is opened, and Claude is told which message each one is from", async () => {
+  const { fetched, text } = await ask([image("reply.png")], { attached: [image("question.png")] });
+  expect(fetched.map((url) => new URL(url).pathname)).toEqual(["/attachments/1/2/question.png", "/attachments/1/2/reply.png"]);
+  expect(text).toContain("Attached to the question:<image>Attached to the message in <replying_to>:<image>");
+  expect(text).toContain("what's this? [1 image attached]\n</question>");
+});
+
+test("the question's own images come first, and both messages share the two-image limit", async () => {
+  const { fetched, text } = await ask([image("reply.png")], { attached: ["1.png", "2.png"].map(image) });
+  expect(fetched).toHaveLength(2);
+  expect(text).toContain("Ana: [1 image attached, not opened]");
+  expect(text).toContain("what's this? [2 images attached]");
+});
+
 test("images aren't opened in a server with AI answers off", async () => {
-  const { result, fetched } = await ask([image("cat.png")], { aiAnswers: false });
+  const { result, fetched } = await ask([image("cat.png")], { attached: [image("dog.png")], aiAnswers: false });
   expect(result).toEqual({ kind: "none" });
   expect(fetched).toEqual([]);
 });

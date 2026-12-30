@@ -30,16 +30,16 @@ const said = ({ from, text, bot = false, picture }: Said) => ({
   embeds: [],
 });
 
-/** Mention Otto in reply to `original`, with `before` already in the channel. Returns what Otto posted. */
-async function mention(original: Said, before: Said[] = []) {
+/** Mention Otto, in reply to `original` if there is one, with `before` already in the channel. Returns what Otto posted. */
+async function mention(original: Said | null, before: Said[] = [], picture?: string) {
   const posted: string[] = [];
   const message = {
-    ...said({ from: "Sam", text: "@Otto what's this?" }),
+    ...said({ from: "Sam", text: "@Otto what's this?", picture }),
     id: "9",
     guildId: "g1",
     guild: { channels: { cache: new Map() } },
-    reference: { messageId: "1" },
-    fetchReference: async () => said(original),
+    reference: original && { messageId: "1" },
+    fetchReference: async () => original && said(original),
     channel: {
       name: "general",
       sendTyping: async () => {},
@@ -57,8 +57,17 @@ test("a picture with no words still goes along with the question, and the answer
   expect(await mention({ from: "Ana", text: "", picture })).toEqual([`A cat.\n-# ${ANSWER_LABEL}`]);
   expect(action.mock.calls[0]![1]).toMatchObject({
     replyingTo: { name: "Ana", text: "" },
-    images: [{ url: picture, width: 800, height: 600 }],
+    replyingToImages: [{ url: picture, width: 800, height: 600 }],
   });
+});
+
+test("a picture on the question itself goes along, without a reply", async () => {
+  action.mockResolvedValue({ kind: "ai", text: "A cat." });
+  const picture = "https://media.discordapp.net/attachments/1/2/cat.png";
+  await mention(null, [], picture);
+  const sent = action.mock.calls[0]![1];
+  expect(sent).toMatchObject({ questionImages: [{ url: picture, width: 800, height: 600 }] });
+  expect(sent).not.toHaveProperty("replyingTo");
 });
 
 test("Claude never reads its own label back from the channel", async () => {

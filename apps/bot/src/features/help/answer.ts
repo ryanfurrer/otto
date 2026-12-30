@@ -20,6 +20,14 @@ function lineOf(message: Message): Line {
   };
 }
 
+/** The pictures in a message, for Claude to look at. */
+function imagesOf(message: Message) {
+  return messageImages({
+    attachments: [...message.attachments.values()],
+    embeds: message.embeds.map((embed) => embed.data),
+  });
+}
+
 /** Up to 10 messages from the last 30 minutes before `message`, oldest first. */
 async function recentMessages(message: Message<true>) {
   const after = Date.now() - RECENT.minutes * 60_000;
@@ -60,12 +68,7 @@ export async function answerMention(message: Message<true>, question: string): P
     await loadMembers(message.guild, [message, referenced, ...fetched]);
     const recent = fetched.map(lineOf).filter((line) => line.text);
     const replyingTo = referenced && lineOf(referenced);
-    const images = referenced
-      ? messageImages({
-          attachments: [...referenced.attachments.values()],
-          embeds: referenced.embeds.map((embed) => embed.data),
-        })
-      : [];
+    const replyingToImages = referenced ? imagesOf(referenced) : [];
     const result = await convex().action(api.replies.answer, {
       secret: secret(),
       guildId: message.guildId,
@@ -73,8 +76,9 @@ export async function answerMention(message: Message<true>, question: string): P
       userId: message.author.id,
       askerName: authorName(message),
       question,
+      questionImages: imagesOf(message),
       recent,
-      ...(replyingTo && (replyingTo.text || images.length > 0) ? { replyingTo, images } : {}),
+      ...(replyingTo && (replyingTo.text || replyingToImages.length > 0) ? { replyingTo, replyingToImages } : {}),
     });
     if (result.kind === "none") return false;
     if (result.kind === "ai") {

@@ -783,7 +783,7 @@ test("the user messages are built from the templates in the version", () => {
   const image = { url: "https://media.discordapp.net/attachments/1/2/a.png", width: 10, height: 10 };
   const replyingTo = (total: number, shown: number) =>
     /<replying_to>\n(.*)\n/.exec(
-      answerMessage({ ...base, replyingTo: "Ana:", images: Array.from({ length: total }, () => image) }, shown),
+      answerMessage({ ...base, replyingTo: "Ana:", replyingToImages: Array.from({ length: total }, () => image) }, Array(shown).fill("replyingTo")),
     )?.[1];
   expect(replyingTo(1, 1)).toBe("Ana: [1 image attached]");
   expect(replyingTo(1, 0)).toBe("Ana: [1 image attached, 1 couldn't be opened]");

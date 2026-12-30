@@ -275,7 +275,7 @@ export function youtubeThumbnail<M extends SavedMedia>(embed: { thumbnail?: M })
 
 // ------------------------------------------------------- images for Claude
 
-/** Images an AI answer looks at, from the message someone replied to. */
+/** Images an AI answer looks at, from the question and the message it replies to together. */
 export const ANSWER_IMAGES = { max: 2, longEdge: 1568, bytes: 5 * 1024 * 1024 } as const;
 
 /** An image in a Discord message, by Discord's proxy link, which can resize it. */

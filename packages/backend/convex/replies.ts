@@ -7,7 +7,7 @@
  * 1. Saved replies: answers a server wrote, matched by phrase with no AI.
  * 2. AI answers, if the server turned them on: Claude answers with the last
  *    few messages in the channel for context, up to two images from the
- *    message being replied to, and the server's saved replies if its managers
+ *    question and the message it replies to, and the server's saved replies if its managers
  *    agreed. Limited per person and per server.
  * 3. Otherwise the bot shows its help, as before.
  *
@@ -418,8 +418,10 @@ export const answer = botAction({
     recent: v.array(vLine),
     /** The message they replied to, if any. */
     replyingTo: v.optional(vLine),
-    /** The images in that message. */
-    images: v.optional(v.array(vImage)),
+    /** The images attached to the question. */
+    questionImages: v.optional(v.array(vImage)),
+    /** The images in the message they replied to. */
+    replyingToImages: v.optional(v.array(vImage)),
   },
   handler: async (ctx, args): Promise<Answer> => {
     const server = await ctx.runQuery(internal.replies.forAnswer, { guildId: args.guildId });
@@ -446,7 +448,8 @@ export const answer = botAction({
         question,
         recent: args.recent.slice(-ANSWER_CONTEXT.messages).map(line),
         replyingTo: args.replyingTo && line(args.replyingTo),
-        images: args.images,
+        questionImages: args.questionImages,
+        replyingToImages: args.replyingToImages,
         facts: server.useReplies ? factsFrom(server.replies) : [],
         setup: server.setup,
       }, { ctx, feature: "aiAnswer", guildId: args.guildId });

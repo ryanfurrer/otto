@@ -202,9 +202,9 @@ export default function PrivacyPage() {
           </li>
           <li>
             <Lead>AI answers.</Lead>
-            The question and who asked it, the message it replies to (with up to two of its images), up to 10 messages
-            from the last 30 minutes with their authors&apos; names, and what the server&apos;s trackers count. Also the
-            server&apos;s saved replies, if its managers allowed that.
+            The question and who asked it, the message it replies to, up to two images from those two messages, up to 10
+            messages from the last 30 minutes with their authors&apos; names, and what the server&apos;s trackers count.
+            Also the server&apos;s saved replies, if its managers allowed that.
           </li>
           <li>
             <Lead>Ask Otto.</Lead>
