@@ -1,6 +1,7 @@
 import { Events, MessageReferenceType, type Client, type Message } from "discord.js";
 import { addressedToOtto, routeMention } from "./addressed";
 import { recordUse } from "./convex";
+import { canReplyIn } from "./permissions";
 import { reportError } from "./report";
 import type { Feature } from "./types";
 
@@ -63,6 +64,7 @@ export function registerMentions(client: Client, features: Feature[]) {
     try {
       const route = routeMention(addressed, commands);
       if (route?.command) {
+        if (!route.command.worksWithoutReplying && !canReplyIn(message.channel)) return;
         recordUse(`mention:${route.command.name}`);
         await route.command.handle(message, route.match);
         return;

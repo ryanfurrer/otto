@@ -10,6 +10,7 @@ import type { FunctionReturnType } from "convex/server";
 import { matchText } from "@repo/backend/convex/lib/pattern";
 import { api, convex, isAdmin, secret } from "../../core/convex";
 import { env } from "../../core/env";
+import { canReplyIn } from "../../core/permissions";
 import { on, type Feature, type MentionCommand } from "../../core/types";
 import { suggestionOf } from "../feedback/intent";
 import { offerFeedback } from "../feedback/offer";
@@ -187,6 +188,7 @@ export const help: Feature = {
     on(Events.UserUpdate, (_, user) => refreshUserName(user.client, user)),
   ],
   async mentionFallback(message, text, how) {
+    if (!canReplyIn(message.channel)) return;
     if (!text) return replyToMention(message);
     if (await answerMention(message, text)) return;
     const suggestion = suggestionOf(text);

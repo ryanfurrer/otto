@@ -29,8 +29,13 @@ async function say(text: string, { bot = false, allowed = true } = {}) {
     author: { id: "u1", bot },
     type: MessageType.Default,
     guildId: "g1",
-    guild: { members: { me: {} } },
-    channel: { id: "c1", sendTyping: async () => {}, isThread: () => false, permissionsFor: () => ({ has: () => allowed }) },
+    channel: {
+      id: "c1",
+      guild: { members: { me: {} } },
+      sendTyping: async () => {},
+      isThread: () => false,
+      permissionsFor: () => ({ has: () => allowed }),
+    },
     reply: async ({ content }: { content: string }) => posted.push(content),
   };
   return { answered: await chatReply(message as unknown as Message<true>), posted };

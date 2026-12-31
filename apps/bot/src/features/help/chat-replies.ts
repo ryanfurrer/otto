@@ -4,11 +4,12 @@
  * here, so a message costs a request only when it has a phrase of a reply that
  * isn't resting. Its text stays in the bot too, unless AI adapts the reply.
  */
-import { PermissionFlagsBits, type Message } from "discord.js";
+import type { Message } from "discord.js";
 import type { FunctionReturnType } from "convex/server";
 import { labelChatLine } from "@repo/backend/convex/lib/aiLabel";
 import { chatReplyCandidates } from "@repo/backend/convex/lib/replies";
 import { api, convex, convexLive, secret } from "../../core/convex";
+import { canReplyIn } from "../../core/permissions";
 import { reportError } from "../../core/report";
 import { channelPath, fromMember } from "../trackers/shared";
 import { chatContext } from "./answer";
@@ -35,12 +36,6 @@ export function watchChatReplies() {
     },
     (error) => reportError("Any-message reply subscription failed", error),
   );
-}
-
-function canReplyIn(message: Message<true>) {
-  const me = message.guild.members.me;
-  const send = message.channel.isThread() ? PermissionFlagsBits.SendMessagesInThreads : PermissionFlagsBits.SendMessages;
-  return !!me && !!message.channel.permissionsFor(me)?.has([send, PermissionFlagsBits.ReadMessageHistory]);
 }
 
 /** The line AI wrote for this moment, the written one if it couldn't, or null to stay quiet. */
@@ -70,7 +65,7 @@ export async function chatReply(message: Message<true>): Promise<boolean> {
     { text: message.content, userId: message.author.id, channelPath: channelPath(message.channel) },
     replies,
   ).filter((r) => (restingUntil.get(r.id) ?? 0) <= now);
-  if (ready.length === 0 || !canReplyIn(message)) return false;
+  if (ready.length === 0 || !canReplyIn(message.channel)) return false;
   try {
     const { text, adapt, resting } = await convex().mutation(api.replies.fireChatReply, {
       secret: secret(),

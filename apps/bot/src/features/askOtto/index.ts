@@ -19,6 +19,7 @@ import {
   type GuildTextBasedChannel,
   type Message,
   type MessageActionRowComponent,
+  type MessageReplyOptions,
   type TopLevelComponent,
 } from "discord.js";
 import type { FunctionReturnType } from "convex/server";
@@ -27,7 +28,7 @@ import type { Id } from "@repo/backend/convex/_generated/dataModel";
 import { PLATFORM_NAMES } from "@repo/backend/convex/lib/streamTemplates";
 import { api, convex, convexLive, errorMessage, memberAuth, secret } from "../../core/convex";
 import { env } from "../../core/env";
-import { missingPermissionReply } from "../../core/permissions";
+import { canReplyIn, missingPermissionReply } from "../../core/permissions";
 import { reportError } from "../../core/report";
 import { NO_THREADS, threadPermissionProblem } from "./threadPermissions";
 import { on, type Feature, type MentionCommand, type SlashCommand } from "../../core/types";
@@ -400,29 +401,32 @@ async function startConversation(message: Message<true>, member: GuildMember, re
 
 const setupMention: MentionCommand = {
   name: "set up",
+  worksWithoutReplying: true,
   pattern: SETUP_PATTERN,
   async handle(message, match) {
-    const reply = (content: string) => message.reply({ content, allowedMentions: NO_PINGS });
+    const reply = async (response: MessageReplyOptions) => {
+      if (canReplyIn(message.channel)) await message.reply({ ...response, allowedMentions: NO_PINGS });
+    };
     const setup = setupRequest(match[0]);
     if (!setup) return;
     if (!setup.details) {
-      return reply(`Tell me what to set up, like ${EXAMPLE}. I can set up trackers, live alerts and scheduled summaries.`);
+      return reply({
+        content: `Tell me what to set up, like ${EXAMPLE}. I can set up trackers, live alerts and scheduled summaries.`,
+      });
     }
     // "Make", "create" and "add" can also be a feature request ("can you add a birthday
     // tracker?"). When Otto can't start a conversation for that person or place, it answers
     // the way it answers anything else said to @Otto.
     const answerInstead = () => help.mentionFallback?.(message, match.input, "mention");
     const problem = threadProblem(message.channel);
-    if (problem) return setup.setUp ? message.reply({ ...problem, allowedMentions: NO_PINGS }) : answerInstead();
+    if (problem) return setup.setUp ? reply(problem) : answerInstead();
     const member = message.member ?? (await memberOf(message.guild, message.author.id));
     if (!member) return;
     try {
       await startConversation(message, member, setup.request);
     } catch (error) {
       if (!setup.setUp && errorCode(error) === "FORBIDDEN") return answerInstead();
-      await message
-        .reply({ ...startFailure(error, message.guildId, message.channel), allowedMentions: NO_PINGS })
-        .catch(() => {});
+      await reply(startFailure(error, message.guildId, message.channel)).catch(() => {});
     }
   },
 };

@@ -7,6 +7,7 @@ import type { Client, GuildMember, Message, PartialGuildMember, User } from "dis
 import type { FunctionReturnType } from "convex/server";
 import { cleanMemberName, memberReplyCandidates } from "@repo/backend/convex/lib/replies";
 import { api, convex, convexLive, recordUse, secret } from "../../core/convex";
+import { canReplyIn } from "../../core/permissions";
 import { reportError } from "../../core/report";
 
 type LiveReply = FunctionReturnType<typeof api.replies.memberRepliesForBot>[number]["replies"][number];
@@ -39,6 +40,7 @@ export async function memberReply(message: Message<true>, text: string): Promise
   // Any-message replies had their turn before this (chat-replies.ts).
   const replies = byGuild.get(message.guildId)?.filter((r) => !r.anyMessage);
   if (!replies || memberReplyCandidates(text, message.author.id, replies).length === 0) return false;
+  if (!canReplyIn(message.channel)) return false;
   try {
     const fired = await convex().mutation(api.replies.fireMemberReply, {
       secret: secret(),
