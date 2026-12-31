@@ -2,6 +2,7 @@ import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { claudeConfigured } from "./lib/claude";
 import { AI_PART_KEYS, AI_PARTS, aiChoices, aiSettings, aiUndecided } from "./lib/aiFeatures";
+import { MAX_PERSONALITY_NOTES, PERSONALITIES, personalityOf, vPersonality } from "./lib/personality";
 import { topRows } from "./lib/boards";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
@@ -158,6 +159,7 @@ export const getSettings = managerQuery({
   args: {},
   handler: async (ctx) => {
     const { guild, actor } = ctx;
+    const personality = personalityOf(guild);
     return {
       guildId: guild.guildId,
       name: guild.name,
@@ -168,6 +170,8 @@ export const getSettings = managerQuery({
       leaderboardVisibility: leaderboardVisibility(guild),
       personalActions: guild.personalActions ?? true,
       ...aiSettings(guild),
+      personality: personality.preset,
+      personalityNotes: personality.notes ?? "",
       aiPerDay: await limit(ctx, "aiAnswersPerDay", guild.guildId),
       liveAlertChannelId: guild.liveAlertChannelId ?? null,
       noticesChannelId: guild.noticesChannelId ?? null,
@@ -198,6 +202,10 @@ export const updateSettings = managerMutation({
     ratingReactions: v.optional(v.boolean()),
     /** Claude writes up this server's feedback before it's filed. */
     feedbackWriteUps: v.optional(v.boolean()),
+    /** How Otto sounds in jokes and AI answers. */
+    personality: v.optional(vPersonality),
+    /** A server admin's own words about how Otto should sound; empty clears it. */
+    personalityNotes: v.optional(v.string()),
     /** Where new live alerts post by default; null clears it. */
     liveAlertChannelId: v.optional(v.union(v.string(), v.null())),
     /** Where Otto posts about things it can't do here; null turns it off. */
@@ -253,6 +261,24 @@ export const updateSettings = managerMutation({
       nextAi[part] = on;
       Object.assign(patch, nextAi);
       notes.push(`${AI_PARTS[part]} → ${on ? "on" : "off"}`);
+    }
+    const personality = personalityOf(guild);
+    const personalityNotes = changes.personalityNotes?.trim();
+    const newPreset = changes.personality !== undefined && changes.personality !== personality.preset;
+    const newNotes = personalityNotes !== undefined && personalityNotes !== (personality.notes ?? "");
+    if ((newPreset || newNotes) && !nextAi.aiFeatures) {
+      fail("NOT_ENABLED", "AI features are off in this server. Turn them on first.");
+    }
+    if (newPreset) {
+      patch.personality = changes.personality;
+      notes.push(`personality → ${PERSONALITIES[changes.personality!]}`);
+    }
+    if (newNotes) {
+      if (personalityNotes.length > MAX_PERSONALITY_NOTES) {
+        fail("INVALID", `Keep the personality description to ${MAX_PERSONALITY_NOTES} characters or fewer.`);
+      }
+      patch.personalityNotes = personalityNotes || undefined;
+      notes.push(`personality description → ${personalityNotes ? "updated" : "removed"}`);
     }
     if (
       changes.liveAlertChannelId !== undefined &&

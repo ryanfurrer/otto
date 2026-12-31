@@ -763,7 +763,8 @@ test("the user messages are built from the templates in the version", () => {
   expect(summaryMessage("[1] Ana: hi", { server: "Cafe", channel: "general" })).toBe(
     "Server: Cafe\nChannel: #general\n\n<transcript>\n[1] Ana: hi\n</transcript>",
   );
-  const base = { server: "Cafe", channel: "general", asker: 'Bo "B"', question: "when?", recent: [], facts: [], setup: [] };
+  const personality = { preset: "playful" } as const;
+  const base = { server: "Cafe", personality, channel: "general", asker: 'Bo "B"', question: "when?", recent: [], facts: [], setup: [] };
   expect(answerMessage(base)).toBe(
     "Server: Cafe\n\nChannel: #general\n\n<question from=\"Bo 'B'\">\nwhen?\n</question>",
   );

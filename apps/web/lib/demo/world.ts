@@ -297,6 +297,8 @@ function baseGuild(
       managerRoleIds: [`${guildId}0001`],
       leaderboardVisibility: "public",
       personalActions: true,
+      personality: "playful",
+      personalityNotes: "",
       aiPerDay: 20,
       liveAlertChannelId: "1000000000000000514",
       noticesChannelId: "1000000000000000516",

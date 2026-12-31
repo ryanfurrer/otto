@@ -3,6 +3,7 @@ import { v, type Validator } from "convex/values";
 import { vAiChoice, vAiFeature } from "./lib/aiCost";
 import { vFeedbackWriteUp } from "./lib/feedbackIssue";
 import { vBucket, vPeriod, vWeekStart } from "./lib/periods";
+import { vPersonality } from "./lib/personality";
 import { vRatedFeature, vVote } from "./lib/ratings";
 import type { PostFeature } from "./lib/postProblems";
 import type { NoticeKind } from "./lib/notifications";
@@ -245,6 +246,10 @@ export default defineSchema({
     ratingReactions: v.optional(v.boolean()),
     /** Claude writes up this server's feedback for Otto's developer. Missing = on once AI features are. */
     feedbackWriteUps: v.optional(v.boolean()),
+    /** How Otto sounds in jokes and AI answers. Missing = the default. Read it through `personalityOf` in lib/personality.ts. */
+    personality: v.optional(vPersonality),
+    /** What a server admin wrote about how Otto should sound, on top of the preset. */
+    personalityNotes: v.optional(v.string()),
     /** Where new live alerts post unless a manager picks another channel. Missing = none. */
     liveAlertChannelId: v.optional(v.string()),
     /**
@@ -298,6 +303,8 @@ export default defineSchema({
       aiAnswersUseReplies: v.optional(v.boolean()),
       ratingReactions: v.optional(v.boolean()),
       feedbackWriteUps: v.optional(v.boolean()),
+      personality: v.optional(vPersonality),
+      personalityNotes: v.optional(v.string()),
       liveAlertChannelId: v.optional(v.string()),
       noticesChannelId: v.optional(v.string()),
     }),

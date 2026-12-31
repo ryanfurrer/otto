@@ -466,6 +466,9 @@ off. Turning it off and on again keeps what the server opted out of. A new part 
 (`convex/lib/aiFeatures.ts`), and features read `aiSettings`, never the guild's own fields. Tools an
 admin starts themselves (Ask Otto, "Write with AI") aren't part of it.
 
+**How Otto sounds is one setting**, Personality, on the same tab. AI jokes and answers go through
+`withPersonality` (`convex/lib/claude.ts`). Summaries stay neutral.
+
 ## AI buttons
 
 Ghost, `size="xs"`, `AiMagicIcon`:

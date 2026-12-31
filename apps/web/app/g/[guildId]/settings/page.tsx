@@ -11,6 +11,7 @@ import { useGuild } from "@/components/app/guild-context"
 import { TEXT_LINK } from "@/components/app/links"
 import { MenuPath } from "@/components/app/menu-path"
 import { NoticesChannelRow } from "@/components/app/notices-channel"
+import { OttoPersonality } from "@/components/app/otto-personality"
 import { PageSection } from "@/components/app/page-section"
 import { PageTabs } from "@/components/app/page-tabs"
 import { RestoreDataNotice, ServerDangerZone } from "@/components/app/server-data"
@@ -81,8 +82,10 @@ export default function SettingsPage() {
       await update({ guildId, ...changes })
       trackSettings("server", changes)
       toast.add({ title: message, type: "success" })
+      return true
     } catch (error) {
       toast.add({ title: "Couldn't save", description: errorMessage(error), type: "error" })
+      return false
     }
   }
 
@@ -329,6 +332,12 @@ export default function SettingsPage() {
           />
         </SettingRow>
       </PageSection>
+      <OttoPersonality
+        preset={settings.personality}
+        notes={settings.personalityNotes}
+        disabled={!settings.aiAnswers}
+        save={save}
+      />
     </>
   )
 

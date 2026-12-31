@@ -23,6 +23,7 @@ import { internalMutation, internalQuery, type MutationCtx } from "./_generated/
 import { aiSettings } from "./lib/aiFeatures";
 import { audit } from "./lib/audit";
 import { adaptReply, answerQuestion, banter, claudeConfigured } from "./lib/claude";
+import { personalityOf } from "./lib/personality";
 import { DiscordApiError, discordRequest, userAvatarUrl } from "./lib/discord";
 import { botAction, botMutation, botQuery, fail, getGuild, managerAction, managerMutation, managerQuery } from "./lib/functions";
 import { isOwner, limit } from "./lib/limits";
@@ -309,6 +310,7 @@ export const forAnswer = internalQuery({
     setup.push(ai.summaries ? "AI summaries are on: /summarize." : "AI summaries are off in this server.");
     return {
       name: guild.name,
+      personality: personalityOf(guild),
       setup,
       aiAnswers: ai.aiAnswers,
       useReplies: ai.aiAnswersUseReplies,
@@ -523,6 +525,7 @@ export const answer = botAction({
     if (joke) {
       const moment = {
         server: server.name,
+        personality: server.personality,
         channel: args.channelName,
         asker: args.askerName,
         message: question,
@@ -538,6 +541,7 @@ export const answer = botAction({
     try {
       const { text, chatting } = await answerQuestion({
         server: server.name,
+        personality: server.personality,
         channel: args.channelName,
         asker: args.askerName,
         question,
@@ -792,7 +796,7 @@ export const reserveAdapt = internalMutation({
     if (today.length >= perDay) return null;
     const usageId = await ctx.db.insert("aiAnswerUsage", { guildId, at: now });
     await noteLimitReached(ctx, guildId, "aiAnswersPerDay", perDay, today.length + 1);
-    return { usageId, server: guild.name, variants: replyVariants(reply) };
+    return { usageId, server: guild.name, personality: personalityOf(guild), variants: replyVariants(reply) };
   },
 });
 
@@ -820,6 +824,7 @@ export const adaptChatReply = botAction({
       const text = await adaptReply(
         {
           server: reserved.server,
+          personality: reserved.personality,
           channel: args.channelName,
           asker: args.askerName,
           message: args.message.slice(0, 1000),
