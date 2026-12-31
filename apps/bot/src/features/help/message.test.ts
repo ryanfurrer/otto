@@ -39,6 +39,7 @@ beforeEach(() => {
   query.mockReset().mockImplementation(async (_query, { member }: { member?: { isAdmin: boolean } }) => ({
     name: "Demo",
     trackers: [tracker("kudos")],
+    matchups: [],
     alertCount: 2,
     summaries: true,
     personalActions: true,
@@ -137,4 +138,13 @@ test("a server that turned things off isn't told about them, even from an old me
 test("other features' buttons are left alone", async () => {
   expect(await press("reminder:show:1", { admin: true })).toEqual([]);
   expect(query).not.toHaveBeenCalled();
+});
+
+test("matchups are listed with their command under Trackers", async () => {
+  server = {
+    matchups: [{ key: "karma", name: "Karma", emojiDisplay: "⚖️", first: "🙌 Kudos", second: "🚩 Penalties" }],
+  };
+  expect((await ask({ admin: false })).text).toContain("`/kudos` `/karma`");
+  const [reply] = await press("help:trackers", { admin: false });
+  expect(reply!.embeds![0]!.data.description).toContain("⚖️ **Karma** is 🙌 Kudos vs 🚩 Penalties. `/karma`");
 });
