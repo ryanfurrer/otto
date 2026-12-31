@@ -248,6 +248,8 @@ export default defineSchema({
     feedbackWriteUps: v.optional(v.boolean()),
     /** How Otto sounds in jokes and AI answers. Missing = the default. Read it through `personalityOf` in lib/personality.ts. */
     personality: v.optional(vPersonality),
+    /** Whether Otto may joke about death and its own misery. Missing = off. Only counts with a preset that offers it. */
+    darkHumor: v.optional(v.boolean()),
     /** What a server admin wrote about how Otto should sound, on top of the preset. */
     personalityNotes: v.optional(v.string()),
     /** Where new live alerts post unless a manager picks another channel. Missing = none. */
@@ -304,6 +306,7 @@ export default defineSchema({
       ratingReactions: v.optional(v.boolean()),
       feedbackWriteUps: v.optional(v.boolean()),
       personality: v.optional(vPersonality),
+      darkHumor: v.optional(v.boolean()),
       personalityNotes: v.optional(v.string()),
       liveAlertChannelId: v.optional(v.string()),
       noticesChannelId: v.optional(v.string()),

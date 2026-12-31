@@ -171,6 +171,7 @@ export const getSettings = managerQuery({
       personalActions: guild.personalActions ?? true,
       ...aiSettings(guild),
       personality: personality.preset,
+      darkHumor: guild.darkHumor ?? false,
       personalityNotes: personality.notes ?? "",
       aiPerDay: await limit(ctx, "aiAnswersPerDay", guild.guildId),
       liveAlertChannelId: guild.liveAlertChannelId ?? null,
@@ -204,6 +205,8 @@ export const updateSettings = managerMutation({
     feedbackWriteUps: v.optional(v.boolean()),
     /** How Otto sounds in jokes and AI answers. */
     personality: v.optional(vPersonality),
+    /** Jokes about death and Otto's own misery, with a personality that offers them. */
+    darkHumor: v.optional(v.boolean()),
     /** A server admin's own words about how Otto should sound; empty clears it. */
     personalityNotes: v.optional(v.string()),
     /** Where new live alerts post by default; null clears it. */
@@ -266,12 +269,17 @@ export const updateSettings = managerMutation({
     const personalityNotes = changes.personalityNotes?.trim();
     const newPreset = changes.personality !== undefined && changes.personality !== personality.preset;
     const newNotes = personalityNotes !== undefined && personalityNotes !== (personality.notes ?? "");
-    if ((newPreset || newNotes) && !nextAi.aiFeatures) {
+    const newDarkHumor = changes.darkHumor !== undefined && changes.darkHumor !== (guild.darkHumor ?? false);
+    if ((newPreset || newDarkHumor || newNotes) && !nextAi.aiFeatures) {
       fail("NOT_ENABLED", "AI features are off in this server. Turn them on first.");
     }
     if (newPreset) {
       patch.personality = changes.personality;
       notes.push(`personality → ${PERSONALITIES[changes.personality!]}`);
+    }
+    if (newDarkHumor) {
+      patch.darkHumor = changes.darkHumor;
+      notes.push(`dark humor → ${changes.darkHumor ? "on" : "off"}`);
     }
     if (newNotes) {
       if (personalityNotes.length > MAX_PERSONALITY_NOTES) {

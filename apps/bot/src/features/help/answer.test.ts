@@ -16,24 +16,29 @@ vi.mock("../../core/members", () => ({
 }));
 vi.mock("../../core/ratings", () => ({ makeRateable: () => {}, ratingRows: async () => [] }));
 
-beforeEach(() => action.mockReset());
+const fetch = vi.fn();
+beforeEach(() => {
+  action.mockReset();
+  fetch.mockReset().mockResolvedValue(new Map());
+});
 
-type Said = { from: string; text: string; bot?: boolean; picture?: string };
+type Said = { from: string; text: string; bot?: boolean; picture?: string; minutesAgo?: number };
 
-const said = ({ from, text, bot = false, picture }: Said) => ({
+const said = ({ from, text, bot = false, picture, minutesAgo = 0 }: Said) => ({
   client: { user: { id: "otto" } },
   author: { id: from, username: from, bot },
   cleanContent: text,
-  createdTimestamp: Date.now(),
+  createdTimestamp: Date.now() - minutesAgo * 60_000,
   attachments: new Map(
     picture ? [["1", { contentType: "image/png", proxyURL: picture, width: 800, height: 600 }]] : [],
   ),
   embeds: [],
 });
 
-/** Mention Otto, in reply to `original` if there is one, with `before` already in the channel. Returns what Otto posted. */
+/** Mention Otto, in reply to `original` if there is one, with `before` already in the channel, newest first. Returns what Otto posted. */
 async function mention(original: Said | null, before: Said[] = [], picture?: string) {
   const posted: string[] = [];
+  if (before.length) fetch.mockResolvedValue(new Map(before.map((line, i) => [String(i), said(line)])));
   const message = {
     ...said({ from: "Sam", text: "@Otto what's this?", picture }),
     id: "9",
@@ -46,7 +51,7 @@ async function mention(original: Said | null, before: Said[] = [], picture?: str
       name: "general",
       isThread: () => false,
       sendTyping: async () => {},
-      messages: { fetch: async () => new Map(before.map((line, i) => [String(i), said(line)])) },
+      messages: { fetch },
     },
     reply: async ({ content }: { content: string }) => posted.push(content),
   };
@@ -96,4 +101,35 @@ test("a comeback to a joke gets the short label, so replying to it stays a joke"
     own: true,
     chatLine: true,
   });
+});
+
+const chatLine = (text: string, minutesAgo: number) => ({ from: "otto", bot: true, text: `${text}\n-# Written by AI`, minutesAgo });
+
+test("Otto's own chat lines from further back go along apart from the chat, and nobody else's do", async () => {
+  action.mockResolvedValue({ kind: "banter", text: "Hey you." });
+  const chat = Array.from({ length: 10 }, (_, i) => ({ from: "Ana", text: `message ${i}`, minutesAgo: i }));
+  const older = [
+    chatLine("Hi! Good to see you.", 12),
+    { from: "Ana", text: "a private thought", minutesAgo: 13 },
+    { from: "otto", bot: true, text: `Kudos counts reactions.\n-# ${ANSWER_LABEL}`, minutesAgo: 14 },
+    chatLine("Morning!", 600),
+  ];
+  await mention(null, [...chat, ...older]);
+  const sent = action.mock.lastCall![1];
+  expect(sent.recent.map((line: { text: string }) => line.text)).toEqual(chat.map((line) => line.text).reverse());
+  expect(sent.saidBefore).toEqual(["Hi! Good to see you.", "Morning!"]);
+  expect(JSON.stringify(sent)).not.toContain("a private thought");
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test("in a quiet channel, old chat stays out but Otto still knows what it said", async () => {
+  action.mockResolvedValue({ kind: "banter", text: "Hey you." });
+  await mention(null, [chatLine("Hi! Good to see you.", 45), { from: "Ana", text: "gone home", minutesAgo: 50 }]);
+  expect(action.mock.lastCall![1]).toMatchObject({ recent: [], saidBefore: ["Hi! Good to see you."] });
+});
+
+test("Otto still answers when Discord won't say what came before", async () => {
+  action.mockResolvedValue({ kind: "banter", text: "Hey you." });
+  fetch.mockRejectedValue(new Error("Missing Access"));
+  expect(await mention(null)).toEqual(["Hey you.\n-# Written by AI"]);
 });
