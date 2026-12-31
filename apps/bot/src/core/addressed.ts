@@ -40,7 +40,19 @@ const CUSTOM_EMOJI = /<a?:\w+:\d+>/g;
 /** Someone other than Otto is mentioned: a reply that's talking to them. */
 const OTHER_MENTION = /<@[!&]?\d+>/;
 
-const GREETINGS = String.raw`(?:(?:hey|hi|hello|yo|ok(?:ay)?)[\s,]+)*`;
+/** The end of a word, so "hi" isn't found in "his", or "there" in "there's". */
+const WORD_END = String.raw`(?!['’]?[\p{L}\p{N}])`;
+/** Spaces, punctuation and emoji between words, but not the start of a mention. */
+const GAP = String.raw`[^\p{L}\p{N}<]*`;
+/** One greeting, with room for stretched letters ("heyyy", "yooo") and a dropped g ("mornin"). */
+const GREETING =
+  String.raw`(?:he+y+a*|hi+(?:ya+)?|hel+o+|yo+|ay+o+|ok(?:ay)?|s+u+p+|wh?a[sz]+[ua]+p+|howdy+|greetings|g['’]?day|g[mn]|` +
+  String.raw`(?:good\s*)?morning*|good\s*(?:evening*|afternoon|day|night)|happy\s+(?:new\s+year|holidays|\p{L}+day)|merry\s+(?:christmas|xmas)|` +
+  String.raw`hola|bonjour|salut|ciao|hallo|aloha)${WORD_END}`;
+/** One or more greetings in a row: "hey", "oh hi", "hey there, good morning". */
+const GREETINGS = String.raw`(?:${GAP}(?:(?:oh|ah|well)${WORD_END}${GAP})?${GREETING}(?:${GAP}(?:there|again)${WORD_END})?)+${GAP}`;
+/** What people call someone they greet: "hey buddy", "good morning to you, my friend". */
+const FRIEND = String.raw`(?:(?:to\s+you|my|dear|old|friend|buddy|bud|pal|man|dude|bro|mate)${WORD_END}${GAP}){0,3}`;
 /** A question mark with no words after it, so one inside a link doesn't count. */
 const QUESTION = /\?[^\p{L}\p{N}]*$/u;
 
@@ -54,19 +66,23 @@ const withoutQuotes = (content: string) => content.replace(/^\s*>>> [\s\S]*/m, "
  * Whether a sentence with Otto's mention in it speaks to Otto: it starts with the mention
  * (or a greeting and the mention), or it's a question that isn't put to someone else. Without
  * a question mark, it has to start like a question and end with the mention ("is this true @Otto").
+ * "hey buddy @Otto" only counts when that's all it says: "hey man @Otto is down" is said to a friend.
  * Talk about Otto ("lol ask @Otto") and thanks ("@Otto thanks!") don't count.
  */
 function speaksToOtto(content: string, tag: string) {
   const mention = new RegExp(tag, "g");
-  const asksOttoLast = new RegExp(`^${GREETINGS}${QUESTION_OPENER}.*${tag}[^\\p{L}\\p{N}]*$`, "iu");
-  const opensWithOtto = new RegExp(`^${GREETINGS}${tag}`, "i");
-  return withoutQuotes(content)
+  const asksOttoLast = new RegExp(`^(?:${GREETINGS})?${QUESTION_OPENER}.*${tag}[^\\p{L}\\p{N}]*$`, "iu");
+  const opensWithOtto = new RegExp(`^(?:${GREETINGS})?${tag}`, "iu");
+  const onlyGreetsOtto = new RegExp(`^${GREETINGS}${FRIEND}${tag}[^\\p{L}\\p{N}]*$`, "iu");
+  const said = withoutQuotes(content).replace(CUSTOM_EMOJI, " ").trim();
+  if (onlyGreetsOtto.test(said) && !SMALL_TALK.test(said.replace(mention, " ").trim())) return true;
+  return said
     .split(/(?<=[.!?…])\s+|\n+/)
     .map((sentence) => sentence.trim())
     .some((sentence) => {
       const words = sentence.replace(mention, " ").trim();
       if (words === sentence || SMALL_TALK.test(words)) return false;
-      if (opensWithOtto.test(sentence)) return true;
+      if (opensWithOtto.test(sentence) || onlyGreetsOtto.test(sentence)) return true;
       return (QUESTION.test(sentence) || asksOttoLast.test(sentence)) && !/^<@[!&]?\d+>/.test(sentence);
     });
 }

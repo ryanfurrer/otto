@@ -11,7 +11,7 @@ import { leaderboardVisibility } from "./lib/visibility";
 export const forGuild = botQuery({
   args: {
     guildId: v.string(),
-    /** Whoever asked, to decide whether to include the managers' section. */
+    /** Whoever asked, to decide whether to offer the admin commands. */
     member: v.optional(v.object({ isAdmin: vBotAuth.fields.isAdmin, roleIds: vBotAuth.fields.roleIds })),
   },
   handler: async (ctx, { guildId, member }) => {

@@ -41,9 +41,12 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  anchor = "center",
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
+  /** "top" holds the top edge still, for a dialog with parts that open: what you clicked stays under the pointer. */
+  anchor?: "center" | "top"
 }) {
   return (
     <DialogPortal>
@@ -55,6 +58,7 @@ function DialogContent({
           // A tall dialog scrolls inside the screen; DialogFooter sticks to its bottom and brings the
           // bottom padding with it, so Save stays in view.
           "fixed start-1/2 top-1/2 z-50 grid max-h-[calc(100svh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 overflow-y-auto rounded-[min(var(--radius-4xl),24px)] bg-popover p-6 text-sm text-popover-foreground shadow-xl ring-1 ring-foreground/5 duration-100 outline-none has-data-[slot=dialog-footer]:pb-0 sm:max-w-md rtl:translate-x-1/2 dark:ring-foreground/10 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 [&>p]:trim-y",
+          anchor === "top" && "top-4 translate-y-0 sm:top-[10svh] sm:max-h-[calc(90svh-1rem)]",
           className
         )}
         {...props}

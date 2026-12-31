@@ -19,7 +19,7 @@ import { env } from "../../core/env";
 import { authorName } from "../../core/members";
 import { canReplyIn } from "../../core/permissions";
 import type { Feature, MentionCommand, MessageMenuCommand, SlashCommand } from "../../core/types";
-import { command } from "../help";
+import { command } from "../help/message";
 import { ADDED_TO_EXISTING, followFiling } from "./follow";
 import { FEEDBACK_PATTERN, kindOf, SUGGESTION_PATTERN, guessKind, type Kind } from "./intent";
 import { offerFeedback } from "./offer";

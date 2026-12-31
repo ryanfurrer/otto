@@ -40,7 +40,7 @@ import { SITE } from "@/lib/site"
 
 import { BrandSection, SpecimenLabel } from "../parts"
 import { Swatch } from "../swatch"
-import { ListRowActions, ROW, TITLE } from "./list-rows/list-row"
+import { ListRowActions, ROW, TITLE } from "@/components/app/list-row"
 
 /* Colors */
 
