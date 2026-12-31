@@ -17,6 +17,7 @@ import {
 import { api, convex, errorMessage, secret } from "../../core/convex";
 import { env } from "../../core/env";
 import { authorName } from "../../core/members";
+import { canReplyIn } from "../../core/permissions";
 import type { Feature, MentionCommand, MessageMenuCommand, SlashCommand } from "../../core/types";
 import { command } from "../help";
 import { ADDED_TO_EXISTING, followFiling } from "./follow";
@@ -150,11 +151,15 @@ function waysToSend(message: Message<true>) {
 
 const feedbackMention: MentionCommand = {
   name: "feedback",
+  worksWithoutReplying: true,
   pattern: FEEDBACK_PATTERN,
   async handle(message, match) {
     const { ask, leadIn, word, separator, rest } = match.groups!;
     const replied = message.reference?.messageId ? await message.fetchReference().catch(() => null) : null;
-    const reply = (content: string) => message.reply({ content, allowedMentions: { parse: [], repliedUser: false } });
+    const reply = async (content: string) =>
+      canReplyIn(message.channel)
+        ? await message.reply({ content, allowedMentions: { parse: [], repliedUser: false } })
+        : null;
 
     if (rest.trim().length < MIN_NOTE && !replied) return reply(waysToSend(message));
 
@@ -166,6 +171,7 @@ const feedbackMention: MentionCommand = {
     try {
       const id = await sendFromMessage(message, kind, note, replied);
       const sent = await reply(sentText(kind, !!replied));
+      if (!sent) return;
       followFiling(id, () => sent.edit({ content: addedText(!!replied), allowedMentions: { parse: [] } }));
       return sent;
     } catch (error) {

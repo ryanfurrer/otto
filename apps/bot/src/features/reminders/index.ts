@@ -17,6 +17,7 @@ import {
 import type { FunctionReturnType } from "convex/server";
 import { api, convex, errorMessage, secret } from "../../core/convex";
 import { env } from "../../core/env";
+import { canReplyIn } from "../../core/permissions";
 import { on, type Feature, type MentionCommand, type MessageMenuCommand, type SlashCommand } from "../../core/types";
 
 type Created = FunctionReturnType<typeof api.reminders.create>;
@@ -251,6 +252,7 @@ const remindAboutThis: MessageMenuCommand = {
  */
 const remindMention: MentionCommand = {
   name: "remind",
+  worksWithoutReplying: true,
   pattern: /^remind\s+me\b\s*(.*)$/is,
   async handle(message, match) {
     let text = match[1].trim();
@@ -277,6 +279,7 @@ const remindMention: MentionCommand = {
         // The reply below is for everyone, so the note shows when it goes off too.
         confirm: "everyone",
       });
+      if (!canReplyIn(message.channel)) return;
       await message.reply({ content: confirmation(created), allowedMentions: { parse: [], repliedUser: false } });
     } catch (error) {
       await message

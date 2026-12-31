@@ -36,6 +36,7 @@ export type MessageMenuCommand = {
 export type MentionCommand = {
   name: string;
   pattern: RegExp;
+  worksWithoutReplying?: boolean;
   handle(message: Message<true>, match: RegExpExecArray): Promise<unknown>;
 };
 

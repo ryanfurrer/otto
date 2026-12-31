@@ -1,4 +1,11 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, type Guild } from "discord.js";
+import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  PermissionFlagsBits,
+  type Guild,
+  type GuildTextBasedChannel,
+} from "discord.js";
 import { inviteLink } from "@repo/backend/convex/lib/permissions";
 import { api, convex, secret } from "./convex";
 import { env } from "./env";
@@ -24,6 +31,12 @@ export function updatePermissionsRow(guildId: string, clientId: string = env.dis
 /** A reply saying what Otto can't do for want of a permission, with who can fix it and the button. */
 export function missingPermissionReply(content: string, guildId: string) {
   return { content: `${content} ${PERMISSION_APPROVER}`, components: [updatePermissionsRow(guildId)] };
+}
+
+export function canReplyIn(channel: GuildTextBasedChannel) {
+  const me = channel.guild.members.me;
+  const send = channel.isThread() ? PermissionFlagsBits.SendMessagesInThreads : PermissionFlagsBits.SendMessages;
+  return !!me && !!channel.permissionsFor(me)?.has([send, PermissionFlagsBits.ReadMessageHistory]);
 }
 
 // ------------------------------------------------------------ telling the backend
