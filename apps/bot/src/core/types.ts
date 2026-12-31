@@ -48,11 +48,12 @@ export type EventHandler<E extends keyof ClientEvents = keyof ClientEvents> = {
 
 /**
  * Commands that differ per server, like one command per tracker (/kudos, /bans).
- * `start` runs once the bot is logged in. Call `set` with a server's full list
- * whenever it changes; the bot registers it with Discord.
+ * `start` runs once the bot is logged in. Call `set` with every server's commands
+ * once they're known and whenever they change; a server left out has none. The bot
+ * leaves Discord's copy alone until the first call.
  */
 export type GuildCommandSource = {
-  start(client: Client<true>, set: (guildId: string, commands: SlashCommand[]) => void): void;
+  start(client: Client<true>, set: (byGuild: Map<string, SlashCommand[]>) => void): void;
 };
 
 /**
