@@ -80,6 +80,11 @@ function render(text: string, channelExists: (name: string) => boolean): React.R
   return out
 }
 
+export function DiscordText({ text, channelNames }: { text: string; channelNames: string[] }) {
+  const names = React.useMemo(() => new Set(channelNames), [channelNames])
+  return render(text, (name) => names.has(name))
+}
+
 /**
  * How Otto's reply to an "@Otto …" question looks in Discord, in the
  * dashboard's own colors. `#channel` turns into a channel link when the

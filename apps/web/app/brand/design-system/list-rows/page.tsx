@@ -37,7 +37,7 @@ import {
   TITLE,
   type RowAction,
   type RowButton,
-} from "./list-row"
+} from "@/components/app/list-row"
 
 /*
  * The list row pattern (FB-85), with every list drawn in it and its states. Made-up people and example.com emails

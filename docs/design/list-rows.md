@@ -39,7 +39,7 @@ page) and the server picker's tiles, which already open a menu on click.
 All three were real components, built from the same parts as today (`Item`,
 `DropdownMenu`, `Button`, `Switch`), on a preview page that drew every list with each
 pattern. Only the chosen one is left, in
-[`list-row.tsx`](../../apps/web/app/brand/design-system/list-rows/list-row.tsx).
+[`list-row.tsx`](../../apps/web/components/app/list-row.tsx).
 
 All three share two fixes:
 - **The row's end never wraps.** Actions sit at the end of the first line on every screen,
@@ -129,7 +129,7 @@ so converting it here would conflict with nearly every line #51 changes. It's le
 In a follow-up PR, after the open PRs that touch these lists merge (#40, #59, #57, #43 and
 #46, #51):
 
-1. Move `ListRowActions`, `ROW` and `TITLE` from `list-row.tsx` to `components/app/`.
+1. Done: `ListRowActions`, `ROW` and `TITLE` are in `components/app/list-row.tsx`, and saved replies use them.
 2. Switch each list from `RowActions` to `ListRowActions`, with the actions in
    PATTERNS.md's table: trackers, summaries, live alerts, saved replies, saved messages,
    staff People and the design system's Lists specimen.

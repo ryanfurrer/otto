@@ -91,7 +91,7 @@ export function PhraseInput({
           value={text}
           maxLength={maxLength}
           placeholder={value.length ? "Add a phrase" : placeholder}
-          className="h-6 min-w-32 flex-1 bg-transparent px-1 text-base outline-none placeholder:text-muted-foreground md:text-sm"
+          className="h-6 min-w-0 flex-[1_1_8rem] bg-transparent px-1 text-base outline-none placeholder:text-muted-foreground md:text-sm"
           onChange={(e) => {
             const pieces = e.target.value.split(",")
             if (pieces.length > 1) add(pieces.slice(0, -1), pieces.at(-1)!.trimStart())

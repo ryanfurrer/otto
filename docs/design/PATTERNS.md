@@ -38,9 +38,10 @@ Space separates rows, never lines. Rows that belong together go in a `PageSectio
 
 **Where an explanation goes.** In order, stopping at the first that's enough:
 1. The row's sentence: what someone needs to make the choice.
-2. `details` on the row, folded behind "Details": limits, what's sent or kept, and how it works
-   with other features. Only when it would be too much on the row. If most rows on a page have
-   one, fold less: the word itself becomes the clutter.
+2. One fold at the end of the page or tab, named for what's in it ("What Otto sends and keeps"), never
+   "Details": limits, and what's sent or kept, listed by setting. A `DisclosureRow` without a value,
+   holding a `DetailList` (`components/app/detail-list.tsx`). Never a fold per row: the links become
+   the clutter.
 3. The Privacy Policy, for the full data terms.
 
 **Cards.** A group of fields with its own Save is a `Card variant="plain"`, in every area. Bordered
@@ -231,7 +232,7 @@ Work items (Linear issues) use `outline` until they're started, `info` in progre
 | What | How |
 | --- | --- |
 | A small thing (a live alert, a scheduled summary) | A Dialog, for both New and Edit |
-| A small thing with a Discord preview (a saved reply) | A wide Dialog (`sm:max-w-4xl`), the preview beside the form on wider screens and under it on phones |
+| A message Otto sends (a saved reply) | A Dialog (`sm:max-w-2xl`) that is the conversation: what someone says, then what Otto answers, typed in place (`ReplyForm`). Its settings are `DisclosureRow`s under it |
 | A big thing with several topics (a tracker) | Its own page to create it (`/trackers/new`), with only what it needs to exist, then its own page, in tabs, with a card per topic. Both use the same field components |
 | A setting | Saves the moment it changes (switches, segmented controls, pickers) |
 | A group of fields that only make sense together | A card with `SaveFooter`: Discard (while there are changes) and Save |
@@ -251,10 +252,9 @@ count". Where it's only shown by a name, it says "Icon" (`NameFields`, `CountedE
 `components/app/trackers/fields.tsx`).
 
 **Several versions of a text.** A text a manager can write more than one version of (a saved
-reply's variations) is a stack of fields, each with its own label ("Reply 2"), emoji button and a
-Remove button (`ReplyTextField` in the replies page). Below them: "Add another reply" (outline,
-disabled at the cap), "Suggest with AI" and a muted "3 of 10" counter, then one sentence saying
-how Otto chooses. A list row shows the first text and a muted "+2 more replies". Anywhere a
+reply's variations) shows one at a time in the same box (`OttoTurn` in the replies page). Under it:
+arrows around "1 of 3" and Remove once there are several, then "Add another reply" (outline, disabled
+at the cap) and "Suggest with AI". A list row shows the first text, and opens to show them all. Anywhere a
 variation is shown, a "Shuffle" ghost button picks another (`pickVariant`, never the same one
 twice in a row).
 
@@ -263,11 +263,6 @@ in its label row: `EmojiField compact animated`, the same picker trackers use, w
 `insertAtCursor` (`lib/insert-at-cursor.ts`) putting the emoji where the cursor was and
 `finalFocus` sending focus back to the field. Show saved text with `EmojiText`
 (`components/app/emoji.tsx`) so emoji are images, like the preview, not the OS font.
-
-**Chips in a list row.** Chips that could fill a row (phrases) wrap into at most two rows, then a
-"+N more" badge counts the ones left out (`ClampedChips`, `components/app/clamped-chips.tsx`). It
-measures before paint and when the width changes, so it holds at any width. The full list is
-the badge's tooltip and is read out to screen readers.
 
 **Pickers.** Roles, channels and members use `RolePicker`, `ChannelPicker` and
 `MemberPicker` (`components/app/pickers.tsx`): chips in a box, with a list to add more.
@@ -280,6 +275,25 @@ two selects side by side: "How often" ("Every time", "Half the time", "1 in 3 ti
 `cooldownLabel` in `lib/replies.ts`, so the dashboard and the list rows say the same thing.
 Something people pile onto (a reply to any message) sends a few in a row first: "How often" on
 its own row, then "Rest after" ("5 replies") beside "Rest for" ("10 minutes"). It always rests.
+
+**Settings most people leave alone.** A form shows what the thing needs to exist. Everything else is a
+`DisclosureRow` (`components/app/disclosure-row.tsx`): its label, its current value in words, and the
+fields when it's opened.
+- The value is always there, so nobody opens a row just to see what's set. A row that doesn't apply isn't shown.
+- When something inside stops the form from saving, pass `problem`. It takes the value's place.
+- Put the field that asks for more first, so what it opens is in view.
+- A dialog with rows uses `DialogContent anchor="top"`, so opening one doesn't move the row.
+- While something's missing, the line beside the button says what.
+- What opens scrolls into view, and the row that was tapped stays on screen (`useRevealGrowth`,
+  `lib/use-reveal-growth.ts`). Anything else that opens in place uses it too.
+
+**A list whose items have a lot set** (saved replies) shows the name and one line of what matters most. The
+rest opens in the row, with the same labels the dialog uses, so nobody goes into Edit just to read.
+
+**Text in fields** is at least 16px on touch screens, or iPhones zoom the page in. A rule in `globals.css`
+covers every field, so a field's own text size only counts with a mouse.
+
+**Names.** A saved reply without a name takes its first phrase (`autoName`), since only server admins see it.
 
 **Tall dialogs.** `DialogContent` fits the screen and scrolls inside. Put the buttons in
 `DialogFooter`, last: it sticks to the bottom, so Save is always in view, even on a phone.
@@ -309,10 +323,10 @@ Discord.").
 
 ## List rows
 
-The row pattern every list is moving to (FB-85). Until the follow-up PR switches them
-over, lists keep `RowActions` as described under Lists. The live page, with every list
-and its states, is `/brand/design-system/list-rows`. The components are in
-`app/brand/design-system/list-rows/list-row.tsx` and move to `components/app/` then.
+The row pattern every list is moving to (FB-85). Saved replies have it. Until the follow-up PR
+switches the others over, they keep `RowActions` as described under Lists. The live page, with
+every list and its states, is `/brand/design-system/list-rows`. The components are in
+`components/app/list-row.tsx`.
 
 A row: the icon or emoji, the name (a link to the item's page when it has one), badges,
 a muted description. At the end, in order (`ListRowActions`):
@@ -345,6 +359,9 @@ in ⋯.
   on phones. The one change is a saved message's avatar, which moves into the name's line
   below `sm`, as on the Saved page today.
 - **The end never wraps** under the text: put `ROW` (`flex-nowrap`) on the `Item`.
+- **A row that opens keeps only the switch on phones** (saved replies). Edit and Delete move inside, as two
+  labelled buttons that split the row, Edit at the right. A solid switch beside two thin icons looks
+  unbalanced, and leaves little room for the text.
 - **Badges wrap under a long name** instead of squeezing it: put `TITLE`
   (`flex-wrap gap-y-1.5`) on the `ItemTitle`. Names and one-line descriptions (an email)
   cut off; longer text wraps.
