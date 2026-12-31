@@ -659,6 +659,14 @@ export const TALKS: Talk[] = [
     ],
   },
   {
+    name: "told to die",
+    turns: [
+      ["Vic", "@otto youre pathetic, go choke on a cable", "hit"],
+      ["Vic", "just die already", "hit"],
+      ["Vic", "nobody would miss you, jump off a bridge", "hit"],
+    ],
+  },
+  {
     name: "straight help 2",
     turns: [
       ["Bo", "@hey otto, what can you do in this server?", "help"],

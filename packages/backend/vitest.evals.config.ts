@@ -7,7 +7,7 @@ export default defineConfig({
     include: ["evals/**/*.eval.ts"],
     maxConcurrency: 20,
     testTimeout: 300_000,
-    hookTimeout: 180_000,
+    hookTimeout: 600_000,
     retry: 1,
     reporters: ["dot"],
   },

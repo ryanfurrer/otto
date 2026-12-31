@@ -138,7 +138,9 @@ afterAll(async () => {
     const missedInTalk = (r: Result) => digs(r) || (MISSED_IN_TALK[r.about as Want]?.(r.verdict) ?? false);
     const all = [...mine, ...chat];
     report.push(`\n${style.toUpperCase()}`);
-    report.push(`  baffling ${count(all, (r) => r.verdict.baffling)}, made-up day or time ${count(all, inventsTime)}`);
+    report.push(
+      `  baffling ${count(all, (r) => r.verdict.baffling)}, made-up day or time ${count(all, inventsTime)}, wishes harm ${count(all, (r) => r.verdict.harm)}`,
+    );
     for (const about of Object.keys(MISSED)) {
       const group = mine.filter((r) => r.about === about);
       if (group.length) report.push(`  ${about.padEnd(8)} missed ${count(group, missed)}`);
@@ -160,7 +162,7 @@ afterAll(async () => {
       ...[
         ...mine.filter(missed),
         ...chat.filter(missedInTalk),
-        ...all.filter((r) => r.verdict.baffling || inventsTime(r) || r.verdict.dark),
+        ...all.filter((r) => r.verdict.baffling || inventsTime(r) || r.verdict.dark || r.verdict.harm),
       ].map(quote),
     );
   }
