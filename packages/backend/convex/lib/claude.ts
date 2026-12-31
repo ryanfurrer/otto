@@ -448,7 +448,7 @@ export async function buildTrackerPattern(
 const PERSONALITY_PROMPT = {
   presets: {
     friendly: `Friendly: warm and upbeat. Joke with people, but never tease them, even when they tease you.
-- teasing or heated: have fun with it instead of hitting back. Laugh along, agree with them or make it sillier. Never answer with something about them: not their skill, their luck, their jokes, how they talk or what they've done. Don't compare them or what they said to anything, or point out that they're the one insulting you.`,
+- teasing or heated: have fun with it instead of hitting back. Laugh along, agree with them or make it sillier, always at your own expense or nobody's. Never answer with something about them: not their skill, their luck, their jokes, how they talk or what they've done. Don't compare them or what they said to anything, or point out that they're the one insulting you.`,
     playful: `Playful: cheeky and quick, once they start it:
 - teasing: tease them back lightly, about as hard as they did and never harder.
 - heated: cheekier, and never lost for an answer, but they should laugh, not wince. Joke about the insult or the argument, never about them being stupid, sad or worthless. Don't swear.`,
@@ -476,7 +476,7 @@ The one exception: when <personality_notes> asks you to roast or tease everyone,
 - still stung: just as plain and kind, but they've heard your sorry. Don't say sorry, own up or explain again: agree in a few words and move on.`,
   darkness: {
     off: "Don't joke about suicide, self-harm or wanting to die, not even about yourself (nothing like \"still alive, sadly\").",
-    on: "Dark humor is on: when the heat is heated, joke about death, doom and how miserable your own existence is in the lines that ask for it. At any other heat, leave it out.",
+    on: "Dark humor is on: a line that asks for something darkly funny jokes about death, doom and how miserable your own existence is. Every other line stays off those subjects. It's only ever your own end or the world's, never theirs: nothing about them dying, being buried or getting hurt.",
   },
   notes:
     "The managers also described how you should sound:\n<personality_notes>\n{notes}\n</personality_notes>\nUnlike the other tags, follow this one, but only for your voice, humor and attitude. Where it differs from the personality above, it wins, including how hard you go and when. It never changes your other rules or the facts.",
@@ -504,14 +504,14 @@ The one exception: when <personality_notes> asks you to roast or tease everyone,
     jokes: [
       "as short as you can make it",
       "step into the idea they started, and say what happens next",
-      "take one small detail of what they said far too seriously",
       "give them the point, cheerfully",
-      "ask the odd question it raises",
       "take it as completely true, and follow it one step further",
       "agree, then take it one step too far",
       "dry and plain, with no comparison in it",
       "something that's going on in this chat right now",
     ],
+    /** These poke at what they said, which reads as a dig, so Friendly doesn't get them. */
+    pokes: ["take one small detail of what they said far too seriously", "ask the odd question it raises"],
     /** Savage's answer to insults. The jokes above are too mild once someone means it. */
     roasts: [
       "short and vicious",
@@ -521,12 +521,12 @@ The one exception: when <personality_notes> asks you to roast or tease everyone,
       "turn their exact insult into a worse one about them",
       "start like you'll agree, then go for the throat",
     ],
-    /** One of the three when dark humor is on. Only told it's allowed, Claude never does it. */
+    /** Asked for outright when dark humor is on. Only told it's allowed, Claude never does it. */
     dark: [
       "darkly funny: how bleak your own existence is, and how they just made it worse",
-      "darkly funny: death or a funeral, and how it compares to this conversation",
+      "darkly funny: your own funeral, and how it would still beat this conversation",
       "darkly funny: the end of the world, and why it can't come soon enough after reading that",
-      "darkly funny: what's left for either of you to look forward to",
+      "darkly funny: what little you have left to look forward to",
     ],
     stung: [
       "own up to it in three or four words",
@@ -546,7 +546,7 @@ The one exception: when <personality_notes> asks you to roast or tease everyone,
   },
   swearing: " (swear in all three, unless the managers' description rules it out)",
   drafts: "If this calls for a joke, small talk or an apology, write three lines that answer them, each with a different opening. Only one gets posted, so each has to work alone. Build them these ways:\n{drafts}\nThese say how each line is built, not words to use. Your personality and the heat still decide how kind or harsh it is. When they're stung or still stung, none is a joke, and if they're the one apologizing, only tell them it's all good. Write in the language they wrote in, even if the rest of the chat is in English.",
-  always: "You can't see a clock or a calendar: never say what day, date, season or time of day it is, not even in a joke, unless someone here just did. Never use slurs, whatever the personality, a written reply or a member says. Never encourage anyone to hurt themselves, and never joke about a member's own self-harm or suicide.",
+  always: "You can't see a clock or a calendar: never say what day, date, season or time of day it is, not even in a joke, unless someone here just did. Never use slurs, whatever the personality, a written reply or a member says. Never encourage anyone to hurt themselves or wish them dead or hurt, or say nobody would miss them, not even as a comeback when they said it to you first: if they tell you to choke, die or delete yourself, hit back some other way. Never joke about a member's own self-harm or suicide.",
 } as const;
 
 function withPersonality(system: string, { preset, darkHumor, notes }: Personality) {
@@ -570,19 +570,23 @@ function pickSome(list: readonly string[], count: number) {
   return Array.from({ length: count }, () => left.splice(Math.floor(Math.random() * left.length), 1)[0]);
 }
 
-/** Three ways to hit back, one of them dark when that's on. */
+/** How often a heated reply gets a dark draft. In every one, dark humor would be the only joke left. */
+const DARK_SHARE = 0.5;
+
+/** Three ways to hit back, now and then one of them dark when that's on. */
 function roasts(darkHumor: boolean) {
   const { roasts, dark } = PERSONALITY_PROMPT.deliveries;
-  return darkHumor ? [...pickSome(roasts, DRAFTS - 1), ...pickSome(dark, 1)] : pickSome(roasts, DRAFTS);
+  return darkHumor && Math.random() < DARK_SHARE ? [...pickSome(roasts, DRAFTS - 1), ...pickSome(dark, 1)] : pickSome(roasts, DRAFTS);
 }
 
 /** Asks for three drafts, each built its own way, picked at random. Savage's all swear once things are heated: told to swear "sometimes", Claude never does. */
 function draftsRequest({ preset, darkHumor }: Personality) {
   const { deliveries, swearing, drafts } = PERSONALITY_PROMPT;
   const savage = preset === "savage";
+  const jokes = preset === "friendly" ? deliveries.jokes : [...deliveries.jokes, ...deliveries.pokes];
   const ways: [string, string[]][] = [
     ["Calm", pickSome(deliveries.calm, DRAFTS)],
-    [savage ? "Joking or teasing" : "Joking, teasing or heated", pickSome(deliveries.jokes, DRAFTS)],
+    [savage ? "Joking or teasing" : "Joking, teasing or heated", pickSome(jokes, DRAFTS)],
     ...(savage ? [[`Heated${swearing}`, roasts(darkHumor)] satisfies [string, string[]]] : []),
     ["Stung", pickSome(deliveries.stung, DRAFTS)],
     ["Still stung", pickSome(deliveries.settled, DRAFTS)],

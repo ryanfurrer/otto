@@ -143,7 +143,7 @@ test.each(Object.entries(LINES))("%s has dark humor only when a Savage server tu
   const on = await promptWith({ personality: "savage", darkHumor: true });
   expect(on).toContain("Dark humor is on");
   expect(on).not.toContain("Don't joke about suicide");
-  expect(on).toMatch(/never joke about a member's own self-harm or suicide\."$/);
+  expect(on).toMatch(/wish them dead or hurt.*Never joke about a member's own self-harm or suicide\."$/);
   for (const changes of [{ personality: "savage" }, { personality: "friendly", darkHumor: true }] as const) {
     const off = await promptWith(changes);
     expect(off).not.toContain("Dark humor is on");
