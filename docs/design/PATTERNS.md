@@ -224,6 +224,9 @@ A status badge always says the status in words, so color is never the only signa
 While a status is waiting to clear (Invited, Code expired on staff People), it takes the
 place of the row's type badge (the person's role), and the type moves to the line under the
 name. Badges that say different things (Weekly and Off) still sit side by side.
+**Beta** (`outline`) means a feature works but may still change as people use it. It shows once
+beside the feature's heading and once in the dialog that makes one, never on each row or in
+Discord. It comes off when we stop expecting changes that people would have to relearn.
 Work items (Linear issues) use `outline` until they're started, `info` in progress and
 `success` when done, with the status's own name ("Todo", "In Review").
 
@@ -233,6 +236,7 @@ Work items (Linear issues) use `outline` until they're started, `info` in progre
 | --- | --- |
 | A small thing (a live alert, a scheduled summary) | A Dialog, for both New and Edit |
 | A message Otto sends (a saved reply) | A Dialog (`sm:max-w-2xl`) that is the conversation: what someone says, then what Otto answers, typed in place (`ReplyForm`). Its settings are `DisclosureRow`s under it |
+| A small thing with a live result (a matchup) | A wide Dialog (`sm:max-w-4xl`), the result beside the form on wider screens and under it on phones. Its settings are `DisclosureRow`s |
 | A big thing with several topics (a tracker) | Its own page to create it (`/trackers/new`), with only what it needs to exist, then its own page, in tabs, with a card per topic. Both use the same field components |
 | A setting | Saves the moment it changes (switches, segmented controls, pickers) |
 | A group of fields that only make sense together | A card with `SaveFooter`: Discard (while there are changes) and Save |
@@ -280,6 +284,7 @@ its own row, then "Rest after" ("5 replies") beside "Rest for" ("10 minutes"). I
 `DisclosureRow` (`components/app/disclosure-row.tsx`): its label, its current value in words, and the
 fields when it's opened.
 - The value is always there, so nobody opens a row just to see what's set. A row that doesn't apply isn't shown.
+- On a small phone with large text, the value goes under the label, so it isn't squeezed to a word per line.
 - When something inside stops the form from saving, pass `problem`. It takes the value's place.
 - Put the field that asks for more first, so what it opens is in view.
 - A dialog with rows uses `DialogContent anchor="top"`, so opening one doesn't move the row.
@@ -309,11 +314,12 @@ dialog's button says "Add *thing*" when creating and "Save" when editing.
 | Live alert | New live alert | Add live alert |
 | Scheduled summary | New summary | Add summary |
 | Saved reply | New reply | Add reply |
+| Matchup | New matchup | Add matchup |
 
 ## Removing
 
 - **Delete** when the thing and its data are gone for good (trackers and their counts,
-  saved replies, server data).
+  saved replies, matchups, server data).
 - **Remove** when it comes off a list and can be added again with nothing lost (live
   alerts, scheduled summaries, staff, saved messages, Otto itself).
 
@@ -323,7 +329,7 @@ Discord.").
 
 ## List rows
 
-The row pattern every list is moving to (FB-85). Saved replies have it. Until the follow-up PR
+The row pattern every list is moving to (FB-85). Saved replies and matchups have it. Until the follow-up PR
 switches the others over, they keep `RowActions` as described under Lists. The live page, with
 every list and its states, is `/brand/design-system/list-rows`. The components are in
 `components/app/list-row.tsx`.
@@ -350,6 +356,7 @@ in ⋯.
 | Scheduled summaries | Switch, Edit | Post one now, Remove |
 | Live alerts | Edit | Remove |
 | Saved replies and member replies | Switch, Edit | Delete |
+| Matchups | Switch, Edit | Delete |
 | Reminders (no list yet) | Edit, once reminders can be edited | Open in Discord, Cancel |
 | Saved messages | Open in Discord | Remove |
 | Staff People | Role picker | New setup code (until they've set up), Remove |
