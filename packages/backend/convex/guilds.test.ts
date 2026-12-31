@@ -203,6 +203,7 @@ test("list limits come from the server's overrides, and the owner skips the ones
 
   await expect(t.query(api.guilds.listLimits, manage)).resolves.toEqual({
     trackers: 25,
+    matchups: 5,
     liveAlerts: 50,
     pingRoles: 5,
     summaries: 10,
@@ -230,6 +231,7 @@ test("list limits come from the server's overrides, and the owner skips the ones
   vi.stubEnv("OTTO_OWNER_DISCORD_ID", "42");
   await expect(t.query(api.guilds.listLimits, manage)).resolves.toEqual({
     trackers: 25,
+    matchups: 5,
     liveAlerts: null,
     pingRoles: null,
     summaries: null,

@@ -17,6 +17,7 @@ import { NOTICE_LEFT_DELAY_MS } from "./lib/notifications";
 import { missingPermissions, type OttoPermission, type PermissionRule } from "./lib/permissions";
 import { leaderboardVisibility, type LeaderboardVisibility } from "./lib/visibility";
 import { startRemovingReactions } from "./ratings";
+import { MAX_MATCHUPS } from "./lib/matchups";
 import { MAX_TRACKERS, publicTracker } from "./trackers";
 import { vLeaderboardVisibility } from "./schema";
 
@@ -366,6 +367,7 @@ export const listLimits = managerQuery({
     const skippable = async (key: LimitKey) => (owner ? null : await limit(ctx, key, guildId));
     return {
       trackers: MAX_TRACKERS,
+      matchups: MAX_MATCHUPS,
       liveAlerts: await skippable("liveAlertChannels"),
       /** Roles one live alert can ping. */
       pingRoles: await skippable("liveAlertPingRoles"),
