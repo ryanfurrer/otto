@@ -10,6 +10,7 @@ import type {
   AuditEntry,
   Backfill,
   Limits,
+  Matchup,
   MemberSettings,
   Notice,
   NoticePrefs,
@@ -38,6 +39,9 @@ const DAY = 24 * HOUR
 const id = <T extends TableNames>(value: string) => value as Id<T>
 const tid = (n: number) => `demo_tracker_${n}` as Id<"trackers">
 
+/** A matchup as it's stored. The fixtures fill in its two trackers, so renaming one shows everywhere. */
+export type DemoMatchup = Omit<Matchup, "first" | "second" | "waitingFor">
+
 export type DemoGuild = {
   guildId: string
   name: string
@@ -50,6 +54,7 @@ export type DemoGuild = {
   ai: StoredAi
   limits: Limits
   trackers: Tracker[]
+  matchups: DemoMatchup[]
   /** How many of each tracker's counts one person has, as a share of the top person's. */
   people: Person[]
   streams: Streams
@@ -259,6 +264,36 @@ function trackersFor(guildId: string): Tracker[] {
       kind: "soundboard",
       voiceSeat: "busiest",
     }),
+    tracker(6, "penalties", "Penalties", "🚩", {
+      description: "For bad puns and worse parking.",
+    }),
+  ]
+}
+
+function matchups(): DemoMatchup[] {
+  const matchup = (
+    n: number,
+    key: string,
+    name: string,
+    emoji: string,
+    [first, second]: [number, number],
+    rest: Partial<DemoMatchup> = {}
+  ): DemoMatchup => ({
+    _id: id<"matchups">(`demo_matchup_${n}`),
+    key,
+    name,
+    description: undefined,
+    emojiDisplay: emoji,
+    emojiImageUrl: undefined,
+    firstTrackerId: tid(first),
+    secondTrackerId: tid(second),
+    secondWeight: 1,
+    enabled: true,
+    ...rest,
+  })
+  return [
+    matchup(1, "karma", "Karma", "⚖️", [1, 6], { description: "Are you a saint or a menace?", secondWeight: 3 }),
+    matchup(2, "jokers-vs-stars", "Jokers vs Stars", "🆚", [3, 4]),
   ]
 }
 
@@ -266,6 +301,7 @@ function trackersFor(guildId: string): Tracker[] {
 
 const GUILD_LIMITS: Limits = {
   trackers: 10,
+  matchups: 5,
   liveAlerts: 5,
   pingRoles: 3,
   summaries: 3,
@@ -308,6 +344,7 @@ function baseGuild(
     ai: { aiFeatures: true, feedbackWriteUps: false },
     limits: GUILD_LIMITS,
     trackers: trackersFor(guildId),
+    matchups: matchups(),
     people: PEOPLE,
     streams: [],
     summaries: { timezone: "America/Chicago", summariesOn: true, schedules: [] },
@@ -550,6 +587,7 @@ function secondGuild(now: number): DemoGuild {
   return baseGuild(guildId, "Moonlight Club", "MC", 205, {
     isAdmin: false,
     trackers: trackersFor(guildId).slice(0, 2),
+    matchups: [],
     streams: streamsFor(now, guildId).slice(0, 1),
     summaries: { ...summariesFor(now), schedules: summariesFor(now).schedules.slice(0, 1) },
     replies: { ...repliesFor(now), replies: repliesFor(now).replies.slice(0, 2) },
@@ -563,6 +601,7 @@ function thirdGuild(): DemoGuild {
     canManage: false,
     isAdmin: false,
     trackers: trackersFor(guildId).slice(0, 3),
+    matchups: [],
   })
 }
 
@@ -570,6 +609,7 @@ function emptyGuild(g: DemoGuild): DemoGuild {
   return {
     ...g,
     trackers: [],
+    matchups: [],
     streams: [],
     summaries: { ...g.summaries, schedules: [] },
     replies: { ...g.replies, replies: [] },

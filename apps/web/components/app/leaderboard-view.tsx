@@ -18,12 +18,15 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { TEXT_LINK } from "@/components/app/links"
+import { ErrorBoundary } from "@/components/app/error-boundary"
+import { MatchupBoard, MatchupWorth, type Matchup } from "@/components/app/matchup-board"
 import { LineTabsRow } from "@/components/app/line-tabs"
 import { UPDATING_TEXT, UpdatingSpinner } from "@/components/app/updating"
 import { useHoldScroll } from "@/hooks/use-hold-scroll"
 import { shownEmojiTotals } from "@/lib/emoji-totals"
 import { PERIODS, shiftBucket, type Period } from "@/lib/periods"
 import { useKeepWhileLoading } from "@/lib/use-keep-while-loading"
+import { useMatchupBoard } from "@/lib/use-matchups"
 
 type TrackerEmoji = { emoji: string; emojiDisplay: string; emojiImageUrl?: string }
 type Tracker = {
@@ -101,6 +104,12 @@ export function countedText(t: {
   return reactionsText(t)
 }
 
+const BOARD_FAILED = (
+  <p className="text-sm text-muted-foreground">
+    This matchup couldn&apos;t load. Refresh the page to try again, or pick another leaderboard.
+  </p>
+)
+
 /**
  * Tracker picker + period tabs + ranked table. Used by the dashboard and the public page.
  * The tracker, period and view live in the URL (`?tracker=kudos&period=week&view=reactors`),
@@ -112,6 +121,7 @@ export function countedText(t: {
 export function LeaderboardView(props: {
   guildId: string
   trackers: Tracker[]
+  matchups: Matchup[]
   settingsHref?: (trackerKey: string) => string
 }) {
   return (
@@ -124,10 +134,12 @@ export function LeaderboardView(props: {
 function LeaderboardViewInner({
   guildId,
   trackers,
+  matchups,
   settingsHref,
 }: {
   guildId: string
   trackers: Tracker[]
+  matchups: Matchup[]
   settingsHref?: (trackerKey: string) => string
 }) {
   const pathname = usePathname()
@@ -145,7 +157,8 @@ function LeaderboardViewInner({
     setDate(undefined)
   }
 
-  const tracker = trackers.find((t) => t.key === trackerKey) ?? trackers[0]
+  const matchup = matchups.find((m) => m.key === trackerKey)
+  const tracker = matchup ? undefined : (trackers.find((t) => t.key === trackerKey) ?? trackers[0])
   // An old link can ask for "reactors" after it's turned off: show the usual board then.
   const viewParam = searchParams.get("view")
   const view: View =
@@ -154,12 +167,22 @@ function LeaderboardViewInner({
       : tracker?.showTopSounds && viewParam === "sounds"
         ? "sounds"
         : "top"
-  const latest = useQuery(
+  const { board: latestMatchup, failed: matchupFailed } = useMatchupBoard(
+    matchup ? { guildId, matchup: matchup.key, period, date, limit: 25 } : "skip"
+  )
+  const latestTracker = useQuery(
     api.leaderboards.get,
     tracker ? { guildId, tracker: tracker.key, period, date, limit: 25, view } : "skip"
   )
-  const { data: board, shownFor: shown, updating } = useKeepWhileLoading(latest, { tracker, period, view })
-  useHoldScroll(board)
+  const {
+    data: latest,
+    shownFor: shown,
+    updating,
+  } = useKeepWhileLoading(matchup ? latestMatchup : latestTracker, { tracker, matchup, period, view })
+  useHoldScroll(latest)
+  const matchupBoard = latest && "matchup" in latest ? latest : undefined
+  const board = latest && "tracker" in latest ? latest : undefined
+  const shownItem = shown.matchup ?? shown.tracker
 
   // Trackers that count more than one emoji show which, and each row's breakdown.
   const emojis = board?.tracker.emojis ?? shown.tracker?.emojis ?? []
@@ -171,7 +194,7 @@ function LeaderboardViewInner({
   const overlaps =
     breakdown && board?.entries.some((e) => (e.emojis ?? []).reduce((sum, x) => sum + x.count, 0) > e.count)
 
-  if (!tracker || !shown.tracker) {
+  if (!shownItem) {
     return (
       <Empty className="border">
         <EmptyHeader>
@@ -186,7 +209,7 @@ function LeaderboardViewInner({
   }
 
   const step = (by: 1 | -1) => {
-    const from = date ?? (shown.period === period ? board?.bucket : undefined)
+    const from = date ?? (shown.period === period ? latest?.bucket : undefined)
     if (!from) return
     const next = shiftBucket(period, from, by)
     const afterNext = next && shiftBucket(period, next, 1)
@@ -197,8 +220,12 @@ function LeaderboardViewInner({
 
   return (
     <div className="flex flex-col gap-4">
-      {trackers.length > 1 && (
-        <TrackerTabs trackers={trackers} value={tracker.key} onChange={(key) => setParams({ tracker: key })} />
+      {trackers.length + matchups.length > 1 && (
+        <TrackerTabs
+          trackers={[...trackers, ...matchups]}
+          value={(matchup ?? tracker)!.key}
+          onChange={(key) => setParams({ tracker: key })}
+        />
       )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Tabs value={period} onValueChange={(v) => setParams({ period: v as Period })}>
@@ -210,7 +237,7 @@ function LeaderboardViewInner({
             ))}
           </TabsList>
         </Tabs>
-        {(tracker.showTopReactors || tracker.showTopSounds) && (
+        {tracker && (tracker.showTopReactors || tracker.showTopSounds) && (
           <Tabs value={view} onValueChange={(v) => setParams({ view: v as View })}>
             <TabsList aria-label="Ranking">
               <TabsTrigger value="top">{tracker.showTopSounds ? "Top players" : "Top"}</TabsTrigger>
@@ -221,123 +248,140 @@ function LeaderboardViewInner({
         )}
       </div>
 
-      <Card aria-busy={updating}>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <EmojiGlyph
-              display={shown.tracker.emojiDisplay}
-              imageUrl={shown.tracker.emojiImageUrl}
-              className="size-5"
-            />
-            {shown.tracker.name}
-          </CardTitle>
-          <CardDescription className="flex flex-col gap-1">
-            {shown.tracker.description && <span className="text-foreground">{shown.tracker.description}</span>}
-            {shown.view === "reactors" && <span>Who reacted the most.</span>}
-            {shown.view === "sounds" && <span>The sounds played the most, and who played each one.</span>}
-            {breakdown && (
-              <span className="flex flex-wrap items-center gap-1.5">
-                Counts
-                {emojis.map((e) => (
-                  <EmojiGlyph key={e.emoji} display={e.emojiDisplay} imageUrl={e.emojiImageUrl} className="size-4" />
-                ))}
+      {matchupFailed ? (
+        <Card>
+          <CardContent>{BOARD_FAILED}</CardContent>
+        </Card>
+      ) : (
+        <Card aria-busy={updating}>
+          <CardHeader className="grid-cols-1">
+            <CardTitle className="flex items-center gap-2 wrap-anywhere">
+              <EmojiGlyph
+                display={shownItem.emojiDisplay}
+                imageUrl={shownItem.emojiImageUrl}
+                className="size-5 shrink-0"
+              />
+              {shownItem.name}
+            </CardTitle>
+            <CardDescription className="col-span-full flex flex-col gap-1 wrap-anywhere">
+              {shownItem.description && <span className="text-foreground">{shownItem.description}</span>}
+              {shown.matchup && <MatchupWorth matchup={matchupBoard?.matchup ?? shown.matchup} />}
+              {shown.view === "reactors" && <span>Who reacted the most.</span>}
+              {shown.view === "sounds" && <span>The sounds played the most, and who played each one.</span>}
+              {breakdown && (
+                <span className="flex flex-wrap items-center gap-1.5">
+                  Counts
+                  {emojis.map((e) => (
+                    <EmojiGlyph key={e.emoji} display={e.emojiDisplay} imageUrl={e.emojiImageUrl} className="size-4" />
+                  ))}
+                </span>
+              )}
+              <span className="flex items-center gap-1.5">
+                <span role="status">{latest ? latest.label : "Loading…"}</span>
+                <UpdatingSpinner updating={updating} />
               </span>
+              {emojiTotals && <EmojiBreakdown emojis={emojis} counts={emojiTotals} />}
+            </CardDescription>
+            {latest && (
+              <CardAction className={cn("flex gap-1", shown.period === "all" && "invisible")}>
+                <Button variant="outline" size="icon" aria-label="Previous period" onClick={() => step(-1)}>
+                  <Icon icon={ArrowLeft01Icon} />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label="Next period"
+                  disabled={date === undefined}
+                  onClick={() => step(1)}
+                >
+                  <Icon icon={ArrowRight01Icon} />
+                </Button>
+              </CardAction>
             )}
-            <span className="flex items-center gap-1.5">
-              <span role="status">{board ? board.label : "Loading…"}</span>
-              <UpdatingSpinner updating={updating} />
-            </span>
-            {emojiTotals && <EmojiBreakdown emojis={emojis} counts={emojiTotals} />}
-          </CardDescription>
-          {board && (
-            <CardAction className={cn("flex gap-1", shown.period === "all" && "invisible")}>
-              <Button variant="outline" size="icon" aria-label="Previous period" onClick={() => step(-1)}>
-                <Icon icon={ArrowLeft01Icon} />
-              </Button>
-              <Button
-                variant="outline"
-                size="icon"
-                aria-label="Next period"
-                disabled={date === undefined}
-                onClick={() => step(1)}
+          </CardHeader>
+          <CardContent data-updating={updating || undefined} className={UPDATING_TEXT}>
+            {matchupBoard ? (
+              <ErrorBoundary
+                key={`${matchupBoard.matchup.key} ${matchupBoard.period} ${matchupBoard.bucket}`}
+                context="Showing a matchup's board failed"
+                fallback={BOARD_FAILED}
               >
-                <Icon icon={ArrowRight01Icon} />
-              </Button>
-            </CardAction>
-          )}
-        </CardHeader>
-        <CardContent data-updating={updating || undefined} className={UPDATING_TEXT}>
-          {!board ? (
-            <div className="flex flex-col gap-2">
-              <Skeleton className="h-10" />
-              <Skeleton className="h-10" />
-              <Skeleton className="h-10" />
-            </div>
-          ) : shown.view === "sounds" ? (
-            <TopSounds sounds={board.sounds ?? []} />
-          ) : board.entries.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">Nobody yet in this period.</p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-12">#</TableHead>
-                  <TableHead>Member</TableHead>
-                  <TableHead className="text-end">
-                    {breakdown || board.tracker.kind === "soundboard"
-                      ? "Total"
-                      : shown.view === "reactors"
-                        ? "Reactions"
-                        : "Count"}
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {board.entries.map((entry) => (
-                  <TableRow key={entry.userId}>
-                    <TableCell className="font-medium tabular-nums">
-                      {MEDALS[entry.rank - 1] ? (
-                        <EmojiGlyph display={MEDALS[entry.rank - 1]} className="size-5" />
-                      ) : (
-                        entry.rank
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <UserAvatar name={entry.displayName} avatarUrl={entry.avatarUrl} className="size-7" />
-                        <div className="flex min-w-0 flex-col gap-0.5">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <span className="truncate">{entry.displayName}</span>
-                            {entry.username && (
-                              <span className="hidden truncate text-muted-foreground sm:inline">@{entry.username}</span>
-                            )}
-                          </div>
-                          {breakdown && entry.emojis && <EmojiBreakdown emojis={emojis} counts={entry.emojis} />}
-                          {"sounds" in entry && <SoundBreakdown sounds={entry.sounds} />}
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-end font-medium tabular-nums">{entry.count}</TableCell>
+                <MatchupBoard board={matchupBoard} />
+              </ErrorBoundary>
+            ) : !board ? (
+              <div className="flex flex-col gap-2">
+                <Skeleton className="h-10" />
+                <Skeleton className="h-10" />
+                <Skeleton className="h-10" />
+              </div>
+            ) : shown.view === "sounds" ? (
+              <TopSounds sounds={board.sounds ?? []} />
+            ) : board.entries.length === 0 ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">Nobody yet in this period.</p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-12">#</TableHead>
+                    <TableHead>Member</TableHead>
+                    <TableHead className="text-end">
+                      {breakdown || board.tracker.kind === "soundboard"
+                        ? "Total"
+                        : shown.view === "reactors"
+                          ? "Reactions"
+                          : "Count"}
+                    </TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-          {board?.catchingUp && (
-            <p className="mt-3 text-xs text-pretty text-muted-foreground">
-              Still counting reactions from before this was turned on, so these may be low for now.
-            </p>
-          )}
-          {overlaps && (
-            <p className="mt-3 text-xs text-muted-foreground">
-              {(board?.tracker.kind ?? shown.tracker.kind) === "emojiUse"
-                ? "A message using more than one of these counts once in the total."
-                : "Someone reacting with more than one of these on a message counts once in the total."}
-            </p>
-          )}
-        </CardContent>
-      </Card>
-      {settingsHref && shown.tracker.kind === "reaction" && !shown.tracker.showTopReactors && (
+                </TableHeader>
+                <TableBody>
+                  {board.entries.map((entry) => (
+                    <TableRow key={entry.userId}>
+                      <TableCell className="font-medium tabular-nums">
+                        {MEDALS[entry.rank - 1] ? (
+                          <EmojiGlyph display={MEDALS[entry.rank - 1]} className="size-5" />
+                        ) : (
+                          entry.rank
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <UserAvatar name={entry.displayName} avatarUrl={entry.avatarUrl} className="size-7" />
+                          <div className="flex min-w-0 flex-col gap-0.5">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <span className="truncate">{entry.displayName}</span>
+                              {entry.username && (
+                                <span className="hidden truncate text-muted-foreground sm:inline">
+                                  @{entry.username}
+                                </span>
+                              )}
+                            </div>
+                            {breakdown && entry.emojis && <EmojiBreakdown emojis={emojis} counts={entry.emojis} />}
+                            {"sounds" in entry && <SoundBreakdown sounds={entry.sounds} />}
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-end font-medium tabular-nums">{entry.count}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+            {board?.catchingUp && (
+              <p className="mt-3 text-xs text-pretty text-muted-foreground">
+                Still counting reactions from before this was turned on, so these may be low for now.
+              </p>
+            )}
+            {overlaps && (
+              <p className="mt-3 text-xs text-muted-foreground">
+                {(board?.tracker.kind ?? shown.tracker?.kind) === "emojiUse"
+                  ? "A message using more than one of these counts once in the total."
+                  : "Someone reacting with more than one of these on a message counts once in the total."}
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      )}
+      {settingsHref && shown.tracker?.kind === "reaction" && !shown.tracker.showTopReactors && (
         <p className="max-w-prose text-sm text-pretty text-muted-foreground">
           {trackerLabel(shown.tracker)} doesn&apos;t show top reactors.{" "}
           <Link href={settingsHref(shown.tracker.key)} className={TEXT_LINK}>
@@ -459,13 +503,13 @@ function TopSounds({
   )
 }
 
-/** One row of tabs, one per tracker, that scrolls sideways when they don't all fit. */
+/** One row of tabs, one per tracker and matchup, that scrolls sideways when they don't all fit. */
 function TrackerTabs({
   trackers,
   value,
   onChange,
 }: {
-  trackers: Tracker[]
+  trackers: Pick<Tracker, "key" | "name" | "emojiDisplay" | "emojiImageUrl">[]
   value: string
   onChange: (key: string) => void
 }) {

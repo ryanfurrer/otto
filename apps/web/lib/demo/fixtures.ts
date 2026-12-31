@@ -6,7 +6,7 @@ import { bucketForDate, bucketLabel, localDate, type Period } from "@repo/backen
 import { action, DemoError, mutation, paginate, query } from "./registry"
 import type { Tracker } from "./types"
 import { avatar, PEOPLE, VIEWER } from "./people"
-import type { DemoGuild, DemoWorld } from "./world"
+import type { DemoGuild, DemoMatchup, DemoWorld } from "./world"
 
 /**
  * A fixture for every backend function the dashboard's pages call, except the staff
@@ -34,17 +34,21 @@ export function guild(world: DemoWorld, guildId: string): DemoGuild {
 const managed = (world: DemoWorld) => world.guilds.filter((g) => g.canManage)
 
 const PERIOD_SCALE: Record<Period, number> = { all: 1, year: 0.8, month: 0.34, week: 0.12, day: 0.03 }
-const TRACKER_BASE = [140, 360, 90, 40, 120]
+const TRACKER_BASE = [140, 360, 90, 40, 120, 40]
+/** Trackers whose order is flipped, so the people with the most kudos have the fewest penalties. */
+const FLIPPED = [3, 5]
 /** The signed-in person does better on some trackers than others, so ranks differ. */
 const VIEWER_BOOST = [1, 2.1, 0.6, 2.4, 1.3]
 
 /** How many times each person counted on a tracker in a period, most first. Only a few people count in a day. */
 function standings(g: DemoGuild, t: Tracker, period: Period) {
   const base = TRACKER_BASE[g.trackers.indexOf(t)] ?? 50
+  const flipped = FLIPPED.includes(g.trackers.indexOf(t))
   return g.people
-    .map((person) => {
+    .map((person, i) => {
+      const { weight } = flipped ? g.people[g.people.length - 1 - i] : person
       const boost = person.id === VIEWER.id ? (VIEWER_BOOST[g.trackers.indexOf(t)] ?? 1) : 1
-      return { person, count: Math.max(1, Math.round(base * person.weight * boost * PERIOD_SCALE[period])) }
+      return { person, count: Math.max(1, Math.round(base * weight * boost * PERIOD_SCALE[period])) }
     })
     .sort((a, b) => b.count - a.count)
     .slice(0, period === "day" ? 3 : undefined)
@@ -61,6 +65,84 @@ const publicTracker = (t: Tracker) => ({
   showTopReactors: t.showTopReactors,
   showTopSounds: t.kind === "soundboard",
 })
+
+type Lead = { side: "first" | "second" | null; lead: number }
+
+function leadOf(first: number, second: number, secondWeight: number): Lead {
+  const difference = first - second * secondWeight
+  return { side: difference > 0 ? "first" : difference < 0 ? "second" : null, lead: Math.abs(difference) }
+}
+
+const matchupTracker = (g: DemoGuild, trackerId: string) => g.trackers.find((t) => t._id === trackerId)
+
+function publicMatchup(g: DemoGuild, m: DemoMatchup) {
+  const side = (trackerId: string) => {
+    const t = matchupTracker(g, trackerId)
+    if (!t) throw new DemoError(`${m.name} uses a tracker that isn't in the demo.`)
+    return { key: t.key, name: t.name, emojiDisplay: t.emojiDisplay, emojiImageUrl: t.emojiImageUrl }
+  }
+  return {
+    key: m.key,
+    name: m.name,
+    description: m.description,
+    emojiDisplay: m.emojiDisplay,
+    emojiImageUrl: m.emojiImageUrl,
+    secondWeight: m.secondWeight,
+    first: side(m.firstTrackerId),
+    second: side(m.secondTrackerId),
+  }
+}
+
+const shownMatchups = (g: DemoGuild) =>
+  g.matchups.filter(
+    (m) => m.enabled && [m.firstTrackerId, m.secondTrackerId].every((t) => matchupTracker(g, t)?.enabled)
+  )
+
+/** Where everyone lands between two trackers in a period, biggest lead first on each side. */
+function matchupBoard(
+  g: DemoGuild,
+  m: Pick<DemoMatchup, "firstTrackerId" | "secondTrackerId" | "secondWeight">,
+  period: Period,
+  limit: number
+) {
+  const countsOf = (trackerId: string) => {
+    const t = matchupTracker(g, trackerId)
+    return new Map((t ? standings(g, t, period) : []).map((s) => [s.person.id, s.count]))
+  }
+  const first = countsOf(m.firstTrackerId)
+  const second = countsOf(m.secondTrackerId)
+  const people = g.people
+    .filter((p) => first.has(p.id) || second.has(p.id))
+    .map((person) => {
+      const counts = { first: first.get(person.id) ?? 0, second: second.get(person.id) ?? 0 }
+      return { person, ...counts, ...leadOf(counts.first, counts.second, m.secondWeight) }
+    })
+    .sort((a, b) => b.lead - a.lead)
+  const sideOf = (side: "first" | "second", weight: number) => {
+    const total = people.reduce((sum, p) => sum + p[side], 0)
+    const on = people.filter((p) => p.side === side)
+    return {
+      total,
+      points: total * weight,
+      members: on.length,
+      entries: on.slice(0, limit).map((p) => ({
+        rank: on.findIndex((x) => x.lead === p.lead) + 1,
+        userId: p.person.id,
+        displayName: p.person.name,
+        username: p.person.username,
+        avatarUrl: p.person.avatarUrl,
+        first: p.first,
+        second: p.second,
+        lead: p.lead,
+      })),
+    }
+  }
+  return {
+    first: sideOf("first", 1),
+    second: sideOf("second", m.secondWeight),
+    even: people.filter((p) => p.side === null).length,
+  }
+}
 
 /** The sounds on the demo soundboard, most played first, with each one's share of the plays. */
 const DEMO_SOUNDS = [
@@ -316,6 +398,19 @@ query(api.leaderboards.get, ({ guildId, tracker: key, period, date, limit, view 
   }
 })
 
+query(api.leaderboards.matchup, ({ guildId, matchup: key, period, date, limit }, world) => {
+  const g = guild(world, guildId)
+  const m = shownMatchups(g).find((x) => x.key === key)
+  if (!m) throw new DemoError(`No matchup "${key}" in ${g.name}.`)
+  return {
+    matchup: publicMatchup(g, m),
+    period,
+    ...bucketOf(world, g, period, date),
+    leaderboardVisibility: g.settings.leaderboardVisibility,
+    ...matchupBoard(g, m, period, limit ?? 25),
+  }
+})
+
 query(api.leaderboards.leaderboardGuild, ({ guildId }, world) => {
   const g = world.guilds.find((x) => x.guildId === guildId)
   if (!g) return null
@@ -331,6 +426,7 @@ query(api.leaderboards.leaderboardGuild, ({ guildId }, world) => {
     timezone: g.settings.timezone,
     weekStart: g.settings.weekStart,
     trackers: g.trackers.filter((t) => t.enabled).map(publicTracker),
+    matchups: shownMatchups(g).map((m) => publicMatchup(g, m)),
     canManage: g.canManage,
     viewer: world.signedIn ? { discordId: world.viewer.discordId, isMember: true } : null,
   }
@@ -354,6 +450,17 @@ query(api.leaderboards.userStats, ({ guildId, userId }, world) => {
           week: count("week"),
           day: count("day"),
         },
+      }
+    }),
+    matchups: shownMatchups(g).map((m) => {
+      const lead = (period: Period) => {
+        const count = (trackerId: string) =>
+          standings(g, matchupTracker(g, trackerId)!, period).find((s) => s.person.id === person.id)?.count ?? 0
+        return leadOf(count(m.firstTrackerId), count(m.secondTrackerId), m.secondWeight)
+      }
+      return {
+        matchup: publicMatchup(g, m),
+        leads: { all: lead("all"), year: lead("year"), month: lead("month"), week: lead("week"), day: lead("day") },
       }
     }),
   }
@@ -505,6 +612,49 @@ mutation(api.trackers.update, ({ guildId, trackerId, emoji, emojis, announce, ..
 mutation(api.trackers.remove, ({ guildId, trackerId }, world) => {
   const g = guild(world, guildId)
   g.trackers = g.trackers.filter((t) => t._id !== trackerId)
+  g.matchups = g.matchups.filter((m) => m.firstTrackerId !== trackerId && m.secondTrackerId !== trackerId)
+  return null
+})
+
+query(api.matchups.list, ({ guildId }, world) => {
+  const g = guild(world, guildId)
+  return g.matchups.map((m) => ({
+    ...m,
+    ...publicMatchup(g, m),
+    waitingFor: [m.firstTrackerId, m.secondTrackerId]
+      .map((t) => matchupTracker(g, t))
+      .filter((t) => t && !t.enabled)
+      .map((t) => t!.name),
+  }))
+})
+query(api.matchups.preview, ({ guildId, ...sides }, world) => matchupBoard(guild(world, guildId), sides, "all", 3))
+mutation(api.matchups.create, ({ guildId, emoji, ...input }, world) => {
+  const key = input.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")
+  const matchupId = newId("matchup") as Id<"matchups">
+  guild(world, guildId).matchups.push({
+    _id: matchupId,
+    key,
+    name: input.name,
+    description: input.description || undefined,
+    emojiDisplay: emoji,
+    emojiImageUrl: undefined,
+    firstTrackerId: input.firstTrackerId,
+    secondTrackerId: input.secondTrackerId,
+    secondWeight: input.secondWeight,
+    enabled: true,
+  })
+  return { matchupId, key }
+})
+mutation(api.matchups.update, ({ guildId, matchupId, emoji, ...changes }, world) => {
+  const m = guild(world, guildId).matchups.find((x) => x._id === matchupId)
+  if (!m) throw new DemoError("That matchup isn't in the demo.")
+  patch(m, changes)
+  if (emoji) m.emojiDisplay = emoji
+  return null
+})
+mutation(api.matchups.remove, ({ guildId, matchupId }, world) => {
+  const g = guild(world, guildId)
+  g.matchups = g.matchups.filter((m) => m._id !== matchupId)
   return null
 })
 
