@@ -12,6 +12,7 @@ export type LiveTracker = LiveGuild["trackers"][number];
 
 const byGuild = new Map<string, LiveTracker[]>();
 const listeners = new Set<(guilds: LiveGuild[]) => void>();
+let latest: LiveGuild[] | undefined;
 let started = false;
 
 function start() {
@@ -21,6 +22,7 @@ function start() {
     api.trackers.liveForBot,
     { secret: secret() },
     (guilds) => {
+      latest = guilds;
       byGuild.clear();
       for (const g of guilds) byGuild.set(g.guildId, g.trackers);
       for (const listener of listeners) listener(guilds);
@@ -32,6 +34,7 @@ function start() {
 /** Call `listener` with every server's trackers now and whenever they change. */
 export function watchTrackers(listener: (guilds: LiveGuild[]) => void) {
   listeners.add(listener);
+  if (latest) listener(latest);
   start();
 }
 

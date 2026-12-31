@@ -14,8 +14,8 @@ const PUSH_DELAY_MS = 1500;
  *   register only in the DEV_GUILD_ID test server.
  * - Per-server commands (`feature.guildCommands`) register to their server.
  *
- * Static commands register on startup; per-server ones on startup and whenever
- * they change. There's no separate deploy step.
+ * Static commands register on startup; per-server ones once they're known and
+ * whenever they change. There's no separate deploy step.
  */
 export class CommandRegistry {
   readonly static = new Map<string, SlashCommand>();
@@ -65,16 +65,12 @@ export class CommandRegistry {
 
     for (const feature of this.features) {
       if (!feature.guildCommands) continue;
-      const byGuild = new Map<string, SlashCommand[]>();
-      this.perGuild.set(feature.name, byGuild);
-      feature.guildCommands.start(client, (guildId, commands) => {
-        byGuild.set(guildId, commands);
-        this.schedule(client, guildId);
+      feature.guildCommands.start(client, (byGuild) => {
+        this.perGuild.set(feature.name, byGuild);
+        // Every server, so ones without commands lose any they had before.
+        for (const guildId of client.guilds.cache.keys()) this.schedule(client, guildId);
       });
     }
-
-    // Also clears out old server-only commands, e.g. from the earlier dev-server setup.
-    for (const guildId of client.guilds.cache.keys()) this.schedule(client, guildId);
 
     const devOnly = [...this.static.values()].filter((c) => c.devOnly);
     if (devOnly.length > 0 && !env.devGuildId) {

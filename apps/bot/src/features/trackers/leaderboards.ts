@@ -143,16 +143,8 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
 /** Keeps each server's tracker commands in step with Convex, including dashboard edits. */
 export const leaderboardCommands: GuildCommandSource = {
   start(_client, set) {
-    let previous = new Set<string>();
     watchTrackers((guilds) => {
-      const current = new Set<string>();
-      for (const { guildId, trackers } of guilds) {
-        current.add(guildId);
-        set(guildId, trackers.map(leaderboardCommand));
-      }
-      // Servers that went inactive lose their tracker commands.
-      for (const guildId of previous) if (!current.has(guildId)) set(guildId, []);
-      previous = current;
+      set(new Map(guilds.map(({ guildId, trackers }) => [guildId, trackers.map(leaderboardCommand)])));
     });
   },
 };
