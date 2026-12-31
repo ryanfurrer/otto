@@ -28,18 +28,20 @@ export function DisclosureRow({
   const line = problem ?? value
   return (
     <Collapsible.Root ref={row} className={cn("max-sm:scroll-mb-14", SECTION_SCROLL_MARGIN)}>
-      <Collapsible.Trigger className="group/disclosure flex min-h-11 w-full cursor-pointer items-start gap-4 py-3 text-start text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-        <span className={cn("font-medium", line ? "w-20 shrink-0 sm:w-24" : "min-w-0 flex-1")}>{label}</span>
-        {line && (
-          <span
-            className={cn(
-              "min-w-0 flex-1 text-pretty text-muted-foreground group-hover/disclosure:text-foreground",
-              problem && "text-warning"
-            )}
-          >
-            {line}
-          </span>
-        )}
+      <Collapsible.Trigger className="group/disclosure @container flex min-h-11 w-full cursor-pointer items-start gap-4 py-3 text-start text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+        <span className="flex min-w-0 flex-1 flex-col gap-1 @[14rem]:flex-row @[14rem]:gap-4">
+          <span className={cn("font-medium", line && "@[14rem]:w-20 @[14rem]:shrink-0 sm:@[14rem]:w-24")}>{label}</span>
+          {line && (
+            <span
+              className={cn(
+                "min-w-0 text-pretty text-muted-foreground group-hover/disclosure:text-foreground @[14rem]:flex-1",
+                problem && "text-warning"
+              )}
+            >
+              {line}
+            </span>
+          )}
+        </span>
         <Icon
           icon={ArrowDown01Icon}
           className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-hover/disclosure:text-foreground group-data-panel-open/disclosure:rotate-180 motion-reduce:transition-none"
