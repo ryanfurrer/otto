@@ -56,8 +56,9 @@ pnpm dev:bot
 
 The bot registers its slash commands every time it starts, so there's no deploy step.
 Shared commands (`/ping`, `/stats`, ...) register globally, so every server gets them.
-Each tracker also gets its own leaderboard command per server (`/kudos`, `/bans`), which
-updates as soon as a tracker is created, renamed or deleted, from Discord or the dashboard.
+Each tracker and matchup also gets its own leaderboard command per server (`/kudos`,
+`/karma`), which updates as soon as it is created, renamed or deleted, from Discord or the
+dashboard.
 If a command doesn't show up, press Ctrl+R in Discord to refresh its command list.
 
 To try a new command in your test server before every server gets it, set `DEV_GUILD_ID`

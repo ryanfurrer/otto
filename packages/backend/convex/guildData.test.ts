@@ -65,6 +65,18 @@ async function seedEverything(t: Backend, guildId: string) {
       enabled: true,
       createdAt: 0,
     });
+    await ctx.db.insert("matchups", {
+      guildId,
+      key: "karma",
+      name: "Karma",
+      emoji: "🆚",
+      emojiDisplay: "🆚",
+      firstTrackerId: trackerId,
+      secondTrackerId: trackerId,
+      secondWeight: 1,
+      enabled: true,
+      createdAt: 0,
+    });
     await ctx.db.insert("trackerEvents", {
       guildId,
       trackerId,

@@ -2,7 +2,7 @@
 
 /*
  * The list row pattern (FB-85): on/off switch or picker, then icon buttons for the main actions, then a ⋯ menu
- * for the rest. Saved replies use it. The other lists still use RowActions, and move over in a follow-up PR.
+ * for the rest. Saved replies and matchups use it. The other lists still use RowActions, and move over in a follow-up PR.
  */
 
 import * as React from "react"

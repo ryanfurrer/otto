@@ -71,6 +71,7 @@ import { track } from "@/lib/analytics"
 import { shownEmojiTotals } from "@/lib/emoji-totals"
 import { errorMessage } from "@/lib/errors"
 import { useDraft } from "@/lib/use-draft"
+import { useMatchups } from "@/lib/use-matchups"
 import { SaveFooter } from "@/components/app/save-footer"
 
 type Update = Omit<Parameters<ReturnType<typeof useMutation<typeof api.trackers.update>>>[0], "guildId" | "trackerId">
@@ -229,6 +230,7 @@ function TrackerHeader({ tracker }: { tracker: Tracker }) {
   const update = useMutation(api.trackers.update)
   const summary = useQuery(api.trackers.summary, { guildId, trackerId: tracker._id })
   const settings = useQuery(api.guilds.getSettings, { guildId })
+  const matchups = useMatchupsWith(tracker)
   const countFormat = new Intl.NumberFormat()
   // Trackers with more than one emoji also show each one's uses across everyone.
   const emojiTotals = summary?.total ? shownEmojiTotals(tracker.emojis.length, summary.emojis) : null
@@ -266,6 +268,16 @@ function TrackerHeader({ tracker }: { tracker: Tracker }) {
                   : `${countFormat.format(summary.total)} counted all-time, for ${countFormat.format(summary.people)} ${summary.people === 1 ? "person" : "people"}.`}
               {!tracker.enabled && " Counting is off, so it's hidden from leaderboards."}
             </p>
+            {matchups.length > 0 && (
+              <p className="text-sm text-pretty text-muted-foreground">
+                {matchups.length === 1
+                  ? `Used in the ${matchups[0].name} matchup.`
+                  : `Used in these matchups: ${matchups.map((m) => m.name).join(", ")}.`}{" "}
+                <Link href={`/g/${guildId}/trackers#matchups`} className={TEXT_LINK}>
+                  See matchups
+                </Link>
+              </p>
+            )}
             {emojiTotals && <EmojiBreakdown emojis={tracker.emojis} counts={emojiTotals} />}
             {overlaps && (
               <p className="text-xs text-pretty text-muted-foreground">
@@ -295,6 +307,13 @@ function TrackerHeader({ tracker }: { tracker: Tracker }) {
       </div>
     </div>
   )
+}
+
+/** The matchups this tracker is one side of. */
+function useMatchupsWith(tracker: Tracker) {
+  const { guildId } = useGuild()
+  const matchups = useMatchups(guildId) ?? []
+  return matchups.filter((m) => m.firstTrackerId === tracker._id || m.secondTrackerId === tracker._id)
 }
 
 const KIND_LABELS: Record<Tracker["kind"], string> = {
@@ -778,6 +797,7 @@ function DeleteTracker({ tracker }: { tracker: Tracker }) {
   const { guildId } = useGuild()
   const router = useRouter()
   const remove = useMutation(api.trackers.remove)
+  const matchups = useMatchupsWith(tracker)
   return (
     <Field orientation="horizontal" className={FIELD_ACTION_BELOW_ON_PHONES}>
       <FieldContent>
@@ -801,6 +821,8 @@ function DeleteTracker({ tracker }: { tracker: Tracker }) {
             <AlertDialogDescription>
               This deletes the tracker, its /{tracker.key} command and every count on its leaderboards. It can&apos;t be
               undone. Announcements it already posted stay in Discord.
+              {matchups.length > 0 &&
+                ` ${matchups.map((m) => m.name).join(" and ")} ${matchups.length === 1 ? "uses it and gets" : "use it and get"} deleted too.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

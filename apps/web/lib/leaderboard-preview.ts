@@ -36,6 +36,7 @@ export function trackerText(t: { name: string; emojiDisplay: string }) {
 /** "🙌 Kudos (All time): 🥇 Maya (42), 🥈 Jordan (37), 🥉 Sam (29)" */
 export function previewDescription(board: NonNullable<Extract<LeaderboardPreview, { board: unknown }>["board"]>) {
   const heading = `${trackerText(board.tracker)} (${board.label})`
+  if (board.sides) return `${heading}: ${board.sides.map((side) => `${trackerText(side)} ${side.total}`).join(" vs ")}`
   if (board.entries.length === 0) return `${heading}: nobody yet.`
   const top = board.entries.map((e) => `${MEDALS[e.rank - 1] ?? `${e.rank}.`} ${e.displayName} (${e.count})`)
   return `${heading}: ${top.join(", ")}`

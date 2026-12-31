@@ -36,6 +36,10 @@ function trackerLine(guild: Guild, t: HelpInfo["trackers"][number]) {
   return `${t.emojiDisplay} **${t.name}** counts ${how}${who}. ${command(guild, t.key)}`;
 }
 
+function matchupLine(guild: Guild, m: HelpInfo["matchups"][number]) {
+  return `${m.emojiDisplay} **${m.name}** is ${m.first} vs ${m.second}. ${command(guild, m.key)}`;
+}
+
 type Topic = {
   label: string;
   shows: (info: HelpInfo) => boolean;
@@ -49,14 +53,17 @@ const TOPICS = {
   trackers: {
     label: "Trackers",
     shows: (info) => info.trackers.length > 0,
-    line: (guild, { trackers }) => {
-      const shown = trackers.slice(0, COMMANDS_SHOWN).map((t) => command(guild, t.key));
-      const more = trackers.length - shown.length;
+    line: (guild, { trackers, matchups }) => {
+      const boards = [...trackers, ...matchups];
+      const shown = boards.slice(0, COMMANDS_SHOWN).map((board) => command(guild, board.key));
+      const more = boards.length - shown.length;
       return `**See who's ahead:** ${shown.join(" ")}${more > 0 ? ` and ${more} more` : ""}`;
     },
     explain: (guild, info) => [
       "They count what people do here and keep leaderboards.",
       info.trackers.map((t) => trackerLine(guild, t)).join("\n"),
+      info.matchups.length > 0 &&
+        ["Matchups compare two trackers and show who's ahead on each side.", ...info.matchups.map((m) => matchupLine(guild, m))].join("\n"),
       `${command(guild, "stats")} shows anyone's counts.`,
     ],
   },

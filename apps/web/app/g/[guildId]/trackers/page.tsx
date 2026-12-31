@@ -12,6 +12,7 @@ import { ROW_ACTIONS_BELOW_ON_PHONES } from "@/components/app/row-actions"
 import { EmojiGlyph } from "@/components/app/emoji"
 import { usesText } from "@/components/app/leaderboard-view"
 import { matchText } from "@repo/backend/convex/lib/pattern"
+import { MatchupsSection } from "@/components/app/matchups-section"
 import { useGuild } from "@/components/app/guild-context"
 import { usePostProblemText } from "@/components/app/post-problems"
 import { atLimit, ListLimitFooter } from "@/components/app/list-limit"
@@ -162,6 +163,9 @@ export default function TrackersPage() {
             })}
           </ItemGroup>
           <ListLimitFooter count={trackers.length} max={limits?.trackers} things="trackers" />
+          <div className="pt-6">
+            <MatchupsSection trackers={trackers} />
+          </div>
         </>
       )}
     </div>

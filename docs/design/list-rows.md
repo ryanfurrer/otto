@@ -129,7 +129,7 @@ so converting it here would conflict with nearly every line #51 changes. It's le
 In a follow-up PR, after the open PRs that touch these lists merge (#40, #59, #57, #43 and
 #46, #51):
 
-1. Done: `ListRowActions`, `ROW` and `TITLE` are in `components/app/list-row.tsx`, and saved replies use them.
+1. Done: `ListRowActions`, `ROW` and `TITLE` are in `components/app/list-row.tsx`, and saved replies and matchups use them.
 2. Switch each list from `RowActions` to `ListRowActions`, with the actions in
    PATTERNS.md's table: trackers, summaries, live alerts, saved replies, saved messages,
    staff People and the design system's Lists specimen.

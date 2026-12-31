@@ -11,12 +11,14 @@ import { useGuild } from "@/components/app/guild-context"
 import { LeaderboardView } from "@/components/app/leaderboard-view"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useMatchups } from "@/lib/use-matchups"
 
 export default function LeaderboardsPage() {
   const { guildId } = useGuild()
   const trackers = useQuery(api.trackers.list, { guildId })
+  const matchups = useMatchups(guildId)
   const settings = useQuery(api.guilds.getSettings, { guildId })
-  if (!trackers || !settings) return <Skeleton className="h-96 max-w-3xl" />
+  if (!trackers || !matchups || !settings) return <Skeleton className="h-96 max-w-3xl" />
   return (
     <div className="flex max-w-3xl flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -41,6 +43,7 @@ export default function LeaderboardsPage() {
       <LeaderboardView
         guildId={guildId}
         trackers={trackers.filter((t) => t.enabled)}
+        matchups={matchups.filter((m) => m.enabled && m.waitingFor.length === 0)}
         settingsHref={(key) => `/g/${guildId}/trackers/${encodeURIComponent(key)}#top-reactors`}
       />
     </div>

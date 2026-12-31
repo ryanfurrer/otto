@@ -32,6 +32,7 @@ import { deleteReply } from "./replies";
 import { leaderboardVisibility } from "./lib/visibility";
 import { type Actor, fail, managerAction, managerMutation, managerQuery } from "./lib/functions";
 import { deleteKept } from "./lib/keptStore";
+import { matchupsFor } from "./lib/matchups";
 
 export const RESTORE_DAYS = 30;
 /** How long after Otto leaves a server its data is erased. Re-adding Otto in that time starts over. */
@@ -129,6 +130,7 @@ async function moveData(ctx: MutationCtx, from: string, to: string) {
     .withIndex("by_guild", (q) => q.eq("guildId", from))
     .collect();
   for (const row of subs) await ctx.db.patch(row._id, { guildId: to });
+  for (const row of await matchupsFor(ctx, from)) await ctx.db.patch(row._id, { guildId: to });
   for (const row of await schedulesOf(ctx, from)) await ctx.db.patch(row._id, { guildId: to });
   for (const row of await repliesOf(ctx, from)) await ctx.db.patch(row._id, { guildId: to });
   await ctx.scheduler.runAfter(0, internal.guildData.moveHistory, { from, to, before });
@@ -326,6 +328,7 @@ export const restoreData = managerMutation({
       .collect()) {
       await deleteSubscription(ctx, sub);
     }
+    for (const row of await matchupsFor(ctx, guildId)) await ctx.db.delete(row._id);
     for (const row of await schedulesOf(ctx, guildId)) await ctx.db.delete(row._id);
     for (const row of await repliesOf(ctx, guildId)) await deleteReply(ctx, row);
 
@@ -436,6 +439,7 @@ export const GUILD_TABLES: Record<string, "erased" | { kept: string }> = {
   trackerSoundTotals: "erased",
   trackerSoundPlayers: "erased",
   backfills: "erased",
+  matchups: "erased",
   streamSubscriptions: "erased",
   summaryUsage: "erased",
   summarySchedules: "erased",
@@ -474,6 +478,14 @@ async function eraseKey(ctx: MutationCtx, key: string): Promise<boolean> {
       .take(BATCH),
   )) {
     await deleteTracker(ctx, row._id);
+  }
+  for (const row of take(
+    await ctx.db
+      .query("matchups")
+      .withIndex("by_guild", (q) => q.eq("guildId", key))
+      .take(BATCH),
+  )) {
+    await ctx.db.delete(row._id);
   }
   for (const row of take(
     await ctx.db

@@ -13,6 +13,7 @@ import { vAnnounce, vChannelMode, vSound, vTrackerAccess, vTrackerKind, vVoiceSe
 import { checkAnnounceTemplate } from "./lib/announce";
 import { countsInChannel, MAX_FILTER_CHANNELS, type ChannelMode } from "./lib/channels";
 import { audit } from "./lib/audit";
+import { matchupsFor } from "./lib/matchups";
 import { noteLimitReached } from "./lib/noticeCenter";
 import { adjustRows, applyEmojiDeltas, boardEmojiTotals, eachEmoji, type EmojiDeltas, type SoundDeltas } from "./lib/boards";
 import { addSoundPlay } from "./lib/soundBoards";
@@ -231,28 +232,39 @@ const RESERVED_KEYS = new Set([
   "help",
   "summarize",
   "auto-summary",
+  "setup",
+  "remind",
+  "feedback",
   "new",
 ]);
 
-/** A unique, command-safe key for a tracker name. */
-function keyFor(name: string, existing: Doc<"trackers">[], selfId?: Id<"trackers">) {
-  const base = slugify(name);
-  const taken = (key: string) =>
-    RESERVED_KEYS.has(key) || existing.some((t) => t.key === key && t._id !== selfId);
+/** The keys a server's trackers and matchups use, leaving out the one being renamed. */
+export async function takenKeys(ctx: { db: QueryCtx["db"] }, guildId: string, selfId?: Id<"trackers"> | Id<"matchups">) {
+  const all = [...(await trackersFor(ctx, guildId)), ...(await matchupsFor(ctx, guildId))];
+  return new Set(all.filter((x) => x._id !== selfId).map((x) => x.key));
+}
+
+/** A unique, command-safe key for a tracker's or matchup's name. */
+export function keyFor(name: string, taken: Set<string>, fallback: "tracker" | "matchup" = "tracker") {
+  const base = slugify(name) || fallback;
   let key = base;
-  for (let i = 2; taken(key); i++) key = `${base.slice(0, 29)}-${i}`;
+  for (let i = 2; RESERVED_KEYS.has(key) || taken.has(key); i++) key = `${base.slice(0, 29)}-${i}`;
   return key;
 }
 
+export function checkName(input: string) {
+  const name = input.trim();
+  if (name.length < 1 || name.length > 32) fail("INVALID", "Names must be 1-32 characters.");
+  return name;
+}
+
 function slugify(name: string) {
-  return (
-    name
-      .toLowerCase()
-      .normalize("NFKD")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 32) || "tracker"
-  );
+  return name
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 32);
 }
 
 export async function trackersFor(ctx: { db: QueryCtx["db"] }, guildId: string) {
@@ -340,7 +352,7 @@ export const listForBot = botQuery({
   },
 });
 
-function checkEmoji(input: string) {
+export function checkEmoji(input: string) {
   const parsed = parseEmoji(input);
   if (!parsed) {
     fail("INVALID", "That doesn't look like an emoji. Use a standard emoji or one of this server's custom emoji.");
@@ -456,7 +468,7 @@ function checkTestMessages(inputs: TestMessage[]): TestMessage[] {
 }
 
 /** Tidy a description. Empty means none. */
-function checkDescription(input: string) {
+export function checkDescription(input: string) {
   const description = input.trim().replace(/\s+/g, " ");
   if (description.length > DESCRIPTION_MAX) {
     fail("INVALID", `Descriptions can be up to ${DESCRIPTION_MAX} characters.`);
@@ -497,8 +509,7 @@ export const create = managerMutation({
     channelIds: v.optional(v.array(v.string())),
   },
   handler: async (ctx, { guildId, ...args }) => {
-    const name = args.name.trim();
-    if (name.length < 1 || name.length > 32) fail("INVALID", "Names must be 1-32 characters.");
+    const name = checkName(args.name);
     const existing = await trackersFor(ctx, guildId);
     if (existing.length >= MAX_TRACKERS) fail("LIMIT", `A server can have up to ${MAX_TRACKERS} trackers.`);
     await noteLimitReached(ctx, guildId, "trackers", MAX_TRACKERS, existing.length + 1);
@@ -522,7 +533,7 @@ export const create = managerMutation({
 
     const id = await ctx.db.insert("trackers", {
       guildId,
-      key: keyFor(name, existing),
+      key: keyFor(name, await takenKeys(ctx, guildId)),
       name,
       description: args.description === undefined ? undefined : checkDescription(args.description),
       kind,
@@ -561,7 +572,7 @@ export const create = managerMutation({
   },
 });
 
-async function requireTracker(ctx: QueryCtx, guildId: string, trackerId: Id<"trackers">) {
+export async function requireTracker(ctx: QueryCtx, guildId: string, trackerId: Id<"trackers">) {
   const tracker = await ctx.db.get(trackerId);
   if (!tracker || tracker.guildId !== guildId) fail("NOT_FOUND", "That tracker doesn't exist anymore.");
   return tracker;
@@ -611,11 +622,10 @@ export const update = managerMutation({
     const notes: string[] = [];
 
     if (changes.name !== undefined && changes.name.trim() !== tracker.name) {
-      const name = changes.name.trim();
-      if (name.length < 1 || name.length > 32) fail("INVALID", "Names must be 1-32 characters.");
+      const name = checkName(changes.name);
       patch.name = name;
       // The key (and so the /command) follows the name.
-      const key = keyFor(name, await trackersFor(ctx, guildId), trackerId);
+      const key = keyFor(name, await takenKeys(ctx, guildId, trackerId));
       if (key !== tracker.key) patch.key = key;
       notes.push(`name → ${name}`);
     }
@@ -787,6 +797,11 @@ export const remove = managerMutation({
   args: { trackerId: v.id("trackers") },
   handler: async (ctx, { guildId, trackerId }) => {
     const tracker = await requireTracker(ctx, guildId, trackerId);
+    for (const matchup of await matchupsFor(ctx, guildId)) {
+      if (matchup.firstTrackerId !== trackerId && matchup.secondTrackerId !== trackerId) continue;
+      await ctx.db.delete(matchup._id);
+      await audit(ctx, guildId, ctx.actor, "matchup.delete", `${matchup.emojiDisplay} ${matchup.name}`);
+    }
     await ctx.db.delete(trackerId);
     await ctx.scheduler.runAfter(0, internal.trackers.purge, { trackerId });
     await audit(ctx, guildId, ctx.actor, "tracker.delete", `${tracker.emojiDisplay} ${tracker.name}`);

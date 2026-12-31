@@ -8,6 +8,7 @@ export type Ret<F extends AnyRef> = FunctionReturnType<F>
 export type Args<F extends AnyRef> = FunctionArgs<F>
 
 export type Tracker = Ret<typeof api.trackers.list>[number]
+export type Matchup = Ret<typeof api.matchups.list>[number]
 export type Settings = Ret<typeof api.guilds.getSettings>
 export type Limits = Ret<typeof api.guilds.listLimits>
 export type Streams = Ret<typeof api.streams.list>

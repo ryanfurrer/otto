@@ -26,6 +26,14 @@ import {
   vPeriod,
   type Period,
 } from "./lib/periods";
+import {
+  leadOf,
+  matchupStandings,
+  shownMatchups,
+  type MatchupSide,
+  type withTrackers,
+} from "./lib/matchups";
+import { noneIfBroken } from "./lib/noneIfBroken";
 import { keepsBoardTotals, OTHER_SOUNDS, trackerEmojis, trackerKind } from "./trackers";
 
 /**
@@ -141,6 +149,54 @@ function boardTracker(t: Doc<"trackers">) {
     /** Soundboard trackers: there's also a "Top sounds" view, ranking the sounds played the most. */
     showTopSounds: trackerKind(t) === "soundboard",
   };
+}
+
+type FullMatchup = NonNullable<Awaited<ReturnType<typeof withTrackers>>>;
+
+const boardSide = ({ key, name, emojiDisplay, emojiImageUrl }: Doc<"trackers">) => ({
+  key,
+  name,
+  emojiDisplay,
+  emojiImageUrl,
+});
+
+/** A matchup as leaderboards show it, safe for public boards like `boardTracker`. */
+export function boardMatchup({ matchup, first, second }: FullMatchup) {
+  return {
+    key: matchup.key,
+    name: matchup.name,
+    description: matchup.description,
+    emojiDisplay: matchup.emojiDisplay,
+    emojiImageUrl: matchup.emojiImageUrl,
+    secondWeight: matchup.secondWeight,
+    first: boardSide(first),
+    second: boardSide(second),
+  };
+}
+
+const matchupTrackers = ({ matchup }: FullMatchup) => ({
+  first: matchup.firstTrackerId,
+  second: matchup.secondTrackerId,
+  secondWeight: matchup.secondWeight,
+});
+
+/** Adds everyone's name and avatar to a matchup's board. */
+export async function withProfiles(ctx: QueryCtx, board: Awaited<ReturnType<typeof matchupStandings>>) {
+  const listed = [...board.first.entries, ...board.second.entries];
+  const profiles = await profilesFor(ctx, listed.map((e) => e.userId));
+  const named = (side: MatchupSide) => ({
+    ...board[side],
+    entries: board[side].entries.map((entry) => {
+      const profile = profiles.get(entry.userId);
+      return {
+        ...entry,
+        displayName: profile?.displayName ?? "Unknown user",
+        username: profile?.username,
+        avatarUrl: profile?.avatarUrl,
+      };
+    }),
+  });
+  return { first: named("first"), second: named("second"), even: board.even };
 }
 
 /**
@@ -274,7 +330,7 @@ async function soundRanking(
 export const preview = query({
   args: {
     guildId: v.string(),
-    /** Tracker key from the link; defaults to the first one that's on. */
+    /** Tracker or matchup key from the link; defaults to the first tracker that's on. */
     tracker: v.optional(v.string()),
     period: v.optional(v.string()),
   },
@@ -293,12 +349,50 @@ export const preview = query({
         .withIndex("by_guild", (q) => q.eq("guildId", args.guildId))
         .collect()
     ).filter((t) => t.enabled);
-    const tracker = trackers.find((t) => t.key === args.tracker) ?? trackers[0];
     const base = { visibility, name: guild.name, iconUrl: guild.iconUrl } as const;
-    if (!tracker) return { ...base, board: null };
-
     const period: Period = PERIODS.includes(args.period as Period) ? (args.period as Period) : "all";
     const bucket = bucketForDate(period, localDate(Date.now(), guild.timezone), guild.weekStart);
+
+    const matchup = args.tracker
+      ? (await noneIfBroken("matchups", () => shownMatchups(ctx, args.guildId))).find(
+          (m) => m.matchup.key === args.tracker,
+        )
+      : undefined;
+    if (matchup) {
+      const { first, second, ...shown } = boardMatchup(matchup);
+      const standings = await withProfiles(
+        ctx,
+        await matchupStandings(ctx, matchupTrackers(matchup), period, bucket, 1),
+      );
+      const previewSide = (tracker: typeof first, side: typeof standings.first) => {
+        const leader = side.entries[0];
+        return {
+          name: tracker.name,
+          emojiDisplay: tracker.emojiDisplay,
+          emojiImageUrl: tracker.emojiImageUrl,
+          total: side.total,
+          leader: leader && { displayName: leader.displayName, avatarUrl: leader.avatarUrl, lead: leader.lead },
+        };
+      };
+      return {
+        ...base,
+        board: {
+          tracker: {
+            key: shown.key,
+            name: shown.name,
+            emojiDisplay: shown.emojiDisplay,
+            emojiImageUrl: shown.emojiImageUrl,
+          },
+          period,
+          label: bucketLabel(period, bucket),
+          entries: [],
+          sides: [previewSide(first, standings.first), previewSide(second, standings.second)],
+        },
+      };
+    }
+
+    const tracker = trackers.find((t) => t.key === args.tracker) ?? trackers[0];
+    if (!tracker) return { ...base, board: null };
     const entries = await rankedEntries(ctx, tracker._id, period, bucket, 3);
     return {
       ...base,
@@ -317,6 +411,8 @@ export const preview = query({
           displayName: e.displayName,
           avatarUrl: e.avatarUrl,
         })),
+        /** A matchup's two sides. Null for a tracker. */
+        sides: null,
       },
     };
   },
@@ -359,6 +455,7 @@ export const leaderboardGuild = query({
       timezone: guild.timezone,
       weekStart: guild.weekStart,
       trackers: trackers.filter((t) => t.enabled).map(boardTracker),
+      matchups: await noneIfBroken("matchups", async () => (await shownMatchups(ctx, guildId)).map(boardMatchup)),
       /** Whether the viewer can open this server's dashboard, from their last check. */
       canManage: viewer.standing?.canManage ?? false,
       /** The signed-in viewer, for "Your stats". `isMember` null = not checked yet. */
@@ -439,7 +536,37 @@ export const get = query({
   },
 });
 
-/** One member's counts for every tracker in every current period. */
+/** A matchup's board: each side's total, and who's on it, biggest lead first. */
+export const matchup = query({
+  args: {
+    guildId: v.string(),
+    matchup: v.string(),
+    period: vPeriod,
+    /** Any date inside the wanted period, like `get`. Defaults to today. */
+    date: v.optional(v.string()),
+    /** How many people to list on each side. */
+    limit: v.optional(v.number()),
+    botSecret: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const guild = await requireViewer(ctx, args.guildId, args.botSecret);
+    const found = (await shownMatchups(ctx, args.guildId)).find((m) => m.matchup.key === args.matchup);
+    if (!found) fail("NOT_FOUND", `No matchup called "${args.matchup}".`);
+    const bucket = resolveBucket(guild, args.period, args.date);
+    const limit = Math.min(Math.max(args.limit ?? 10, 1), 100);
+    const board = await matchupStandings(ctx, matchupTrackers(found), args.period, bucket, limit);
+    return {
+      matchup: boardMatchup(found),
+      period: args.period,
+      bucket,
+      label: bucketLabel(args.period, bucket),
+      leaderboardVisibility: leaderboardVisibility(guild),
+      ...(await withProfiles(ctx, board)),
+    };
+  },
+});
+
+/** One member's counts for every tracker in every current period, and where they land in each matchup. */
 export const userStats = query({
   args: {
     guildId: v.string(),
@@ -456,24 +583,31 @@ export const userStats = query({
     ).filter((t) => t.enabled);
     const today = localDate(Date.now(), guild.timezone);
 
+    const countsOf = async (trackerId: Id<"trackers">) => {
+      const counts = {} as Record<Period, number>;
+      for (const period of PERIODS) {
+        const bucket = bucketForDate(period, today, guild.weekStart);
+        const row = await ctx.db
+          .query("trackerTotals")
+          .withIndex("by_board_user", (q) =>
+            q.eq("trackerId", trackerId).eq("period", period).eq("bucket", bucket).eq("userId", args.userId),
+          )
+          .unique();
+        counts[period] = row?.count ?? 0;
+      }
+      return counts;
+    };
     const stats = await Promise.all(
-      trackers.map(async (tracker) => {
-        const counts = {} as Record<Period, number>;
-        for (const period of PERIODS) {
-          const bucket = bucketForDate(period, today, guild.weekStart);
-          const row = await ctx.db
-            .query("trackerTotals")
-            .withIndex("by_board_user", (q) =>
-              q
-                .eq("trackerId", tracker._id)
-                .eq("period", period)
-                .eq("bucket", bucket)
-                .eq("userId", args.userId),
-            )
-            .unique();
-          counts[period] = row?.count ?? 0;
-        }
-        return { tracker: boardTracker(tracker), counts };
+      trackers.map(async (tracker) => ({ tracker: boardTracker(tracker), counts: await countsOf(tracker._id) })),
+    );
+    const countsByKey = new Map(stats.map((s) => [s.tracker.key, s.counts]));
+    const matchups = await noneIfBroken("matchups", async () =>
+      (await shownMatchups(ctx, args.guildId)).map((m) => {
+        const first = countsByKey.get(m.first.key)!;
+        const second = countsByKey.get(m.second.key)!;
+        const leads = {} as Record<Period, ReturnType<typeof leadOf>>;
+        for (const period of PERIODS) leads[period] = leadOf(first[period], second[period], m.matchup.secondWeight);
+        return { matchup: boardMatchup(m), leads };
       }),
     );
     const profile = (await profilesFor(ctx, [args.userId])).get(args.userId);
@@ -482,6 +616,7 @@ export const userStats = query({
       displayName: profile?.displayName,
       avatarUrl: profile?.avatarUrl,
       stats,
+      matchups,
     };
   },
 });

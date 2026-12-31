@@ -8,7 +8,7 @@ const MEDALS = ["🥇", "🥈", "🥉"]
 
 /**
  * The preview image for a Public leaderboard link: the server, the tracker and
- * period from the link, and the top 3. Other boards get a 404 here; their
+ * period from the link, and the top 3 (or a matchup's two scores). Other boards get a 404 here; their
  * links use the regular Otto image instead (see ../page.tsx).
  */
 export async function GET(request: Request, ctx: RouteContext<"/hub/[guildId]/og">) {
@@ -24,11 +24,12 @@ export async function GET(request: Request, ctx: RouteContext<"/hub/[guildId]/og
   }
   const board = preview.board
 
-  const [{ fonts, logoSrc }, guildIcon, emojiImage, avatars] = await Promise.all([
+  const [{ fonts, logoSrc }, guildIcon, emojiImage, avatars, sideImages] = await Promise.all([
     loadOgAssets(),
     loadRemoteImage(preview.iconUrl),
     loadRemoteImage(board?.tracker.emojiImageUrl),
     Promise.all((board?.entries ?? []).map((e) => loadRemoteImage(e.avatarUrl))),
+    Promise.all((board?.sides ?? []).map((side) => loadRemoteImage(side.emojiImageUrl))),
   ])
 
   const truncate = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } as const
@@ -123,6 +124,37 @@ export async function GET(request: Request, ctx: RouteContext<"/hub/[guildId]/og
             }}
           >
             No leaderboards yet.
+          </div>
+        ) : board.sides ? (
+          <div style={{ display: "flex", flex: 1, borderTop: `1px solid ${C.border}`, paddingTop: 44, gap: 48 }}>
+            {board.sides.map((side, index) => (
+              <div
+                key={index}
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  flex: 1,
+                  minWidth: 0,
+                  alignItems: index === 0 ? "flex-start" : "flex-end",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 14, fontSize: 40 }}>
+                  {sideImages[index] ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={sideImages[index]} width={42} height={42} alt="" />
+                  ) : side.emojiDisplay.startsWith("<") ? null : (
+                    <span>{side.emojiDisplay}</span>
+                  )}
+                  <div style={{ display: "block", maxWidth: 400, ...truncate }}>{side.name}</div>
+                </div>
+                <div style={{ display: "flex", fontSize: 128, fontWeight: 600, letterSpacing: -4, lineHeight: 1.15 }}>
+                  {side.total.toLocaleString("en-US")}
+                </div>
+                <div style={{ display: "block", maxWidth: 480, fontSize: 28, color: C.mutedForeground, ...truncate }}>
+                  {side.leader ? `${side.leader.displayName} leads by ${side.leader.lead}` : "Nobody yet"}
+                </div>
+              </div>
+            ))}
           </div>
         ) : (
           [0, 1, 2].map((index) => {

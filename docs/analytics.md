@@ -77,6 +77,10 @@ checks that this table lists every one.
 | `tracker_edited` | A manager saves a tracker's settings | `fields`: the changed setting keys |
 | `tracker_toggled` | A manager turns a tracker on or off | `on` |
 | `tracker_deleted` | A manager deletes a tracker | none |
+| `matchup_created` | A manager creates a matchup | `weighted`: one side counts for more |
+| `matchup_edited` | A manager saves changes to a matchup | `weighted` |
+| `matchup_toggled` | A manager turns a matchup on or off | `on` |
+| `matchup_deleted` | A manager deletes a matchup | none |
 | `tracker_description_generated` | Claude writes a tracker's description | none |
 | `backfill_started` | A manager counts a tracker's past messages | `range`: `30d`, `90d`, `1y` or `all` |
 | `backfill_cancelled` | A manager stops a backfill | none |

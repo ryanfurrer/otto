@@ -9,7 +9,8 @@ import { api, convex, secret } from "../../core/convex";
 import { env } from "../../core/env";
 import type { GuildCommandSource, SlashCommand } from "../../core/types";
 import { emojiCounts, emojiTotalsLine } from "./emoji-counts";
-import { watchTrackers, type LiveTracker } from "./live";
+import { watchTrackers, type LiveGuild, type LiveTracker } from "./live";
+import { matchupCommands, watchMatchups } from "./matchups";
 import { PERIOD_CHOICES, medal, trackerLabel, type PeriodValue } from "./shared";
 
 type View = "top" | "reactors" | "sounds";
@@ -140,11 +141,32 @@ async function showLeaderboard(interaction: ChatInputCommandInteraction<"cached"
   await interaction.editReply({ embeds: [embed], allowedMentions: { parse: [] } });
 }
 
-/** Keeps each server's tracker commands in step with Convex, including dashboard edits. */
+/**
+ * Keeps each server's tracker and matchup commands in step with Convex, including dashboard edits.
+ * Matchups wait for the trackers, never the other way around.
+ */
 export const leaderboardCommands: GuildCommandSource = {
   start(_client, set) {
-    watchTrackers((guilds) => {
-      set(new Map(guilds.map(({ guildId, trackers }) => [guildId, trackers.map(leaderboardCommand)])));
+    let guilds: LiveGuild[] | undefined;
+    let matchups = new Map<string, SlashCommand[]>();
+    const update = () => {
+      if (!guilds) return;
+      set(
+        new Map(
+          guilds.map(({ guildId, trackers }) => [
+            guildId,
+            [...trackers.map(leaderboardCommand), ...(matchups.get(guildId) ?? [])],
+          ]),
+        ),
+      );
+    };
+    watchTrackers((latest) => {
+      guilds = latest;
+      update();
+    });
+    watchMatchups((latest) => {
+      matchups = new Map(latest.map((g) => [g.guildId, matchupCommands(g.matchups)]));
+      update();
     });
   },
 };

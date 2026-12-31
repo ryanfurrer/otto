@@ -241,6 +241,21 @@ const MEMBER_REPLY: Row = {
   more: [del],
 }
 
+const KARMA: Row = {
+  name: "Karma",
+  media: emoji("⚖️"),
+  badges: (
+    <Badge variant="secondary" className="font-mono">
+      /karma
+    </Badge>
+  ),
+  body: <p className="text-sm">Are you a saint or a menace?</p>,
+  description: "Kudos vs Penalties",
+  enabled: true,
+  buttons: [edit],
+  more: [del],
+}
+
 const SAVED: Row = {
   name: "Mika Tan",
   media: avatar("Mika Tan"),
@@ -306,6 +321,7 @@ const SAM: Row = {
 
 const LISTS: { id: string; title: string; where: string; rows: Row[] }[] = [
   { id: "trackers", title: "Trackers", where: "Manage, Trackers", rows: [KUDOS, BANS] },
+  { id: "matchups", title: "Matchups", where: "Manage, Trackers", rows: [KARMA] },
   { id: "summaries", title: "Scheduled summaries", where: "Manage, Summaries", rows: [GENERAL, ART] },
   { id: "live-alerts", title: "Live alerts", where: "Manage, Live alerts", rows: [PIXELFOX, NIGHT_OWL] },
   {
@@ -561,6 +577,7 @@ const PRIMARY: { list: string; row: string; more: string }[] = [
   { list: "Scheduled summaries", row: "Switch, Edit", more: "Post one now, Remove" },
   { list: "Live alerts", row: "Edit", more: "Remove" },
   { list: "Saved replies", row: "Switch, Edit", more: "Delete" },
+  { list: "Matchups", row: "Switch, Edit", more: "Delete" },
   { list: "Member replies (#59)", row: "Switch, Edit", more: "Delete" },
   { list: "Reminders", row: "Edit, once reminders can be edited", more: "Open in Discord, Cancel" },
   { list: "Saved messages", row: "Open in Discord", more: "Remove" },

@@ -82,7 +82,7 @@ export function HubClient() {
               iconUrl={guild.iconUrl}
               description={`Days and weeks follow the server's timezone (${guild.timezone}).`}
             />
-            <LeaderboardView guildId={guildId} trackers={guild.trackers} />
+            <LeaderboardView guildId={guildId} trackers={guild.trackers} matchups={guild.matchups} />
             {guild.viewer ? <YourStats guildId={guildId} viewer={guild.viewer} /> : <SignInForStats />}
             <HubTopReactions guildId={guildId} />
           </>
@@ -259,6 +259,43 @@ function YourStats({ guildId, viewer }: { guildId: string; viewer: { discordId: 
                       {counts[p.value]}
                     </TableCell>
                   ))}
+                </TableRow>
+              ))}
+              {stats.matchups.length > 0 && (
+                <TableRow className="hover:bg-transparent">
+                  <TableHead scope="rowgroup" colSpan={PERIODS.length + 1} className="h-16 pb-2.5 align-bottom">
+                    Matchup lead
+                  </TableHead>
+                </TableRow>
+              )}
+              {stats.matchups.map(({ matchup, leads }) => (
+                <TableRow key={matchup.key}>
+                  <TableCell>
+                    <div className="flex items-center gap-2">
+                      <EmojiGlyph display={matchup.emojiDisplay} imageUrl={matchup.emojiImageUrl} className="size-4" />
+                      <span className="truncate">{matchup.name}</span>
+                    </div>
+                  </TableCell>
+                  {PERIODS.map((p) => {
+                    const { side, lead } = leads[p.value]
+                    return (
+                      <TableCell key={p.value} className="text-end tabular-nums">
+                        {side ? (
+                          <span className="inline-flex items-center gap-1.5 font-medium">
+                            {lead}
+                            <EmojiGlyph
+                              display={matchup[side].emojiDisplay}
+                              imageUrl={matchup[side].emojiImageUrl}
+                              className="size-4"
+                            />
+                            <span className="sr-only">{matchup[side].name}</span>
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">Even</span>
+                        )}
+                      </TableCell>
+                    )
+                  })}
                 </TableRow>
               ))}
             </TableBody>

@@ -11,21 +11,27 @@ export function PageSection({
   id,
   title,
   titleHidden = false,
+  badge,
   intro,
   children,
 }: {
   id: string
   title: string
   titleHidden?: boolean
+  /** Beside the heading, like Beta. */
+  badge?: React.ReactNode
   intro?: React.ReactNode
   children: React.ReactNode
 }) {
   return (
     <section id={id} aria-labelledby={`${id}-title`} className={cn("flex flex-col gap-6", SECTION_SCROLL_MARGIN)}>
       <div className={cn("flex flex-col gap-3", titleHidden && !intro && "sr-only")}>
-        <h2 id={`${id}-title`} className={titleHidden ? "sr-only" : "trim-y text-base font-medium"}>
-          {title}
-        </h2>
+        <div className="flex items-center gap-2">
+          <h2 id={`${id}-title`} className={titleHidden ? "sr-only" : "trim-y text-base font-medium"}>
+            {title}
+          </h2>
+          {badge && <span className="-my-1 inline-flex">{badge}</span>}
+        </div>
         {intro && <p className="trim-y text-sm text-pretty text-muted-foreground">{intro}</p>}
       </div>
       <div className="flex flex-col gap-8">{children}</div>

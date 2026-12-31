@@ -58,6 +58,14 @@ export type AnalyticsEvents = {
   tracker_toggled: { on: boolean }
   /** A manager deleted a tracker. */
   tracker_deleted: Empty
+  /** A manager created a matchup. `weighted`: one side counts for more. */
+  matchup_created: { weighted: boolean }
+  /** A manager saved changes to a matchup. */
+  matchup_edited: { weighted: boolean }
+  /** A manager turned a matchup on or off. */
+  matchup_toggled: { on: boolean }
+  /** A manager deleted a matchup. */
+  matchup_deleted: Empty
   /** Claude wrote a tracker's description. */
   tracker_description_generated: Empty
   /** A manager started counting a tracker's past messages. */
@@ -165,6 +173,10 @@ export const EVENT_NAMES = Object.keys({
   tracker_edited: true,
   tracker_toggled: true,
   tracker_deleted: true,
+  matchup_created: true,
+  matchup_edited: true,
+  matchup_toggled: true,
+  matchup_deleted: true,
   tracker_description_generated: true,
   backfill_started: true,
   backfill_cancelled: true,

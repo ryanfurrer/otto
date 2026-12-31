@@ -596,6 +596,31 @@ export default defineSchema({
     .index("by_guild_key", ["guildId", "key"]),
 
   /**
+   * Two trackers put side by side (Kudos vs Penalties), with everyone on
+   * whichever side they have more points. Nothing is counted for these: boards
+   * are worked out from the two trackers' totals. See lib/matchups.ts.
+   */
+  matchups: defineTable({
+    guildId: v.string(),
+    /** Its slash command. Shares names with trackers, since theirs are commands too. */
+    key: v.string(),
+    name: v.string(),
+    description: v.optional(v.string()),
+    /** The icon beside its name, in the same three fields as a tracker's. */
+    emoji: v.string(),
+    emojiDisplay: v.string(),
+    emojiImageUrl: v.optional(v.string()),
+    firstTrackerId: v.id("trackers"),
+    secondTrackerId: v.id("trackers"),
+    /** How many of the first tracker's points one of the second's is worth. */
+    secondWeight: v.number(),
+    enabled: v.boolean(),
+    createdAt: v.number(),
+  })
+    .index("by_guild", ["guildId"])
+    .index("by_guild_key", ["guildId", "key"]),
+
+  /**
    * One row per counted reaction or message. Source of truth for rebuilding
    * totals. Phrase and emoji use events use the author as both reactor and
    * target; emoji use events from a reaction use the reactor as both, and

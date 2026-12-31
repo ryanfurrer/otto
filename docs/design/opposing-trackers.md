@@ -1,6 +1,22 @@
 # Opposing trackers (FB-64)
 
-A design proposal. No feature code yet.
+The proposal below was built as **matchups**, with these changes:
+
+- It's called a matchup, not a balance. Sides go by their trackers' names, because a matchup can
+  be a rivalry (Dogs vs Cats) and not only good against bad.
+- Admins choose what one of the second tracker is worth, starting at 1.
+- Everyone sees both sides. There's no switch to hide one.
+- Boards show how far ahead someone is and for which side, never a signed number, plus each
+  side's total.
+- A matchup is hidden while either tracker is off, because one side would stop counting.
+- Wide screens show two lists. Phones show the same two mirrored, and very large text on a small
+  phone stacks them (`components/app/matchup-board.tsx`).
+- It's in Beta. Matchups load apart from trackers, and answers that include both leave matchups
+  out when they can't be read, so a problem with them can't stop tracker commands, counting or
+  leaderboards (`matchupsBroken.test.ts`, `commandsWithMatchups.test.ts`).
+- Not built: `{balance}` in announcements, and an Overview card.
+
+The original proposal follows, with its old name.
 
 ## The problem
 

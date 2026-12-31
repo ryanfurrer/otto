@@ -118,7 +118,7 @@ export function AppShell({
             home={home}
             accountLink={isAuthenticated && mode !== "account"}
           />
-          <SidebarInset>
+          <SidebarInset className="min-w-0">
             {/* The top bar and any page bar stick together, so the sidebar button, the title and the
                 account menu stay in reach. Above the page's own raised bits (a focused toggle is z-10).
                 On phones the whole block moves up by the top bar's height while it's hidden, so a page bar

@@ -6,6 +6,8 @@ import { v } from "convex/values";
 import { aiSettings } from "./lib/aiFeatures";
 import { botQuery, getGuild, vBotAuth } from "./lib/functions";
 import { trackerEmojis, trackerKind, trackerPhrases } from "./trackers";
+import { shownMatchups } from "./lib/matchups";
+import { noneIfBroken } from "./lib/noneIfBroken";
 import { leaderboardVisibility } from "./lib/visibility";
 
 export const forGuild = botQuery({
@@ -57,6 +59,15 @@ export const forGuild = botQuery({
     return {
       name: guild.name,
       trackers,
+      matchups: await noneIfBroken("matchups", async () =>
+        (await shownMatchups(ctx, guildId)).map(({ matchup, first, second }) => ({
+          key: matchup.key,
+          name: matchup.name,
+          emojiDisplay: matchup.emojiDisplay,
+          first: `${first.emojiDisplay} ${first.name}`,
+          second: `${second.emojiDisplay} ${second.name}`,
+        })),
+      ),
       alertCount: alerts.length,
       summaries: aiSettings(guild).summaries,
       personalActions: guild.personalActions ?? true,
