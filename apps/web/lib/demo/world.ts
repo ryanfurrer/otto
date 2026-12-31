@@ -142,6 +142,7 @@ function resourcesFor(guildId: string): Resources {
       parentId: c.parentId,
       position: c.position,
       readable: true,
+      everyoneCanView: c.name !== "otto-notices",
     })),
     roles: [
       { id: `${guildId}0001`, name: "Moderators", color: 0x3498db, position: 6, managed: false },
@@ -298,6 +299,7 @@ function baseGuild(
       leaderboardVisibility: "public",
       personalActions: true,
       personality: "playful",
+      darkHumor: false,
       personalityNotes: "",
       aiPerDay: 20,
       liveAlertChannelId: "1000000000000000514",
@@ -662,7 +664,7 @@ function keptFor(scenario: DemoScenario, now: number): DemoWorld["kept"] {
         title: "Otto guesses at server rules",
         problem:
           "These answers state a rule as fact when nothing Otto was given covers it, so people act on something a moderator never said.",
-        fix: 'Add to the prompt: "If the server facts don\'t mention a rule, say you don\'t know it and point to a moderator. Don\'t describe what servers usually do."',
+        fix: "Add to the prompt: \"If the server facts don't mention a rule, say you don't know it and point to a moderator. Don't describe what servers usually do.\"",
         items: [
           {
             ...version,

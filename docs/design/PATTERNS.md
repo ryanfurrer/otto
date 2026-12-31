@@ -474,6 +474,9 @@ admin starts themselves (Ask Otto, "Write with AI") aren't part of it.
 Ghost, `size="xs"`, `AiMagicIcon`:
 
 - **"Write with AI"**, then **"Try another"**, fills in a text field.
+  When it has to read something first (the channels a personality draft learns from), the button opens
+  that under the label, and "Write a draft" sits beside what gets read and sent. A draft fills an empty
+  field. If the field has their own words, it waits above it with "Keep mine" and "Replace mine".
 - **"Suggest with AI"** adds items to a list (like trigger phrases).
 - **"Build with AI"** opens a box under the field's label to describe what you want in
   plain words, then fills the field (a tracker's pattern). Its button says "Build", then

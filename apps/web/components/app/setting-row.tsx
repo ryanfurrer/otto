@@ -63,7 +63,11 @@ export function SettingRow({
           {children}
         </Field>
       ) : (
-        <Field orientation="horizontal" data-disabled={disabled} className="justify-between gap-6">
+        <Field
+          orientation="horizontal"
+          data-disabled={disabled}
+          className={cn("justify-between gap-6", control === "choices" && "flex-wrap gap-y-2")}
+        >
           {name}
           {children}
         </Field>

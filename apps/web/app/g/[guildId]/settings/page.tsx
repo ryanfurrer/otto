@@ -334,6 +334,7 @@ export default function SettingsPage() {
       </PageSection>
       <OttoPersonality
         preset={settings.personality}
+        darkHumor={settings.darkHumor}
         notes={settings.personalityNotes}
         disabled={!settings.aiAnswers}
         save={save}
