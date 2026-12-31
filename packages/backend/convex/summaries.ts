@@ -126,7 +126,7 @@ function byId(a: ApiMessage, b: ApiMessage) {
   return a.id.length - b.id.length || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
-function accessError(error: unknown): never {
+export function accessError(error: unknown): never {
   if (error instanceof DiscordApiError && error.status === 403) {
     fail(
       "NO_ACCESS",

@@ -28,4 +28,11 @@ describe("settingEvents", () => {
       { area: "server", setting: "reset" },
     ])
   })
+
+  test("a one-word personality description never sends what was written", () => {
+    expect(settingEvents("server", { personality: "savage", personalityNotes: "pirate" })).toEqual([
+      { area: "server", setting: "personality", choice: "savage" },
+      { area: "server", setting: "personalityNotes" },
+    ])
+  })
 })

@@ -34,7 +34,7 @@ export default function PrivacyPage() {
     <LegalPage
       title="Privacy Policy"
       intro={`What ${SITE.name} collects when it's in your Discord server or you use this website, why, and how to have it deleted. ${SITE.name} is run by Ryan Furrer, and keeps as little as it can.`}
-      updated="December 30, 2026"
+      updated="December 31, 2026"
       sections={SECTIONS}
     >
       <LegalSection id="short-version" title="The short version">
@@ -176,6 +176,7 @@ export default function PrivacyPage() {
           <li>Reply to messages with a phrase a server chose, even when nobody mentions it.</li>
           <li>Count past messages, when a manager asks a new tracker to look back through a channel&apos;s history.</li>
           <li>Summarize a channel, when someone asks or a manager scheduled it.</li>
+          <li>Draft a description of how Otto should sound, when a manager asks for one.</li>
         </LegalList>
         <p>
           It reads the message, does the job, and moves on. Message text isn&apos;t stored, except for the things you
@@ -206,12 +207,14 @@ export default function PrivacyPage() {
             <Lead>AI answers.</Lead>
             The question and who asked it, the message it replies to, up to two images from those two messages, up to 10
             messages from the last 30 minutes with their authors&apos; names, and what the server&apos;s trackers count.
-            Also the server&apos;s saved replies, unless its managers turn that off.
+            Also the server&apos;s saved replies, unless its managers turn that off, and how its managers described Otto&apos;s
+            personality.
           </li>
           <li>
             <Lead>Saved replies AI adapts.</Lead>
             Only for replies a manager turns this on for. When a message has one of the reply&apos;s phrases: the
-            message, up to 10 before it from the last 30 minutes, their authors&apos; names, and the reply.
+            message, up to 10 before it from the last 30 minutes, their authors&apos; names, the reply, and how the
+            server&apos;s managers described Otto&apos;s personality.
           </li>
           <li>
             <Lead>Ask Otto.</Lead>
@@ -223,6 +226,12 @@ export default function PrivacyPage() {
             What&apos;s in the form when a manager asks for one. For a tracker, that&apos;s its name, description,
             emoji, phrases, pattern or sounds, or what they typed to build a pattern. For a saved reply, it&apos;s the
             name, phrases and reply. No members&apos; messages.
+          </li>
+          <li>
+            <Lead>Personality drafts.</Lead>
+            When a manager asks for a description of how Otto should sound: up to 500 recent messages from channels
+            everyone in the server can see. Usernames, display names, links, email addresses and phone numbers are
+            removed first, but a name someone typed another way can stay. The messages aren&apos;t stored.
           </li>
           <li>
             <Lead>Feedback write-ups.</Lead>

@@ -23,6 +23,7 @@ import { internalMutation, internalQuery, type MutationCtx } from "./_generated/
 import { aiSettings } from "./lib/aiFeatures";
 import { audit } from "./lib/audit";
 import { adaptReply, answerQuestion, banter, claudeConfigured } from "./lib/claude";
+import { personalityOf } from "./lib/personality";
 import { DiscordApiError, discordRequest, userAvatarUrl } from "./lib/discord";
 import { botAction, botMutation, botQuery, fail, getGuild, managerAction, managerMutation, managerQuery } from "./lib/functions";
 import { isOwner, limit } from "./lib/limits";
@@ -48,7 +49,7 @@ import { checkChannels, trackerEmojis, trackerKind, trackerPhrases } from "./tra
 
 const DAY = 24 * 60 * 60 * 1000;
 /** Most recent messages an AI answer reads, and how far back. */
-export const ANSWER_CONTEXT = { messages: 10, minutes: 30, chars: 600 } as const;
+export const ANSWER_CONTEXT = { messages: 10, minutes: 30, chars: 600, saidBefore: 50 } as const;
 /** Most saved-reply text one AI answer reads, so a big FAQ doesn't make every answer expensive. */
 const FACTS_CHARS = 12_000;
 
@@ -309,6 +310,7 @@ export const forAnswer = internalQuery({
     setup.push(ai.summaries ? "AI summaries are on: /summarize." : "AI summaries are off in this server.");
     return {
       name: guild.name,
+      personality: personalityOf(guild),
       setup,
       aiAnswers: ai.aiAnswers,
       useReplies: ai.aiAnswersUseReplies,
@@ -459,6 +461,16 @@ function lineText({ name, text, bot, own }: typeof vLine.type) {
   return `${name}${who}: ${text.replace(/\s+/g, " ").slice(0, ANSWER_CONTEXT.chars)}`.trimEnd();
 }
 
+/** What Claude reads of the channel, and what Otto said there. `saidBefore` is only compared with its drafts here. */
+function chatContext({ recent, saidBefore = [] }: { recent: (typeof vLine.type)[]; saidBefore?: string[] }) {
+  const read = recent.slice(-ANSWER_CONTEXT.messages);
+  return {
+    recent: read.map(lineText),
+    said: read.filter((line) => line.own).map((line) => line.text),
+    saidBefore: saidBefore.slice(0, ANSWER_CONTEXT.saidBefore),
+  };
+}
+
 /** Whether `text` is one of the server's own any-message replies, word for word. */
 function isWrittenJoke(text: string, replies: { anyMessage: boolean; variants: string[] }[]) {
   const said = normalizeForMatch(text);
@@ -490,6 +502,8 @@ export const answer = botAction({
     question: v.string(),
     /** Recent messages in the channel, oldest first, not including the question. */
     recent: v.array(vLine),
+    /** Otto's own chat lines from before `recent`. Never sent to Claude or stored. */
+    saidBefore: v.optional(v.array(v.string())),
     /** The message they replied to, if any. */
     replyingTo: v.optional(vLine),
     /** The images attached to the question. */
@@ -523,10 +537,11 @@ export const answer = botAction({
     if (joke) {
       const moment = {
         server: server.name,
+        personality: server.personality,
         channel: args.channelName,
         asker: args.askerName,
         message: question,
-        recent: args.recent.slice(-ANSWER_CONTEXT.messages).map(lineText),
+        ...chatContext(args),
         joke: replyingTo.text,
       };
       const line = await banter(moment, { ctx, feature: "chatReply", guildId }).catch((error) => {
@@ -538,10 +553,11 @@ export const answer = botAction({
     try {
       const { text, chatting } = await answerQuestion({
         server: server.name,
+        personality: server.personality,
         channel: args.channelName,
         asker: args.askerName,
         question,
-        recent: args.recent.slice(-ANSWER_CONTEXT.messages).map(lineText),
+        ...chatContext(args),
         replyingTo: args.replyingTo && lineText(args.replyingTo),
         questionImages: args.questionImages,
         replyingToImages: args.replyingToImages,
@@ -792,7 +808,7 @@ export const reserveAdapt = internalMutation({
     if (today.length >= perDay) return null;
     const usageId = await ctx.db.insert("aiAnswerUsage", { guildId, at: now });
     await noteLimitReached(ctx, guildId, "aiAnswersPerDay", perDay, today.length + 1);
-    return { usageId, server: guild.name, variants: replyVariants(reply) };
+    return { usageId, server: guild.name, personality: personalityOf(guild), variants: replyVariants(reply) };
   },
 });
 
@@ -810,6 +826,8 @@ export const adaptChatReply = botAction({
     message: v.string(),
     /** Recent messages in the channel, oldest first, not including the message. */
     recent: v.array(vLine),
+    /** Otto's own chat lines from before `recent`. Never sent to Claude or stored. */
+    saidBefore: v.optional(v.array(v.string())),
   },
   handler: async (ctx, args): Promise<{ kind: "ai"; text: string } | { kind: "quiet" } | { kind: "fallback" }> => {
     if (!claudeConfigured()) return { kind: "fallback" };
@@ -820,10 +838,11 @@ export const adaptChatReply = botAction({
       const text = await adaptReply(
         {
           server: reserved.server,
+          personality: reserved.personality,
           channel: args.channelName,
           asker: args.askerName,
           message: args.message.slice(0, 1000),
-          recent: args.recent.slice(-ANSWER_CONTEXT.messages).map(lineText),
+          ...chatContext(args),
           variants: reserved.variants,
         },
         { ctx, feature: "chatReply", guildId },

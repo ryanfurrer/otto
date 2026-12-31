@@ -403,7 +403,13 @@ export function AiField({ id, draft, onChange, aiReady }: FieldProps & { aiReady
         <FieldLabel htmlFor={`reply-ai-${id}`}>Let AI adapt this reply</FieldLabel>
         <FieldDescription>
           {aiReady ? (
-            "Otto writes one that fits the chat, in the tone of yours. The message and up to 10 before it go to Claude."
+            <>
+              Otto writes one that fits the chat, in the tone of yours and with its{" "}
+              <Link href={`/g/${guildId}/settings#personality`} className={TEXT_LINK}>
+                personality
+              </Link>
+              . The message and up to 10 before it go to Claude.
+            </>
           ) : (
             <>
               Needs AI answers, which are off.{" "}

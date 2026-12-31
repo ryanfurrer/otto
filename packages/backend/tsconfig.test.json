@@ -1,5 +1,5 @@
 {
-  // Type-checks the tests. convex/tsconfig.json leaves them out, because
+  // Type-checks the tests and evals. convex/tsconfig.json leaves them out, because
   // `convex dev` and `convex deploy` type-check everything it includes.
   "extends": "./convex/tsconfig.json",
   "compilerOptions": {
@@ -7,6 +7,6 @@
     "allowImportingTsExtensions": true,
     "types": ["vite/client"]
   },
-  "include": ["convex/**/*"],
+  "include": ["convex/**/*", "evals/**/*"],
   "exclude": ["convex/_generated"]
 }

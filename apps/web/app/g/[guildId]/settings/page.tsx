@@ -13,6 +13,7 @@ import { useGuild } from "@/components/app/guild-context"
 import { TEXT_LINK } from "@/components/app/links"
 import { MenuPath } from "@/components/app/menu-path"
 import { NoticesChannelRow } from "@/components/app/notices-channel"
+import { OttoPersonality } from "@/components/app/otto-personality"
 import { PageSection } from "@/components/app/page-section"
 import { PageTabs } from "@/components/app/page-tabs"
 import { RestoreDataNotice, ServerDangerZone } from "@/components/app/server-data"
@@ -83,8 +84,10 @@ export default function SettingsPage() {
       await update({ guildId, ...changes })
       trackSettings("server", changes)
       toast.add({ title: message, type: "success" })
+      return true
     } catch (error) {
       toast.add({ title: "Couldn't save", description: errorMessage(error), type: "error" })
+      return false
     }
   }
 
@@ -296,12 +299,23 @@ export default function SettingsPage() {
           />
         </SettingRow>
       </PageSection>
+      <OttoPersonality
+        preset={settings.personality}
+        darkHumor={settings.darkHumor}
+        notes={settings.personalityNotes}
+        disabled={!settings.aiAnswers}
+        save={save}
+      />
       <DisclosureRow label="What Otto sends and keeps">
         <DetailList>
           <Detail label="AI answers">
             Sends the question, the channel&apos;s last 10 messages, the message it replies to, and up to two images
             from the question or that message. Up to {settings.aiPerDay.toLocaleString()} answers a day for the whole
             server.
+          </Detail>
+          <Detail label="Personality">
+            Sends your description of how Otto should sound each time AI writes a joke or an answer. Drafting one from
+            chat sends up to 500 recent messages without usernames, and Otto doesn&apos;t keep them.
           </Detail>
           <Detail label="AI summaries">
             Sends up to 500 messages, and Otto doesn&apos;t keep any of it. {summaryLimits(limits)}

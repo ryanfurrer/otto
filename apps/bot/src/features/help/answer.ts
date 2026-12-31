@@ -9,6 +9,8 @@ import { channelPath } from "../trackers/shared";
 
 /** How much of the channel goes along with a question. Matches ANSWER_CONTEXT in the backend. */
 const RECENT = { messages: 10, minutes: 30 };
+/** How far back to look for Otto's own lines, so it doesn't repeat them. Discord sends this many in the same request. */
+const LOOK_BACK = 50;
 
 type Line = { name: string; text: string; bot?: boolean; own?: boolean; chatLine?: boolean };
 
@@ -33,28 +35,39 @@ function imagesOf(message: Message) {
   });
 }
 
-/** Up to 10 messages from the last 30 minutes before `message`, oldest first. */
-async function recentMessages(message: Message<true>) {
+/**
+ * What came before `message`: up to 10 messages from the last 30 minutes, oldest first, and Otto's own chat lines from
+ * further back. Both are empty when Discord doesn't answer.
+ */
+async function channelBefore(message: Message<true>) {
   const after = Date.now() - RECENT.minutes * 60_000;
   const fetched = await message.channel.messages
-    .fetch({ before: message.id, limit: RECENT.messages })
+    .fetch({ before: message.id, limit: LOOK_BACK, cache: false })
     .catch(() => undefined);
-  if (!fetched) return [];
-  return [...fetched.values()].filter((m) => m.createdTimestamp >= after).reverse();
+  const newestFirst = [...(fetched?.values() ?? [])];
+  const recent = newestFirst.slice(0, RECENT.messages).filter((m) => m.createdTimestamp >= after);
+  const saidBefore = newestFirst
+    .slice(recent.length)
+    .filter(isOwn)
+    .map(lineOf)
+    .filter((line) => line.chatLine && line.text)
+    .map((line) => line.text);
+  return { recent: recent.reverse(), saidBefore };
 }
 
 const channelNameOf = (message: Message<true>) => ("name" in message.channel ? message.channel.name : "a channel");
 
 /** What Claude reads to join a chat: the message, who said it (by server nickname) and what came before. */
 export async function chatContext(message: Message<true>) {
-  const before = await recentMessages(message);
-  await loadMembers(message.guild, [message, ...before]);
+  const { recent, saidBefore } = await channelBefore(message);
+  await loadMembers(message.guild, [message, ...recent]);
   const { name: askerName, text } = lineOf(message);
   return {
     channelName: channelNameOf(message),
     askerName,
     message: text,
-    recent: before.map(lineOf).filter((line) => line.text),
+    recent: recent.map(lineOf).filter((line) => line.text),
+    saidBefore,
   };
 }
 
@@ -80,13 +93,13 @@ export async function answerMention(message: Message<true>, question: string): P
       : undefined;
     // Only AI answers get rating buttons; asked now so the answer doesn't wait for it.
     const rows = ratingRows(message.guildId);
-    const [fetched] = await Promise.all([
-      recentMessages(message),
+    const [before] = await Promise.all([
+      channelBefore(message),
       message.channel.sendTyping().catch(() => {}),
     ]);
     // Server nicknames for everyone in the context, as authors and in mentions.
-    await loadMembers(message.guild, [message, referenced, ...fetched]);
-    const recent = fetched.map(lineOf).filter((line) => line.text);
+    await loadMembers(message.guild, [message, referenced, ...before.recent]);
+    const recent = before.recent.map(lineOf).filter((line) => line.text);
     const replyingTo = referenced && lineOf(referenced);
     const replyingToImages = referenced ? imagesOf(referenced) : [];
     const result = await convex().action(api.replies.answer, {
@@ -99,6 +112,7 @@ export async function answerMention(message: Message<true>, question: string): P
       question,
       questionImages: imagesOf(message),
       recent,
+      saidBefore: before.saidBefore,
       ...(replyingTo && (replyingTo.text || replyingToImages.length > 0) ? { replyingTo, replyingToImages } : {}),
     });
     if (result.kind === "none") return false;

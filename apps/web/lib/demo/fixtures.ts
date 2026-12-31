@@ -733,6 +733,13 @@ query(api.agent.current, ({ guildId }, world) => {
 query(api.agent.get, () => null)
 mutation(api.agent.start, () => newId("conversation") as Id<"agentConversations">)
 
+const PERSONALITY_DRAFTS = [
+  "Keep it short and lowercase, with barely any punctuation. Tease people dryly, use slang like lmao, and add a skull emoji when something goes wrong.",
+  "Write one line at a time, without capitals. Be dry and deadpan, swear lightly, and laugh at yourself as fast as you roast anyone else.",
+]
+action(api.personalityDraft.write, ({ current }) => ({
+  description: PERSONALITY_DRAFTS.find((draft) => draft !== current)!,
+}))
 action(api.aiHelpers.replyTriggers, () => ({
   phrases: ["when's the stream", "what time is the stream", "stream today"],
 }))

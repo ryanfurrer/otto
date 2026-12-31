@@ -6,7 +6,7 @@
  */
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalMutation } from "./_generated/server";
+import { internalMutation, type MutationCtx } from "./_generated/server";
 import {
   buildTrackerPattern,
   claudeConfigured,
@@ -25,31 +25,34 @@ import { countUse } from "./lib/usage";
 
 const DAY = 24 * 60 * 60 * 1000;
 
+/** Check the cooldown and the server's daily limit, then record the use. */
+export async function reserveSuggestion(ctx: MutationCtx, { guildId, userId }: { guildId: string; userId: string }) {
+  await countUse(ctx, "ai suggestion");
+  // The owner skips the limits, and their uses don't count toward the server's.
+  if (isOwner(userId)) return;
+  const now = Date.now();
+  const cooldownMs = (await limit(ctx, "aiSuggestionCooldownSeconds", guildId)) * 1000;
+  const recent = await ctx.db
+    .query("aiHelperUsage")
+    .withIndex("by_guild_user_at", (q) =>
+      q.eq("guildId", guildId).eq("userId", userId).gte("at", now - cooldownMs),
+    )
+    .first();
+  if (recent) fail("COOLDOWN", "One moment. Try again in a few seconds.");
+  const perDay = await limit(ctx, "aiSuggestionsPerDay", guildId);
+  const today = await ctx.db
+    .query("aiHelperUsage")
+    .withIndex("by_guild_at", (q) => q.eq("guildId", guildId).gte("at", now - DAY))
+    .take(perDay);
+  if (today.length >= perDay) {
+    fail("LIMIT", `This server has used its ${perDay} AI suggestions for the last 24 hours. Try again later.`);
+  }
+  await ctx.db.insert("aiHelperUsage", { guildId, userId, at: now });
+}
+
 export const reserve = internalMutation({
   args: { guildId: v.string(), userId: v.string() },
-  handler: async (ctx, { guildId, userId }) => {
-    await countUse(ctx, "ai suggestion");
-    // The owner skips the limits, and their uses don't count toward the server's.
-    if (isOwner(userId)) return;
-    const now = Date.now();
-    const cooldownMs = (await limit(ctx, "aiSuggestionCooldownSeconds", guildId)) * 1000;
-    const recent = await ctx.db
-      .query("aiHelperUsage")
-      .withIndex("by_guild_user_at", (q) =>
-        q.eq("guildId", guildId).eq("userId", userId).gte("at", now - cooldownMs),
-      )
-      .first();
-    if (recent) fail("COOLDOWN", "One moment. Try again in a few seconds.");
-    const perDay = await limit(ctx, "aiSuggestionsPerDay", guildId);
-    const today = await ctx.db
-      .query("aiHelperUsage")
-      .withIndex("by_guild_at", (q) => q.eq("guildId", guildId).gte("at", now - DAY))
-      .take(perDay);
-    if (today.length >= perDay) {
-      fail("LIMIT", `This server has used its ${perDay} AI suggestions for the last 24 hours. Try again later.`);
-    }
-    await ctx.db.insert("aiHelperUsage", { guildId, userId, at: now });
-  },
+  handler: (ctx, args) => reserveSuggestion(ctx, args),
 });
 
 export const pruneUsage = internalMutation({

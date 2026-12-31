@@ -4,7 +4,7 @@ import * as React from "react"
 import { useAction } from "convex/react"
 import { api } from "@repo/backend/convex/_generated/api"
 
-import { useGuild } from "@/components/app/guild-context"
+import { useGuild, type Resources } from "@/components/app/guild-context"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
   Combobox,
@@ -178,21 +178,29 @@ export function ChannelPicker({
   )
 }
 
-/** Pick any number of text or announcement channels, for where to post. */
+/** Pick text or announcement channels: any number of them, or up to `max`. `only` leaves the others out of the list. */
 export function PostChannelsPicker({
   value,
   onChange,
   id,
   placeholder = "Add channels…",
+  empty = "No channels found.",
+  max = Infinity,
+  only,
 }: {
   value: string[]
   onChange: (value: string[]) => void
   id?: string
   placeholder?: string
+  /** Shown when `only` leaves nothing to pick. */
+  empty?: string
+  max?: number
+  only?: (channel: Resources["allChannels"][number]) => boolean
 }) {
   const { resources, channelName } = useGuild()
   const anchor = useComboboxAnchor()
-  const channels = resources?.channels ?? []
+  const listed = only && new Set(resources?.allChannels.filter(only).map((c) => c.id))
+  const channels = (resources?.channels ?? []).filter((c) => !listed || listed.has(c.id))
 
   return (
     <Combobox
@@ -200,7 +208,9 @@ export function PostChannelsPicker({
       autoHighlight
       items={channels.map((c) => c.id)}
       value={value}
-      onValueChange={(next) => onChange(next as string[])}
+      onValueChange={(next: string[]) => {
+        if (next.length <= max) onChange(next)
+      }}
       itemToStringLabel={channelName}
     >
       <ComboboxChips ref={anchor}>
@@ -216,10 +226,16 @@ export function PostChannelsPicker({
         </ComboboxValue>
       </ComboboxChips>
       <ComboboxContent anchor={anchor}>
-        <ComboboxEmpty>{resources ? "No channels found." : "Loading channels…"}</ComboboxEmpty>
+        <ComboboxEmpty>
+          {!resources ? "Loading channels…" : channels.length === 0 ? empty : "No channels found."}
+        </ComboboxEmpty>
         <ComboboxList>
           {(channelId: string) => (
-            <ComboboxItem key={channelId} value={channelId}>
+            <ComboboxItem
+              key={channelId}
+              value={channelId}
+              disabled={value.length >= max && !value.includes(channelId)}
+            >
               {channelName(channelId)}
             </ComboboxItem>
           )}
