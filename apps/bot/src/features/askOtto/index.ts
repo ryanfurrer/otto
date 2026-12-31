@@ -32,7 +32,8 @@ import { canReplyIn, missingPermissionReply } from "../../core/permissions";
 import { reportError } from "../../core/report";
 import { NO_THREADS, threadPermissionProblem } from "./threadPermissions";
 import { on, type Feature, type MentionCommand, type SlashCommand } from "../../core/types";
-import { command, help } from "../help";
+import { help } from "../help";
+import { command } from "../help/message";
 import { draftEmbed, KIND_NAMES, scheduleText, type Draft } from "./draft";
 import { PLAIN_THREAD_NAME, SETUP_PATTERN, setupRequest, threadName } from "./trigger";
 
