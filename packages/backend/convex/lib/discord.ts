@@ -154,7 +154,10 @@ export async function everyoneCanView(guildId: string, channelId: string): Promi
     if (channel.type === PRIVATE_THREAD || !channel.parent_id) return false;
     channel = await discordRequest<ApiChannel & { guild_id?: string }>(`/channels/${channel.parent_id}`);
   }
-  const roles = await discordRequest<ApiRole[]>(`/guilds/${guildId}/roles`);
+  return openToEveryone(guildId, await discordRequest<ApiRole[]>(`/guilds/${guildId}/roles`), channel);
+}
+
+function openToEveryone(guildId: string, roles: ApiRole[], channel: Pick<ApiChannel, "permission_overwrites">) {
   let perms = BigInt(roles.find((r) => r.id === guildId)?.permissions ?? "0");
   if ((perms & ADMINISTRATOR) !== 0n) return true;
   const everyone = (channel.permission_overwrites ?? []).find((o) => o.id === guildId);
@@ -258,7 +261,7 @@ export type GuildResources = {
     position: number;
     postable: boolean;
   }[];
-  /** Every channel and category, for channel filters, with whether Otto can read it. */
+  /** Every channel and category, for channel filters, with whether Otto can read it and everyone can see it. */
   allChannels: {
     id: string;
     name: string;
@@ -266,6 +269,7 @@ export type GuildResources = {
     parentId: string | null;
     position: number;
     readable: boolean;
+    everyoneCanView: boolean;
   }[];
   roles: { id: string; name: string; color: number; position: number; managed: boolean }[];
   emojis: { id: string; name: string; animated: boolean; imageUrl: string; display: string }[];
@@ -295,6 +299,7 @@ export async function fetchGuildResources(
         parentId: c.parent_id,
         position: c.position,
         readable: c.type === CHANNEL.category || canRead(c),
+        everyoneCanView: openToEveryone(guildId, guild.roles, c),
       })),
     // 0 = text, 5 = announcement
     channels: channels
