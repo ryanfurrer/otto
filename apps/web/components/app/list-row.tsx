@@ -2,8 +2,7 @@
 
 /*
  * The list row pattern (FB-85): on/off switch or picker, then icon buttons for the main actions, then a ⋯ menu
- * for the rest. The preview at /brand/design-system/list-rows uses it. It moves to components/app/ and replaces
- * RowActions when the lists switch over, in a follow-up PR.
+ * for the rest. Saved replies use it. The other lists still use RowActions, and move over in a follow-up PR.
  */
 
 import * as React from "react"
