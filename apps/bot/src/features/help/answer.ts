@@ -1,4 +1,4 @@
-import { Events, MessageFlags, type Message } from "discord.js";
+import { Events, MessageFlags, MessageReferenceType, type Message } from "discord.js";
 import type { ratingButtonRow } from "@repo/backend/convex/lib/ratings";
 import { isChatLine, labelAnswer, labelChatLine, withoutAnswerLabel } from "@repo/backend/convex/lib/aiLabel";
 import { showsGif } from "@repo/backend/convex/lib/links";
@@ -13,18 +13,34 @@ const RECENT = { messages: 10, minutes: 30 };
 /** How far back to look for Otto's own lines, so it doesn't repeat them. Discord sends this many in the same request. */
 const LOOK_BACK = 50;
 
-type Line = { name: string; text: string; bot?: boolean; own?: boolean; chatLine?: boolean };
+/** The message a line answers. Its name and words only when Claude reads that message anyway. */
+type ReplyTo = { own?: boolean; name?: string; text?: string };
+type Line = { name: string; text: string; bot?: boolean; own?: boolean; chatLine?: boolean; replyTo?: ReplyTo };
 
 const isOwn = (message: Message) => message.author.id === message.client.user?.id;
 
-/** A message as Claude reads it. Without the AI label, so Claude doesn't start writing it too. */
-function lineOf(message: Message): Line {
+/** What was said, without the AI label, so Claude doesn't start writing it too. */
+const textOf = (message: Message) => withoutAnswerLabel(message.cleanContent.trim());
+
+/** Which message this one answers, if it's a reply. `read` is what Claude reads of the channel. */
+function replyToOf(message: Message, read: Message[]): ReplyTo | undefined {
+  const { reference, mentions } = message;
+  if (!reference?.messageId || reference.type === MessageReferenceType.Forward) return undefined;
+  const original = read.find(({ id }) => id === reference.messageId);
+  const own = original ? isOwn(original) : mentions.repliedUser?.id === message.client.user?.id;
+  return { ...(own ? { own } : {}), ...(original ? { name: authorName(original), text: textOf(original) } : {}) };
+}
+
+/** A message as Claude reads it, along with the other messages it reads. */
+function lineOf(message: Message, read: Message[]): Line {
+  const replyTo = replyToOf(message, read);
   return {
     name: authorName(message),
-    text: withoutAnswerLabel(message.cleanContent.trim()),
+    text: textOf(message),
     ...(message.author.bot ? { bot: true } : {}),
     ...(isOwn(message) ? { own: true } : {}),
     ...(isOwn(message) && isChatLine(message.cleanContent.trim()) ? { chatLine: true } : {}),
+    ...(replyTo ? { replyTo } : {}),
   };
 }
 
@@ -76,7 +92,7 @@ async function channelBefore(message: Message<true>) {
   const saidBefore = newestFirst
     .slice(recent.length)
     .filter(isOwn)
-    .map(lineOf)
+    .map((m) => lineOf(m, []))
     .filter((line) => line.chatLine && line.text)
     .map((line) => line.text);
   return { recent: recent.reverse(), saidBefore };
@@ -88,12 +104,13 @@ const channelNameOf = (message: Message<true>) => ("name" in message.channel ? m
 export async function chatContext(message: Message<true>) {
   const { recent, saidBefore } = await channelBefore(message);
   await loadMembers(message.guild, [message, ...recent]);
-  const { name: askerName, text } = lineOf(message);
+  const { name: askerName, text, replyTo } = lineOf(message, recent);
   return {
     channelName: channelNameOf(message),
     askerName,
     message: text,
-    recent: recent.map(lineOf).filter((line) => line.text),
+    ...(replyTo ? { replyTo } : {}),
+    recent: recent.map((m) => lineOf(m, recent)).filter((line) => line.text),
     saidBefore,
   };
 }
@@ -134,8 +151,9 @@ export async function answerMention(message: Message<true>, question: string): P
     ]);
     // Server nicknames for everyone in the context, as authors and in mentions.
     await loadMembers(message.guild, [message, referenced, ...before.recent]);
-    const recent = before.recent.map(lineOf).filter((line) => line.text);
-    const replyingTo = referenced && lineOf(referenced);
+    const read = [...before.recent, ...(referenced ? [referenced] : [])];
+    const recent = before.recent.map((m) => lineOf(m, read)).filter((line) => line.text);
+    const replyingTo = referenced && lineOf(referenced, read);
     const result = await convex().action(api.replies.answer, {
       ...place,
       channelName: channelNameOf(message),

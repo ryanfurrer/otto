@@ -1,10 +1,11 @@
 import { adaptReply, answerQuestion, banter } from "../../convex/lib/claude";
 import { AI_CHOICE_DEFAULTS, costOf, type AiModel } from "../../convex/lib/aiCost";
 import { linksAsNotes } from "../../convex/lib/links";
+import { lineText } from "../../convex/replies";
 import { atOnce } from "./atOnce";
 import type { Personality } from "../../convex/lib/personality";
 
-export type Said = { name: string; text: string };
+export type Said = { name: string; text: string; replyTo?: Said };
 
 type UsedTokens = {
   model: AiModel;
@@ -42,7 +43,8 @@ const SETUP = [
   "AI summaries are on: /summarize.",
 ];
 
-const ottos = (lines: Said[]) => lines.filter((line) => line.name === "Otto").map((line) => line.text);
+const isOttos = ({ name }: Said) => name === "Otto";
+const ottos = (lines: Said[]) => lines.filter(isOttos).map((line) => line.text);
 
 type Moment = { personality: Personality; asker: string; text: string; before: Said[] };
 
@@ -54,7 +56,14 @@ function chatOf({ personality, asker, before }: Omit<Moment, "text">) {
     channel: "general",
     personality,
     asker,
-    recent: read.map((line) => `${line.name}${line.name === "Otto" ? " (you)" : ""}: ${linksAsNotes(line.text)}`),
+    recent: read.map(({ replyTo, ...line }) =>
+      lineText({
+        name: line.name,
+        text: linksAsNotes(line.text),
+        own: isOttos(line),
+        ...(replyTo && { replyTo: { name: replyTo.name, text: linksAsNotes(replyTo.text), own: isOttos(replyTo) } }),
+      }),
+    ),
     said: ottos(read),
     saidBefore: ottos(before.slice(0, -10)),
   };

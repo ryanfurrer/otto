@@ -52,7 +52,7 @@ import { checkChannels, trackerEmojis, trackerKind, trackerPhrases } from "./tra
 
 const DAY = 24 * 60 * 60 * 1000;
 /** Most recent messages an AI answer reads, and how far back. */
-export const ANSWER_CONTEXT = { messages: 10, minutes: 30, chars: 600, saidBefore: 50 } as const;
+export const ANSWER_CONTEXT = { messages: 10, minutes: 30, chars: 600, replyToChars: 60, saidBefore: 50 } as const;
 /** Most saved-reply text one AI answer reads, so a big FAQ doesn't make every answer expensive. */
 const FACTS_CHARS = 12_000;
 
@@ -448,6 +448,13 @@ export const pruneUsage = internalMutation({
 });
 
 const vImage = v.object({ url: v.string(), width: v.number(), height: v.number(), gif: v.optional(v.boolean()) });
+const vReplyTo = v.object({
+  /** Otto said it. */
+  own: v.optional(v.boolean()),
+  /** Left out when the message isn't among the ones Claude reads. */
+  name: v.optional(v.string()),
+  text: v.optional(v.string()),
+});
 const vLine = v.object({
   name: v.string(),
   text: v.string(),
@@ -456,12 +463,24 @@ const vLine = v.object({
   own: v.optional(v.boolean()),
   /** Otto said it joining in on a chat, in words AI wrote. */
   chatLine: v.optional(v.boolean()),
+  /** The message it answers, if it's a reply. */
+  replyTo: v.optional(vReplyTo),
 });
 
-/** A message as Claude reads it: "Sam: hello", "Otto (you): hi", "Ana: [posted a GIF]". */
-function lineText({ name, text, bot, own }: typeof vLine.type) {
-  const who = own ? " (you)" : bot ? " (bot)" : "";
-  return `${name}${who}: ${sliceUnits(linksAsNotes(text).replace(/\s+/g, " "), ANSWER_CONTEXT.chars)}`.trimEnd();
+const oneLine = (text: string) => linksAsNotes(text).replace(/\s+/g, " ").trim();
+
+/** Whose message a reply answers, and how it starts: "Sam, “we lost by one…”", "you", "an earlier message". */
+function answered({ own, name, text }: typeof vReplyTo.type) {
+  const whose = own ? "you" : (name ?? "an earlier message");
+  const words = oneLine(text ?? "");
+  const start = sliceUnits(words, ANSWER_CONTEXT.replyToChars);
+  return words ? `${whose}, “${start.trimEnd()}${start === words ? "" : "…"}”` : whose;
+}
+
+/** A message as Claude reads it: "Sam: hello", "Otto (you): hi", "Ana (replying to Sam, “hello”): [posted a GIF]". */
+export function lineText({ name, text, bot, own, replyTo }: typeof vLine.type) {
+  const notes = [own ? "you" : bot ? "bot" : "", replyTo ? `replying to ${answered(replyTo)}` : ""].filter(Boolean);
+  return `${name}${notes.length ? ` (${notes.join(", ")})` : ""}: ${sliceUnits(oneLine(text), ANSWER_CONTEXT.chars)}`.trimEnd();
 }
 
 /** What Claude reads of the channel, and what Otto said there. `saidBefore` is only compared with its drafts here. */
@@ -838,6 +857,8 @@ export const adaptChatReply = botAction({
     channelName: v.string(),
     askerName: v.string(),
     message: v.string(),
+    /** The message it answers, if it's a reply. */
+    replyTo: v.optional(vReplyTo),
     /** Recent messages in the channel, oldest first, not including the message. */
     recent: v.array(vLine),
     /** Otto's own chat lines from before `recent`. Never sent to Claude or stored. */
@@ -856,6 +877,7 @@ export const adaptChatReply = botAction({
           channel: args.channelName,
           asker: args.askerName,
           message: sliceUnits(linksAsNotes(args.message), 1000),
+          replyingTo: args.replyTo && answered(args.replyTo),
           ...chatContext(args),
           variants: reserved.variants,
         },

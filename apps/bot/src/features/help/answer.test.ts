@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { Events, type Message } from "discord.js";
+import { Events, MessageReferenceType, type Message } from "discord.js";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ANSWER_LABEL } from "@repo/backend/convex/lib/aiLabel";
 import { answerMention } from "./answer";
@@ -29,9 +29,21 @@ beforeEach(() => {
   fetch.mockReset().mockResolvedValue(new Map());
 });
 
-type Said = { from: string; text: string; bot?: boolean; picture?: string; minutesAgo?: number };
+type Said = {
+  from: string;
+  text: string;
+  id?: string;
+  /** The message it replies to, and who wrote that one. */
+  replyTo?: { id: string; from: string; type?: MessageReferenceType };
+  bot?: boolean;
+  picture?: string;
+  minutesAgo?: number;
+};
 
-const said = ({ from, text, bot = false, picture, minutesAgo = 0 }: Said) => ({
+const said = ({ from, text, id, replyTo, bot = false, picture, minutesAgo = 0 }: Said) => ({
+  id,
+  reference: replyTo ? { messageId: replyTo.id, type: replyTo.type ?? MessageReferenceType.Default } : null,
+  mentions: { repliedUser: replyTo ? { id: replyTo.from } : null },
   client: { user: { id: "otto" } },
   author: { id: from, username: from, bot },
   content: text,
@@ -141,6 +153,26 @@ test("Otto still answers when Discord won't say what came before", async () => {
   action.mockResolvedValue({ kind: "banter", text: "Hey you." });
   fetch.mockRejectedValue(new Error("Missing Access"));
   expect(await mention(null)).toEqual(["Hey you.\n-# Written by AI"]);
+});
+
+test("Claude is told who each message replies to", async () => {
+  action.mockResolvedValue({ kind: "ai", text: "Yes." });
+  const replying = (id: string, from: string, type?: MessageReferenceType) => ({ id, from, type });
+  await mention(null, [
+    { id: "5", from: "Ana", text: "look at this", replyTo: replying("1", "Sam", MessageReferenceType.Forward) },
+    { id: "4", from: "Kai", text: "same", replyTo: replying("old", "Lee") },
+    { id: "3", from: "Lee", text: "rude", replyTo: replying("old", "otto") },
+    { id: "2", from: "Ana", text: "no way", replyTo: replying("1", "Sam") },
+    { id: "1", from: "Sam", text: "we won" },
+  ]);
+  const sent = action.mock.lastCall![1].recent as { name: string; replyTo?: unknown }[];
+  expect(sent.map(({ name, replyTo }) => [name, replyTo])).toEqual([
+    ["Sam", undefined],
+    ["Ana", { name: "Sam", text: "we won" }],
+    ["Lee", { own: true }],
+    ["Kai", {}],
+    ["Ana", undefined],
+  ]);
 });
 
 const GIF = "https://klipy.com/gifs/angry-goose-1";

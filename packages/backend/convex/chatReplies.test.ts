@@ -199,7 +199,7 @@ function stubClaude(...outputs: unknown[]) {
 }
 
 /** A reply AI adapts, in a server with AI on. `claude` is the line Claude writes, null to stay quiet, or an error status. */
-async function adapting(claude: string | null | number, daily?: number, chat: { message?: string; recent?: string } = {}) {
+async function adapting(claude: string | null | number, daily?: number, chat: { message?: string; recent?: string; replyTo?: { own?: boolean; name?: string; text?: string } } = {}) {
   const t = newBackend();
   const guildId = await addGuildWithAi(t);
   const replyId = await save(t, guildId, { aiAdapts: true, alternatives: ["Beep."] });
@@ -216,7 +216,8 @@ async function adapting(claude: string | null | number, daily?: number, chat: { 
     channelName: "general",
     askerName: "Sam",
     message: chat.message ?? "the robots are taking over",
-    recent: [...(chat.recent ? [{ name: "Ana", text: chat.recent }] : []), { name: "Otto", text: "Rude.", bot: true, own: true }],
+    replyTo: chat.replyTo,
+    recent: [...(chat.recent ? [{ name: "Ana", text: chat.recent, replyTo: chat.replyTo }] : []), { name: "Otto", text: "Rude.", bot: true, own: true }],
     saidBefore: ["Said this an hour ago."],
   });
   const uses = await t.run((ctx) => ctx.db.query("aiAnswerUsage").collect());
@@ -243,6 +244,17 @@ test("AI reads that a GIF or link was posted, never the words in its address", a
   expect(prompt).toContain("ok clanker [posted a GIF]");
   expect(prompt).toContain("Ana: [posted a link]");
   expect(prompt).not.toContain("goose");
+});
+
+test.each([
+  ["someone here", { name: "Gus", text: "my code compiled https://klipy.com/gifs/smug-goose-1" }, "Gus, “my code compiled [posted a GIF]”"],
+  ["Otto", { own: true, name: "Otto", text: "Rude." }, "you, “Rude.”"],
+  ["a message from before", {}, "an earlier message"],
+  ["a long message, cut before an emoji it would split", { name: "Gus", text: `${"a".repeat(59)}🙂 and more` }, `Gus, “${"a".repeat(59)}…”`],
+])("AI reads who a message replies to: %s", async (_, replyTo, whose) => {
+  const { prompt } = await adapting("Honk.", undefined, { recent: "nice", replyTo });
+  expect(prompt).toContain(`Ana (replying to ${whose}): nice`);
+  expect(prompt).toContain(String.raw`<message from=\"Sam\" replying_to=\"${whose}\">`);
 });
 
 test("when AI fails, the written line is sent and the use is given back", async () => {

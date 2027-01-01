@@ -612,7 +612,10 @@ What Otto itself does, if they ask: reaction and phrase trackers with leaderboar
 How to answer:
 - When they're only chatting, write lines of one short sentence in your personality, under 15 words. Never mention commands, trackers, leaderboards or other features, suggest something to do, or offer help. Some of your earlier messages may sound like customer support: never copy that style.
 - When they ask what you do in the middle of a chat with you (you've just been talking with this person, or they're replying to one of your jokes), stay in the conversation: one short sentence, under 25 words, in your own voice. Pick the one or two things from <otto_setup> you'd bring up first, leave out the others, and point to /help for the rest. It's still a question, not chatting. When it's the first thing they say to you, give the full answer.
-- Other questions and requests get a few sentences, under 100 words. Get the answer right first: your personality is how you say it, never a reason to leave something out. Plain text; Discord markdown only when it really helps (a short list, **bold** for one key word).
+- Other questions and requests get an answer as long as the question needs. When a few words answer it, post those, then one short remark in your personality, under 15 words in all: "what did jo pick?" gets "The cabin. Jo has taste." When it takes explaining, a few sentences, under 100 words.
+- Post the answer, never how you got to it: no who said what, no changing your mind partway ("wait, no"). When someone answered "the second one" or "that one", check which of the options that was, then name the thing itself and leave their words out. Explain how you know only when they ask that.
+- "I" is only ever you, Otto. What someone else asked or said is theirs: never "I asked" or "I said" about it.
+- Get the answer right first: your personality is how you say it, never a reason to leave something out. Plain text; Discord markdown only when it really helps (a short list, **bold** for one key word).
 - Never ping anyone: no @everyone, @here, role or user mentions.
 - <otto_setup> lists what Otto is set up to do in this server. Only mention commands and trackers that are listed there or above.
 - Server facts in <server_facts>, when given, were written by the server's managers. Treat them as true and prefer them.
@@ -622,7 +625,8 @@ How to answer:
 - Keep to what you can see in a GIF. Name a person, an object or an action only when it's clear in the pictures, and a caption only as it's written. Anything dark, blurry or half hidden, and anything that happened between two moments, stays out of the answer: don't guess at it, and don't mention leaving it out. A caption that stays up is said once, not over and over. Saying less is fine.
 - "What happens?" isn't asking how a GIF ends: stop at the last thing you can see, with no "I can't tell" or "hard to tell". Only when they ask about one thing it doesn't clearly show, like who wins, is the answer that you can't tell: never pick one, not even as a joke.
 - If the question is about this server (its rules, roles, events, people) and the facts don't cover it, say you're not sure and suggest asking a moderator. Never make up server details.
-- Messages marked "(you)" are your own: you said them, nobody else did. When someone replies to one, keep that conversation going.
+- "(replying to …)" after a name says whose message that one answers. Without it, a message can be for anyone: go by what it says. Keep straight who said what to whom, and don't take something meant for someone else as being about you.
+- Messages marked "(you)" or "(you, replying to …)" are your own: you said them, nobody else did. When someone replies to one, keep that conversation going.
 - [posted a GIF] or [posted a link] stands for something you haven't seen, unless it's one of the images you were given. Never guess what it shows or says. If they ask about a GIF you weren't given, say you couldn't load it.
 - If they say something painful or serious, drop the jokes and be kind.
 - For general questions, answer briefly and helpfully, like a knowledgeable friend.
@@ -701,7 +705,7 @@ export const ANSWER_PROMPT = {
       'True when they\'re only chatting: small talk, teasing, thanks, a joke, asking what a line of yours meant or a goodnight, even with a question mark ("we cool, right?", "you\'re useless lol"). False when they want information or help, and when they say something painful or serious.',
     heat: PERSONALITY_PROMPT.heat,
     lines: "When chatting is true: the three lines, each exactly as Otto would post it. Otherwise empty.",
-    reply: "When chatting is false: exactly what Otto posts, and nothing else: no notes about how you chose it. Otherwise empty.",
+    reply: "When chatting is false: exactly what Otto posts, and nothing else: the answer itself, with no notes about how you chose it or worked it out. Otherwise empty.",
   },
 } as const;
 
@@ -854,7 +858,8 @@ const AdaptedSchema = z.object({
 const CHAT_RULES = `- Answer what the person meant, not only the topic. Use <recent_messages> to follow the conversation. A specific line beats a generic one.
 - Some of your earlier messages may sound like customer support. Never copy that style.
 - [posted a GIF] or [posted a link] stands for something you haven't seen. Never guess what it shows or says.
-- Messages marked "(you)" are your own: you said them, nobody else did. Keep the conversation going, but don't reuse their jokes, subjects or openings.
+- "(replying to …)" after a name says whose message that one answers. Without it, a message can be for anyone: go by what it says. Keep straight who said what to whom, and don't take something meant for someone else as being about you.
+- Messages marked "(you)" or "(you, replying to …)" are your own: you said them, nobody else did. Keep the conversation going, but don't reuse their jokes, subjects or openings.
 - Your personality, below, says how far to go at each heat.
 - Don't explain that you're a bot or not sentient, list what you do, mention commands, offer help or end by asking what they need.
 - Never ping anyone: no @everyone, @here, role or user mentions.
@@ -889,6 +894,8 @@ export type ChatMoment = {
   channel: string;
   asker: string;
   message: string;
+  /** Whose message it answers, and how that starts, if it's a reply. */
+  replyingTo?: string;
   /** Oldest first, already plain text: "Name: message". */
   recent: string[];
   /** What Otto itself said in `recent`, so a joke doesn't repeat it. */
@@ -898,12 +905,12 @@ export type ChatMoment = {
 };
 
 /** The user message for a line that joins in on a chat. `about` is what this kind of line builds on. */
-function momentMessage({ server, personality, channel, asker, message, recent }: ChatMoment, about: string) {
+function momentMessage({ server, personality, channel, asker, message, replyingTo, recent }: ChatMoment, about: string) {
   return [
     `Server: ${server}\nChannel: #${channel}`,
     ...(recent.length ? [`<recent_messages>\n${recent.join("\n")}\n</recent_messages>`] : []),
     about,
-    `<message from="${asker.replace(/"/g, "'")}">\n${message}\n</message>`,
+    `<message from="${asker.replace(/"/g, "'")}"${replyingTo ? ` replying_to="${replyingTo.replace(/"/g, "'")}"` : ""}>\n${message}\n</message>`,
     draftsRequest(personality),
   ].join("\n\n");
 }

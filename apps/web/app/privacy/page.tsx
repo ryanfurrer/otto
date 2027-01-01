@@ -206,14 +206,14 @@ export default function PrivacyPage() {
           <li>
             <Lead>AI answers.</Lead>
             The question and who asked it, the message it replies to, up to two images or GIFs from those two messages
-            (up to nine still pictures from each GIF), up to 10 messages from the last 30 minutes with their authors&apos; names, and
-            what the server&apos;s trackers count. Also the server&apos;s saved replies, unless its managers turn that off, and how its managers described Otto&apos;s
+            (up to nine still pictures from each GIF), up to 10 messages from the last 30 minutes with their authors&apos; names and
+            who they replied to, and what the server&apos;s trackers count. Also the server&apos;s saved replies, unless its managers turn that off, and how its managers described Otto&apos;s
             personality.
           </li>
           <li>
             <Lead>Saved replies AI adapts.</Lead>
             Only for replies a manager turns this on for. When a message has one of the reply&apos;s phrases: the
-            message, up to 10 before it from the last 30 minutes, their authors&apos; names, the reply, and how the
+            message, up to 10 before it from the last 30 minutes, their authors&apos; names and who they replied to, the saved reply, and how the
             server&apos;s managers described Otto&apos;s personality.
           </li>
           <li>
