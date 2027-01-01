@@ -68,6 +68,12 @@ describe("replies to Otto without the @", () => {
     expect(say("<:pog:123456> <a:dance:789>", "post")).toBeNull();
   });
 
+  test("a reply that's only a link, or a laugh with one, is left alone", () => {
+    expect(say("https://klipy.com/gifs/angry-goose-1", "conversation")).toBeNull();
+    expect(say("lol https://tenor.com/view/angry-goose-gif-1", "conversation")).toBeNull();
+    expect(say("is this you? https://tenor.com/view/angry-goose-gif-1", "conversation")?.how).toBe("reply");
+  });
+
   test("a reply that talks to someone else is left alone", () => {
     expect(say("<@333> look at this", "post")).toBeNull();
     expect(say("<@&444> heads up", "conversation")).toBeNull();

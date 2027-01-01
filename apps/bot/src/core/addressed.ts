@@ -4,6 +4,8 @@
  * what it needs from Discord.
  */
 
+import { withoutLinks } from "@repo/backend/convex/lib/links";
+
 /**
  * - mention: "@Otto …" (Otto's user or its own role) anywhere in the text.
  * - reply: a reply, with no @Otto in the text, to one of Otto's own replies
@@ -32,7 +34,7 @@ const SMALL_TALK = new RegExp(
   "i",
 );
 
-/** Letters or numbers: a reply with only emoji, stickers or pictures says nothing to answer. */
+/** Letters or numbers: a reply with only emoji, stickers, pictures or links says nothing to answer. */
 const HAS_WORDS = /[\p{L}\p{N}]/u;
 /** A server's own emoji, like <:pog:123>: letters, but not words. */
 const CUSTOM_EMOJI = /<a?:\w+:\d+>/g;
@@ -110,7 +112,8 @@ export function addressedToOtto(input: {
 
   if (!input.repliedTo) return null;
   const text = input.content.replace(/\s+/g, " ").trim();
-  if (!HAS_WORDS.test(text.replace(CUSTOM_EMOJI, "")) || OTHER_MENTION.test(text) || SMALL_TALK.test(text)) return null;
+  const typed = withoutLinks(text).trim();
+  if (!HAS_WORDS.test(typed.replace(CUSTOM_EMOJI, "")) || OTHER_MENTION.test(text) || SMALL_TALK.test(typed)) return null;
   return { how: input.repliedTo === "conversation" ? "reply" : "post-reply", text, startsWithMention: false, asksMidMessage: false };
 }
 

@@ -50,6 +50,7 @@ import type * as lib_keptAnswers from "../lib/keptAnswers.js";
 import type * as lib_keptStore from "../lib/keptStore.js";
 import type * as lib_limits from "../lib/limits.js";
 import type * as lib_linear from "../lib/linear.js";
+import type * as lib_links from "../lib/links.js";
 import type * as lib_matchups from "../lib/matchups.js";
 import type * as lib_media from "../lib/media.js";
 import type * as lib_noneIfBroken from "../lib/noneIfBroken.js";
@@ -148,6 +149,7 @@ declare const fullApi: ApiFromModules<{
   "lib/keptStore": typeof lib_keptStore;
   "lib/limits": typeof lib_limits;
   "lib/linear": typeof lib_linear;
+  "lib/links": typeof lib_links;
   "lib/matchups": typeof lib_matchups;
   "lib/media": typeof lib_media;
   "lib/noneIfBroken": typeof lib_noneIfBroken;

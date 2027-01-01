@@ -23,6 +23,7 @@ import { internalMutation, internalQuery, type MutationCtx } from "./_generated/
 import { aiSettings } from "./lib/aiFeatures";
 import { audit } from "./lib/audit";
 import { adaptReply, answerQuestion, banter, claudeConfigured } from "./lib/claude";
+import { linksAsNotes } from "./lib/links";
 import { personalityOf } from "./lib/personality";
 import { DiscordApiError, discordRequest, userAvatarUrl } from "./lib/discord";
 import { botAction, botMutation, botQuery, fail, getGuild, managerAction, managerMutation, managerQuery } from "./lib/functions";
@@ -42,6 +43,7 @@ import {
   REPLY_LIMITS,
   replyVariants,
   cleanAlternatives,
+  sliceUnits,
 } from "./lib/replies";
 import { countUse } from "./lib/usage";
 import { vChannelMode } from "./schema";
@@ -455,10 +457,10 @@ const vLine = v.object({
   chatLine: v.optional(v.boolean()),
 });
 
-/** A message as Claude reads it: "Sam: hello", "Otto (you): hi". */
+/** A message as Claude reads it: "Sam: hello", "Otto (you): hi", "Ana: [posted a GIF]". */
 function lineText({ name, text, bot, own }: typeof vLine.type) {
   const who = own ? " (you)" : bot ? " (bot)" : "";
-  return `${name}${who}: ${text.replace(/\s+/g, " ").slice(0, ANSWER_CONTEXT.chars)}`.trimEnd();
+  return `${name}${who}: ${sliceUnits(linksAsNotes(text).replace(/\s+/g, " "), ANSWER_CONTEXT.chars)}`.trimEnd();
 }
 
 /** What Claude reads of the channel, and what Otto said there. `saidBefore` is only compared with its drafts here. */
@@ -514,9 +516,7 @@ export const answer = botAction({
   handler: async (ctx, args): Promise<Answer> => {
     const server = await ctx.runQuery(internal.replies.forAnswer, { guildId: args.guildId });
     if (!server) return { kind: "none" };
-    const question = args.question.slice(0, 1000);
-
-    const match = matchReply(question, server.replies, args.channelPath);
+    const match = matchReply(args.question.slice(0, 1000), server.replies, args.channelPath);
     if (match) {
       const picked = await ctx.runMutation(internal.replies.countSaved, {
         replyId: match.reply.extraReplies > 0 ? match.reply.id : undefined,
@@ -524,6 +524,7 @@ export const answer = botAction({
       return { kind: "saved", text: picked ?? match.reply.reply, name: match.reply.name };
     }
     if (!server.aiAnswers || !claudeConfigured()) return { kind: "none" };
+    const question = sliceUnits(linksAsNotes(args.question), 1000);
 
     const { guildId, userId, replyingTo } = args;
     const joke = replyingTo?.own && (replyingTo.chatLine || isWrittenJoke(replyingTo.text, server.replies));
@@ -542,7 +543,7 @@ export const answer = botAction({
         asker: args.askerName,
         message: question,
         ...chatContext(args),
-        joke: replyingTo.text,
+        joke: linksAsNotes(replyingTo.text),
       };
       const line = await banter(moment, { ctx, feature: "chatReply", guildId }).catch((error) => {
         console.warn("Playing along failed; answering normally", error);
@@ -841,7 +842,7 @@ export const adaptChatReply = botAction({
           personality: reserved.personality,
           channel: args.channelName,
           asker: args.askerName,
-          message: args.message.slice(0, 1000),
+          message: sliceUnits(linksAsNotes(args.message), 1000),
           ...chatContext(args),
           variants: reserved.variants,
         },

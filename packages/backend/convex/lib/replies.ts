@@ -5,6 +5,7 @@
  */
 
 import { countsInChannel, type ChannelFilter } from "./channels";
+import { isAddress, withoutLinks } from "./links";
 
 export const REPLY_LIMITS = {
   name: 60,
@@ -51,13 +52,14 @@ export function normalizeForMatch(text: string) {
 
 type Matchable = ChannelFilter & { triggers: string[]; enabled: boolean; members?: { userId: string }[] };
 
-/** The length of the longest of `triggers` in `text` as whole words, and which it is. Null when none is there. */
+/** The length of the longest of `triggers` in `text` as whole words, and which it is. Null when none is there. A link's address only counts for a phrase that is one. */
 function longestPhrase(text: string, triggers: string[]): { trigger: string; length: number } | null {
-  const haystack = ` ${normalizeForMatch(text)} `;
+  const typed = ` ${normalizeForMatch(withoutLinks(text))} `;
+  const everything = ` ${normalizeForMatch(text)} `;
   let best: { trigger: string; length: number } | null = null;
   for (const trigger of triggers) {
     const needle = normalizeForMatch(trigger);
-    if (!needle || !haystack.includes(` ${needle} `)) continue;
+    if (!needle || !(isAddress(trigger) ? everything : typed).includes(` ${needle} `)) continue;
     if (!best || needle.length > best.length) best = { trigger, length: needle.length };
   }
   return best;

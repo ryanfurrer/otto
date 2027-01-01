@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { freshestLine } from "./freshLine";
+import { clearestLine, freshestLine } from "./freshLine";
 
 test("a line that opens by repeating the member's words loses to one that doesn't", () => {
   const lines = ["Nine in a row? Maybe the games aren't the problem.", "Your controller wants a transfer."];
@@ -38,4 +38,10 @@ test("an apology still gets posted when every draft sounds familiar", () => {
   const lines = ["Sorry, that was too much.", "Sorry, that was too harsh."];
   const heard = { message: "that hurt", said: [], saidBefore: ["Sorry, that was too much.", "Sorry, that was too harsh."] };
   expect(lines).toContain(freshestLine(lines, heard));
+});
+
+test("explaining a line can use its words again, but not just say it again", () => {
+  const joke = "The walrus filed that under soup.";
+  const heard = { message: "what walrus?", said: [joke], saidBefore: [] };
+  expect(clearestLine([joke, "The walrus was meant to be your roommate."], heard)).toBe("The walrus was meant to be your roommate.");
 });

@@ -199,7 +199,7 @@ function stubClaude(...outputs: unknown[]) {
 }
 
 /** A reply AI adapts, in a server with AI on. `claude` is the line Claude writes, null to stay quiet, or an error status. */
-async function adapting(claude: string | null | number, daily?: number) {
+async function adapting(claude: string | null | number, daily?: number, chat: { message?: string; recent?: string } = {}) {
   const t = newBackend();
   const guildId = await addGuildWithAi(t);
   const replyId = await save(t, guildId, { aiAdapts: true, alternatives: ["Beep."] });
@@ -215,8 +215,8 @@ async function adapting(claude: string | null | number, daily?: number) {
     replyId,
     channelName: "general",
     askerName: "Sam",
-    message: "the robots are taking over",
-    recent: [{ name: "Otto", text: "Rude.", bot: true, own: true }],
+    message: chat.message ?? "the robots are taking over",
+    recent: [...(chat.recent ? [{ name: "Ana", text: chat.recent }] : []), { name: "Otto", text: "Rude.", bot: true, own: true }],
     saidBefore: ["Said this an hour ago."],
   });
   const uses = await t.run((ctx) => ctx.db.query("aiAnswerUsage").collect());
@@ -233,6 +233,16 @@ test("AI gets the message, what Otto already said and the written lines, and it 
   expect(uses).toHaveLength(1);
   expect(uses[0].userId).toBeUndefined();
   expect(await t.run((ctx) => ctx.db.query("aiCalls").collect())).toMatchObject([{ feature: "chatReply" }]);
+});
+
+test("AI reads that a GIF or link was posted, never the words in its address", async () => {
+  const { prompt } = await adapting("Honk.", undefined, {
+    message: "ok clanker https://klipy.com/gifs/angry-goose-1",
+    recent: "https://example.com/goose-facts",
+  });
+  expect(prompt).toContain("ok clanker [posted a GIF]");
+  expect(prompt).toContain("Ana: [posted a link]");
+  expect(prompt).not.toContain("goose");
 });
 
 test("when AI fails, the written line is sent and the use is given back", async () => {
@@ -268,7 +278,7 @@ test("a line AI copied from the written ones is sent as written, not as AI's", a
 });
 
 /** Someone replies to something Otto said. */
-async function replyTo(said: { text: string; chatLine?: boolean; own?: boolean }, outputs: unknown[], used = 0, saidBefore?: string[]) {
+async function replyTo(said: { text: string; chatLine?: boolean; own?: boolean }, outputs: unknown[], used = 0, saidBefore?: string[], question = "they're alive") {
   const t = newBackend();
   const guildId = await addGuildWithAi(t);
   await save(t, guildId);
@@ -282,7 +292,7 @@ async function replyTo(said: { text: string; chatLine?: boolean; own?: boolean }
     channelName: "general",
     userId: "u1",
     askerName: "Sam",
-    question: "they're alive",
+    question,
     recent: [],
     saidBefore,
     replyingTo: { name: "Otto", bot: true, own: true, ...said },
@@ -303,6 +313,33 @@ test("a comeback Otto already gave further back loses to a new one", async () =>
   const { answer, prompts } = await replyTo({ text: "Rude." }, [{ wantsAnswer: false, heat: "calm", lines }], 0, ["Who told you that one?"]);
   expect(await answer).toEqual({ kind: "banter", text: "The lights were a clue." });
   expect(prompts.join()).not.toContain("Who told you that one?");
+});
+
+test("asked what a line meant, Otto posts the explanation even though it repeats the line's words", async () => {
+  const lines = ["The walrus was meant to be your roommate."];
+  const dodge = "Your keyboard knows.";
+  const ask = (heat: string) =>
+    replyTo({ text: "The walrus hates your keyboard.", chatLine: true }, [{ wantsAnswer: false, heat, lines: [...lines, dodge] }], 0, undefined, "what walrus?");
+  const posted = new Set<string>();
+  for (let i = 0; i < 12; i++) {
+    const answer = await (await ask("questioned")).answer;
+    if (answer.kind === "banter") posted.add(answer.text);
+  }
+  expect(posted).toContain(lines[0]);
+});
+
+test("links in a question and in what it replies to reach AI as notes", async () => {
+  const { answer, prompts } = await replyTo(
+    { text: "look https://example.com/goose-facts", own: false },
+    [answered("Can't see it.")],
+    0,
+    undefined,
+    "what's this? https://tenor.com/view/angry-goose-gif-1",
+  );
+  await answer;
+  expect(prompts[0]).toContain("what's this? [posted a GIF]");
+  expect(prompts[0]).toContain("look [posted a link]");
+  expect(prompts[0]).not.toContain("goose");
 });
 
 test("a real question in reply to a joke gets a real answer, and so does one when the comeback fails", async () => {
