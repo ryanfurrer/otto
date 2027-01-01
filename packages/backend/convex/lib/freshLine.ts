@@ -15,7 +15,7 @@ function likeness(one: string, other: string) {
   return (2 * shared(first, second)) / Math.max(first.size + second.size, 1);
 }
 
-type Heard = {
+export type Heard = {
   message: string;
   /** What Otto said in the last few messages. Even one word in common counts. */
   said: string[];
@@ -31,15 +31,24 @@ function repetition(line: string, { message, said, saidBefore }: Heard) {
   const builtOnTheirs = start.slice(0, 3).some((word) => word.length > 3 && theirs.has(word));
   const sameStart = said.some((earlier) => opening(earlier)[0] === start[0]) ? 1 : 0;
   const reused = shared(tellingWords(line), tellingWords(said.join(" ")));
+  return (echo >= 0.5 || builtOnTheirs ? 3 : 0) + sameStart + Math.min(reused, 4) + saidAgain(line, { said, saidBefore });
+}
+
+/** How much a line is one Otto already said, nearly word for word. */
+function saidAgain(line: string, { said, saidBefore }: Pick<Heard, "said" | "saidBefore">) {
   const closest = Math.max(0, ...[...said, ...saidBefore].map((earlier) => likeness(line, earlier)));
-  const saidAgain = closest >= 0.6 ? closest * 6 : 0;
-  return (echo >= 0.5 || builtOnTheirs ? 3 : 0) + sameStart + Math.min(reused, 4) + saidAgain;
+  return closest >= 0.6 ? closest * 6 : 0;
+}
+
+function lowest(lines: string[], score: (line: string) => number) {
+  const written = lines.map((line) => line.trim()).filter(Boolean);
+  const scores = written.map(score);
+  const best = written.filter((_, i) => scores[i] === Math.min(...scores));
+  return best[Math.floor(Math.random() * best.length)];
 }
 
 /** The line that repeats the least, or any of them when they tie. Undefined when there are none. */
-export function freshestLine(lines: string[], heard: Heard) {
-  const written = lines.map((line) => line.trim()).filter(Boolean);
-  const scores = written.map((line) => repetition(line, heard));
-  const freshest = written.filter((_, i) => scores[i] === Math.min(...scores));
-  return freshest[Math.floor(Math.random() * freshest.length)];
-}
+export const freshestLine = (lines: string[], heard: Heard) => lowest(lines, (line) => repetition(line, heard));
+
+/** For explaining something Otto said: any line that isn't the same one again. Undefined when there are none. */
+export const clearestLine = (lines: string[], heard: Heard) => lowest(lines, (line) => saidAgain(line, heard));

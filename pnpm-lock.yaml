@@ -53,7 +53,7 @@ importers:
         version: 1.9.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@convex-dev/auth':
         specifier: ^2.1.0
-        version: 2.1.0(convex@1.51.2(react@19.3.1))(next@16.4.6(@opentelemetry/api@1.9.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(prettier@3.10.2)(react@19.3.1)(typescript@5.9.3)(zod@4.6.7)
+        version: 2.1.0(convex@1.51.2(react@19.3.1))(next@16.4.6(@babel/core@7.29.19)(@opentelemetry/api@1.9.1)(@types/node@20.19.43)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(prettier@3.10.2)(react@19.3.1)(typescript@5.9.3)(zod@4.6.7)
       '@hugeicons/core-free-icons':
         specifier: ^4.5.0
         version: 4.5.0
@@ -141,7 +141,7 @@ importers:
         version: 1.21.0(zod@4.6.7)
       '@convex-dev/auth':
         specifier: ^2.1.0
-        version: 2.1.0(convex@1.51.2(react@19.3.1))(next@16.4.6(@opentelemetry/api@1.9.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(prettier@3.10.2)(react@19.3.1)(typescript@5.9.3)(zod@4.6.7)
+        version: 2.1.0(convex@1.51.2(react@19.3.1))(next@16.4.6(@babel/core@7.29.19)(@opentelemetry/api@1.9.1)(@types/node@20.19.43)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(prettier@3.10.2)(react@19.3.1)(typescript@5.9.3)(zod@4.6.7)
       chrono-node:
         specifier: ^2.10.3
         version: 2.10.3
@@ -151,6 +151,9 @@ importers:
       convex-helpers:
         specifier: ^0.1.139
         version: 0.1.139(convex@1.51.2(react@19.3.1))(prettier@3.10.2)(react@19.3.1)(typescript@5.9.3)(zod@4.6.7)
+      sharp:
+        specifier: ^0.35.6
+        version: 0.35.6(@types/node@20.19.43)
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -4224,7 +4227,7 @@ snapshots:
       hashery: 1.5.1
       keyv: 5.6.0
 
-  '@convex-dev/auth@2.1.0(convex@1.51.2(react@19.3.1))(next@16.4.6(@opentelemetry/api@1.9.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(prettier@3.10.2)(react@19.3.1)(typescript@5.9.3)(zod@4.6.7)':
+  '@convex-dev/auth@2.1.0(convex@1.51.2(react@19.3.1))(next@16.4.6(@babel/core@7.29.19)(@opentelemetry/api@1.9.1)(@types/node@20.19.43)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(prettier@3.10.2)(react@19.3.1)(typescript@5.9.3)(zod@4.6.7)':
     dependencies:
       '@convex-dev/batch-worker': 0.3.7(convex@1.51.2(react@19.3.1))(prettier@3.10.2)(react@19.3.1)(typescript@5.9.3)(zod@4.6.7)
       '@convex-dev/rate-limiter': 0.3.2(convex@1.51.2(react@19.3.1))(react@19.3.1)
@@ -5406,7 +5409,7 @@ snapshots:
   '@unrs/resolver-binding-win32-x64-msvc@1.13.0':
     optional: true
 
-  '@vitest/mocker@5.1.2(vite@8.4.4(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))':
+  '@vitest/mocker@5.1.2(vite@8.4.4(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@vitest/spy': 5.1.2
@@ -7648,7 +7651,7 @@ snapshots:
   vitest@5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.9.1)(@types/node@20.19.43)(vite@8.4.4(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)):
     dependencies:
       '@types/chai': 5.2.3
-      '@vitest/mocker': 5.1.2(vite@8.4.4(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
+      '@vitest/mocker': 5.1.2(vite@8.4.4(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16))
       chai: 6.3.0
       es-module-lexer: 2.3.2
       expect-type: 1.4.0

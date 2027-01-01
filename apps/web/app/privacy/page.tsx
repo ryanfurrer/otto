@@ -34,7 +34,7 @@ export default function PrivacyPage() {
     <LegalPage
       title="Privacy Policy"
       intro={`What ${SITE.name} collects when it's in your Discord server or you use this website, why, and how to have it deleted. ${SITE.name} is run by Ryan Furrer, and keeps as little as it can.`}
-      updated="December 31, 2026"
+      updated="January 1, 2027"
       sections={SECTIONS}
     >
       <LegalSection id="short-version" title="The short version">
@@ -205,15 +205,15 @@ export default function PrivacyPage() {
           </li>
           <li>
             <Lead>AI answers.</Lead>
-            The question and who asked it, the message it replies to, up to two images from those two messages, up to 10
-            messages from the last 30 minutes with their authors&apos; names, and what the server&apos;s trackers count.
-            Also the server&apos;s saved replies, unless its managers turn that off, and how its managers described Otto&apos;s
+            The question and who asked it, the message it replies to, up to two images or GIFs from those two messages
+            (up to nine still pictures from each GIF), up to 10 messages from the last 30 minutes with their authors&apos; names and
+            who they replied to, and what the server&apos;s trackers count. Also the server&apos;s saved replies, unless its managers turn that off, and how its managers described Otto&apos;s
             personality.
           </li>
           <li>
             <Lead>Saved replies AI adapts.</Lead>
             Only for replies a manager turns this on for. When a message has one of the reply&apos;s phrases: the
-            message, up to 10 before it from the last 30 minutes, their authors&apos; names, the reply, and how the
+            message, up to 10 before it from the last 30 minutes, their authors&apos; names and who they replied to, the saved reply, and how the
             server&apos;s managers described Otto&apos;s personality.
           </li>
           <li>

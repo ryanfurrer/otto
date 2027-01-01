@@ -8,7 +8,7 @@
  *    (see `fireMemberReply`). Otherwise the message is handled as below.
  * 1. Saved replies: answers a server wrote, matched by phrase with no AI.
  * 2. AI answers, if the server turned them on: Claude answers with the last
- *    few messages in the channel for context, up to two images from the
+ *    few messages in the channel for context, up to two images or GIFs from the
  *    question and the message it replies to, and the server's saved replies if its managers
  *    agreed. Limited per person and per server.
  * 3. Otherwise the bot shows its help, as before.
@@ -21,8 +21,10 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { aiSettings } from "./lib/aiFeatures";
+import type { AiEffort } from "./lib/aiCost";
 import { audit } from "./lib/audit";
 import { adaptReply, answerQuestion, banter, claudeConfigured } from "./lib/claude";
+import { linksAsNotes } from "./lib/links";
 import { personalityOf } from "./lib/personality";
 import { DiscordApiError, discordRequest, userAvatarUrl } from "./lib/discord";
 import { botAction, botMutation, botQuery, fail, getGuild, managerAction, managerMutation, managerQuery } from "./lib/functions";
@@ -42,6 +44,7 @@ import {
   REPLY_LIMITS,
   replyVariants,
   cleanAlternatives,
+  sliceUnits,
 } from "./lib/replies";
 import { countUse } from "./lib/usage";
 import { vChannelMode } from "./schema";
@@ -49,7 +52,7 @@ import { checkChannels, trackerEmojis, trackerKind, trackerPhrases } from "./tra
 
 const DAY = 24 * 60 * 60 * 1000;
 /** Most recent messages an AI answer reads, and how far back. */
-export const ANSWER_CONTEXT = { messages: 10, minutes: 30, chars: 600, saidBefore: 50 } as const;
+export const ANSWER_CONTEXT = { messages: 10, minutes: 30, chars: 600, replyToChars: 60, saidBefore: 50 } as const;
 /** Most saved-reply text one AI answer reads, so a big FAQ doesn't make every answer expensive. */
 const FACTS_CHARS = 12_000;
 
@@ -444,7 +447,14 @@ export const pruneUsage = internalMutation({
   },
 });
 
-const vImage = v.object({ url: v.string(), width: v.number(), height: v.number() });
+const vImage = v.object({ url: v.string(), width: v.number(), height: v.number(), gif: v.optional(v.boolean()) });
+const vReplyTo = v.object({
+  /** Otto said it. */
+  own: v.optional(v.boolean()),
+  /** Left out when the message isn't among the ones Claude reads. */
+  name: v.optional(v.string()),
+  text: v.optional(v.string()),
+});
 const vLine = v.object({
   name: v.string(),
   text: v.string(),
@@ -453,12 +463,24 @@ const vLine = v.object({
   own: v.optional(v.boolean()),
   /** Otto said it joining in on a chat, in words AI wrote. */
   chatLine: v.optional(v.boolean()),
+  /** The message it answers, if it's a reply. */
+  replyTo: v.optional(vReplyTo),
 });
 
-/** A message as Claude reads it: "Sam: hello", "Otto (you): hi". */
-function lineText({ name, text, bot, own }: typeof vLine.type) {
-  const who = own ? " (you)" : bot ? " (bot)" : "";
-  return `${name}${who}: ${text.replace(/\s+/g, " ").slice(0, ANSWER_CONTEXT.chars)}`.trimEnd();
+const oneLine = (text: string) => linksAsNotes(text).replace(/\s+/g, " ").trim();
+
+/** Whose message a reply answers, and how it starts: "Sam, “we lost by one…”", "you", "an earlier message". */
+function answered({ own, name, text }: typeof vReplyTo.type) {
+  const whose = own ? "you" : (name ?? "an earlier message");
+  const words = oneLine(text ?? "");
+  const start = sliceUnits(words, ANSWER_CONTEXT.replyToChars);
+  return words ? `${whose}, “${start.trimEnd()}${start === words ? "" : "…"}”` : whose;
+}
+
+/** A message as Claude reads it: "Sam: hello", "Otto (you): hi", "Ana (replying to Sam, “hello”): [posted a GIF]". */
+export function lineText({ name, text, bot, own, replyTo }: typeof vLine.type) {
+  const notes = [own ? "you" : bot ? "bot" : "", replyTo ? `replying to ${answered(replyTo)}` : ""].filter(Boolean);
+  return `${name}${notes.length ? ` (${notes.join(", ")})` : ""}: ${sliceUnits(oneLine(text), ANSWER_CONTEXT.chars)}`.trimEnd();
 }
 
 /** What Claude reads of the channel, and what Otto said there. `saidBefore` is only compared with its drafts here. */
@@ -479,13 +501,24 @@ function isWrittenJoke(text: string, replies: { anyMessage: boolean; variants: s
 
 export type Answer =
   | { kind: "saved"; text: string; name: string }
-  | { kind: "ai"; text: string }
+  /** `effort` is what it was written with, for its rating (`ratings.register`). */
+  | { kind: "ai"; text: string; effort: AiEffort }
   /** A line back to someone who's only chatting or joking with Otto. */
   | { kind: "banter"; text: string }
   /** Say nothing at all: a limit notice would spoil the joke. */
   | { kind: "quiet" }
   /** Nothing to say: the bot shows its help. */
   | { kind: "none" };
+
+/** Whether a question gets an AI answer, which is when the bot should wait for a GIF's preview. */
+export const getsAiAnswer = botQuery({
+  args: { guildId: v.string(), channelPath: v.optional(v.array(v.string())), question: v.string() },
+  handler: async (ctx, { guildId, channelPath, question }) => {
+    const guild = await getGuild(ctx, guildId);
+    if (!guild?.active || !aiSettings(guild).aiAnswers || !claudeConfigured()) return false;
+    return !matchReply(question.slice(0, 1000), await repliesOf(ctx, guildId), channelPath);
+  },
+});
 
 /**
  * Answer an "@Otto …" question the built-in commands didn't handle. The bot
@@ -514,9 +547,7 @@ export const answer = botAction({
   handler: async (ctx, args): Promise<Answer> => {
     const server = await ctx.runQuery(internal.replies.forAnswer, { guildId: args.guildId });
     if (!server) return { kind: "none" };
-    const question = args.question.slice(0, 1000);
-
-    const match = matchReply(question, server.replies, args.channelPath);
+    const match = matchReply(args.question.slice(0, 1000), server.replies, args.channelPath);
     if (match) {
       const picked = await ctx.runMutation(internal.replies.countSaved, {
         replyId: match.reply.extraReplies > 0 ? match.reply.id : undefined,
@@ -524,6 +555,7 @@ export const answer = botAction({
       return { kind: "saved", text: picked ?? match.reply.reply, name: match.reply.name };
     }
     if (!server.aiAnswers || !claudeConfigured()) return { kind: "none" };
+    const question = sliceUnits(linksAsNotes(args.question), 1000);
 
     const { guildId, userId, replyingTo } = args;
     const joke = replyingTo?.own && (replyingTo.chatLine || isWrittenJoke(replyingTo.text, server.replies));
@@ -534,7 +566,8 @@ export const answer = botAction({
       if (joke) return { kind: "quiet" };
       throw error;
     }
-    if (joke) {
+    // A comeback can't look at pictures, so a joke about one goes straight to an answer, which can.
+    if (joke && !args.questionImages?.length) {
       const moment = {
         server: server.name,
         personality: server.personality,
@@ -542,7 +575,7 @@ export const answer = botAction({
         asker: args.askerName,
         message: question,
         ...chatContext(args),
-        joke: replyingTo.text,
+        joke: linksAsNotes(replyingTo.text),
       };
       const line = await banter(moment, { ctx, feature: "chatReply", guildId }).catch((error) => {
         console.warn("Playing along failed; answering normally", error);
@@ -551,7 +584,7 @@ export const answer = botAction({
       if (line) return { kind: "banter", text: line };
     }
     try {
-      const { text, chatting } = await answerQuestion({
+      const { text, chatting, effort } = await answerQuestion({
         server: server.name,
         personality: server.personality,
         channel: args.channelName,
@@ -565,7 +598,7 @@ export const answer = botAction({
         facts: server.useReplies ? factsFrom(server.replies.filter((r) => !r.anyMessage)) : [],
         setup: server.setup,
       }, { ctx, feature: "aiAnswer", guildId: args.guildId });
-      return { kind: chatting ? "banter" : "ai", text };
+      return chatting ? { kind: "banter", text } : { kind: "ai", text, effort };
     } catch (error) {
       if (usageId) await ctx.runMutation(internal.replies.release, { usageId });
       throw error;
@@ -824,6 +857,8 @@ export const adaptChatReply = botAction({
     channelName: v.string(),
     askerName: v.string(),
     message: v.string(),
+    /** The message it answers, if it's a reply. */
+    replyTo: v.optional(vReplyTo),
     /** Recent messages in the channel, oldest first, not including the message. */
     recent: v.array(vLine),
     /** Otto's own chat lines from before `recent`. Never sent to Claude or stored. */
@@ -841,7 +876,8 @@ export const adaptChatReply = botAction({
           personality: reserved.personality,
           channel: args.channelName,
           asker: args.askerName,
-          message: args.message.slice(0, 1000),
+          message: sliceUnits(linksAsNotes(args.message), 1000),
+          replyingTo: args.replyTo && answered(args.replyTo),
           ...chatContext(args),
           variants: reserved.variants,
         },

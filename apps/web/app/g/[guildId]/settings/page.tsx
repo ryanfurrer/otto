@@ -310,7 +310,7 @@ export default function SettingsPage() {
         <DetailList>
           <Detail label="AI answers">
             Sends the question, the channel&apos;s last 10 messages, the message it replies to, and up to two images
-            from the question or that message. Up to {settings.aiPerDay.toLocaleString()} answers a day for the whole
+            or GIFs from the question or that message. Up to {settings.aiPerDay.toLocaleString()} answers a day for the whole
             server.
           </Detail>
           <Detail label="Personality">

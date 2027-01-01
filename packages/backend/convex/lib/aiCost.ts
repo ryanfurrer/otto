@@ -34,6 +34,8 @@ export const AI_CHOICE_DEFAULTS = {
   feedbackWriteUp: { model: "claude-haiku-5-5", effort: "low" },
   aiAnswer: { model: "claude-haiku-5-5", effort: "low" },
 } as const satisfies Record<string, AiChoice>;
+/** The least effort for an AI answer about a GIF. At low, Otto got what happens in one wrong about twice as often. */
+export const GIF_ANSWER_EFFORT = "medium" satisfies AiEffort;
 export type AiChoiceFeature = keyof typeof AI_CHOICE_DEFAULTS;
 
 /** US dollars per million tokens. */

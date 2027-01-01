@@ -1,12 +1,16 @@
-import type { Message } from "discord.js";
-import { beforeEach, expect, test, vi } from "vitest";
+import { EventEmitter } from "node:events";
+import { Events, MessageReferenceType, type Message } from "discord.js";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ANSWER_LABEL } from "@repo/backend/convex/lib/aiLabel";
 import { answerMention } from "./answer";
 
 const action = vi.hoisted(() => vi.fn());
+const getsAiAnswer = vi.hoisted(() => vi.fn());
+const makeRateable = vi.hoisted(() => vi.fn());
+const rows = vi.hoisted(() => ({ on: false }));
 vi.mock("../../core/convex", () => ({
-  api: { replies: { answer: "answer" } },
-  convex: () => ({ action }),
+  api: { replies: { answer: "answer", getsAiAnswer: "getsAiAnswer" } },
+  convex: () => ({ action, query: getsAiAnswer }),
   secret: () => "secret",
   errorMessage: () => "Something went wrong",
 }));
@@ -14,20 +18,37 @@ vi.mock("../../core/members", () => ({
   authorName: (message: Message) => message.author.username,
   loadMembers: async () => {},
 }));
-vi.mock("../../core/ratings", () => ({ makeRateable: () => {}, ratingRows: async () => [] }));
+vi.mock("../../core/ratings", () => ({ makeRateable, ratingRows: async () => (rows.on ? [{}] : []) }));
 
 const fetch = vi.fn();
 beforeEach(() => {
   action.mockReset();
+  getsAiAnswer.mockReset().mockResolvedValue(true);
+  makeRateable.mockReset();
+  rows.on = false;
   fetch.mockReset().mockResolvedValue(new Map());
 });
 
-type Said = { from: string; text: string; bot?: boolean; picture?: string; minutesAgo?: number };
+type Said = {
+  from: string;
+  text: string;
+  id?: string;
+  /** The message it replies to, and who wrote that one. */
+  replyTo?: { id: string; from: string; type?: MessageReferenceType };
+  bot?: boolean;
+  picture?: string;
+  minutesAgo?: number;
+};
 
-const said = ({ from, text, bot = false, picture, minutesAgo = 0 }: Said) => ({
+const said = ({ from, text, id, replyTo, bot = false, picture, minutesAgo = 0 }: Said) => ({
+  id,
+  reference: replyTo ? { messageId: replyTo.id, type: replyTo.type ?? MessageReferenceType.Default } : null,
+  mentions: { repliedUser: replyTo ? { id: replyTo.from } : null },
   client: { user: { id: "otto" } },
   author: { id: from, username: from, bot },
+  content: text,
   cleanContent: text,
+  flags: { has: () => false },
   createdTimestamp: Date.now() - minutesAgo * 60_000,
   attachments: new Map(
     picture ? [["1", { contentType: "image/png", proxyURL: picture, width: 800, height: 600 }]] : [],
@@ -132,4 +153,96 @@ test("Otto still answers when Discord won't say what came before", async () => {
   action.mockResolvedValue({ kind: "banter", text: "Hey you." });
   fetch.mockRejectedValue(new Error("Missing Access"));
   expect(await mention(null)).toEqual(["Hey you.\n-# Written by AI"]);
+});
+
+test("Claude is told who each message replies to", async () => {
+  action.mockResolvedValue({ kind: "ai", text: "Yes." });
+  const replying = (id: string, from: string, type?: MessageReferenceType) => ({ id, from, type });
+  await mention(null, [
+    { id: "5", from: "Ana", text: "look at this", replyTo: replying("1", "Sam", MessageReferenceType.Forward) },
+    { id: "4", from: "Kai", text: "same", replyTo: replying("old", "Lee") },
+    { id: "3", from: "Lee", text: "rude", replyTo: replying("old", "otto") },
+    { id: "2", from: "Ana", text: "no way", replyTo: replying("1", "Sam") },
+    { id: "1", from: "Sam", text: "we won" },
+  ]);
+  const sent = action.mock.lastCall![1].recent as { name: string; replyTo?: unknown }[];
+  expect(sent.map(({ name, replyTo }) => [name, replyTo])).toEqual([
+    ["Sam", undefined],
+    ["Ana", { name: "Sam", text: "we won" }],
+    ["Lee", { own: true }],
+    ["Kai", {}],
+    ["Ana", undefined],
+  ]);
+});
+
+const GIF = "https://klipy.com/gifs/angry-goose-1";
+const preview = {
+  data: {
+    type: "gifv",
+    thumbnail: { url: "https://static.klipy.com/a.webp", proxy_url: "https://images-ext-1.discordapp.net/external/a/a.webp", width: 480, height: 270 },
+  },
+};
+
+/** Ask about a GIF whose preview isn't there yet. `client` is where Discord's updates arrive. */
+function askAboutGif(text: string, minutesAgo = 0) {
+  const client = Object.assign(new EventEmitter(), { user: { id: "otto" } });
+  const message = {
+    ...said({ from: "Sam", text, minutesAgo }),
+    client,
+    id: "9",
+    guildId: "g1",
+    guild: { channels: { cache: new Map() } },
+    reference: null,
+    channel: { id: "c1", name: "general", isThread: () => false, sendTyping: async () => {}, messages: { fetch } },
+    reply: async () => {},
+  } as unknown as Message<true>;
+  action.mockResolvedValue({ kind: "banter", text: "Honk." });
+  return { client, answered: answerMention(message, text) };
+}
+
+afterEach(() => vi.useRealTimers());
+
+test("a GIF whose preview loads after the message still goes along", async () => {
+  vi.useFakeTimers();
+  const { client, answered } = askAboutGif(`what's this ${GIF}`);
+  await vi.advanceTimersByTimeAsync(1000);
+  client.emit(Events.MessageUpdate, null, { id: "another message", embeds: [preview] });
+  expect(action).not.toHaveBeenCalled();
+  client.emit(Events.MessageUpdate, null, { id: "9", embeds: [preview], attachments: new Map() });
+  await answered;
+  expect(action.mock.calls[0]![1].questionImages).toEqual([{ url: preview.data.thumbnail.proxy_url, width: 480, height: 270, gif: true }]);
+  expect(client.listenerCount(Events.MessageUpdate)).toBe(0);
+});
+
+test("a GIF that never gets a preview holds the answer up for five seconds at most", async () => {
+  vi.useFakeTimers();
+  const { client, answered } = askAboutGif(`what's this ${GIF}`);
+  await vi.advanceTimersByTimeAsync(5000);
+  await answered;
+  expect(action.mock.calls[0]![1].questionImages).toEqual([]);
+  expect(client.listenerCount(Events.MessageUpdate)).toBe(0);
+});
+
+test("an answer's rating is told the effort it was written with", async () => {
+  rows.on = true;
+  action.mockResolvedValue({ kind: "ai", text: "A goose.", effort: "medium" });
+  await mention(null);
+  expect(makeRateable).toHaveBeenCalledWith(expect.anything(), "ai answer", "medium");
+});
+
+test("nothing waits for a GIF's preview when no AI answer will look at it, or the message is old", async () => {
+  vi.useFakeTimers();
+  getsAiAnswer.mockResolvedValue(false);
+  const { client, answered } = askAboutGif(`rules ${GIF}`);
+  await answered;
+  expect(client.listenerCount(Events.MessageUpdate)).toBe(0);
+  getsAiAnswer.mockResolvedValue(true);
+  await askAboutGif(`what's this ${GIF}`, 60).answered;
+  expect(action).toHaveBeenCalledTimes(2);
+});
+
+test("other links, and a GIF link Discord won't preview, don't hold the answer up", async () => {
+  vi.useFakeTimers();
+  for (const text of ["is this right https://example.com/a", `what's this <${GIF}>`]) await askAboutGif(text).answered;
+  expect(action).toHaveBeenCalledTimes(2);
 });

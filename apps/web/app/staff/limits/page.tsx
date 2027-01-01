@@ -4,7 +4,7 @@ import * as React from "react"
 import { useMutation, useQuery } from "convex/react"
 import type { FunctionReturnType } from "convex/server"
 import { api } from "@repo/backend/convex/_generated/api"
-import { BUDGET_ALERT_SHARE } from "@repo/backend/convex/lib/aiCost"
+import { BUDGET_ALERT_SHARE, GIF_ANSWER_EFFORT } from "@repo/backend/convex/lib/aiCost"
 import { Icon } from "@/components/ui/icon"
 import { Alert02Icon, Cancel01Icon, Add01Icon } from "@hugeicons/core-free-icons"
 
@@ -402,6 +402,11 @@ function AiChoiceRow({
     <div className={VALUE_ROW}>
       <div className="flex flex-col gap-3">
         <span className="trim-y text-sm font-medium">{feature.label}</span>
+        {feature.feature === "aiAnswer" && (
+          <span className="trim-y text-xs text-muted-foreground">
+            Answers about GIFs use at least {GIF_ANSWER_EFFORT} effort.
+          </span>
+        )}
         {changed && canEdit && (
           <span className="trim-y text-xs text-muted-foreground">
             Otto&apos;s default is {MODEL_LABELS[feature.defaults.model]} at {feature.defaults.effort} effort.{" "}

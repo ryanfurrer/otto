@@ -47,6 +47,21 @@ describe("matching with many phrases", () => {
   });
 });
 
+describe("phrases and links", () => {
+  const sets = (trigger: string, text: string) => matchReply(text, [{ triggers: [trigger], enabled: true }]) !== null;
+
+  test("a word inside a link doesn't set a reply off", () => {
+    expect(sets("goose", "https://tenor.com/view/angry-goose-gif-1")).toBe(false);
+    expect(sets("goose", "goose https://example.com/a")).toBe(true);
+  });
+
+  test("a phrase that is an address still finds its links", () => {
+    expect(sets("https://discord.gg", "join https://discord.gg/abc")).toBe(true);
+    expect(sets("discord.gg", "join https://discord.gg/abc")).toBe(true);
+    expect(sets("discord.gg", "join us")).toBe(false);
+  });
+});
+
 describe("splitPhrases", () => {
   test("splits on commas and new lines", () => {
     expect(splitPhrases("artist role, get artist\nhow to be an artist\r\nart perms")).toEqual([

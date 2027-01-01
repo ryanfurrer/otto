@@ -199,7 +199,7 @@ function stubClaude(...outputs: unknown[]) {
 }
 
 /** A reply AI adapts, in a server with AI on. `claude` is the line Claude writes, null to stay quiet, or an error status. */
-async function adapting(claude: string | null | number, daily?: number) {
+async function adapting(claude: string | null | number, daily?: number, chat: { message?: string; recent?: string; replyTo?: { own?: boolean; name?: string; text?: string } } = {}) {
   const t = newBackend();
   const guildId = await addGuildWithAi(t);
   const replyId = await save(t, guildId, { aiAdapts: true, alternatives: ["Beep."] });
@@ -215,8 +215,9 @@ async function adapting(claude: string | null | number, daily?: number) {
     replyId,
     channelName: "general",
     askerName: "Sam",
-    message: "the robots are taking over",
-    recent: [{ name: "Otto", text: "Rude.", bot: true, own: true }],
+    message: chat.message ?? "the robots are taking over",
+    replyTo: chat.replyTo,
+    recent: [...(chat.recent ? [{ name: "Ana", text: chat.recent, replyTo: chat.replyTo }] : []), { name: "Otto", text: "Rude.", bot: true, own: true }],
     saidBefore: ["Said this an hour ago."],
   });
   const uses = await t.run((ctx) => ctx.db.query("aiAnswerUsage").collect());
@@ -233,6 +234,27 @@ test("AI gets the message, what Otto already said and the written lines, and it 
   expect(uses).toHaveLength(1);
   expect(uses[0].userId).toBeUndefined();
   expect(await t.run((ctx) => ctx.db.query("aiCalls").collect())).toMatchObject([{ feature: "chatReply" }]);
+});
+
+test("AI reads that a GIF or link was posted, never the words in its address", async () => {
+  const { prompt } = await adapting("Honk.", undefined, {
+    message: "ok clanker https://klipy.com/gifs/angry-goose-1",
+    recent: "https://example.com/goose-facts",
+  });
+  expect(prompt).toContain("ok clanker [posted a GIF]");
+  expect(prompt).toContain("Ana: [posted a link]");
+  expect(prompt).not.toContain("goose");
+});
+
+test.each([
+  ["someone here", { name: "Gus", text: "my code compiled https://klipy.com/gifs/smug-goose-1" }, "Gus, “my code compiled [posted a GIF]”"],
+  ["Otto", { own: true, name: "Otto", text: "Rude." }, "you, “Rude.”"],
+  ["a message from before", {}, "an earlier message"],
+  ["a long message, cut before an emoji it would split", { name: "Gus", text: `${"a".repeat(59)}🙂 and more` }, `Gus, “${"a".repeat(59)}…”`],
+])("AI reads who a message replies to: %s", async (_, replyTo, whose) => {
+  const { prompt } = await adapting("Honk.", undefined, { recent: "nice", replyTo });
+  expect(prompt).toContain(`Ana (replying to ${whose}): nice`);
+  expect(prompt).toContain(String.raw`<message from=\"Sam\" replying_to=\"${whose}\">`);
 });
 
 test("when AI fails, the written line is sent and the use is given back", async () => {
@@ -268,7 +290,7 @@ test("a line AI copied from the written ones is sent as written, not as AI's", a
 });
 
 /** Someone replies to something Otto said. */
-async function replyTo(said: { text: string; chatLine?: boolean; own?: boolean }, outputs: unknown[], used = 0, saidBefore?: string[]) {
+async function replyTo(said: { text: string; chatLine?: boolean; own?: boolean }, outputs: unknown[], used = 0, saidBefore?: string[], question = "they're alive") {
   const t = newBackend();
   const guildId = await addGuildWithAi(t);
   await save(t, guildId);
@@ -282,7 +304,7 @@ async function replyTo(said: { text: string; chatLine?: boolean; own?: boolean }
     channelName: "general",
     userId: "u1",
     askerName: "Sam",
-    question: "they're alive",
+    question,
     recent: [],
     saidBefore,
     replyingTo: { name: "Otto", bot: true, own: true, ...said },
@@ -305,12 +327,39 @@ test("a comeback Otto already gave further back loses to a new one", async () =>
   expect(prompts.join()).not.toContain("Who told you that one?");
 });
 
+test("asked what a line meant, Otto posts the explanation even though it repeats the line's words", async () => {
+  const lines = ["The walrus was meant to be your roommate."];
+  const dodge = "Your keyboard knows.";
+  const ask = (heat: string) =>
+    replyTo({ text: "The walrus hates your keyboard.", chatLine: true }, [{ wantsAnswer: false, heat, lines: [...lines, dodge] }], 0, undefined, "what walrus?");
+  const posted = new Set<string>();
+  for (let i = 0; i < 12; i++) {
+    const answer = await (await ask("questioned")).answer;
+    if (answer.kind === "banter") posted.add(answer.text);
+  }
+  expect(posted).toContain(lines[0]);
+});
+
+test("links in a question and in what it replies to reach AI as notes", async () => {
+  const { answer, prompts } = await replyTo(
+    { text: "look https://example.com/goose-facts", own: false },
+    [answered("Can't see it.")],
+    0,
+    undefined,
+    "what's this? https://tenor.com/view/angry-goose-gif-1",
+  );
+  await answer;
+  expect(prompts[0]).toContain("what's this? [posted a GIF]");
+  expect(prompts[0]).toContain("look [posted a link]");
+  expect(prompts[0]).not.toContain("goose");
+});
+
 test("a real question in reply to a joke gets a real answer, and so does one when the comeback fails", async () => {
   const joke = { text: "Rude." };
-  expect(await (await replyTo(joke, [{ wantsAnswer: true, heat: "calm", lines: [] }, answered("France.")])).answer).toEqual({ kind: "ai", text: "France." });
+  expect(await (await replyTo(joke, [{ wantsAnswer: true, heat: "calm", lines: [] }, answered("France.")])).answer).toEqual({ kind: "ai", text: "France.", effort: "low" });
   const serious = [{ wantsAnswer: false, heat: "serious", lines: ["Tell the nurse I said hi."] }, answered("I'm sorry.")];
-  expect(await (await replyTo(joke, serious)).answer).toEqual({ kind: "ai", text: "I'm sorry." });
-  expect(await (await replyTo(joke, [500, answered("France.")])).answer).toEqual({ kind: "ai", text: "France." });
+  expect(await (await replyTo(joke, serious)).answer).toEqual({ kind: "ai", text: "I'm sorry.", effort: "low" });
+  expect(await (await replyTo(joke, [500, answered("France.")])).answer).toEqual({ kind: "ai", text: "France.", effort: "low" });
 });
 
 test("over the limit, a reply to a joke gets nothing instead of a limit notice", async () => {
@@ -319,7 +368,7 @@ test("over the limit, a reply to a joke gets nothing instead of a limit notice",
 
 test("replying to an ordinary answer goes straight to the answer prompt", async () => {
   const { answer, prompts } = await replyTo({ text: "France won." }, [answered("Yes.")]);
-  expect(await answer).toEqual({ kind: "ai", text: "Yes." });
+  expect(await answer).toEqual({ kind: "ai", text: "Yes.", effort: "low" });
   expect(prompts).toHaveLength(1);
 });
 
@@ -330,7 +379,7 @@ test("small talk in reply to an ordinary answer comes back as a chat line", asyn
 
 test("replying to Otto skips the wait between answers, but not the daily limit, and a new question still waits", async () => {
   const quick = { text: "France won." };
-  expect(await (await replyTo(quick, [answered("Yes.")], 1)).answer).toEqual({ kind: "ai", text: "Yes." });
+  expect(await (await replyTo(quick, [answered("Yes.")], 1)).answer).toEqual({ kind: "ai", text: "Yes.", effort: "low" });
   await expect((await replyTo(quick, [], LIMITS.aiAnswersPerPerson.default)).answer).rejects.toThrow(/questions today/);
   await expect((await replyTo({ ...quick, own: false }, [], 1)).answer).rejects.toThrow(/One moment/);
 });

@@ -8,7 +8,8 @@
     "typecheck": "tsc --noEmit -p convex && tsc --noEmit -p tsconfig.test.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "eval:backing-down": "vitest run --config vitest.evals.config.ts"
+    "eval:backing-down": "vitest run --config vitest.evals.config.ts backing-down",
+    "eval:following-along": "vitest run --config vitest.evals.config.ts following-along"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
@@ -16,6 +17,7 @@
     "chrono-node": "^2.10.3",
     "convex": "^1.51.2",
     "convex-helpers": "^0.1.139",
+    "sharp": "^0.35.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {

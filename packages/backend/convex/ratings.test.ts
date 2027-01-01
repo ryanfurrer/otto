@@ -365,6 +365,16 @@ test("an AI answer records the model and effort staff picked, as a new prompt ve
   expect(after!.prompt).not.toBe(before!.prompt);
 });
 
+test("an answer about a GIF is rated under the effort it used, apart from staff's pick", async () => {
+  const t = newBackend();
+  await addGuildWithAi(t);
+  await register(t, "m1", "ai answer");
+  await t.mutation(api.ratings.register, { secret: SECRET, messageId: "m2", guildId: "g1", channelId: "c1", feature: "ai answer", buttons: true, effort: "medium" });
+  expect(await reply(t, "m1")).toMatchObject({ effort: "low", prompt: PROMPT_VERSIONS["ai answer"] });
+  expect(await reply(t, "m2")).toMatchObject({ effort: "medium", prompt: promptVersion({ ...ANSWER_PROMPT, effort: "medium" }) });
+  expect((await days(t)).map((row) => row.effort).sort()).toEqual(["low", "medium"]);
+});
+
 // ------------------------------------------------------------ the per-server switch
 
 test("rating reactions come with AI features, and a server can turn them off", async () => {

@@ -49,6 +49,8 @@ test("a phrase in any message gets the reply, and the message text stays in the 
 test("messages it can't answer cost no request", async () => {
   await say("good morning");
   await say("clanker", { bot: true });
+  await say("https://klipy.com/gifs/clanker-robot-1");
+  await say("<https://tenor.com/view/angry-clanker-gif-22> lol");
   await say("clanker", { allowed: false });
   expect(mutation).not.toHaveBeenCalled();
 });
