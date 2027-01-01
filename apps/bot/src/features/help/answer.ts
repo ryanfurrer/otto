@@ -1,7 +1,8 @@
-import type { Message } from "discord.js";
+import { Events, MessageFlags, type Message } from "discord.js";
 import type { ratingButtonRow } from "@repo/backend/convex/lib/ratings";
 import { isChatLine, labelAnswer, labelChatLine, withoutAnswerLabel } from "@repo/backend/convex/lib/aiLabel";
-import { messageImages } from "@repo/backend/convex/lib/media";
+import { showsGif } from "@repo/backend/convex/lib/links";
+import { isPictureEmbed, messageImages } from "@repo/backend/convex/lib/media";
 import { api, convex, errorMessage, secret } from "../../core/convex";
 import { authorName, loadMembers } from "../../core/members";
 import { makeRateable, ratingRows } from "../../core/ratings";
@@ -27,8 +28,34 @@ function lineOf(message: Message): Line {
   };
 }
 
+/** Discord adds a GIF's preview after the message arrives. It usually takes under a second, and has taken 4. */
+const PREVIEW_WAIT_MS = 5_000;
+
+/** The message once its GIF has a preview, or as it is when it has no GIF, Discord takes too long or `wanted` says no. */
+function withPreview(message: Message, wanted: () => Promise<boolean>): Promise<Message> {
+  const hasPreview = (m: { embeds: Message["embeds"] }) => m.embeds.some((embed) => isPictureEmbed(embed.data));
+  const waitLeft = message.createdTimestamp + PREVIEW_WAIT_MS - Date.now();
+  if (waitLeft <= 0 || !showsGif(message.content) || hasPreview(message) || message.flags.has(MessageFlags.SuppressEmbeds)) {
+    return Promise.resolve(message);
+  }
+  return new Promise((resolve) => {
+    const finish = (result: Message) => {
+      clearTimeout(timer);
+      message.client.off(Events.MessageUpdate, updated);
+      resolve(result);
+    };
+    const updated = (_: unknown, now: Message) => {
+      if (now.id === message.id && hasPreview(now)) finish(now);
+    };
+    const timer = setTimeout(() => finish(message), Math.min(waitLeft, PREVIEW_WAIT_MS));
+    message.client.on(Events.MessageUpdate, updated);
+    void wanted().then((yes) => yes || finish(message));
+  });
+}
+
 /** The pictures in a message, for Claude to look at. */
-function imagesOf(message: Message) {
+async function imagesOf(original: Message, wanted: () => Promise<boolean>) {
+  const message = await withPreview(original, wanted);
   return messageImages({
     attachments: [...message.attachments.values()],
     embeds: message.embeds.map((embed) => embed.data),
@@ -93,24 +120,29 @@ export async function answerMention(message: Message<true>, question: string): P
       : undefined;
     // Only AI answers get rating buttons; asked now so the answer doesn't wait for it.
     const rows = ratingRows(message.guildId);
-    const [before] = await Promise.all([
+    const place = { secret: secret(), guildId: message.guildId, channelPath: channelPath(message.channel) };
+    // Saved replies and help don't look at pictures, so they don't wait for a GIF's preview.
+    const looksAtPictures = () =>
+      convex()
+        .query(api.replies.getsAiAnswer, { ...place, question })
+        .catch(() => true);
+    const [before, questionImages, replyingToImages] = await Promise.all([
       channelBefore(message),
+      imagesOf(message, looksAtPictures),
+      referenced ? imagesOf(referenced, looksAtPictures) : [],
       message.channel.sendTyping().catch(() => {}),
     ]);
     // Server nicknames for everyone in the context, as authors and in mentions.
     await loadMembers(message.guild, [message, referenced, ...before.recent]);
     const recent = before.recent.map(lineOf).filter((line) => line.text);
     const replyingTo = referenced && lineOf(referenced);
-    const replyingToImages = referenced ? imagesOf(referenced) : [];
     const result = await convex().action(api.replies.answer, {
-      secret: secret(),
-      guildId: message.guildId,
+      ...place,
       channelName: channelNameOf(message),
-      channelPath: channelPath(message.channel),
       userId: message.author.id,
       askerName: authorName(message),
       question,
-      questionImages: imagesOf(message),
+      questionImages,
       recent,
       saidBefore: before.saidBefore,
       ...(replyingTo && (replyingTo.text || replyingToImages.length > 0) ? { replyingTo, replyingToImages } : {}),
@@ -121,7 +153,7 @@ export async function answerMention(message: Message<true>, question: string): P
       // AI answers can be rated like summaries; saved replies are the server's own words.
       const buttons = await rows;
       const posted = await reply(labelAnswer(linkChannels(message, result.text)), buttons);
-      if (buttons.length > 0) makeRateable(posted, "ai answer");
+      if (buttons.length > 0) makeRateable(posted, "ai answer", result.effort);
     } else {
       await reply(result.kind === "banter" ? labelChatLine(result.text) : result.text);
     }

@@ -20,6 +20,7 @@ import type * as crons from "../crons.js";
 import type * as emojiStats from "../emojiStats.js";
 import type * as errorReports from "../errorReports.js";
 import type * as feedback from "../feedback.js";
+import type * as gifs from "../gifs.js";
 import type * as guildData from "../guildData.js";
 import type * as guilds from "../guilds.js";
 import type * as help from "../help.js";
@@ -119,6 +120,7 @@ declare const fullApi: ApiFromModules<{
   emojiStats: typeof emojiStats;
   errorReports: typeof errorReports;
   feedback: typeof feedback;
+  gifs: typeof gifs;
   guildData: typeof guildData;
   guilds: typeof guilds;
   help: typeof help;

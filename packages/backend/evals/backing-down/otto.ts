@@ -13,7 +13,7 @@ type UsedTokens = {
   cacheReadTokens?: number;
   cacheWriteTokens?: number;
 };
-type Caller = Parameters<typeof banter>[1];
+type Caller = Parameters<typeof answerQuestion>[1];
 
 const spent = { cost: 0 };
 export const costSoFar = () => spent.cost;

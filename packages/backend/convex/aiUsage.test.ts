@@ -265,7 +265,7 @@ test("AI answers use the model staff picked, and their usage is recorded", async
       recent: [],
     });
 
-  expect(await ask("u1")).toEqual({ kind: "ai", text: "Ask a moderator about roles." });
+  expect(await ask("u1")).toEqual({ kind: "ai", text: "Ask a moderator about roles.", effort: "low" });
   expect(claudeRequests[0]).toMatchObject({ model: "claude-haiku-5-5", output_config: { effort: "low" } });
 
   await t.run((ctx) => ctx.db.insert("aiSettings", { aiAnswer: { model: "claude-opus-5-5", effort: "high" } }));

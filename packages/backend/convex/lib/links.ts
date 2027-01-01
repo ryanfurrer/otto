@@ -20,6 +20,9 @@ function isGif(address: string) {
   }
 }
 
+/** Whether a message links to a GIF Discord will show. It shows nothing for a link in angle brackets. */
+export const showsGif = (text: string) => [...text.matchAll(LINK)].some(([link, address]) => !link.startsWith("<") && isGif(address));
+
 /** Whether a whole phrase is a web address, like "https://discord.gg" or "discord.gg/abc". */
 export const isAddress = (phrase: string) => /^(?:https?:\/\/\S+|(?:[\w-]+\.)+[a-z]{2,}(?:\/\S*)?)$/i.test(phrase.trim());
 

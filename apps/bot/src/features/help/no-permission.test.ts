@@ -38,6 +38,7 @@ function heard(permissions: bigint, { thread = false } = {}) {
     guildId: "g1",
     client: { user: { id: "otto" } },
     author: { id: "u1", bot: false },
+    content: "rules?",
     cleanContent: "@Otto rules?",
     attachments: new Map(),
     embeds: [],

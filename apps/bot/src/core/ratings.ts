@@ -26,6 +26,7 @@ import {
   voteFor,
   withRatingCounts,
 } from "@repo/backend/convex/lib/ratings";
+import type { AiEffort } from "@repo/backend/convex/lib/aiCost";
 import { withoutAnswerLabel } from "@repo/backend/convex/lib/aiLabel";
 import { api, convex, errorMessage, secret } from "./convex";
 import { authorName } from "./members";
@@ -47,9 +48,10 @@ export async function ratingRows(guildId: string) {
 
 /**
  * Count the votes on an AI reply posted with rating buttons, for the staff
- * Ratings page. Fire and forget: a failure never gets in the way of the reply.
+ * Ratings page. `effort` is what an AI answer was written with. Fire and
+ * forget: a failure never gets in the way of the reply.
  */
-export function makeRateable(message: Message, feature: RatedFeature) {
+export function makeRateable(message: Message, feature: RatedFeature, effort?: AiEffort) {
   if (!message.inGuild()) return;
   convex()
     .mutation(api.ratings.register, {
@@ -59,6 +61,7 @@ export function makeRateable(message: Message, feature: RatedFeature) {
       channelId: message.channelId,
       feature,
       buttons: true,
+      ...(effort ? { effort } : {}),
     })
     .catch((error) => console.warn(`Couldn't make a ${feature} rateable`, error));
 }

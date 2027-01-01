@@ -142,7 +142,7 @@ export type ApiEmbed = {
   footer?: { text?: string };
 };
 
-type ApiMedia = { url?: string; proxy_url?: string; width?: number; height?: number };
+type ApiMedia = { url?: string; proxy_url?: string; width?: number; height?: number; content_type?: string };
 
 function cut(text: string | undefined, max: number) {
   if (!text) return undefined;
@@ -278,22 +278,33 @@ export function youtubeThumbnail<M extends SavedMedia>(embed: { thumbnail?: M })
 /** Images an AI answer looks at, from the question and the message it replies to together. */
 export const ANSWER_IMAGES = { max: 2, longEdge: 1568, bytes: 5 * 1024 * 1024 } as const;
 
-/** An image in a Discord message, by Discord's proxy link, which can resize it. */
-export type MessageImage = { url: string; width: number; height: number };
+/** How much of a GIF an AI answer looks at. Past `frames`, only its start is read; past `bytes` or `ms`, only its first frame. */
+export const GIF_MOMENTS = { max: 9, frames: 300, longEdge: 480, bytes: 8 * 1024 * 1024, ms: 10_000 } as const;
 
-/** The images in a message: uploads first, then image links Discord shows as pictures. */
+/** An image in a Discord message, by Discord's proxy link, which can resize it. `gif` when it moves. */
+export type MessageImage = { url: string; width: number; height: number; gif?: boolean };
+
+/** Embeds that show a picture: an image link, and a GIF from a site like Tenor or Klipy. */
+export const isPictureEmbed = (embed: ApiEmbed) => embed.type === "image" || embed.type === "gifv";
+
+/** The images in a message: uploads first, then image and GIF links Discord shows as pictures. */
 export function messageImages(message: {
   attachments: { contentType: string | null; proxyURL: string; width: number | null; height: number | null }[];
   embeds: ApiEmbed[];
 }): MessageImage[] {
   const uploads = message.attachments
     .filter((file) => file.contentType?.startsWith("image/"))
-    .map((file) => ({ url: file.proxyURL, width: file.width, height: file.height }));
+    .map((file) => ({ url: file.proxyURL, width: file.width, height: file.height, gif: file.contentType === "image/gif" }));
   const links = message.embeds
-    .filter((embed) => embed.type === "image")
-    .map(({ thumbnail }) => ({ url: thumbnail?.proxy_url, width: thumbnail?.width, height: thumbnail?.height }));
-  return [...uploads, ...links].flatMap(({ url, width, height }) =>
-    url && width && height ? [{ url, width, height }] : [],
+    .filter(isPictureEmbed)
+    .map(({ type, thumbnail }) => ({
+      url: thumbnail?.proxy_url,
+      width: thumbnail?.width,
+      height: thumbnail?.height,
+      gif: type === "gifv" || thumbnail?.content_type === "image/gif",
+    }));
+  return [...uploads, ...links].flatMap(({ url, width, height, gif }) =>
+    url && width && height ? [{ url, width, height, ...(gif ? { gif } : {}) }] : [],
   );
 }
 
@@ -306,4 +317,10 @@ export function resizedImageUrl({ url, width, height }: MessageImage, longEdge: 
   parsed.searchParams.set("height", String(Math.max(1, Math.round(height * scale))));
   parsed.searchParams.set("format", "webp");
   return parsed.toString();
+}
+
+/** The link to a small animated WebP copy of a GIF. Null unless it's on Discord's image proxy. */
+export function animatedImageUrl(image: MessageImage) {
+  const url = resizedImageUrl(image, GIF_MOMENTS.longEdge);
+  return url && `${url}&animated=true`;
 }

@@ -344,10 +344,10 @@ test("links in a question and in what it replies to reach AI as notes", async ()
 
 test("a real question in reply to a joke gets a real answer, and so does one when the comeback fails", async () => {
   const joke = { text: "Rude." };
-  expect(await (await replyTo(joke, [{ wantsAnswer: true, heat: "calm", lines: [] }, answered("France.")])).answer).toEqual({ kind: "ai", text: "France." });
+  expect(await (await replyTo(joke, [{ wantsAnswer: true, heat: "calm", lines: [] }, answered("France.")])).answer).toEqual({ kind: "ai", text: "France.", effort: "low" });
   const serious = [{ wantsAnswer: false, heat: "serious", lines: ["Tell the nurse I said hi."] }, answered("I'm sorry.")];
-  expect(await (await replyTo(joke, serious)).answer).toEqual({ kind: "ai", text: "I'm sorry." });
-  expect(await (await replyTo(joke, [500, answered("France.")])).answer).toEqual({ kind: "ai", text: "France." });
+  expect(await (await replyTo(joke, serious)).answer).toEqual({ kind: "ai", text: "I'm sorry.", effort: "low" });
+  expect(await (await replyTo(joke, [500, answered("France.")])).answer).toEqual({ kind: "ai", text: "France.", effort: "low" });
 });
 
 test("over the limit, a reply to a joke gets nothing instead of a limit notice", async () => {
@@ -356,7 +356,7 @@ test("over the limit, a reply to a joke gets nothing instead of a limit notice",
 
 test("replying to an ordinary answer goes straight to the answer prompt", async () => {
   const { answer, prompts } = await replyTo({ text: "France won." }, [answered("Yes.")]);
-  expect(await answer).toEqual({ kind: "ai", text: "Yes." });
+  expect(await answer).toEqual({ kind: "ai", text: "Yes.", effort: "low" });
   expect(prompts).toHaveLength(1);
 });
 
@@ -367,7 +367,7 @@ test("small talk in reply to an ordinary answer comes back as a chat line", asyn
 
 test("replying to Otto skips the wait between answers, but not the daily limit, and a new question still waits", async () => {
   const quick = { text: "France won." };
-  expect(await (await replyTo(quick, [answered("Yes.")], 1)).answer).toEqual({ kind: "ai", text: "Yes." });
+  expect(await (await replyTo(quick, [answered("Yes.")], 1)).answer).toEqual({ kind: "ai", text: "Yes.", effort: "low" });
   await expect((await replyTo(quick, [], LIMITS.aiAnswersPerPerson.default)).answer).rejects.toThrow(/questions today/);
   await expect((await replyTo({ ...quick, own: false }, [], 1)).answer).rejects.toThrow(/One moment/);
 });

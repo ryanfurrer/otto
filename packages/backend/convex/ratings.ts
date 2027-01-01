@@ -31,6 +31,7 @@ import { internalMutation, internalQuery, type MutationCtx } from "./_generated/
 import { aiSettings, type StoredAi } from "./lib/aiFeatures";
 import { internalAction } from "./lib/reportError";
 import { aiChoice } from "./aiUsage";
+import { vAiEffort, type AiEffort } from "./lib/aiCost";
 import { ANSWER_PROMPT, SUMMARY_PROMPT } from "./lib/claude";
 import { DiscordApiError, discordRequest } from "./lib/discord";
 import { botMutation, botQuery, getGuild } from "./lib/functions";
@@ -129,6 +130,8 @@ const registerArgs = {
   feature: vRatedFeature,
   /** Posted with rating buttons. Without it, Otto rates the reply with reactions, as it used to. */
   buttons: v.optional(v.boolean()),
+  /** What an AI answer was written with, when that can differ from staff's pick: a GIF needs more effort. */
+  effort: v.optional(vAiEffort),
 };
 
 /**
@@ -137,7 +140,7 @@ const registerArgs = {
  */
 async function registerReply(
   ctx: MutationCtx,
-  { buttons, ...args }: { messageId: string; guildId: string; channelId: string; feature: RatedFeature; buttons?: boolean },
+  { buttons, effort, ...args }: { messageId: string; guildId: string; channelId: string; feature: RatedFeature; buttons?: boolean; effort?: AiEffort },
 ): Promise<{ rate: boolean }> {
   if (!ratingReactionsOn(await getGuild(ctx, args.guildId))) return { rate: false };
   const existing = await ctx.db
@@ -147,7 +150,7 @@ async function registerReply(
   if (existing) return { rate: true };
   const reply = {
     ...args,
-    ...(await promptFor(ctx, args.feature)),
+    ...(await promptFor(ctx, args.feature, effort)),
     postedAt: Date.now(),
     up: 0,
     down: 0,
@@ -162,11 +165,12 @@ async function registerReply(
  * The prompt version and model for a new reply. AI answers use the model and
  * effort staff picked, so changing those starts a new version too.
  */
-async function promptFor(ctx: MutationCtx, feature: RatedFeature) {
+async function promptFor(ctx: MutationCtx, feature: RatedFeature, used?: AiEffort) {
   if (feature !== "ai answer") {
     return { prompt: PROMPT_VERSIONS[feature], model: MODELS[feature], effort: SUMMARY_PROMPT.effort };
   }
-  const choice = await aiChoice(ctx, "aiAnswer");
+  const picked = await aiChoice(ctx, "aiAnswer");
+  const choice = { ...picked, effort: used ?? picked.effort };
   return { prompt: promptVersion({ ...ANSWER_PROMPT, ...choice }), model: choice.model, effort: choice.effort };
 }
 

@@ -8,7 +8,7 @@
  *    (see `fireMemberReply`). Otherwise the message is handled as below.
  * 1. Saved replies: answers a server wrote, matched by phrase with no AI.
  * 2. AI answers, if the server turned them on: Claude answers with the last
- *    few messages in the channel for context, up to two images from the
+ *    few messages in the channel for context, up to two images or GIFs from the
  *    question and the message it replies to, and the server's saved replies if its managers
  *    agreed. Limited per person and per server.
  * 3. Otherwise the bot shows its help, as before.
@@ -21,6 +21,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { aiSettings } from "./lib/aiFeatures";
+import type { AiEffort } from "./lib/aiCost";
 import { audit } from "./lib/audit";
 import { adaptReply, answerQuestion, banter, claudeConfigured } from "./lib/claude";
 import { linksAsNotes } from "./lib/links";
@@ -446,7 +447,7 @@ export const pruneUsage = internalMutation({
   },
 });
 
-const vImage = v.object({ url: v.string(), width: v.number(), height: v.number() });
+const vImage = v.object({ url: v.string(), width: v.number(), height: v.number(), gif: v.optional(v.boolean()) });
 const vLine = v.object({
   name: v.string(),
   text: v.string(),
@@ -481,13 +482,24 @@ function isWrittenJoke(text: string, replies: { anyMessage: boolean; variants: s
 
 export type Answer =
   | { kind: "saved"; text: string; name: string }
-  | { kind: "ai"; text: string }
+  /** `effort` is what it was written with, for its rating (`ratings.register`). */
+  | { kind: "ai"; text: string; effort: AiEffort }
   /** A line back to someone who's only chatting or joking with Otto. */
   | { kind: "banter"; text: string }
   /** Say nothing at all: a limit notice would spoil the joke. */
   | { kind: "quiet" }
   /** Nothing to say: the bot shows its help. */
   | { kind: "none" };
+
+/** Whether a question gets an AI answer, which is when the bot should wait for a GIF's preview. */
+export const getsAiAnswer = botQuery({
+  args: { guildId: v.string(), channelPath: v.optional(v.array(v.string())), question: v.string() },
+  handler: async (ctx, { guildId, channelPath, question }) => {
+    const guild = await getGuild(ctx, guildId);
+    if (!guild?.active || !aiSettings(guild).aiAnswers || !claudeConfigured()) return false;
+    return !matchReply(question.slice(0, 1000), await repliesOf(ctx, guildId), channelPath);
+  },
+});
 
 /**
  * Answer an "@Otto …" question the built-in commands didn't handle. The bot
@@ -535,7 +547,8 @@ export const answer = botAction({
       if (joke) return { kind: "quiet" };
       throw error;
     }
-    if (joke) {
+    // A comeback can't look at pictures, so a joke about one goes straight to an answer, which can.
+    if (joke && !args.questionImages?.length) {
       const moment = {
         server: server.name,
         personality: server.personality,
@@ -552,7 +565,7 @@ export const answer = botAction({
       if (line) return { kind: "banter", text: line };
     }
     try {
-      const { text, chatting } = await answerQuestion({
+      const { text, chatting, effort } = await answerQuestion({
         server: server.name,
         personality: server.personality,
         channel: args.channelName,
@@ -566,7 +579,7 @@ export const answer = botAction({
         facts: server.useReplies ? factsFrom(server.replies.filter((r) => !r.anyMessage)) : [],
         setup: server.setup,
       }, { ctx, feature: "aiAnswer", guildId: args.guildId });
-      return { kind: chatting ? "banter" : "ai", text };
+      return chatting ? { kind: "banter", text } : { kind: "ai", text, effort };
     } catch (error) {
       if (usageId) await ctx.runMutation(internal.replies.release, { usageId });
       throw error;
