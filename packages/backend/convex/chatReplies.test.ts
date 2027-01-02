@@ -173,7 +173,7 @@ test("answering knows which replies are any-message, to keep jokes out of the AI
 });
 
 /** What Claude writes for an AI answer. */
-const answered = (reply: string, chatting = false) => (chatting ? { chatting, heat: "calm", lines: [reply], reply: "" } : { chatting, heat: "calm", lines: [], reply });
+const answered = (reply: string, chatting = false) => (chatting ? { chatting, heat: "calm", lines: [reply], take: "none", votes: [], tally: [], reply: "" } : { chatting, heat: "calm", lines: [], take: "none", votes: [], tally: [], reply });
 
 /** Claude answers with `outputs` in turn, or fails with an error status. Returns the prompts it got. */
 function stubClaude(...outputs: unknown[]) {
@@ -338,6 +338,32 @@ test("asked what a line meant, Otto posts the explanation even though it repeats
     if (answer.kind === "banter") posted.add(answer.text);
   }
   expect(posted).toContain(lines[0]);
+});
+
+test("asked to pick, Otto can post the draft that names its pick", async () => {
+  const pick = "Cats, obviously.";
+  const posted = new Set<string>();
+  for (let i = 0; i < 12; i++) {
+    const output = { ...answered("", true), take: "harmless", lines: [pick, "The one that doesn't judge me at 3am."] };
+    const answer = await (await replyTo({ text: "my pets are fighting", own: false }, [output], 0, undefined, "cats or dogs?")).answer;
+    if (answer.kind === "banter") posted.add(answer.text);
+  }
+  expect(posted).toContain(pick);
+});
+
+test("staying out of a divisive question, Otto posts a line it hasn't said, as an answer, so replies to it skip the comeback", async () => {
+  const old = "Not picking sides on the mayor, sorry.";
+  const fresh = "People mostly argue about parking.";
+  const output = { ...answered("Same as before."), take: "divisive again", lines: [old, fresh] };
+  const { answer } = await replyTo({ text: old }, [output], 0, [old], "ok but what do you think?");
+  expect(await answer).toMatchObject({ kind: "ai", text: fresh });
+});
+
+test("when someone is hurting, Otto posts its kind reply even if the subject is divisive", async () => {
+  const kind = "I'm sorry, that sounds really hard.";
+  const output = { ...answered(kind), heat: "serious", take: "divisive", lines: ["People mostly argue about parking."] };
+  const { answer } = await replyTo({ text: "the news is rough", own: false }, [output], 0, undefined, "they're closing the clinic i depend on, is that right?");
+  expect(await answer).toMatchObject({ kind: "ai", text: kind });
 });
 
 test("links in a question and in what it replies to reach AI as notes", async () => {

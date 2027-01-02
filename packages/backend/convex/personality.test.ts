@@ -93,7 +93,7 @@ function systemPrompts(output: unknown) {
 const chat = { secret: SECRET, channelName: "general", askerName: "Sam", recent: [] };
 const LINES = {
   "an @Otto answer": async (t: T, guildId: string) => {
-    const prompts = systemPrompts({ chatting: false, heat: "calm", lines: [], reply: "Paris." });
+    const prompts = systemPrompts({ chatting: false, heat: "calm", lines: [], take: "none", votes: [], tally: [], reply: "Paris." });
     await t.action(api.replies.answer, { ...chat, guildId, userId: "u1", question: "capital of France?" });
     return prompts;
   },
