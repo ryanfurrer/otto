@@ -1,6 +1,6 @@
 import { Events, MessageFlags, MessageReferenceType, type Message } from "discord.js";
 import type { ratingButtonRow } from "@repo/backend/convex/lib/ratings";
-import { isChatLine, labelAnswer, labelChatLine, withoutAnswerLabel } from "@repo/backend/convex/lib/aiLabel";
+import { isChatLine, isWrittenByAi, labelAnswer, labelChatLine, withoutAnswerLabel } from "@repo/backend/convex/lib/aiLabel";
 import { showsGif } from "@repo/backend/convex/lib/links";
 import { isPictureEmbed, messageImages } from "@repo/backend/convex/lib/media";
 import { api, convex, errorMessage, secret } from "../../core/convex";
@@ -91,10 +91,9 @@ async function channelBefore(message: Message<true>) {
   const recent = newestFirst.slice(0, RECENT.messages).filter((m) => m.createdTimestamp >= after);
   const saidBefore = newestFirst
     .slice(recent.length)
-    .filter(isOwn)
-    .map((m) => lineOf(m, []))
-    .filter((line) => line.chatLine && line.text)
-    .map((line) => line.text);
+    .filter((m) => isOwn(m) && isWrittenByAi(m.cleanContent.trim()))
+    .map(textOf)
+    .filter(Boolean);
   return { recent: recent.reverse(), saidBefore };
 }
 

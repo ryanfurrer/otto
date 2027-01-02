@@ -126,19 +126,20 @@ test("a comeback to a joke gets the short label, so replying to it stays a joke"
 
 const chatLine = (text: string, minutesAgo: number) => ({ from: "otto", bot: true, text: `${text}\n-# Written by AI`, minutesAgo });
 
-test("Otto's own chat lines from further back go along apart from the chat, and nobody else's do", async () => {
+test("what AI wrote for Otto further back goes along apart from the chat, and nothing else does", async () => {
   action.mockResolvedValue({ kind: "banter", text: "Hey you." });
   const chat = Array.from({ length: 10 }, (_, i) => ({ from: "Ana", text: `message ${i}`, minutesAgo: i }));
   const older = [
     chatLine("Hi! Good to see you.", 12),
     { from: "Ana", text: "a private thought", minutesAgo: 13 },
     { from: "otto", bot: true, text: `Kudos counts reactions.\n-# ${ANSWER_LABEL}`, minutesAgo: 14 },
+    { from: "otto", bot: true, text: "Ana hit 100 kudos!", minutesAgo: 15 },
     chatLine("Morning!", 600),
   ];
   await mention(null, [...chat, ...older]);
   const sent = action.mock.lastCall![1];
   expect(sent.recent.map((line: { text: string }) => line.text)).toEqual(chat.map((line) => line.text).reverse());
-  expect(sent.saidBefore).toEqual(["Hi! Good to see you.", "Morning!"]);
+  expect(sent.saidBefore).toEqual(["Hi! Good to see you.", "Kudos counts reactions.", "Morning!"]);
   expect(JSON.stringify(sent)).not.toContain("a private thought");
   expect(fetch).toHaveBeenCalledTimes(1);
 });
