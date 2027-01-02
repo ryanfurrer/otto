@@ -21,6 +21,9 @@ export const labelChatLine = (text: string) => withLabel(text, REPLY_LABEL_LINE)
 /** Whether Otto said this joining in on a chat, going by its label. */
 export const isChatLine = (text: string) => text.endsWith(REPLY_LABEL_LINE);
 
+/** Whether AI wrote this as an answer or a chat line, going by its label. */
+export const isWrittenByAi = (text: string) => withoutAnswerLabel(text) !== text;
+
 function withLabel(text: string, label: string) {
   const room = MESSAGE_MAX - label.length;
   return (text.length > room ? `${text.slice(0, room - 1).trimEnd()}…` : text) + label;

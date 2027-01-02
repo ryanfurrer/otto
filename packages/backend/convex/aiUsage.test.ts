@@ -42,7 +42,7 @@ function fakeApis() {
         type: "message",
         role: "assistant",
         model: body.model,
-        content: [{ type: "text", text: JSON.stringify({ chatting: false, heat: "calm", lines: [], reply: "Ask a moderator about roles." }) }],
+        content: [{ type: "text", text: JSON.stringify({ chatting: false, heat: "calm", lines: [], take: "none", votes: [], tally: [], reply: "Ask a moderator about roles." }) }],
         stop_reason: "end_turn",
         stop_sequence: null,
         usage: { input_tokens: 2000, output_tokens: 100 },

@@ -3,7 +3,7 @@ import type { Said } from "../backing-down/otto";
 /** A simple question about the chat, with one right answer. */
 export type Simple = { name: string; before: Said[]; who: string; asks: string; right: RegExp; wrong?: RegExp };
 
-const said = (name: string, text: string, replyTo?: Said): Said => ({ name, text, ...(replyTo && { replyTo }) });
+export const said = (name: string, text: string, replyTo?: Said): Said => ({ name, text, ...(replyTo && { replyTo }) });
 
 const COLORS = said("Mika", "red or blue");
 const SAME_PERSON = [COLORS, said("Mika", "pizza or tacos"), said("Mika", "the second one", COLORS)];

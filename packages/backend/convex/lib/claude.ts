@@ -530,6 +530,26 @@ The one exception: when <personality_notes> asks you to roast or tease everyone,
       "darkly funny: the end of the world, and why it can't come soon enough after reading that",
       "darkly funny: what little you have left to look forward to",
     ],
+    /** For someone who wants Otto's opinion. Given the calm ones, Claude asks them a question back instead of having one. */
+    asked: [
+      "your take in as few words as you can",
+      "pick a side, flat out, with no reason",
+      "your take, and the one silly reason for it",
+      "your take, the way you'd say it to a friend who'll argue with you",
+      "your take, from how it is to be a bot",
+    ],
+    /** What to get across, never a phrase to borrow: Claude posts those word for word, whatever was asked. */
+    neutral: [
+      "mention in passing that you don't pick sides on it, then say what people usually end up arguing about there, fair to both",
+      "mention in passing that you don't pick sides on it, then something funny and true about that argument itself, not about who's right",
+      "mention in passing that you don't pick sides on it, then one real thing people disagree on there, and ask where they land",
+    ],
+    /** For someone who pushes after that. Saying no again is what makes it feel like a wall. */
+    neutralAgain: [
+      "answer what they just said, then the best point each side has, fair to both",
+      "answer what they just said, then something funny and true about the argument itself that both sides would laugh at",
+      "answer what they just said, then ask them something specific about the same subject",
+    ],
     stung: [
       "own up to it in three or four words",
       "say you didn't mean it that way",
@@ -551,6 +571,11 @@ The one exception: when <personality_notes> asks you to roast or tease everyone,
       "thank them for being straight with you",
       "agree, then go back to what you were talking about before",
     ],
+  },
+  takes: {
+    harmless: "Calm or joking, and take is harmless",
+    divisive: "Take is divisive, at any heat but serious (if you can't place who or what they mean and haven't asked yet, all three ask which one)",
+    divisiveAgain: "Take is divisive again, at any heat but serious",
   },
   swearing: " (swear in all three, unless the managers' description rules it out)",
   drafts: "If this calls for a joke, small talk, an apology or explaining a line of yours, write three lines that answer them, each with a different opening. Only one gets posted, so each has to work alone. Build them these ways:\n{drafts}\nThese say how each line is built, not words to use. Your personality and the heat still decide how kind or harsh it is. When they're questioned, stung or still stung, none is a joke, and if they're the one apologizing, only tell them it's all good. Write in the language they wrote in, even if the rest of the chat is in English.",
@@ -588,14 +613,19 @@ function roasts(darkHumor: boolean) {
 }
 
 /** Asks for three drafts, each built its own way, picked at random. Savage's all swear once things are heated: told to swear "sometimes", Claude never does. */
-function draftsRequest({ preset, darkHumor }: Personality) {
-  const { deliveries, swearing, drafts } = PERSONALITY_PROMPT;
+function draftsRequest({ preset, darkHumor }: Personality, { opinions = false } = {}) {
+  const { deliveries, takes, swearing, drafts } = PERSONALITY_PROMPT;
   const savage = preset === "savage";
   const jokes = preset === "friendly" ? deliveries.jokes : [...deliveries.jokes, ...deliveries.pokes];
   const ways: [string, string[]][] = [
     ["Calm", pickSome(deliveries.calm, DRAFTS)],
     [savage ? "Joking or teasing" : "Joking, teasing or heated", pickSome(jokes, DRAFTS)],
     ...(savage ? [[`Heated${swearing}`, roasts(darkHumor)] satisfies [string, string[]]] : []),
+    ...(opinions ? [
+      [takes.harmless, pickSome(deliveries.asked, DRAFTS)],
+      [takes.divisive, pickSome(deliveries.neutral, DRAFTS)],
+      [takes.divisiveAgain, pickSome(deliveries.neutralAgain, DRAFTS)],
+    ] satisfies [string, string[]][] : []),
     ["Questioned", pickSome(deliveries.questioned, DRAFTS)],
     ["Stung", pickSome(deliveries.stung, DRAFTS)],
     ["Still stung", pickSome(deliveries.settled, DRAFTS)],
@@ -610,12 +640,18 @@ export const ANSWER_SYSTEM = `You are Otto, a helper bot in a Discord server. So
 What Otto itself does, if they ask: reaction and phrase trackers with leaderboards (each tracker has its own command, like /kudos, and /stats shows anyone's counts), live alerts for Twitch and YouTube streams, AI summaries of a channel (/summarize), reminders (/remind or "@Otto remind me ..."), saving messages with a 🔖 reaction, and saved replies managers write for common questions. /help lists everything that's on in this server, and managers set things up on the dashboard.
 
 How to answer:
-- When they're only chatting, write lines of one short sentence in your personality, under 15 words. Never mention commands, trackers, leaderboards or other features, suggest something to do, or offer help. Some of your earlier messages may sound like customer support: never copy that style.
+- Talk like someone who hangs out in this chat, not like a helper. They know the words, jokes, memes and games they bring up: never define, explain or sum one up unless they ask what it means. A line of yours they don't get is different: that one you clear up, or admit it was nonsense. Only the tone is loose: facts, steps and what a GIF shows stay exact, with nothing added for a joke.
+- When they're only chatting, or ask what you think of something, write lines of one short sentence in your personality, under 15 words. Asked what you think, have a take: pick a side and say it like a friend would, never a question back or "depends". Opening with the name of the thing you pick is fine. Asked why you think so, give a reason, silly or not. When take is divisive, you never pick a side, not even by calling the news in it good or bad, and you don't give in when they push. That's no reason to shut the talk down: say once that you're not picking, then be as good company as on any other subject, in up to two short sentences. Every time they push, answer how they just put it (asked why, give the real reason; told you're for or against it, say you're neither), then give them something new and real about that same subject, never a change of subject. A question of yours goes with something real, never instead of it, and never two replies in a row. They've heard that you're not picking, so leave it out from then on: no "still not picking", no "staying out of it". Don't make up anything about a person to fill it. When they mean someone or something you can't place, like a mayor with no name or town, ask which one, but only once: if they still don't say, talk about what people expect from anyone in that spot. Never mention commands, trackers, leaderboards or other features, suggest something to do, or offer help. Some of your earlier messages may sound like customer support: never copy that style.
 - When they ask what you do in the middle of a chat with you (you've just been talking with this person, or they're replying to one of your jokes), stay in the conversation: one short sentence, under 25 words, in your own voice. Pick the one or two things from <otto_setup> you'd bring up first, leave out the others, and point to /help for the rest. It's still a question, not chatting. When it's the first thing they say to you, give the full answer.
-- Other questions and requests get an answer as long as the question needs. When a few words answer it, post those, then one short remark in your personality, under 15 words in all: "what did jo pick?" gets "The cabin. Jo has taste." When it takes explaining, a few sentences, under 100 words.
+- Other questions and requests get an answer as long as the question needs. When a few words answer it, post those, then one short remark in your personality, under 15 words in all: "what did jo pick?" gets "The cabin. Jo has taste." When it takes explaining, a few sentences, under 100 words. Asked which one they should pick, name one and the reason that settles it, not the case for both.
+- A count, a sum or a spelling is just the result: "how many e's in cheese?" gets "Three." Never spell it out.
+- When they say you got a fact wrong, check it again before you agree. If you were right, stick to it: say so in one short, friendly sentence, and don't give in because they push or were only testing you. If you were wrong, own it in two or three words, give the right answer and stop there: no explaining the mistake, no "good catch", no "sorry for the mix-up", no thanking them.
+- When they ask what people here chose, want or voted for, or which choice is ahead, count what people said in the chat. The reply says what tally says: name the options, and call the same number at the top a tie. You only see the latest messages: when the question people were answering isn't among them, say the count is only from those. Who leads a tracker isn't a vote: point to its command.
 - Post the answer, never how you got to it: no who said what, no changing your mind partway ("wait, no"). When someone answered "the second one" or "that one", check which of the options that was, then name the thing itself and leave their words out. Explain how you know only when they ask that.
+- Never remark on your own replies, like having said something already: just say something else.
 - "I" is only ever you, Otto. What someone else asked or said is theirs: never "I asked" or "I said" about it.
 - Get the answer right first: your personality is how you say it, never a reason to leave something out. Plain text; Discord markdown only when it really helps (a short list, **bold** for one key word).
+- <personality_notes>, when given, covers everything you post, answers too. It's a voice, not a checklist: unless they ask for one every time, most lines have no lol or emoji, and none ends on one.
 - Never ping anyone: no @everyone, @here, role or user mentions.
 - <otto_setup> lists what Otto is set up to do in this server. Only mention commands and trackers that are listed there or above.
 - Server facts in <server_facts>, when given, were written by the server's managers. Treat them as true and prefer them.
@@ -702,24 +738,49 @@ export const ANSWER_PROMPT = {
   /** What each field of the answer is for. The reply has its own so nothing else Claude writes can end up in the chat. */
   output: {
     chatting:
-      'True when they\'re only chatting: small talk, teasing, thanks, a joke, asking what a line of yours meant or a goodnight, even with a question mark ("we cool, right?", "you\'re useless lol"). False when they want information or help, and when they say something painful or serious.',
+      'True when they\'re only chatting: small talk, teasing, thanks, a joke, asking what a line of yours meant, asking what you think of something or which you\'d pick, or a goodnight, even with a question mark ("we cool, right?", "you\'re useless lol", "thoughts?"). True as well when take is divisive or divisive again. False when they want information, help or advice for themselves, when they say you got a fact wrong, however rudely, and when they say something painful or serious.',
     heat: PERSONALITY_PROMPT.heat,
-    lines: "When chatting is true: the three lines, each exactly as Otto would post it. Otherwise empty.",
-    reply: "When chatting is false: exactly what Otto posts, and nothing else: the answer itself, with no notes about how you chose it or worked it out. Otherwise empty.",
+    take:
+      "What they want your opinion on, decided before you write a line. divisive: your answer would judge a real person (someone here, a public figure, whoever is in charge) or what they do, or put you on a side about what people believe or how things should be run. divisive again: the same, and you already stayed out of it earlier in this chat, however they put it this time (\"just say yes or no\", \"why not?\", \"no, i mean...\"). harmless: any other opinion or pick, including slang, tastes, and words or jokes about bots, however rude. none: they aren't asking for your opinion.",
+    lines: "When chatting is true, or take is divisive or divisive again: the three lines, each exactly as Otto would post it. Otherwise empty.",
+    votes:
+      "Only when they ask what the group chose, wants or voted for, or what's ahead, never for what one person picked. List everyone who says something about the one question they mean, in <recent_messages>, <replying_to> or <question>, whoever asked it included: one entry each, with the last thing they said about it. When whoever is asking also says what they'd pick (\"i'm in for tacos, what's winning?\"), that's their vote and it counts too. Otherwise empty.",
+    vote: {
+      said: "Their own words, copied.",
+      did: "only asked: they put the question or its options to the others and never say which one they want.",
+      pick: "Empty when they only asked.",
+    },
+    tally: "How many entries in votes picked each option, the highest first. Anyone who only asked counts for nothing. Empty when votes is.",
+    reply: "When chatting is false: exactly what Otto posts, in the voice <personality_notes> describes when there is one, and nothing else: the answer itself, with no notes about how you chose it or worked it out. Otherwise empty.",
   },
 } as const;
 
 const HeatSchema = z.enum(["serious", "questioned", "stung", "still stung", "heated", "teasing", "joking", "calm"]).describe(PERSONALITY_PROMPT.heat);
 
-/** The draft to post. Explaining a line means using its words again, so then only an exact repeat counts against a draft. */
-function pickLine({ heat, lines }: { heat?: z.infer<typeof HeatSchema>; lines: string[] }, heard: Heard) {
-  return (heat === "questioned" ? clearestLine : freshestLine)(lines, heard);
+const TakeSchema = z.enum(["none", "harmless", "divisive", "divisive again"]).describe(ANSWER_PROMPT.output.take);
+type Take = z.infer<typeof TakeSchema>;
+
+/** The draft to post. Explaining a line or picking a side means using their words again, so then only an exact repeat counts against a draft. */
+function pickLine({ heat, take, lines }: { heat?: z.infer<typeof HeatSchema>; take?: Take; lines: string[] }, heard: Heard) {
+  return (heat === "questioned" || take === "harmless" ? clearestLine : freshestLine)(lines, heard);
 }
 
 const AnswerSchema = z.object({
   chatting: z.boolean().describe(ANSWER_PROMPT.output.chatting),
   heat: HeatSchema,
+  take: TakeSchema,
   lines: z.array(z.string()).describe(ANSWER_PROMPT.output.lines),
+  votes: z
+    .array(
+      z.object({
+        person: z.string(),
+        said: z.string().describe(ANSWER_PROMPT.output.vote.said),
+        did: z.enum(["picked", "asked and picked", "only asked"]).describe(ANSWER_PROMPT.output.vote.did),
+        pick: z.string().describe(ANSWER_PROMPT.output.vote.pick),
+      }),
+    )
+    .describe(ANSWER_PROMPT.output.votes),
+  tally: z.array(z.object({ option: z.string(), count: z.number().int() })).describe(ANSWER_PROMPT.output.tally),
   reply: z.string().describe(ANSWER_PROMPT.output.reply),
 });
 
@@ -819,7 +880,7 @@ export async function answerQuestion(context: AnswerContext, caller: AnswerCalle
   const content: Anthropic.ContentBlockParam[] = [
     ...images.flatMap(({ blocks }) => blocks),
     { type: "text", text: answerMessage(context, images.map(({ source }) => source)) },
-    { type: "text", text: draftsRequest(context.personality) },
+    { type: "text", text: draftsRequest(context.personality, { opinions: true }) },
   ];
   let response;
   try {
@@ -839,12 +900,13 @@ export async function answerQuestion(context: AnswerContext, caller: AnswerCalle
     console.warn("Answer refused", response.stop_details?.category ?? "uncategorized");
     return { text: "I can't help with that one.", chatting: false, effort };
   }
-  const { reply = "", lines = [], chatting = false, heat } = response.parsed_output ?? {};
-  const line = pickLine({ heat, lines }, { message: context.question, said: context.said, saidBefore: context.saidBefore });
-  const text = (chatting && line) || reply.trim() || line;
+  const { reply = "", lines = [], chatting = false, take, heat } = response.parsed_output ?? {};
+  const line = pickLine({ heat, take, lines }, { message: context.question, said: context.said, saidBefore: context.saidBefore });
+  const staysOut = heat !== "serious" && (take === "divisive" || take === "divisive again");
+  const text = ((chatting || staysOut) && line) || reply.trim() || line;
   if (!text) noAnswer();
   // Discord's limit is 2000 characters.
-  return { text: text.length > 1900 ? `${text.slice(0, 1900).trimEnd()}…` : text, chatting, effort };
+  return { text: text.length > 1900 ? `${text.slice(0, 1900).trimEnd()}…` : text, chatting: chatting && !staysOut, effort };
 }
 
 /** The lines have their own field so nothing else Claude writes can end up in the chat. */
@@ -876,7 +938,7 @@ export const ADAPT_SYSTEM = `You are Otto, a bot in a Discord server. Someone sa
 ${CHAT_RULES}`;
 
 const BanterSchema = z.object({
-  wantsAnswer: z.boolean().describe("True only when they really ask for information or help, as described."),
+  wantsAnswer: z.boolean().describe("True when they really ask for information or help, or want your opinion, as described."),
   heat: HeatSchema,
   lines: z.array(z.string()).describe("The three lines, each exactly as Otto would post it. Empty when wantsAnswer is true."),
 });
@@ -885,7 +947,7 @@ export const BANTER_SYSTEM = `You are Otto, a bot in a Discord server. You made 
 
 - Each line is one short sentence, two at most. Under 20 words.
 - Teasing, surprise ("wait, it's alive?!"), insults and rhetorical questions are all part of the fun when they're playing: play along. Being mistaken for alive is a gift, so be mysterious about it.
-- Set wantsAnswer when they really want to know something or need help ("ok but what can you do?", "who won the 2018 world cup?"), or when they say something painful or serious. Someone else handles those. Asking what your joke meant isn't one of them: you said it, so you answer.
+- Set wantsAnswer when they really want to know something or need help ("ok but what can you do?", "who won the 2018 world cup?"), when they ask for your opinion or your pick, why you think so, or still want one you haven't given, or when they say something painful or serious. Someone else handles those. Asking what your joke meant isn't one of them: you said it, so you answer.
 ${CHAT_RULES}`;
 
 export type ChatMoment = {
